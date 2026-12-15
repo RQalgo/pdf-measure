@@ -9,7 +9,8 @@
     "test:unit": "node --test tests/unit/*.test.mjs",
     "test:e2e": "node tests/fixtures/make.mjs --if-missing && node --test --test-concurrency=1 tests/e2e/*.test.mjs",
     "fixtures": "node tests/fixtures/make.mjs",
-    "serve": "node tests/serve.mjs"
+    "serve": "node tests/serve.mjs",
+    "bench": "node tests/bench/viewer-bench.mjs"
   },
   "devDependencies": {
     "pdf-lib": "^1.17.1",

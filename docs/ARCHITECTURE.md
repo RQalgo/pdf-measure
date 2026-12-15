@@ -223,3 +223,24 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
 - `ui/toast.js`: `toast.info(text, { action: { label, run }, timeout })` adds one button to a toast.
 - `ui/routes-panel.js` fills `#panel-routes`. Each row has an empty `.route-fittings[data-slot="fittings"]` block for fitting
   counts; the list is the `ul.route-list` at the start of the container, so later sections can be appended after it.
+
+## Added in Task 2
+
+- `view/stage.js`: two pictures under the overlay, a whole-page **base** (long side at most 2048 px, area at most 4 MP) and a
+  sharp **detail** of the view plus a margin of half a view each side, on whole device pixels, never more than 16 MP or 8192 px
+  a side (it shrinks the margin, then the density, to fit). While the user moves, both are moved with CSS only. 120 ms after
+  movement stops a new detail is drawn off screen and swapped in when complete; moving inside the drawn margin does not redraw.
+  `stage.showPage(page, size, { key })` returns at once and remembers the view per `key` (the app passes `docId:pageIndex`);
+  `stage.hold()` stops drawing and input but keeps the old picture and hides the overlay until the next `showPage`, so
+  switching page never flashes blank; `stage.forgetViews(prefix)`; `stage.zoomBy(factor, anchor?)`, `stage.fit()`;
+  `stage.whenIdle()`; `stage.timings` (`firstPicture`, latest `base` and `detail` with ms, size and `culled`, `baseRenders`,
+  `detailRenders`, `cancelled`, `history`); `stage.canvas` is the base canvas (`#page-canvas`), `stage.detailCanvas` the sharp one.
+- Input: wheel zooms at the cursor (animated, `view/wheel.js`); middle-drag, Space+left-drag, and left-drag with no tool active pan;
+  `+`, `=`, `-` zoom, `0` and `Home` fit (`F` stays the fitting tool). The left button belongs to the active tool.
+- `pdf/renderer.js`: `renderPage(pdfPage, canvas, { scale, pixelRatio?, origin?, size?, background?, record?, cull? })`.
+  `record` stores where every operation draws (PDF.js `recordOperations`) while a whole page is drawn; later renders with
+  `cull` skip operations outside the canvas (`operationsFilter`). Cancelled renders resolve with `{ cancelled: true }`, never throw.
+- `view/regions.js`: pure region, margin, canvas-cap and "does this picture still serve the view" logic.
+- `viewport.js`: `getView()` and `setView(view)` save and restore zoom and position independent of stage size.
+- Tests can read `window.__app.stage.timings` and wait with `window.__app.whenIdle()`. `npm run bench -- <fixtures or pdf paths>` prints timings.
+

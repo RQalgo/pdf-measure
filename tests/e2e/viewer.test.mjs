@@ -493,4 +493,45 @@ describe('switching page or document', () => {
     assert.equal((await counters()).base, baseRenders, 'no new whole-page render');
     assert.ok(await t.page.evaluate(() => window.__app.stage.timings.firstPicture < 100));
   });
+
+  test('while the next page is fetched the old picture stays, but tools get no input and the overlay is hidden', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await registerTool();
+    await t.page.evaluate(() => window.__app.stage.hold());
+    const state = await t.page.evaluate(() => ({
+      canvas: window.__app.stage.canvas.width > 0,
+      sharp: !!window.__app.stage.detailCanvas,
+      overlay: getComputedStyle(window.__app.overlay.root).visibility,
+      zoomDisabled: document.getElementById('btn-zoom-in').disabled,
+    }));
+    assert.deepEqual(state, { canvas: true, sharp: true, overlay: 'hidden', zoomDisabled: true });
+    const box = await stageBox();
+    await t.page.mouse.click(box.x + 300, box.y + 300);
+    await t.page.mouse.wheel(0, -100);
+    await t.page.keyboard.press('+');
+    assert.deepEqual(await t.page.evaluate(() => window.__events), [], 'no tool input while held');
+    const v = await view();
+    await t.page.waitForTimeout(100);
+    assert.deepEqual(await view(), v, 'no zoom while held');
+  });
+
+  test('switching to a page already seen never shows blank paper', async () => {
+    await openFixtures(t, 'mixed-sizes');
+    const doc = await t.page.evaluate(() => window.__app.store.project.documents[0].id);
+    await t.page.evaluate((d) => window.__app.store.setActive(d, 1), doc);
+    await t.page.evaluate(() => window.__app.whenIdle());
+    const blank = await t.page.evaluate(async (d) => {
+      const { store } = window.__app;
+      let blankFrames = 0;
+      store.setActive(d, 0);
+      for (let i = 0; i < 20; i++) {
+        await new Promise((r) => requestAnimationFrame(r));
+        const c = document.getElementById('page-canvas');
+        if (!c || c.width === 0) blankFrames += 1;
+      }
+      await window.__app.whenIdle();
+      return blankFrames;
+    }, doc);
+    assert.equal(blank, 0);
+  });
 });
