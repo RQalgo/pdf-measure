@@ -4,7 +4,7 @@
 
 import { createEmitter } from '../core/emitter.js';
 
-const SNAP_RADIUS_PX = 10;
+export const SNAP_RADIUS_PX = 10;
 const TEXT_INPUT_TYPES = new Set(['text', 'number', 'search', 'email', 'url', 'tel', 'password', 'date', 'time']);
 
 /**
@@ -47,7 +47,8 @@ export function createToolManager({ viewport, snap }) {
     return {
       page,
       screen,
-      snap: snap.query(page, SNAP_RADIUS_PX / viewport.scale, { enabled: true }),
+      // Only tools that declare `snaps: true` get a snap hit, and holding Alt switches snapping off for that event.
+      snap: snap.query(page, SNAP_RADIUS_PX / viewport.scale, { enabled: !!(active && active.snaps) && !ev.altKey }),
       shift: !!ev.shiftKey,
       ctrl: !!(ev.ctrlKey || ev.metaKey),
       alt: !!ev.altKey,

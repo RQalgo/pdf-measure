@@ -73,7 +73,7 @@ describe('the shell', () => {
   test('buttons for features that are not built yet are disabled, not fake', async () => {
     const state = await t.page.evaluate(() => {
       const q = (sel) => [...document.querySelectorAll(sel)].map((b) => ({ id: b.id || b.dataset.tool, disabled: b.disabled, title: b.title, label: b.getAttribute('aria-label') || b.textContent.trim() }));
-      return { top: q('.topbar button'), tools: q('#toolcol button') };
+      return { top: q('.topbar button'), tools: q('#toolcol button.tool:not([data-action])') };
     });
     const byId = Object.fromEntries(state.top.map((b) => [b.id, b]));
     assert.equal(byId['btn-open'].disabled, false);
@@ -463,7 +463,7 @@ describe('stage input and overlay', () => {
     assert.deepEqual(result.order, ['bottom', 'marker', 'top']);
     assert.notDeepEqual(result.before, result.after);
     assert.ok(Math.abs(result.after[0] - result.expected[0]) < 1e-6 && Math.abs(result.after[1] - result.expected[1]) < 1e-6);
-    assert.deepEqual(result.ids.sort(), ['bottom', 'top']);
+    assert.deepEqual(result.ids.sort(), ['bottom', 'snap', 'top']);
     const stage = await t.page.locator('#stage').boundingBox();
     assert.deepEqual(result.size, [String(stage.width), String(stage.height)]);
   });

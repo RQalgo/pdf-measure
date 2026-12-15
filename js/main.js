@@ -4,12 +4,14 @@ import { createDoc } from './core/model.js';
 import { createStore } from './core/store.js';
 import { closePdf, openPdf, PdfOpenError } from './pdf/loader.js';
 import { createSnap } from './snap/index.js';
+import { openLinesReader } from './pdf/lines-reader.js';
 import { createToolManager } from './tools/manager.js';
 import { createSelectTool } from './tools/select.js';
 import { createTraceTool } from './tools/trace.js';
 import { createDialogs } from './ui/dialogs.js';
 import { setupFileOpen } from './ui/file-open.js';
 import { createRoutesPanel } from './ui/routes-panel.js';
+import { createSnapUi } from './ui/snap-ui.js';
 import { createStatus } from './ui/status.js';
 import { createTabs } from './ui/tabs.js';
 import { createToast } from './ui/toast.js';
@@ -95,6 +97,7 @@ let display = Promise.resolve();
 let shownDocId = null; // the document the stage is showing or about to show
 function showActive() {
   const token = ++showToken;
+  snap.setPage(null, 0, null);
   const doc = store.activeDoc();
   if (!doc) {
     stage.showPage(null);
@@ -111,6 +114,10 @@ function showActive() {
       if (token !== showToken) return;
       const data = doc.pages[index];
       stage.showPage(page, { width: data.width, height: data.height }, { key: `${doc.id}:${index}` });
+      // Lines are read only after the pictures are on screen, so snapping never delays them.
+      await stage.whenIdle().catch(() => {});
+      if (token !== showToken) return;
+      snap.setPage(doc.id, index, page, { open: (signal) => openLinesReader(pdfs.get(doc.id), index, signal) });
     } catch (err) {
       if (token !== showToken) return;
       console.error(err);
@@ -128,6 +135,7 @@ store.on('documents', (e) => {
   // nothing is held: no new page is coming to un-hold it.
   if (e.docId === shownDocId) stage.hold();
   stage.forgetViews(`${e.docId}:`);
+  snap.release(e.docId);
   closePdf(pdfs.get(e.docId));
   pdfs.delete(e.docId);
 });
@@ -157,6 +165,10 @@ const topbar = createTopbar({ store, tools, openPicker });
 createToolbar({ container: $('toolcol'), tools });
 createTabs({ container: $('tabs'), store, onClose: closeDocument });
 
+const snapUi = createSnapUi({
+  snap, tools, viewport, overlay, store, stageEl: $('stage'), toolColumn: $('toolcol'), statusBar: document.querySelector('.statusbar'),
+});
+
 const ctx = { store, viewport, overlay, snap, toast, dialogs, status, tools, routesLayer };
 tools.setContext(ctx);
 tools.register(createSelectTool());
@@ -174,6 +186,7 @@ window.__app = {
   ...ctx,
   stage,
   topbar,
+  snapUi,
   openFiles,
   /** How many PDF.js documents are still held open. */
   openPdfCount: () => pdfs.size,

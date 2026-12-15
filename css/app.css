@@ -177,6 +177,11 @@ body {
 .tool:hover:not(:disabled) { background: var(--bg); }
 .tool[aria-pressed="true"] { color: var(--accent); background: var(--accent-tint); border-color: var(--accent); }
 .tool:disabled { color: #9aa1ab; cursor: default; }
+.tool[data-action="snap"] { margin-top: auto; }
+
+/* ---------------------------------------------------------------- snap marker */
+.snap-halo { fill: none; stroke: #fff; stroke-width: 4; stroke-linejoin: round; }
+.snap-mark { fill: none; stroke: #d9480f; stroke-width: 1.8; stroke-linejoin: round; }
 
 /* ---------------------------------------------------------------- stage */
 .stage {

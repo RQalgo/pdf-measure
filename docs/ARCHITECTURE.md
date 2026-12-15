@@ -147,9 +147,10 @@ Handlers are optional. Keyboard shortcuts never fire while the user types in a f
 ## Snapping (`snap/index.js`)
 
 ```js
-SnapHit = { x, y, kind: 'end'|'cross'|'mid'|'line' }   // 'mid' = midline between two parallel lines
+SnapHit = { x, y, kind: 'end'|'cross'|'mid'|'line', line?: { x1, y1, x2, y2 } }   // 'mid' = midline between two parallel lines;
+                                                                              // `line` is the line or midline under a 'line' or 'mid' hit
 snap.query(pagePt, radiusPt, { enabled }) -> SnapHit|null
-snap.status  // 'loading' | 'ready' | 'none'  (none = no usable lines, for example a scan)
+snap.status  // 'loading' | 'ready' | 'none' | 'failed'  (none = no usable lines, for example a scan; failed = the lines could not be read)
 ```
 
 Line extraction: `lines.extract(page) -> Promise<Float32Array>` holding `x1,y1,x2,y2` per segment in page space.
@@ -244,3 +245,29 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
 - `viewport.js`: `getView()` and `setView(view)` save and restore zoom and position independent of stage size.
 - Tests can read `window.__app.stage.timings` and wait with `window.__app.whenIdle()`. `npm run bench -- <fixtures or pdf paths>` prints timings.
 
+## Added in Task 7
+
+- Tools declare `snaps: true` to receive `e.snap`; other tools always get `null`. Holding Alt gives `null` for that event.
+  The tool manager exports `SNAP_RADIUS_PX` (10).
+- `SnapHit.line` (kinds `'line'` and `'mid'` only) is the segment, or the midline between a pair of lines, under the hit.
+  Use it for the direction of a line instead of querying a second point.
+- `snap`: `enabled` (get/set, in memory only, emits `'enabled'`), `status` (`'loading' | 'ready' | 'none' | 'failed'`, event `'status'`;
+  a failed read is logged, shown as "Couldn’t read lines on this page. Snapping is off here." and tried again the next time the page is shown),
+  `setPage(docId, pageIndex, pdfPage, { optionalContent, open })` (a null page clears and cancels; `open(signal)` gives a page of a
+  short-lived second PDF.js document to read the lines from, `pdf/lines-reader.js`: it has its own worker, is built from `pdf.getData()`,
+  and is destroyed right after the lines are out or at once when the read is cancelled), `release(docId)`, `segments()`
+  (the page's `Float32Array`, dashes merged; empty until ready), `whenReady()`. Four pages are cached. `main.js` calls
+  `setPage` after the first picture of a page is drawn.
+- `query` kinds and weights are described at the top of `snap/query.js`. Everything is relative to the query radius, so the result
+  does not depend on zoom, paper size or pipe size. 'end' is a corner or a free end; smooth joints inside flattened curves are
+  not offered. 'cross' includes tees. A snap must never mislead: 'mid' is offered only for two near-parallel lines that look like the two walls of one pipe
+  (0.12 to 4 radii apart, closer than 0.4 of their length, ends lined up or all four ends joined to other lines), with the
+  cursor in the middle half between them and no other line in the strip; otherwise the nearest real line wins. A line exactly
+  between such a pair (a drawn centreline) wins over the walls. Work per query is capped (4000 segments, nearest cells first). Two crossing midlines give a 'cross' (pipe corner).
+- `lines.extract(page, { signal, optionalContent })` returns segments in page space. Curves are flattened (0.15 pt); filled thin
+  boxes become centrelines; dashes drawn as separate segments are merged only when clearly one dashed line (4 or more regular pieces, gaps no longer than a dash,
+  pieces not joined to other lines); layers hidden by default are skipped.
+  Segments of paths PDF.js marked transparent, clips and off-page lines are dropped.
+- Snap UI: `ui/snap-ui.js` draws the marker (square end, X cross, diamond mid, circle line), the Snap button (bottom of the
+  tool column) and the status text. The toggle key is **N** because S is already Set scale.
+- `tests/bench/snap-bench.mjs file.pdf` prints timings and peak memory.
