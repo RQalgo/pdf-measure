@@ -94,3 +94,13 @@ test('cull bounds are the canvas rectangle as page fractions, grown by the paddi
   const b = cullBounds({ x: 100, y: 50, width: 200, height: 100 }, 1000, 500, 10);
   assert.deepEqual(b, { minX: 0.09, minY: 0.08, maxX: 0.31, maxY: 0.32 });
 });
+
+test('detail region sits on whole screen pixels when the stage starts between two', () => {
+  for (const originX of [0, 0.25, 0.5, 0.8]) {
+    const r = chooseDetailRegion(view({ tx: -500.3, ty: -400.7, pixelRatio: 1.25, originX, originY: originX / 2 }));
+    for (const [k, o] of [['x0', originX], ['x1', originX], ['y0', originX / 2], ['y1', originX / 2]]) {
+      assert.ok(Math.abs(r[k] + o - Math.round(r[k] + o)) < 1e-9, `${k} ${r[k]} with origin ${o}`);
+    }
+    assert.equal(r.width, r.x1 - r.x0);
+  }
+});

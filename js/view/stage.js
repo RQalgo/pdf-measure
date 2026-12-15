@@ -17,6 +17,7 @@ const BUSY_DELAY_MS = 250; // "Drawing…" only shows for renders that take long
 const ZOOM_STEP = 1.25; // zoom buttons and keys
 const ZOOM_EASE_MS = 70; // how quickly an animated zoom closes on its target
 const BASE_CACHE_SIZE = 6; // whole-page pictures kept for pages the user may come back to
+const PAGES_KEPT = 3; // pages whose parsed drawing stays in memory: the one shown and the last two
 const CULL = true; // skip operations that cannot touch the sharp picture (see pdf/renderer.js)
 
 /**
@@ -49,8 +50,12 @@ export function createStage({ el, viewport, overlay, tools, controls = null, bus
   let panning = null; // { id, x, y }
   let busyTimer = 0;
   let idleWaiters = [];
+  let pointerOver = false; // the mouse is over the stage (Space only pans then)
+  let ignoreRelease = null; // pointer whose pan was cut short by losing focus; its release is not the tools' business
+  let origin = { x: 0, y: 0 }; // the stage's corner on the screen, CSS pixels
   const views = new Map(); // remembered view per page key
-  const baseCache = new Map(); // pdfPage -> canvas, least recently used first
+  const baseCache = new Map(); // page key (or the page itself, when shown without a key) -> whole-page canvas, least recently used first
+  let recent = []; // pages shown lately, newest first: { key, page }
 
   const timings = { shownAt: 0, firstPicture: null, base: null, detail: null, baseRenders: 0, detailRenders: 0, cancelled: 0, history: [] };
   const now = () => performance.now();
@@ -68,9 +73,9 @@ export function createStage({ el, viewport, overlay, tools, controls = null, bus
     let left = detail.rect.x * s + viewport.tx;
     let top = detail.rect.y * s + viewport.ty;
     if (Math.abs(s / detail.scale - 1) < 1e-3) {
-      // Same zoom: sit on a whole device pixel so the picture stays sharp while it is panned.
-      left = Math.round(left * pr) / pr;
-      top = Math.round(top * pr) / pr;
+      // Same zoom: sit on a whole device pixel of the screen so the picture stays sharp while it is panned.
+      left = Math.round((left + origin.x) * pr) / pr - origin.x;
+      top = Math.round((top + origin.y) * pr) / pr - origin.y;
     }
     const sx = (detail.rect.width * s) / detail.canvas.width;
     const sy = (detail.rect.height * s) / detail.canvas.height;
@@ -79,6 +84,8 @@ export function createStage({ el, viewport, overlay, tools, controls = null, bus
 
   function layout() {
     if (!pdfPage) return;
+    const corner = el.getBoundingClientRect(); // read before writing, so it costs no extra layout
+    origin = { x: corner.left, y: corner.top };
     const s = viewport.scale;
     paper.style.transform = `translate(${viewport.tx}px, ${viewport.ty}px)`;
     paper.style.width = `${pageW * s}px`;
@@ -136,9 +143,9 @@ export function createStage({ el, viewport, overlay, tools, controls = null, bus
     baseReady = true;
   }
 
-  function cacheBase(page, canvas) {
-    baseCache.delete(page);
-    baseCache.set(page, canvas);
+  function cacheBase(id, canvas) {
+    baseCache.delete(id);
+    baseCache.set(id, canvas);
     while (baseCache.size > BASE_CACHE_SIZE) {
       const [oldest, canvasToFree] = baseCache.entries().next().value;
       baseCache.delete(oldest);
@@ -146,10 +153,23 @@ export function createStage({ el, viewport, overlay, tools, controls = null, bus
     }
   }
 
+  /** Lets PDF.js drop the parsed drawing of pages that were shown a while ago. Dense pages hold hundreds of MB. */
+  function trimMemory(page, key) {
+    recent = [{ key, page }, ...recent.filter((r) => r.page !== page)];
+    for (const old of recent.splice(PAGES_KEPT)) {
+      try {
+        old.page.cleanup();
+      } catch {
+        // the document is already closed
+      }
+    }
+  }
+
   function startBase() {
-    const cached = baseCache.get(pdfPage);
+    const id = viewKey || pdfPage;
+    const cached = baseCache.get(id);
     if (cached) {
-      cacheBase(pdfPage, cached);
+      cacheBase(id, cached);
       showBase(cached);
       timings.firstPicture = Math.round(now() - timings.shownAt);
       return;
@@ -170,7 +190,7 @@ export function createStage({ el, viewport, overlay, tools, controls = null, bus
         canvas.width = canvas.height = 0;
       } else {
         showBase(canvas);
-        cacheBase(page, canvas);
+        cacheBase(id, canvas);
         timings.firstPicture = Math.round(now() - timings.shownAt);
         record('base', now() - started, { width: canvas.width, height: canvas.height, culled: false });
         scheduleSettle();
@@ -190,7 +210,7 @@ export function createStage({ el, viewport, overlay, tools, controls = null, bus
     const pr = pixelRatio();
     const region = chooseDetailRegion({
       stageW: viewport.stageWidth, stageH: viewport.stageHeight, tx: viewport.tx, ty: viewport.ty,
-      scale: s, pixelRatio: pr, pageW, pageH,
+      scale: s, pixelRatio: pr, pageW, pageH, originX: origin.x * pr, originY: origin.y * pr,
     });
     if (!region) return;
     const mine = generation;
@@ -347,9 +367,10 @@ export function createStage({ el, viewport, overlay, tools, controls = null, bus
 
   const onControls = (ev) => !!ev.target.closest?.('.zoom-controls');
 
-  function endPan(ev) {
+  function endPan(ev, { cut = false } = {}) {
     if (!panning || (ev && ev.pointerId !== panning.id)) return;
     el.releasePointerCapture?.(panning.id);
+    if (cut) ignoreRelease = panning.id;
     panning = null;
     updateCursor();
   }
@@ -381,11 +402,16 @@ export function createStage({ el, viewport, overlay, tools, controls = null, bus
     tools.pointerMove(ev, screenOf(ev));
   });
   el.addEventListener('pointerup', (ev) => {
+    if (ev.pointerId === ignoreRelease) {
+      ignoreRelease = null;
+      return;
+    }
     if (!pdfPage || (!panning && onControls(ev))) return;
     if (panning) endPan(ev);
     else tools.pointerUp(ev, screenOf(ev));
   });
   el.addEventListener('pointercancel', (ev) => {
+    if (ev.pointerId === ignoreRelease) ignoreRelease = null;
     if (!pdfPage) return;
     if (panning) endPan(ev);
     else tools.pointerCancel(ev, screenOf(ev));
@@ -395,8 +421,11 @@ export function createStage({ el, viewport, overlay, tools, controls = null, bus
   el.addEventListener('mousedown', (ev) => ev.button === 1 && ev.preventDefault());
   el.addEventListener('auxclick', (ev) => ev.button === 1 && ev.preventDefault());
 
-  // Space pans, so it must not scroll the page or press the button that has focus.
-  const spaceKey = (ev) => ev.key === ' ' && pdfPage && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !isTypingTarget(ev.target);
+  // Space pans while the mouse is over the stage, so then it must not scroll the page or press the button that
+  // has focus. Anywhere else it keeps its usual job (checkboxes, buttons in panels).
+  el.addEventListener('pointerenter', () => { pointerOver = true; });
+  el.addEventListener('pointerleave', () => { pointerOver = false; });
+  const spaceKey = (ev) => ev.key === ' ' && pdfPage && pointerOver && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !isTypingTarget(ev.target);
   document.addEventListener('keydown', (ev) => {
     if (!spaceKey(ev)) return;
     ev.preventDefault();
@@ -413,7 +442,7 @@ export function createStage({ el, viewport, overlay, tools, controls = null, bus
   }, true);
   window.addEventListener('blur', () => {
     spaceDown = false;
-    endPan();
+    endPan(null, { cut: true });
     updateCursor();
   });
 
@@ -421,6 +450,7 @@ export function createStage({ el, viewport, overlay, tools, controls = null, bus
 
   function measure() {
     const r = el.getBoundingClientRect();
+    origin = { x: r.left, y: r.top };
     viewport.setStageSize(r.width, r.height);
     overlay.resize(r.width, r.height);
   }
@@ -429,8 +459,23 @@ export function createStage({ el, viewport, overlay, tools, controls = null, bus
   viewport.on('change', () => {
     layout();
     if (viewKey) views.set(viewKey, viewport.getView());
+    if (failed) {
+      // A new view is a new chance: try the pictures that failed again.
+      failed = false;
+      if (pdfPage && !baseReady && !baseJob) startBase();
+    }
     scheduleSettle();
   });
+
+  // Moving the window to a screen with another pixel ratio changes the density the picture should have.
+  function watchPixelRatio() {
+    const query = matchMedia(`(resolution: ${pixelRatio()}dppx)`);
+    query.addEventListener('change', () => {
+      watchPixelRatio();
+      scheduleSettle();
+    }, { once: true });
+  }
+  watchPixelRatio();
 
   // ------------------------------------------------------------------ public
 
@@ -468,6 +513,10 @@ export function createStage({ el, viewport, overlay, tools, controls = null, bus
     get canvas() { return baseCanvas; },
     /** The sharp picture on screen, or null while there is none. */
     get detailCanvas() { return detail ? detail.canvas : null; },
+    /** Page-space rectangle the sharp picture shows, or null. */
+    get detailRect() { return detail ? { ...detail.rect } : null; },
+    /** What is kept for pages and documents: whole-page pictures, remembered views, pages whose drawing stays parsed. */
+    get kept() { return { pictures: baseCache.size, views: views.size, pages: recent.length }; },
     /**
      * Counters and durations (ms) for tests: `firstPicture` (from showPage to the whole-page picture),
      * `base` and `detail` (the latest of each: ms, size, whether operations were skipped), renders started
@@ -501,6 +550,7 @@ export function createStage({ el, viewport, overlay, tools, controls = null, bus
       if (remembered) viewport.setView(remembered);
       viewKey = key;
       if (key) views.set(key, viewport.getView());
+      trimMemory(page, key);
       layout();
       startBase();
       scheduleSettle();
@@ -519,9 +569,19 @@ export function createStage({ el, viewport, overlay, tools, controls = null, bus
       checkIdle();
     },
 
-    /** Forgets the remembered views of pages whose key starts with `prefix`, for example a closed document's id. */
+    /**
+     * Forgets everything kept for pages whose key starts with `prefix`, for example a closed document's id:
+     * remembered views, whole-page pictures and the page handles.
+     */
     forgetViews(prefix) {
       for (const key of [...views.keys()]) if (key.startsWith(prefix)) views.delete(key);
+      for (const [key, canvas] of [...baseCache]) {
+        if (typeof key === 'string' && key.startsWith(prefix)) {
+          baseCache.delete(key);
+          canvas.width = canvas.height = 0;
+        }
+      }
+      recent = recent.filter((r) => !(typeof r.key === 'string' && r.key.startsWith(prefix)));
     },
 
     /** Zooms by `factor` around a stage point (the centre by default), smoothly. */

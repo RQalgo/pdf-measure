@@ -272,6 +272,8 @@ describe('panning', () => {
   test('Space does not scroll the page or press a focused button', async () => {
     await openFixtures(t, 'a1-landscape-1-100');
     const s0 = (await view()).scale;
+    const box = await stageBox();
+    await t.page.mouse.move(box.x + 300, box.y + 300);
     await t.page.focus('#btn-zoom-in');
     await t.page.keyboard.press('Space');
     await t.page.keyboard.down('Space');
@@ -289,6 +291,34 @@ describe('panning', () => {
     });
     assert.deepEqual(prevented, [true, true]);
     assert.deepEqual(await t.page.evaluate(() => [document.scrollingElement.scrollTop, window.scrollY]), [0, 0]);
+  });
+
+  test('Space keeps its usual job on a checkbox or button outside the stage', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await t.page.evaluate(() => {
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.id = 'probe-box';
+      document.body.append(box);
+      const button = document.createElement('button');
+      button.id = 'probe-button';
+      button.onclick = () => { window.__clicked = (window.__clicked || 0) + 1; };
+      document.body.append(button);
+    });
+    await t.page.mouse.move(5, 5); // over the top bar, not the stage
+    await t.page.focus('#probe-box');
+    await t.page.keyboard.press('Space');
+    assert.equal(await t.page.isChecked('#probe-box'), true);
+    await t.page.focus('#probe-button');
+    await t.page.keyboard.press('Space');
+    assert.equal(await t.page.evaluate(() => window.__clicked), 1);
+    // with the mouse over the stage, Space belongs to panning
+    const box = await stageBox();
+    await t.page.mouse.move(box.x + 300, box.y + 300);
+    await t.page.focus('#probe-box');
+    await t.page.keyboard.press('Space');
+    assert.equal(await t.page.isChecked('#probe-box'), true, 'not toggled again');
+    await t.page.evaluate(() => { document.getElementById('probe-box').remove(); document.getElementById('probe-button').remove(); });
   });
 
   test('Space still works in a text field', async () => {
@@ -310,6 +340,22 @@ describe('panning', () => {
     const box = await stageBox();
     await t.page.mouse.click(box.x + 400, box.y + 300, { button: 'middle' });
     assert.deepEqual(await t.page.evaluate(() => window.__prevented), { pointerdown: true, auxclick: true });
+  });
+
+  test('losing focus in the middle of a pan does not send the tool a release it never saw start', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await zoomTo(3);
+    await registerTool();
+    const box = await stageBox();
+    await t.page.mouse.move(box.x + 400, box.y + 300);
+    await t.page.mouse.down({ button: 'middle' });
+    await t.page.mouse.move(box.x + 350, box.y + 300, { steps: 3 });
+    await t.page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    const v = await view();
+    await t.page.mouse.move(box.x + 300, box.y + 300, { steps: 3 });
+    assert.deepEqual(await view(), v, 'the pan ended with the blur');
+    await t.page.mouse.up({ button: 'middle' });
+    assert.deepEqual((await t.page.evaluate(() => window.__events)).filter((e) => e !== 'move'), []);
   });
 
   test('a drag that leaves the stage keeps panning until the button is released', async () => {
@@ -535,3 +581,131 @@ describe('switching page or document', () => {
     assert.equal(blank, 0);
   });
 });
+
+describe('closing files and keeping the viewer alive', () => {
+  test('closing a file that is not on the stage leaves the viewer working', async () => {
+    await openFixtures(t, 'a1-landscape-1-100', 'a3-portrait-single-line', 'a4-rotated-90');
+    const [first, , third] = await t.page.evaluate(() => window.__app.store.project.documents.map((d) => d.id));
+    await t.page.evaluate((d) => window.__app.store.setActive(d, 0), first);
+    await t.page.evaluate(() => window.__app.whenIdle());
+    const s0 = (await view()).scale;
+    await t.page.evaluate((d) => window.__app.store.removeDocument(d), third);
+    await t.page.evaluate(() => window.__app.whenIdle());
+    assert.equal(await t.page.locator('#btn-zoom-in').isEnabled(), true);
+    assert.equal(await t.page.evaluate(() => getComputedStyle(window.__app.overlay.root).visibility), 'visible');
+    await wheelAt(500, 300, -100);
+    await idle();
+    assert.ok((await view()).scale > s0 * 1.2, 'the wheel still zooms');
+  });
+
+  test('closing a file frees its pictures, remembered views and pages', async () => {
+    await openFixtures(t, 'mixed-sizes', 'a1-landscape-1-100');
+    const [mixed] = await t.page.evaluate(() => window.__app.store.project.documents.map((d) => d.id));
+    for (const i of [0, 1, 2]) {
+      await t.page.evaluate(([d, i]) => window.__app.store.setActive(d, i), [mixed, i]);
+      await t.page.evaluate(() => window.__app.whenIdle());
+    }
+    const kept = () => t.page.evaluate(() => window.__app.stage.kept);
+    assert.ok((await kept()).pictures >= 3 && (await kept()).views >= 3);
+    const other = await t.page.evaluate(() => window.__app.store.project.documents[1].id);
+    await t.page.evaluate((d) => window.__app.store.setActive(d, 0), other);
+    await t.page.evaluate(() => window.__app.whenIdle());
+    await t.page.evaluate((d) => window.__app.store.removeDocument(d), mixed);
+    await t.page.evaluate(() => window.__app.whenIdle());
+    assert.deepEqual(await kept(), { pictures: 1, views: 1, pages: 1 });
+    await t.page.evaluate(() => window.__app.store.removeDocument(window.__app.store.project.documents[0].id));
+    await t.page.evaluate(() => window.__app.whenIdle());
+    assert.deepEqual(await kept(), { pictures: 0, views: 0, pages: 0 });
+  });
+
+  test('pages shown a while ago are released from PDF.js memory, the latest three are not', async () => {
+    await openFixtures(t, 'mixed-sizes', 'a1-landscape-1-100', 'a4-rotated-90');
+    const docs = await t.page.evaluate(() => window.__app.store.project.documents.map((d) => d.id));
+    await t.page.evaluate(async (docs) => {
+      window.__cleaned = [];
+      const pages = [];
+      for (const [d, i] of [[docs[0], 0], [docs[0], 1], [docs[0], 2], [docs[1], 0], [docs[2], 0]]) {
+        window.__app.store.setActive(d, i);
+        await window.__app.whenIdle();
+        const p = await window.__app.pdfPage();
+        pages.push(p);
+        if (!p.__spied) {
+          const clean = p.cleanup.bind(p);
+          p.cleanup = (...a) => { window.__cleaned.push(pages.indexOf(p)); return clean(...a); };
+          p.__spied = true;
+        }
+      }
+    }, docs);
+    // pages 0 and 1 (of 0..4) fell out of the last three; spies were installed as each page came up, so earlier trims are not seen
+    await t.page.evaluate(async ([d]) => { window.__app.store.setActive(d, 0); await window.__app.whenIdle(); }, [docs[0]]);
+    const cleaned = await t.page.evaluate(() => window.__cleaned);
+    assert.ok(cleaned.length >= 1, `cleanup ran for old pages (${JSON.stringify(cleaned)})`);
+    assert.ok(!cleaned.includes(4), 'the page that had just been shown was kept');
+  });
+
+  test('after a failed picture, the next zoom tries again', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await t.page.evaluate(async () => {
+      const page = await window.__app.pdfPage();
+      window.__realRender = page.render.bind(page);
+      page.render = () => ({ promise: Promise.reject(new Error('test failure')), cancel() {} });
+    });
+    await zoomTo(3);
+    assert.equal(await t.page.locator('#toasts .toast-error').count() > 0, true, 'the failure was reported');
+    const before = await counters();
+    await t.page.evaluate(async () => {
+      const page = await window.__app.pdfPage();
+      page.render = window.__realRender;
+    });
+    await zoomTo(1.5);
+    assert.ok((await counters()).detail > before.detail, 'a new picture was drawn');
+    assert.ok(await t.page.evaluate(() => { const s = window.__app.stage; return s.detailRect.width > 0; }));
+    t.problems.length = 0; // the failure above is on purpose
+  });
+});
+
+describe('screen differences', () => {
+  test('moving the window to a screen with another pixel ratio redraws at the new density', async () => {
+    // Browsers tell pages about this with a media query change. Headless Chromium cannot move between screens,
+    // so a stand-in for matchMedia lets the test send that notification.
+    await t.page.addInitScript(() => {
+      const real = window.matchMedia.bind(window);
+      const listeners = [];
+      window.matchMedia = (q) => (/resolution/.test(q) ? { media: q, matches: true, addEventListener: (type, f) => listeners.push(f), removeEventListener() {} } : real(q));
+      window.__setRatio = (ratio) => {
+        Object.defineProperty(window, 'devicePixelRatio', { get: () => ratio, configurable: true });
+        for (const f of listeners.splice(0)) f({});
+      };
+    });
+    await t.page.reload();
+    await t.page.waitForFunction(() => window.__app);
+    await openFixtures(t, 'a1-landscape-1-100');
+    await zoomTo(3);
+    const width = () => t.page.evaluate(() => window.__app.stage.detailCanvas.width);
+    const w1 = await width();
+    const c0 = await counters();
+    await t.page.evaluate(() => window.__setRatio(2));
+    await idle();
+    const w2 = await width();
+    assert.ok(w2 > w1 * 1.7, `detail canvas ${w1} px wide at ratio 1, ${w2} at ratio 2`);
+    assert.equal((await counters()).detail, c0.detail + 1);
+    await t.page.evaluate(() => window.__setRatio(1)); // the stand-in re-arms itself, like the real thing
+    await idle();
+    assert.ok((await width()) < w2 * 0.6);
+  });
+
+  test('the sharp picture sits on whole screen pixels even when the stage starts between two', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await t.page.evaluate(() => { document.getElementById('stage').style.transform = 'translate(0.4px, 0.3px)'; });
+    await t.page.waitForTimeout(100);
+    await t.page.evaluate(() => { window.__app.viewport.panBy(0.37, 0.21); window.__app.viewport.zoomAt({ x: 400, y: 300 }, 3); });
+    await idle();
+    const off = await t.page.evaluate(() => {
+      const r = window.__app.stage.detailCanvas.getBoundingClientRect();
+      return [r.left * devicePixelRatio, r.top * devicePixelRatio];
+    });
+    await t.page.evaluate(() => { document.getElementById('stage').style.transform = ''; });
+    for (const v of off) assert.ok(Math.abs(v - Math.round(v)) < 1e-6, `picture corner at ${v} device pixels`);
+  });
+});
+

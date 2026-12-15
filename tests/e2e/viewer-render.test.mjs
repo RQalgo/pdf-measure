@@ -2,6 +2,7 @@
 // the overlay stays locked to the drawing, and the main thread stays free while a drawing is rendered.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { CULL_FIXTURES, CULL_NAMES } from '../fixtures/cull.mjs';
 import { FIXTURES, launchApp, openFixtures } from './helpers.mjs';
 
 const names = Object.keys(FIXTURES).filter((n) => !FIXTURES[n].password);
@@ -16,55 +17,66 @@ describe('skipping operations outside the picture changes no pixel', () => {
     await t.close();
   });
 
-  // PDF.js's output is not repeatable to the last bit for dense drawings (a few anti-aliased pixels differ
-  // between two identical renders). So each region is drawn with and without the filter several times, and
-  // the two sets of results must share a picture: a dropped line would never produce that.
+  // Draws regions of the open page with and without the filter, at several zooms and places.
+  const compare = (zooms) => t.page.evaluate(async (zooms) => {
+    const { renderPage, hasRecording } = await import('./js/pdf/renderer.js');
+    const page = await window.__app.pdfPage();
+    const vp = page.getViewport({ scale: 1 });
+    const hash = (d) => { let h = 2166136261; for (let k = 0; k < d.length; k++) h = Math.imul(h ^ d[k], 16777619); return h >>> 0; };
+    const draw = async (opts) => {
+      const c = document.createElement('canvas');
+      const res = await renderPage(page, c, { background: '#fff', ...opts }).promise;
+      return { hash: hash(c.getContext('2d').getImageData(0, 0, c.width, c.height).data), culled: res.culled };
+    };
+    const bs = Math.min(2048 / Math.max(vp.width, vp.height), Math.sqrt(4e6 / (vp.width * vp.height)));
+    await draw({ scale: bs, record: true });
+    let seed = 7;
+    const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const fit = Math.min(1000 / vp.width, 650 / vp.height);
+    const out = { recorded: hasRecording(page), regions: 0, culled: 0, mismatches: [] };
+    for (const mult of zooms) {
+      for (let i = 0; i < 3; i++) {
+        const scale = fit * mult * (1 + rnd() * 0.3);
+        const size = { width: Math.min(800, Math.ceil(vp.width * scale)), height: Math.min(500, Math.ceil(vp.height * scale)) };
+        const origin = { x: Math.floor(rnd() * Math.max(1, vp.width * scale - size.width)), y: Math.floor(rnd() * Math.max(1, vp.height * scale - size.height)) };
+        const full = await draw({ scale, origin, size });
+        const culled = await draw({ scale, origin, size, cull: true });
+        out.regions += 1;
+        if (culled.culled) out.culled += 1;
+        if (culled.hash !== full.hash) out.mismatches.push({ mult, scale, origin });
+      }
+    }
+    return out;
+  }, zooms);
+
   for (const name of names) {
     test(name, { timeout: 240000 }, async () => {
       await openFixtures(t, name);
-      const r = await t.page.evaluate(async () => {
-        const { renderPage, hasRecording } = await import('./js/pdf/renderer.js');
-        const page = await window.__app.pdfPage();
-        const vp = page.getViewport({ scale: 1 });
-        const hash = (d) => { let h = 2166136261; for (let k = 0; k < d.length; k++) h = Math.imul(h ^ d[k], 16777619); return h >>> 0; };
-        const draw = async (opts) => {
-          const c = document.createElement('canvas');
-          const res = await renderPage(page, c, { background: '#fff', ...opts }).promise;
-          return { hash: hash(c.getContext('2d').getImageData(0, 0, c.width, c.height).data), culled: res.culled };
-        };
-        const bs = Math.min(2048 / Math.max(vp.width, vp.height), Math.sqrt(4e6 / (vp.width * vp.height)));
-        await draw({ scale: bs, record: true });
-        let seed = 7;
-        const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-        const fit = Math.min(1000 / vp.width, 650 / vp.height);
-        const out = { recorded: hasRecording(page), regions: 0, culled: 0, mismatches: [] };
-        for (const mult of [1.5, 6, 24]) {
-          for (let i = 0; i < 2; i++) {
-            const scale = fit * mult * (1 + rnd() * 0.3);
-            const size = { width: Math.min(800, Math.ceil(vp.width * scale)), height: Math.min(500, Math.ceil(vp.height * scale)) };
-            const origin = { x: Math.floor(rnd() * Math.max(1, vp.width * scale - size.width)), y: Math.floor(rnd() * Math.max(1, vp.height * scale - size.height)) };
-            const opts = { scale, origin, size };
-            const full = new Set();
-            let match = false;
-            let culled = false;
-            for (let k = 0; k < 3; k++) full.add((await draw(opts)).hash);
-            for (let k = 0; k < 6 && !match; k++) {
-              const f = await draw({ ...opts, cull: true });
-              culled = f.culled;
-              match = full.has(f.hash);
-            }
-            out.regions += 1;
-            if (culled) out.culled += 1;
-            if (!match) out.mismatches.push({ mult, scale, origin });
-          }
-        }
-        return out;
-      });
+      const r = await compare([1.5, 6, 24]);
       assert.equal(r.recorded, true, 'operation boxes were recorded');
-      assert.deepEqual(r.mismatches, [], 'a filtered picture never matched an unfiltered one');
+      assert.deepEqual(r.mismatches, [], 'a filtered picture differs from the unfiltered one');
       assert.ok(r.culled >= 4, `the filter was in use (${r.culled} of ${r.regions} regions)`);
     });
   }
+
+  // Each of these loses or changes something if state operations are skipped or strokes are cut at their box.
+  for (const name of CULL_NAMES) {
+    test(`stress page: ${name}`, { timeout: 120000 }, async () => {
+      await openFixtures(t, { name: `${name}.pdf`, buffer: await CULL_FIXTURES[name]() });
+      const r = await compare([1.5, 4, 12]);
+      assert.deepEqual(r.mismatches, [], 'a filtered picture differs from the unfiltered one');
+      assert.ok(r.culled >= 6, `the filter was in use (${r.culled} of ${r.regions} regions)`);
+    });
+  }
+
+  test('the operation numbers the filter relies on are the ones PDF.js uses', async () => {
+    const wrong = await t.page.evaluate(async () => {
+      const { OPS } = await import('./vendor/pdfjs/pdf.min.mjs');
+      const { OP } = await import('./js/pdf/renderer.js');
+      return Object.entries(OP).filter(([name, n]) => OPS[name] !== n).map(([name]) => name);
+    });
+    assert.deepEqual(wrong, []);
+  });
 });
 
 describe('canvas limits and pixel ratio', () => {
@@ -179,10 +191,16 @@ describe('the overlay stays locked to the drawing', () => {
         await new Promise((resolve) => requestAnimationFrame(resolve));
         const paper = document.querySelector('.paper').getBoundingClientRect();
         const sharp = stage.detailCanvas.getBoundingClientRect();
-        // the sharp picture is a part of the page, so its corner must be where the viewport puts that page point
-        const corner = viewport.toPage({ x: sharp.left - r.left, y: sharp.top - r.top });
-        const expected = viewport.toScreen(corner);
-        worstGap = Math.max(worstGap, Math.abs(paper.left - r.left - viewport.tx), Math.abs(paper.width - viewport.pageWidth * viewport.scale), Math.abs(expected.x - (sharp.left - r.left)));
+        // the sharp picture shows the page rectangle it was drawn for; the viewport says where that is on screen
+        const rect = stage.detailRect;
+        const tl = viewport.toScreen({ x: rect.x, y: rect.y });
+        const br = viewport.toScreen({ x: rect.x + rect.width, y: rect.y + rect.height });
+        worstGap = Math.max(
+          worstGap,
+          Math.abs(paper.left - r.left - viewport.tx), Math.abs(paper.width - viewport.pageWidth * viewport.scale),
+          Math.abs(tl.x - (sharp.left - r.left)), Math.abs(tl.y - (sharp.top - r.top)),
+          Math.abs(br.x - (sharp.right - r.left)), Math.abs(br.y - (sharp.bottom - r.top)),
+        );
       }
       return worstGap;
     });

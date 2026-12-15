@@ -92,15 +92,18 @@ function openFiles(files) {
 // get no input and overlays have nothing stale to sit on), then the new page is drawn over the old picture.
 let showToken = 0;
 let display = Promise.resolve();
+let shownDocId = null; // the document the stage is showing or about to show
 function showActive() {
   const token = ++showToken;
   const doc = store.activeDoc();
   if (!doc) {
     stage.showPage(null);
+    shownDocId = null;
     display = Promise.resolve();
     return;
   }
   stage.hold();
+  shownDocId = doc.id;
   const index = store.activePageIndex;
   display = (async () => {
     try {
@@ -121,7 +124,10 @@ for (const event of ['page', 'selection', 'active']) store.on(event, () => overl
 // Free a document's PDF and worker as soon as it leaves the store, however it was removed.
 store.on('documents', (e) => {
   if (e.type !== 'remove') return;
-  stage.hold(); // stop drawing from a file that is about to be closed
+  // Stop drawing from a file that is about to be closed, if the stage is on it. When it is on another file
+  // nothing is held: no new page is coming to un-hold it.
+  if (e.docId === shownDocId) stage.hold();
+  stage.forgetViews(`${e.docId}:`);
   closePdf(pdfs.get(e.docId));
   pdfs.delete(e.docId);
 });
@@ -144,7 +150,6 @@ async function closeDocument(docId) {
     });
     if (!ok) return;
   }
-  stage.forgetViews(`${docId}:`);
   store.removeDocument(docId);
 }
 

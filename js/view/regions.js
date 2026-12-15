@@ -34,8 +34,11 @@ export function canvasDensity(w, h, { maxArea = MAX_CANVAS_AREA, maxSide = MAX_C
  * zoom needs no resampling.
  *
  * @param {{ stageW: number, stageH: number, tx: number, ty: number, scale: number, pixelRatio: number,
- *           pageW: number, pageH: number, margin?: number, maxArea?: number, maxSide?: number }} v
- *   stage size in CSS pixels, screen = page * scale + (tx, ty) in CSS pixels
+ *           pageW: number, pageH: number, originX?: number, originY?: number,
+ *           margin?: number, maxArea?: number, maxSide?: number }} v
+ *   stage size in CSS pixels, screen = page * scale + (tx, ty) in CSS pixels. `originX`, `originY`: where the
+ *   stage's corner sits on the screen in device pixels. When that is not a whole number (125% display scaling),
+ *   the box is put on whole *screen* pixels, so its coordinates here are whole numbers minus that fraction.
  * @returns {null | { x0: number, y0: number, x1: number, y1: number, density: number,
  *                    width: number, height: number, rect: Rect, margin: number }}
  *   device pixel box, canvas size, and the page rectangle the canvas shows; null if no page is in view
@@ -44,15 +47,17 @@ export function chooseDetailRegion(v) {
   const { stageW, stageH, tx, ty, scale, pixelRatio: pr, pageW, pageH } = v;
   const maxArea = v.maxArea ?? MAX_CANVAS_AREA;
   const maxSide = v.maxSide ?? MAX_CANVAS_SIDE;
+  const ox = v.originX ?? 0;
+  const oy = v.originY ?? 0;
   const dev = scale * pr; // device pixels per point
   const page = { x0: tx * pr, y0: ty * pr, x1: tx * pr + pageW * dev, y1: ty * pr + pageH * dev };
   const view = { x0: 0, y0: 0, x1: stageW * pr, y1: stageH * pr };
   const box = (m) => ({
     // Inward at the page edge, so no sliver of picture sticks out past the paper.
-    x0: Math.ceil(Math.max(view.x0 - m * stageW * pr, page.x0)),
-    y0: Math.ceil(Math.max(view.y0 - m * stageH * pr, page.y0)),
-    x1: Math.floor(Math.min(view.x1 + m * stageW * pr, page.x1)),
-    y1: Math.floor(Math.min(view.y1 + m * stageH * pr, page.y1)),
+    x0: Math.ceil(Math.max(view.x0 - m * stageW * pr, page.x0) + ox) - ox,
+    y0: Math.ceil(Math.max(view.y0 - m * stageH * pr, page.y0) + oy) - oy,
+    x1: Math.floor(Math.min(view.x1 + m * stageW * pr, page.x1) + ox) - ox,
+    y1: Math.floor(Math.min(view.y1 + m * stageH * pr, page.y1) + oy) - oy,
   });
   let margin = v.margin ?? DETAIL_MARGIN;
   let b = box(margin);
