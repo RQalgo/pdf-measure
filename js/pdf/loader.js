@@ -21,16 +21,20 @@ export const PDFJS_ASSETS = {
   iccUrl: vendor('iccs/'),
 };
 
-/** Raised for files that cannot be opened. `code` is 'empty', 'not-pdf', 'password' or 'damaged'; the message is ready to show. */
+/**
+ * Raised for files that cannot be opened. `code` is 'empty', 'not-pdf', 'password' or 'damaged'; the message is ready to show.
+ * For 'password', `wrongPassword` tells a missing password from one that did not work.
+ */
 export class PdfOpenError extends Error {
   constructor(code, message, options) {
     super(message, options);
     this.name = 'PdfOpenError';
     this.code = code;
+    this.wrongPassword = false;
   }
 }
 
-function hasPdfHeader(bytes) {
+export function hasPdfHeader(bytes) {
   // The spec allows junk before the header, but only within the first 1024 bytes.
   const limit = Math.min(bytes.length - 4, 1024);
   for (let i = 0; i <= limit; i++) {
@@ -44,11 +48,12 @@ function hasPdfHeader(bytes) {
 /**
  * @param {ArrayBuffer | Uint8Array} data the file contents
  * @param {string} [name] file name, used in error messages
+ * @param {{ password?: string }} [options] the password of a protected file; it is passed on to PDF.js and not kept here
  * @returns {Promise<{ pdf: import('pdfjs-dist').PDFDocumentProxy, fingerprint: string, byteLength: number,
  *                     pageCount: number, pageSizes: { width: number, height: number }[] }>}
  * @throws {PdfOpenError}
  */
-export async function openPdf(data, name = 'This file') {
+export async function openPdf(data, name = 'This file', { password } = {}) {
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
   const label = `“${name}”`;
   if (bytes.length === 0) throw new PdfOpenError('empty', `${label} is empty. Choose a PDF file.`);
@@ -56,7 +61,7 @@ export async function openPdf(data, name = 'This file') {
 
   const fingerprint = await sha256Hex(bytes);
   // PDF.js hands its data to a worker, which empties the buffer, so give it a copy.
-  const task = pdfjs.getDocument({ data: bytes.slice(), ...PDFJS_ASSETS });
+  const task = pdfjs.getDocument({ data: bytes.slice(), password, ...PDFJS_ASSETS });
   let pdf;
   try {
     pdf = await task.promise;
@@ -71,11 +76,14 @@ export async function openPdf(data, name = 'This file') {
   } catch (err) {
     task.destroy().catch(() => {});
     if (err && err.name === 'PasswordException') {
-      throw new PdfOpenError(
+      const wrong = err.code === pdfjs.PasswordResponses.INCORRECT_PASSWORD;
+      const error = new PdfOpenError(
         'password',
-        `${label} is password-protected. Remove the password in another PDF program, then open it again.`,
+        wrong ? `The password for ${label} did not work.` : `${label} is password-protected. Enter its password to open it.`,
         { cause: err },
       );
+      error.wrongPassword = wrong;
+      throw error;
     }
     throw new PdfOpenError(
       'damaged',

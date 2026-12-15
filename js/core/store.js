@@ -24,6 +24,8 @@ export function createStore() {
   let dirty = false;
   // Set when unsaved measurements were thrown away (a changed document was closed).
   let lostData = false;
+  // The page each document was last showing, so coming back to a file lands where the user left it.
+  const lastPage = new Map();
 
   const findDoc = (docId) => project.documents.find((d) => d.id === docId) ?? null;
   const need = (docId) => {
@@ -61,12 +63,21 @@ export function createStore() {
     emitter.emit('selection', selection);
   }
 
-  function pageChanged(docId, kind, label) {
+  function pageChanged(docId, kind, label, pages) {
     if (docId === activeDocId) {
       if (!selectionExists(selection)) setSelection(null);
-      emitter.emit('page', { docId, kind, label });
+      emitter.emit('page', { docId, kind, label, pages });
     }
     refreshDirty();
+  }
+
+  /** Indexes of the pages that differ between two `pages` snapshots, in order. */
+  function changedPages(a, b) {
+    const out = [];
+    for (const key of Object.keys(a)) {
+      if (a[key] !== b[key] && JSON.stringify(a[key]) !== JSON.stringify(b[key])) out.push(Number(key));
+    }
+    return out.sort((x, y) => x - y);
   }
 
   function shift(docId, from, to, kind) {
@@ -76,7 +87,7 @@ export function createStore() {
     if (!entry) return false;
     h[to].push(entry);
     doc.pages = from === 'undo' ? entry.before : entry.after;
-    pageChanged(docId, kind, entry.label);
+    pageChanged(docId, kind, entry.label, changedPages(entry.before, entry.after));
     return true;
   }
 
@@ -141,7 +152,8 @@ export function createStore() {
       return r.length ? r[r.length - 1].label : null;
     },
 
-    setActive(docId, pageIndex = 0) {
+    /** Without `pageIndex`, a document opens on the page it was last showing (the first, when it is new). */
+    setActive(docId, pageIndex = docId === null ? 0 : lastPage.get(docId) ?? 0) {
       const doc = docId === null ? null : need(docId);
       if (doc && !(Number.isInteger(pageIndex) && pageIndex >= 0 && pageIndex < Math.max(doc.pageCount, 1))) {
         throw new Error(`Page ${pageIndex} is outside ${doc.name}`);
@@ -149,6 +161,7 @@ export function createStore() {
       if (docId === activeDocId && pageIndex === activePageIndex) return;
       activeDocId = docId;
       activePageIndex = doc ? pageIndex : 0;
+      if (doc) lastPage.set(doc.id, pageIndex);
       setSelection(null);
       emitter.emit('active', { docId: activeDocId, pageIndex: activePageIndex });
     },
@@ -172,20 +185,37 @@ export function createStore() {
       const wasActive = docId === activeDocId;
       project.documents.splice(index, 1);
       histories.delete(docId);
+      lastPage.delete(docId);
       // Move the active tab first so listeners of 'documents' never see an active document that is gone.
       const next = wasActive ? project.documents[index] ?? project.documents[index - 1] ?? null : null;
       const hadSelection = wasActive && selection !== null;
       if (wasActive) {
         activeDocId = next ? next.id : null;
-        activePageIndex = 0;
+        activePageIndex = next ? lastPage.get(next.id) ?? 0 : 0;
         selection = null;
       }
       emitter.emit('documents', { type: 'remove', docId });
       if (wasActive) {
         if (hadSelection) emitter.emit('selection', null);
-        emitter.emit('active', { docId: activeDocId, pageIndex: 0 });
+        emitter.emit('active', { docId: activeDocId, pageIndex: activePageIndex });
       }
       refreshDirty();
+    },
+
+    /** Moves a document to another place in the tab order. */
+    moveDocument(docId, toIndex) {
+      const doc = need(docId);
+      const from = project.documents.indexOf(doc);
+      const to = Math.max(0, Math.min(project.documents.length - 1, toIndex));
+      if (from === to) return;
+      project.documents.splice(from, 1);
+      project.documents.splice(to, 0, doc);
+      emitter.emit('documents', { type: 'move', docId });
+    },
+
+    /** True when the document has changes that were not saved (undoing back to the saved state counts as saved). */
+    hasUnsavedChanges(docId) {
+      return need(docId).pages !== histories.get(docId).savedPages;
     },
 
     /**

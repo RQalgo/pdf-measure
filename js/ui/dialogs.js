@@ -8,7 +8,7 @@
 
 /**
  * @typedef {{ value: string, label: string }} Option
- * @typedef {{ name: string, label: string, type?: 'text'|'number'|'select', value?: string|number,
+ * @typedef {{ name: string, label: string, type?: 'text'|'number'|'password'|'select', value?: string|number,
  *             options?: (string|Option)[], required?: boolean, min?: number, max?: number,
  *             unit?: string, hint?: string,
  *             validate?: (value: string|number, all: Record<string, any>) => string|null|undefined }} Field
@@ -36,7 +36,8 @@ export function validateFields(fields, raw) {
   const errors = {};
   for (const f of fields) {
     const type = f.type ?? 'text';
-    const text = String(raw[f.name] ?? '').trim();
+    // A password is taken exactly as typed: spaces can belong to it.
+    const text = type === 'password' ? String(raw[f.name] ?? '') : String(raw[f.name] ?? '').trim();
     const required = f.required ?? true;
     if (text === '') {
       if (required) errors[f.name] = `Enter a value for ${f.label.replace(/[:\s]+$/, '').toLowerCase()}.`;
@@ -99,7 +100,7 @@ export function createDialogs() {
               input.appendChild(node);
             }
           } else {
-            input = el('input', { id: fid, name: f.name, type: 'text', autocomplete: 'off' });
+            input = el('input', { id: fid, name: f.name, type: type === 'password' ? 'password' : 'text', autocomplete: 'off' });
             if (type === 'number') input.setAttribute('inputmode', 'decimal');
             input.value = f.value === undefined || f.value === null ? '' : String(f.value);
           }
