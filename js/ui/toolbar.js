@@ -6,7 +6,7 @@ import { icon } from './icons.js';
 export const TOOL_DEFS = [
   { id: 'select', label: 'Select and edit', key: 'v', icon: 'select' },
   { id: 'scale', label: 'Set scale', key: 's', icon: 'scale' },
-  { id: 'trace', label: 'Trace route', key: 'r', icon: 'trace' },
+  { id: 'trace', label: 'Trace route', key: 't', icon: 'trace' },
   { id: 'measure', label: 'Quick measure', key: 'm', icon: 'measure' },
   { id: 'fitting', label: 'Place fitting', key: 'f', icon: 'fitting' },
 ];

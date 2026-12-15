@@ -5,14 +5,18 @@ import { createStore } from './core/store.js';
 import { closePdf, openPdf, PdfOpenError } from './pdf/loader.js';
 import { createSnap } from './snap/index.js';
 import { createToolManager } from './tools/manager.js';
+import { createSelectTool } from './tools/select.js';
+import { createTraceTool } from './tools/trace.js';
 import { createDialogs } from './ui/dialogs.js';
 import { setupFileOpen } from './ui/file-open.js';
+import { createRoutesPanel } from './ui/routes-panel.js';
 import { createStatus } from './ui/status.js';
 import { createTabs } from './ui/tabs.js';
 import { createToast } from './ui/toast.js';
 import { createToolbar } from './ui/toolbar.js';
 import { createTopbar } from './ui/topbar.js';
 import { createOverlay } from './view/overlay.js';
+import { createRoutesLayer } from './view/routes-layer.js';
 import { createStage } from './view/stage.js';
 import { createViewport } from './view/viewport.js';
 
@@ -27,6 +31,7 @@ const dialogs = createDialogs();
 const overlay = createOverlay({ container: $('stage'), viewport });
 const stage = createStage({ el: $('stage'), viewport, overlay, tools });
 const status = createStatus({ store, viewport });
+const routesLayer = createRoutesLayer({ store, viewport, overlay });
 
 /** Open PDF.js documents by store document id. */
 const pdfs = new Map();
@@ -129,8 +134,12 @@ const topbar = createTopbar({ store, tools, openPicker });
 createToolbar({ container: $('toolcol'), tools });
 createTabs({ container: $('tabs'), store, onClose: closeDocument });
 
-const ctx = { store, viewport, overlay, snap, toast, dialogs, status, tools };
+const ctx = { store, viewport, overlay, snap, toast, dialogs, status, tools, routesLayer };
 tools.setContext(ctx);
+tools.register(createSelectTool());
+tools.register(createTraceTool());
+tools.use('select');
+createRoutesPanel({ container: $('panel-routes'), store, viewport });
 
 document.addEventListener('keydown', (ev) => tools.keyDown(ev));
 window.addEventListener('beforeunload', (ev) => {

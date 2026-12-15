@@ -80,9 +80,10 @@ describe('the shell', () => {
     for (const id of ['btn-save', 'btn-load', 'btn-undo', 'btn-redo']) assert.equal(byId[id].disabled, true, id);
     assert.equal(state.tools.length, 5);
     for (const tool of state.tools) {
-      assert.equal(tool.disabled, true, tool.id);
-      assert.match(tool.title, /not available yet/);
       assert.ok(tool.label, `${tool.id} has an accessible name`);
+      const built = tool.id === 'select' || tool.id === 'trace';
+      assert.equal(tool.disabled, !built, tool.id);
+      if (!built) assert.match(tool.title, /not available yet/);
     }
   });
 
@@ -104,13 +105,13 @@ describe('the shell', () => {
   test('a tool registered later switches its button on, and the button selects it', async () => {
     await t.page.evaluate(() => {
       window.__calls = [];
-      window.__app.tools.register({ id: 'select', activate: () => window.__calls.push('on'), deactivate: () => window.__calls.push('off'), key: (e) => (window.__calls.push(`key:${e.key}`), e.key === 'q') });
+      window.__app.tools.register({ id: 'scale', activate: () => window.__calls.push('on'), deactivate: () => window.__calls.push('off'), key: (e) => (window.__calls.push(`key:${e.key}`), e.key === 'q') });
     });
-    const button = t.page.locator('[data-tool="select"]');
+    const button = t.page.locator('[data-tool="scale"]');
     assert.equal(await button.isDisabled(), false);
     await button.click();
     assert.equal(await button.getAttribute('aria-pressed'), 'true');
-    assert.equal((await appState(t)).tool, 'select');
+    assert.equal((await appState(t)).tool, 'scale');
     // keys go to the tool; typing in a field does not
     await t.page.keyboard.press('q');
     await t.page.evaluate(() => {
@@ -403,13 +404,13 @@ describe('stage input and overlay', () => {
     await t.page.evaluate(() => {
       window.__events = [];
       window.__app.tools.register({
-        id: 'trace',
+        id: 'measure',
         pointerDown: (e) => window.__events.push(['down', e.page, e.screen, e.button]),
         pointerMove: (e) => window.__events.push(['move', e.page]),
         pointerUp: (e) => window.__events.push(['up', e.page]),
         doubleClick: (e) => window.__events.push(['double', e.page]),
       });
-      window.__app.tools.use('trace');
+      window.__app.tools.use('measure');
     });
     const box = await t.page.locator('#stage').boundingBox();
     const at = { x: box.x + 400, y: box.y + 250 };
@@ -448,7 +449,8 @@ describe('stage input and overlay', () => {
       }, { z: 10 });
       overlay.addLayer('bottom', () => {}, { z: 0 });
       overlay.flush();
-      const order = [...overlay.root.children].map((g) => g.dataset.layer);
+      const mine = ['bottom', 'marker', 'top'];
+      const order = [...overlay.root.children].map((g) => g.dataset.layer).filter((id) => mine.includes(id));
       const at = () => { const c = overlay.root.querySelector('[data-layer=marker] circle'); return [Number(c.getAttribute('cx')), Number(c.getAttribute('cy'))]; };
       const before = at();
       viewport.zoomAt({ x: 300, y: 200 }, 2);
@@ -456,7 +458,7 @@ describe('stage input and overlay', () => {
       const after = at();
       const expected = viewport.toScreen(pt);
       overlay.removeLayer('marker');
-      return { order, before, after, expected: [expected.x, expected.y], ids: overlay.layerIds(), size: [overlay.root.getAttribute('width'), overlay.root.getAttribute('height')] };
+      return { order, before, after, expected: [expected.x, expected.y], ids: overlay.layerIds().filter((id) => mine.includes(id)), size: [overlay.root.getAttribute('width'), overlay.root.getAttribute('height')] };
     });
     assert.deepEqual(result.order, ['bottom', 'marker', 'top']);
     assert.notDeepEqual(result.before, result.after);

@@ -1,0 +1,348 @@
+// Select tool (the default): hover and click routes, then edit the selected one by its handles.
+//
+// A selected route shows a handle on every corner and a smaller one in the middle of every segment.
+// Drag a corner to move it, drag a middle handle to add a corner there, Delete or Alt+click removes a corner,
+// Delete on a selected route removes the route, double-click an end to carry on tracing from it.
+// A drag is previewed live and committed once, as one undo step. Shift locks the angle and snapping works like in trace.
+
+import { constrain } from '../core/constrain.js';
+import { distance, distanceToSegment } from '../core/geometry.js';
+import { createId } from '../core/model.js';
+import { insertPoint, movePoint, removePoint } from '../core/route-edit.js';
+import { svg } from '../view/overlay.js';
+
+const SNAP_RADIUS_PX = 10; // the same radius the tool manager uses for `e.snap`
+const CORNER_HIT_PX = 10;
+const MID_HIT_PX = 9;
+const ROUTE_HIT_PX = 8;
+const DRAG_START_PX = 3;
+const MIN_SEGMENT_FOR_MID_PX = 30;
+
+const HINTS = {
+  none: 'Click a route to select it. Press T to trace a new one.',
+  route: 'Drag a corner to move it, or drag a + to add one. Delete removes the route. Double-click an end to carry on tracing.',
+  point: 'Drag to move the corner. Delete removes it. Alt+click on any corner removes it. Double-click an end to carry on tracing.',
+  drag: 'Release to place it. Hold Shift to lock the angle. Esc cancels.',
+};
+
+export function createSelectTool() {
+  let ctx = null;
+  let stageEl = null;
+  /** Active gesture on a handle: { kind, routeId, pointId|index, start, dragging, route (the preview), snapped } */
+  let press = null;
+  /** The handle under the pointer: { kind: 'corner'|'mid', routeId, pointId|index } or null. */
+  let hoverHandle = null;
+  let cleanups = [];
+
+  const page = () => ctx.store.activePage();
+  const selectedRoute = () => {
+    const sel = ctx.store.selection;
+    if (!sel || sel.type === 'measure') return null;
+    const id = sel.type === 'route' ? sel.id : sel.routeId;
+    return page()?.routes.find((r) => r.id === id) ?? null;
+  };
+
+  /** The route as it should look right now: the drag preview when there is one. */
+  const shown = (route) => (press?.route && press.route.id === route.id ? press.route : route);
+
+  /** Handles of a route in screen space. */
+  function handlesOf(route) {
+    const pts = route.points.map((p) => ctx.viewport.toScreen(p));
+    const corners = route.points.map((p, i) => ({ id: p.id, index: i, pt: pts[i] }));
+    const mids = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      if (distance(pts[i], pts[i + 1]) < MIN_SEGMENT_FOR_MID_PX) continue;
+      mids.push({ index: i, pt: { x: (pts[i].x + pts[i + 1].x) / 2, y: (pts[i].y + pts[i + 1].y) / 2 } });
+    }
+    return { pts, corners, mids };
+  }
+
+  /** What is under a screen point: a handle of the selected route, else the nearest route line, else nothing. */
+  function hitTest(screen) {
+    const current = page();
+    if (!current) return null;
+    const selected = selectedRoute();
+    if (selected) {
+      const { corners, mids } = handlesOf(shown(selected));
+      let best = null;
+      for (const c of corners) {
+        const d = distance(screen, c.pt);
+        if (d <= CORNER_HIT_PX && (!best || d < best.d)) best = { d, hit: { kind: 'corner', routeId: selected.id, pointId: c.id, index: c.index } };
+      }
+      if (best) return best.hit;
+      for (const m of mids) {
+        const d = distance(screen, m.pt);
+        if (d <= MID_HIT_PX && (!best || d < best.d)) best = { d, hit: { kind: 'mid', routeId: selected.id, index: m.index } };
+      }
+      if (best) return best.hit;
+    }
+    // The nearest route line wins; the selected route gets a small edge, and so do routes drawn later (on top).
+    let nearest = null;
+    current.routes.forEach((route, order) => {
+      const pts = route.points.map((p) => ctx.viewport.toScreen(p));
+      let d = Infinity;
+      for (let i = 0; i < pts.length - 1; i++) d = Math.min(d, distanceToSegment(screen, pts[i], pts[i + 1]));
+      if (d > ROUTE_HIT_PX) return;
+      const score = d - (route.id === selected?.id ? 1.5 : 0) - order * 0.001;
+      if (!nearest || score < nearest.score) nearest = { score, routeId: route.id };
+    });
+    return nearest ? { kind: 'route', routeId: nearest.routeId } : null;
+  }
+
+  function setHover(hit) {
+    ctx.routesLayer.setHover(hit ? hit.routeId : null);
+    const handle = hit && hit.kind !== 'route' ? hit : null;
+    const same = (a, b) => (!a && !b) || (a && b && a.kind === b.kind && a.pointId === b.pointId && a.index === b.index);
+    if (!same(handle, hoverHandle)) {
+      hoverHandle = handle;
+      ctx.overlay.invalidate('handles');
+    }
+    stageEl.style.cursor = !hit ? 'default' : hit.kind === 'route' ? 'pointer' : 'move';
+  }
+
+  function hint() {
+    const sel = ctx.store.selection;
+    ctx.status.hint(press?.dragging ? HINTS.drag : sel?.type === 'point' ? HINTS.point : sel?.type === 'route' ? HINTS.route : HINTS.none);
+  }
+
+  /** Changes one route of the active page as a single undo step. */
+  function editRoute(label, routeId, fn) {
+    const { store } = ctx;
+    return store.commit(store.activeDocId, label, (doc) => {
+      const routes = doc.pages[store.activePageIndex].routes;
+      const i = routes.findIndex((r) => r.id === routeId);
+      if (i >= 0) routes[i] = fn(routes[i]);
+    });
+  }
+
+  function deleteCorner(routeId, pointId) {
+    const route = page().routes.find((r) => r.id === routeId);
+    if (!route) return;
+    if (route.points.length <= 2) {
+      ctx.toast.info('A route needs at least two points. To remove it, select the route and press Delete.');
+      return;
+    }
+    const before = route.markers.length;
+    editRoute('Delete corner', routeId, (r) => removePoint(r, pointId));
+    const lost = before - (page().routes.find((r) => r.id === routeId)?.markers.length ?? before);
+    if (lost > 0) ctx.toast.info(`${lost === 1 ? 'A marker was' : `${lost} markers were`} removed with that end of the route.`);
+    ctx.store.setSelection({ type: 'route', id: routeId });
+  }
+
+  function deleteRoute(routeId) {
+    const { store } = ctx;
+    store.commit(store.activeDocId, 'Delete route', (doc) => {
+      const p = doc.pages[store.activePageIndex];
+      p.routes = p.routes.filter((r) => r.id !== routeId);
+    });
+  }
+
+  function endOf(route, pointId) {
+    if (route.points[0].id === pointId) return 'start';
+    if (route.points.at(-1).id === pointId) return 'end';
+    return null;
+  }
+
+  // ---------------------------------------------------------------- dragging
+
+  function dragTarget(e) {
+    const route = page().routes.find((r) => r.id === press.routeId);
+    const pts = route.points;
+    const i = press.index;
+    // Shift locks relative to the neighbouring corner, the one before when there is one.
+    let from;
+    let prev;
+    if (press.kind === 'corner') {
+      from = pts[i - 1] ?? pts[i + 1];
+      prev = i - 1 >= 0 ? pts[i - 2] ?? null : pts[i + 2] ?? null;
+    } else {
+      from = pts[i];
+      prev = pts[i - 1] ?? null;
+    }
+    const radiusPt = SNAP_RADIUS_PX / ctx.viewport.scale;
+    return constrain({
+      from, prev, cursor: ctx.viewport.toPage(e.screen), hit: e.snap, shift: e.shift,
+      query: (pt) => ctx.snap.query(pt, radiusPt, { enabled: true }), radiusPt,
+    });
+  }
+
+  function updateDrag(e) {
+    const target = dragTarget(e);
+    const route = page().routes.find((r) => r.id === press.routeId);
+    press.target = target;
+    press.route = press.kind === 'corner'
+      ? movePoint(route, press.pointId, target)
+      : insertPoint(route, press.index, target, press.newId);
+    ctx.routesLayer.setPreview(press.route);
+    ctx.overlay.invalidate('handles');
+  }
+
+  function endPress() {
+    press = null;
+    ctx.routesLayer.setPreview(null);
+    ctx.overlay.invalidate('handles');
+    hint();
+  }
+
+  // ---------------------------------------------------------------- drawing the handles
+
+  function draw(g) {
+    const route = selectedRoute();
+    if (!route) return;
+    const sel = ctx.store.selection;
+    const { corners, mids } = handlesOf(shown(route));
+    const color = route.color;
+    const hovered = (kind, key) => hoverHandle && hoverHandle.kind === kind && (kind === 'corner' ? hoverHandle.pointId === key : hoverHandle.index === key);
+    for (const m of mids) {
+      const hot = hovered('mid', m.index) || (press?.kind === 'mid' && press.index === m.index);
+      svg('circle', { cx: m.pt.x, cy: m.pt.y, r: hot ? 6 : 4.5, fill: hot ? color : '#ffffff', 'fill-opacity': hot ? 1 : 0.85, stroke: '#1b1f24', 'stroke-width': 1.2 }, g);
+      if (!hot) {
+        svg('path', { d: `M${m.pt.x - 2.5} ${m.pt.y}h5M${m.pt.x} ${m.pt.y - 2.5}v5`, stroke: '#1b1f24', 'stroke-width': 1.2, fill: 'none' }, g);
+      }
+    }
+    corners.forEach((c, i) => {
+      const isEnd = i === 0 || i === corners.length - 1;
+      const picked = sel?.type === 'point' && sel.id === c.id;
+      const hot = hovered('corner', c.id) || (press?.kind === 'corner' && press.pointId === c.id);
+      const attrs = { fill: picked || hot ? color : '#ffffff', stroke: '#1b1f24', 'stroke-width': picked ? 2.4 : 1.6 };
+      if (isEnd) {
+        const r = picked || hot ? 7 : 6;
+        svg('rect', { x: c.pt.x - r, y: c.pt.y - r, width: r * 2, height: r * 2, rx: 2, ...attrs }, g);
+      } else {
+        svg('circle', { cx: c.pt.x, cy: c.pt.y, r: picked || hot ? 6.5 : 5.5, ...attrs }, g);
+      }
+    });
+    if (press?.dragging && press.target?.snapped) {
+      const p = ctx.viewport.toScreen(press.target);
+      svg('rect', { x: p.x - 8, y: p.y - 8, width: 16, height: 16, fill: 'none', stroke: '#ffffff', 'stroke-width': 4 }, g);
+      svg('rect', { x: p.x - 8, y: p.y - 8, width: 16, height: 16, fill: 'none', stroke: '#111827', 'stroke-width': 1.6 }, g);
+    }
+  }
+
+  // ---------------------------------------------------------------- tool interface
+
+  return {
+    id: 'select',
+    cursor: 'default',
+    snaps: true,
+
+    activate(context) {
+      ctx = context;
+      stageEl = ctx.overlay.root.parentElement;
+      stageEl.style.cursor = 'default';
+      ctx.overlay.addLayer('handles', draw, { z: 20 });
+      const leave = () => {
+        if (!press) setHover(null);
+      };
+      stageEl.addEventListener('pointerleave', leave);
+      cleanups.push(() => stageEl.removeEventListener('pointerleave', leave));
+      cleanups.push(ctx.store.on('selection', hint));
+      cleanups.push(ctx.store.on('active', () => {
+        press = null;
+        ctx.routesLayer.setPreview(null);
+        setHover(null);
+      }));
+      hint();
+    },
+
+    deactivate() {
+      press = null;
+      hoverHandle = null;
+      ctx.routesLayer.setPreview(null);
+      ctx.routesLayer.setHover(null);
+      for (const fn of cleanups) fn();
+      cleanups = [];
+      ctx.overlay.removeLayer('handles');
+      stageEl.style.cursor = '';
+      ctx.status.hint('');
+    },
+
+    pointerDown(e) {
+      if (e.button !== 0) return;
+      const { store } = ctx;
+      const hit = hitTest(e.screen);
+      if (!hit) {
+        store.setSelection(null);
+        return;
+      }
+      if (hit.kind === 'route') {
+        store.setSelection({ type: 'route', id: hit.routeId });
+        setHover(hit);
+        return;
+      }
+      if (hit.kind === 'corner' && e.alt) {
+        deleteCorner(hit.routeId, hit.pointId);
+        return;
+      }
+      press = { ...hit, start: e.screen, dragging: false, newId: createId('p'), route: null, target: null };
+    },
+
+    pointerMove(e) {
+      if (!press) {
+        setHover(hitTest(e.screen));
+        return;
+      }
+      if (!press.dragging && distance(press.start, e.screen) < DRAG_START_PX) return;
+      if (!press.dragging) {
+        press.dragging = true;
+        hint();
+      }
+      updateDrag(e);
+    },
+
+    pointerUp(e) {
+      if (!press) return;
+      const done = press;
+      const { store } = ctx;
+      if (done.dragging) updateDrag(e);
+      endPress();
+      if (!done.dragging) {
+        if (done.kind === 'corner') store.setSelection({ type: 'point', id: done.pointId, routeId: done.routeId });
+        return;
+      }
+      const target = { x: done.target.x, y: done.target.y };
+      if (done.kind === 'corner') {
+        editRoute('Move corner', done.routeId, (r) => movePoint(r, done.pointId, target));
+        store.setSelection({ type: 'point', id: done.pointId, routeId: done.routeId });
+      } else {
+        editRoute('Insert corner', done.routeId, (r) => insertPoint(r, done.index, target, done.newId));
+        store.setSelection({ type: 'point', id: done.newId, routeId: done.routeId });
+      }
+      setHover(hitTest(e.screen));
+    },
+
+    pointerCancel() {
+      if (press) endPress();
+    },
+
+    doubleClick(e) {
+      const hit = hitTest(e.screen);
+      if (!hit || hit.kind !== 'corner' || !ctx.tools.has('trace')) return;
+      const route = page().routes.find((r) => r.id === hit.routeId);
+      const side = route && endOf(route, hit.pointId);
+      if (!side) return;
+      ctx.tools.use('trace');
+      ctx.tools.active.continueRoute(route.id, side);
+    },
+
+    key(e) {
+      const sel = ctx.store.selection;
+      if (e.key === 'Escape') {
+        if (press) {
+          endPress();
+          return true;
+        }
+        if (sel?.type === 'point') ctx.store.setSelection({ type: 'route', id: sel.routeId });
+        else if (sel) ctx.store.setSelection(null);
+        else return false;
+        return true;
+      }
+      if (e.key !== 'Delete' && e.key !== 'Backspace') return false;
+      if (press || !sel) return false;
+      if (sel.type === 'point') deleteCorner(sel.routeId, sel.id);
+      else if (sel.type === 'route') deleteRoute(sel.id);
+      else return false;
+      return true;
+    },
+  };
+}

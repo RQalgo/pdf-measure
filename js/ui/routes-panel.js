@@ -1,0 +1,219 @@
+// The Routes section of the side panel: one row per route on the active page.
+// A row has a colour swatch (click to change), the name (double-click or pencil to rename), the length and a delete
+// button. Clicking a row selects the route on the drawing; double-clicking it zooms to the route. Each row also has an
+// empty `.route-fittings` block (data-slot="fittings") where the fitting counts go.
+
+import { boundingBox } from '../core/geometry.js';
+import { PALETTE, PALETTE_NAMES } from '../core/palette.js';
+import { lengthText } from '../core/route-text.js';
+import { routeSummary } from '../core/totals.js';
+import { icon } from './icons.js';
+
+const ZOOM_PADDING = 0.15; // of the route's longer side, and never less than 20 points
+
+/**
+ * @param {{ container: HTMLElement,
+ *           store: ReturnType<typeof import('../core/store.js').createStore>,
+ *           viewport: ReturnType<typeof import('../view/viewport.js').createViewport> }} deps
+ */
+export function createRoutesPanel({ container, store, viewport }) {
+  /** @type {HTMLElement|null} */
+  let list = null;
+  let editing = false; // a name is being typed; leave the list alone until it is done
+  let stale = false;
+  let closePopover = null;
+
+  const button = (className, label, iconName) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = className;
+    b.setAttribute('aria-label', label);
+    b.title = label;
+    if (iconName) b.appendChild(icon(iconName));
+    return b;
+  };
+
+  function editRoute(label, routeId, change) {
+    store.commit(store.activeDocId, label, (doc) => {
+      const route = doc.pages[store.activePageIndex].routes.find((r) => r.id === routeId);
+      if (route) change(route);
+    });
+  }
+
+  function zoomTo(route) {
+    const box = boundingBox(route.points);
+    if (!box) return;
+    const pad = Math.max(20, Math.max(box.width, box.height) * ZOOM_PADDING);
+    viewport.fitRect({ x: box.minX - pad, y: box.minY - pad, width: box.width + 2 * pad, height: box.height + 2 * pad });
+  }
+
+  function openColours(route, anchor) {
+    closePopover?.();
+    const pop = document.createElement('div');
+    pop.className = 'colour-pop';
+    pop.setAttribute('role', 'menu');
+    pop.setAttribute('aria-label', 'Route colour');
+    PALETTE.forEach((color, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'colour-choice';
+      b.setAttribute('role', 'menuitem');
+      b.setAttribute('aria-label', PALETTE_NAMES[i]);
+      b.title = PALETTE_NAMES[i];
+      b.style.background = color;
+      b.setAttribute('aria-current', String(route.color.toLowerCase() === color));
+      b.addEventListener('click', () => {
+        closePopover();
+        editRoute('Change route colour', route.id, (r) => { r.color = color; });
+      });
+      pop.appendChild(b);
+    });
+    const rect = anchor.getBoundingClientRect();
+    pop.style.left = `${rect.left}px`;
+    pop.style.top = `${rect.bottom + 4}px`;
+    document.body.appendChild(pop);
+    const onDown = (ev) => {
+      if (!pop.contains(ev.target)) closePopover();
+    };
+    const onKey = (ev) => {
+      if (ev.key === 'Escape') {
+        ev.stopPropagation();
+        closePopover();
+        anchor.focus();
+      }
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('keydown', onKey, true);
+    closePopover = () => {
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('keydown', onKey, true);
+      pop.remove();
+      closePopover = null;
+    };
+    pop.firstElementChild.focus();
+  }
+
+  function rename(route, nameEl) {
+    const input = document.createElement('input');
+    input.className = 'route-name-input';
+    input.value = route.name;
+    input.setAttribute('aria-label', 'Route name');
+    editing = true;
+    let done = false;
+    const finish = (save) => {
+      if (done) return;
+      done = true;
+      editing = false;
+      const name = input.value.trim();
+      if (save && name && name !== route.name) editRoute('Rename route', route.id, (r) => { r.name = name; });
+      if (stale) render();
+      else input.replaceWith(nameEl);
+    };
+    input.addEventListener('keydown', (ev) => {
+      ev.stopPropagation();
+      if (ev.key === 'Enter') finish(true);
+      else if (ev.key === 'Escape') finish(false);
+    });
+    input.addEventListener('blur', () => finish(true));
+    nameEl.replaceWith(input);
+    input.focus();
+    input.select();
+  }
+
+  function row(page, route) {
+    const li = document.createElement('li');
+    li.className = 'route-row';
+    li.dataset.routeId = route.id;
+    li.tabIndex = 0;
+
+    const main = document.createElement('div');
+    main.className = 'route-main';
+    const swatch = button('route-swatch', `Change colour of ${route.name}`);
+    swatch.style.background = route.color;
+    swatch.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      openColours(route, swatch);
+    });
+    const name = document.createElement('span');
+    name.className = 'route-name';
+    name.textContent = route.name;
+    name.title = route.name;
+    const pencil = button('route-action', `Rename ${route.name}`, 'pencil');
+    pencil.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      rename(route, name);
+    });
+    const summary = routeSummary(page, route);
+    const length = document.createElement('span');
+    length.className = 'route-length';
+    length.textContent = lengthText(summary, { compact: true });
+    length.title = summary.metres == null ? 'Length on paper. This route has no scale yet.' : 'Real length';
+    const trash = button('route-action route-delete', `Delete ${route.name}`, 'trash');
+    trash.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      store.commit(store.activeDocId, 'Delete route', (doc) => {
+        const p = doc.pages[store.activePageIndex];
+        p.routes = p.routes.filter((r) => r.id !== route.id);
+      });
+    });
+    main.append(swatch, name, pencil, length, trash);
+
+    const fittings = document.createElement('div');
+    fittings.className = 'route-fittings';
+    fittings.dataset.slot = 'fittings';
+    li.append(main, fittings);
+
+    const select = () => store.setSelection({ type: 'route', id: route.id });
+    li.addEventListener('click', select);
+    li.addEventListener('keydown', (ev) => {
+      if (ev.target === li && (ev.key === 'Enter' || ev.key === ' ')) {
+        ev.preventDefault();
+        select();
+      }
+    });
+    li.addEventListener('dblclick', (ev) => {
+      if (ev.target.closest('button, input')) return;
+      if (ev.target === name) rename(route, name);
+      else zoomTo(route);
+    });
+    return li;
+  }
+
+  function markSelected() {
+    const sel = store.selection;
+    const id = sel && sel.type !== 'measure' ? (sel.type === 'route' ? sel.id : sel.routeId) : null;
+    if (!list) return;
+    for (const li of list.children) {
+      const on = li.dataset.routeId === id;
+      li.classList.toggle('selected', on);
+      li.setAttribute('aria-current', String(on));
+      if (on && !editing) li.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  function render() {
+    if (editing) {
+      stale = true;
+      return;
+    }
+    stale = false;
+    closePopover?.();
+    const page = store.activePage();
+    const routes = page ? page.routes : [];
+    list?.remove();
+    list = null;
+    if (routes.length) {
+      list = document.createElement('ul');
+      list.className = 'route-list';
+      list.setAttribute('aria-label', 'Routes on this page');
+      for (const route of routes) list.appendChild(row(page, route));
+      container.prepend(list);
+    }
+    markSelected();
+  }
+
+  for (const event of ['page', 'active', 'documents']) store.on(event, render);
+  store.on('selection', markSelected);
+  render();
+  return { render };
+}
