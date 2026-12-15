@@ -1,0 +1,157 @@
+# Architecture and module contracts
+
+Modules are built by different people in parallel. **These names and shapes are fixed.** If one has to
+change, change this file in the same pull request and say so in the description.
+
+## Ground rules
+
+- Plain ES modules, JSDoc types, no framework, no bundler, no CDN, no runtime dependency except `vendor/pdfjs`.
+- The app must run from any static folder (GitHub Pages serves it at `/pdf-measure/`), so **all paths are relative**.
+- Target: current Chrome, Edge and Firefox on a desktop with a mouse.
+- Never assume a paper size, orientation, page origin, line colour, weight, layer name or printed scale.
+- Never commit a PDF. Tests generate their own.
+- Never use `innerHTML` with file names, PDF text or loaded data. Use `textContent`.
+- User-facing text is plain, short English, sentence case. Errors say what happened and what to do.
+
+## Layout
+
+```
+index.html            shell markup only
+css/app.css           all styles, CSS variables at the top
+js/main.js            creates everything and wires it together
+js/core/model.js      factories and validation for the data model
+js/core/store.js      state, commits, undo/redo, events
+js/core/geometry.js   pure maths
+js/core/scale.js      pure scale maths
+js/core/bends.js      pure elbow detection
+js/core/format.js     number and unit formatting
+js/core/project.js    save file: serialise, parse, match
+js/pdf/loader.js      open a PDF, fingerprint it
+js/pdf/renderer.js    draw a page region to a canvas
+js/pdf/lines.js       get line segments out of a page
+js/snap/index.js      spatial index and snap queries
+js/view/viewport.js   zoom/pan state, screen <-> page conversion
+js/view/stage.js      canvases and pointer handling
+js/view/overlay.js    SVG overlay with named layers
+js/tools/manager.js   active tool, event routing
+js/tools/*.js         trace, select, scale, measure, fitting
+js/ui/*.js            tabs, toolbar, panels, dialogs, status bar, toasts
+tests/unit/*.test.mjs       `node --test`, pure modules
+tests/e2e/*.test.mjs        Playwright, real browser
+tests/fixtures/make.mjs     generates every test PDF into tests/fixtures/out (git-ignored)
+vendor/pdfjs/         legacy build, worker, cmaps, standard fonts, wasm, iccs, LICENSE, VERSION
+```
+
+## Coordinates
+
+**Page space** is the only stored coordinate system: PDF points (1/72 in), origin at the top left of the
+page as displayed, y down, after the page's own rotation, crop box and UserUnit. It equals
+`page.getViewport({scale: 1})` in PDF.js. A page whose media box starts at negative numbers still
+has its top-left corner at (0, 0).
+
+`paper mm = points * 25.4 / 72` and `real metres = paper mm * N / 1000` for scale 1:N.
+
+Screen space is CSS pixels relative to the stage's top-left corner. Only `view/` converts between them.
+
+## Data model (`core/model.js`)
+
+```js
+Project  = { documents: Doc[] }
+Doc      = { id, name, byteLength, fingerprint, pageCount, pages: { [pageIndex]: PageData } }
+PageData = { width, height,              // points, page space
+             scales: Scale[], activeScaleId: string|null,
+             routes: Route[], measures: Measure[] }
+Scale    = { id, name, n,                // n = N in 1:N, any positive number
+             method: 'reference'|'ratio'|'factor',
+             ref: { a:Pt, b:Pt, lengthMm }|null }
+Route    = { id, name, color, scaleId: string|null,
+             points: RoutePt[],          // at least 2 once finished
+             bends: { [pointId]: '90'|'45'|'none' },   // user corrections only
+             markers: Marker[] }
+RoutePt  = { id, x, y }
+Marker   = { id, kind: 'tee'|'valve', pointId, t } // on the segment that starts at pointId, 0 <= t <= 1
+Measure  = { id, scaleId: string|null, a: Pt, b: Pt }
+Pt       = { x, y }
+```
+
+- All of it is JSON-safe. Nothing derived is stored: lengths and elbow counts are always computed.
+- A route or measure takes the page's `activeScaleId` when created. With no scale yet it gets `null` and
+  shows paper millimetres. When the page gets its **first** scale, every `null` on that page is set to it.
+- Deleting a scale that is in use is refused with an explanation.
+- `fingerprint` is the SHA-256 hex of the file bytes.
+
+## Store (`core/store.js`)
+
+```js
+const store = createStore()
+store.project                           // read-only by convention
+store.activeDocId, store.activePageIndex
+store.activePage()                      // PageData or null
+store.selection                         // { type:'route'|'measure'|'marker'|'point', id, routeId? } | null
+store.commit(docId, label, fn)          // fn(doc) mutates a draft; makes one undo step for that document
+store.undo() / store.redo()             // act on the active document's own history
+store.canUndo() / store.canRedo()
+store.setActive(docId, pageIndex)
+store.setSelection(sel)
+store.addDocument(doc) / store.removeDocument(docId)
+store.replaceDocumentData(docId, pages) // used when loading a save file
+store.dirty / store.markSaved()
+store.on(event, cb) -> unsubscribe
+```
+
+Events: `documents`, `active`, `page` (data of the active page changed), `selection`, `dirty`.
+All changes to measured data go through `commit`. Live previews while dragging stay inside the tool and
+are committed once on release.
+
+## Viewport (`view/viewport.js`)
+
+```js
+viewport.scale                  // CSS pixels per point
+viewport.toScreen(pt) / viewport.toPage(pt)
+viewport.zoomAt(screenPt, factor) / viewport.panBy(dx, dy) / viewport.fit() / viewport.fitRect(rect)
+viewport.on('change', cb)
+```
+
+## Stage and rendering
+
+- While zooming or panning, cached pictures are moved and stretched with CSS so movement never waits on PDF.js.
+  When movement settles, a sharp picture of the visible area plus a margin replaces them.
+- A superseded render is cancelled. Canvas sizes stay within browser limits at any zoom and pixel ratio.
+- Wheel zooms at the cursor. Middle-drag or Space+drag pans in every tool.
+
+## Overlay (`view/overlay.js`)
+
+```js
+overlay.addLayer(id, draw, { z })  // draw(gElement, viewport) is called on viewport or data change
+overlay.invalidate(id?)
+```
+
+SVG, positioned in screen space, so line widths and handles stay the same size at any zoom.
+
+## Tools (`tools/manager.js`)
+
+```js
+Tool = { id, cursor, activate(ctx), deactivate(), pointerDown(e), pointerMove(e), pointerUp(e), doubleClick(e), key(e) -> handled }
+e    = { page: Pt, screen: Pt, snap: SnapHit|null, shift, ctrl, alt, button, original }
+ctx  = { store, viewport, overlay, snap, toast, dialogs, status, tools }
+tools.register(tool) / tools.use(id) / tools.active
+```
+
+Handlers are optional. Keyboard shortcuts never fire while the user types in a field.
+
+## Snapping (`snap/index.js`)
+
+```js
+SnapHit = { x, y, kind: 'end'|'cross'|'mid'|'line' }   // 'mid' = midline between two parallel lines
+snap.query(pagePt, radiusPt, { enabled }) -> SnapHit|null
+snap.status  // 'loading' | 'ready' | 'none'  (none = no usable lines, for example a scan)
+```
+
+Line extraction: `lines.extract(page) -> Promise<Float32Array>` holding `x1,y1,x2,y2` per segment in page space.
+The same data is meant to feed automatic tracing later.
+
+## Tests
+
+`npm test` runs everything. `npm run test:unit` and `npm run test:e2e` run the parts. End-to-end tests use
+the Chromium at `PW_CHROMIUM` if that variable is set. `window.__app` exposes `{ store, viewport, tools, snap, stage }`
+for tests.

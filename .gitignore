@@ -1,0 +1,7 @@
+# Real drawings must never reach this public repo. Test PDFs are generated, not stored.
+*.pdf
+*.PDF
+*.pdf-measure.txt
+node_modules/
+tests/fixtures/out/
+test-results/
