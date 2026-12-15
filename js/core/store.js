@@ -171,12 +171,21 @@ export function createStore() {
       const doc = need(docId);
       const index = project.documents.indexOf(doc);
       if (hasData(doc) && doc.pages !== histories.get(docId).savedPages) lostData = true;
+      const wasActive = docId === activeDocId;
       project.documents.splice(index, 1);
       histories.delete(docId);
+      // Move the active tab first so listeners of 'documents' never see an active document that is gone.
+      const next = wasActive ? project.documents[index] ?? project.documents[index - 1] ?? null : null;
+      const hadSelection = wasActive && selection !== null;
+      if (wasActive) {
+        activeDocId = next ? next.id : null;
+        activePageIndex = 0;
+        selection = null;
+      }
       emitter.emit('documents', { type: 'remove', docId });
-      if (docId === activeDocId) {
-        const next = project.documents[index] ?? project.documents[index - 1] ?? null;
-        store.setActive(next ? next.id : null, 0);
+      if (wasActive) {
+        if (hadSelection) emitter.emit('selection', null);
+        emitter.emit('active', { docId: activeDocId, pageIndex: 0 });
       }
       refreshDirty();
     },

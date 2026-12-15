@@ -19,7 +19,9 @@ change, change this file in the same pull request and say so in the description.
 index.html            shell markup only
 css/app.css           all styles, CSS variables at the top
 js/main.js            creates everything and wires it together
+js/core/emitter.js    tiny event emitter used by the store, viewport and tool manager
 js/core/model.js      factories and validation for the data model
+js/core/sha256.js     SHA-256 hex, platform implementation with a pure fallback
 js/core/store.js      state, commits, undo/redo, events
 js/core/geometry.js   pure maths
 js/core/scale.js      pure scale maths
@@ -35,10 +37,13 @@ js/view/stage.js      canvases and pointer handling
 js/view/overlay.js    SVG overlay with named layers
 js/tools/manager.js   active tool, event routing
 js/tools/*.js         trace, select, scale, measure, fitting
-js/ui/*.js            tabs, toolbar, panels, dialogs, status bar, toasts
+js/ui/*.js            tabs, topbar, toolbar, panels, dialogs, status bar, toasts, file open
 tests/unit/*.test.mjs       `node --test`, pure modules
 tests/e2e/*.test.mjs        Playwright, real browser
 tests/fixtures/make.mjs     generates every test PDF into tests/fixtures/out (git-ignored)
+tests/fixtures/manifest.mjs what is in each test PDF: page sizes, known points, routes, true lengths
+tests/e2e/helpers.mjs       shared end-to-end helpers: launchApp, openFixtures, appState, samplePage
+tests/serve.mjs             static server for development and tests (`npm run serve`)
 vendor/pdfjs/         legacy build, worker, cmaps, standard fonts, wasm, iccs, LICENSE, VERSION
 ```
 
@@ -155,3 +160,33 @@ The same data is meant to feed automatic tracing later.
 `npm test` runs everything. `npm run test:unit` and `npm run test:e2e` run the parts. End-to-end tests use
 the Chromium at `PW_CHROMIUM` if that variable is set. `window.__app` exposes `{ store, viewport, tools, snap, stage }`
 for tests.
+
+## Added in Task 1
+
+Things the foundation provides beyond the contracts above. Later tasks may rely on them.
+
+- `model.js`: `createId`, `createDoc({ name, byteLength, fingerprint, pageSizes })` (gives every page an empty
+  `PageData`), `createPageData`, `createScale`, `createRoute`, `createRoutePt`, `createMarker`, `createMeasure`,
+  `applyFirstScale(page, scaleId)` (call it on a commit draft after pushing the scale; it only acts when that is the
+  page's only scale) and `validatePage(page, where)` / `validateProject(project)`, which return `{ ok, errors }` and
+  never throw. A stored route needs at least two points.
+- `store.js`: also `activeDoc()`, `getDoc(id)`, `undoLabel()`, `redoLabel()`. History is per document and holds
+  `doc.pages` snapshots (200 steps). `dirty` is true while any document's pages differ from the last `markSaved()`,
+  so undoing back to the saved state is clean again. `replaceDocumentData` clears that document's history and marks
+  the project dirty; call `markSaved()` after loading a file. Closing a changed document leaves the project dirty.
+- `viewport.js`: also `setStageSize(w, h)`, `setPage(w, h)`, `visibleRect()`, `minScale`, `maxScale`, `fitScale`,
+  `isFitted`. Zoom limits are 0.25 times the fitted scale up to 64 times it, never below 16 and never above 128 CSS
+  pixels per point. `zoomAt` and `panBy` return whether anything changed.
+- `tools/manager.js`: `setContext(ctx)`, `has(id)`, `addShortcut('ctrl+z', fn)`, `keyDown(event)`; `on('change')` and
+  `on('register')`. The tool column enables a button when a tool with the matching id (`select`, `scale`, `trace`,
+  `measure`, `fitting`) is registered, so registering is all a tool has to do.
+- `pdf/loader.js`: `openPdf(bytes, name)` returns `{ pdf, fingerprint, byteLength, pageCount, pageSizes }` or throws
+  `PdfOpenError` with `code` `empty`, `not-pdf`, `password` or `damaged` and a message ready to show. `closePdf(pdf)`.
+- `ui/`: `toast.info/success/error(text)`; `dialogs.prompt({ title, message, fields, okLabel })`,
+  `dialogs.confirm(...)`, `dialogs.alert(...)`; `topbar.enableAction('save' | 'load', { run, title })`;
+  `status.hint(text)`. Panel sections are `#panel-scale`, `#panel-routes` and `#panel-measurements`; a task fills
+  its own container and nothing else.
+- `window.__app` also has `overlay`, `dialogs`, `toast`, `status`, `topbar`, `openFiles(files)`, `pdfPage(index)` and
+  `whenIdle()`.
+- PDF.js is configured with `cMapUrl`, `standardFontDataUrl`, `wasmUrl` and `iccUrl`, all inside `vendor/pdfjs`.
+  The scripting sandbox is not used, so its `quickjs` files are left out of the copy.

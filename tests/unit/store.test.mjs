@@ -283,3 +283,15 @@ test('history is capped', () => {
   while (store.undo()) steps += 1;
   assert.equal(steps, 200);
 });
+
+test('listeners of "documents" see a consistent store when the active document is closed', () => {
+  const { store, doc } = setup();
+  const b = mkDoc('b.pdf', 1, 'b');
+  store.addDocument(b);
+  const seen = [];
+  store.on('documents', () => seen.push([store.activeDocId, store.canUndo(), store.activePage() !== null]));
+  store.removeDocument(doc.id);
+  assert.deepEqual(seen, [[b.id, false, true]]);
+  store.removeDocument(b.id);
+  assert.deepEqual(seen[1], [null, false, false]);
+});
