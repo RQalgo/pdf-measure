@@ -29,14 +29,14 @@ agent, then squash-merged to `main` and the branch deleted.
 
 | # | Task | Needs | Status |
 |---|---|---|---|
-| 0 | Plan and architecture documents | - | Done |
-| 1 | App shell, shared data model, PDF.js, generated test drawings, test setup | 0 | |
-| 2 | Drawing viewer: sharp rendering, zoom and pan | 1 | |
-| 3 | Length, scale and bend calculations | 1 | |
+| 0 | Plan and architecture documents | - | Done (#1) |
+| 1 | App shell, shared data model, PDF.js, generated test drawings, test setup | 0 | Done (#2) |
+| 2 | Drawing viewer: sharp rendering, zoom and pan | 1 | Done (#4) |
+| 3 | Length, scale and bend calculations | 1 | Done (#3) |
 | 4 | Multiple PDFs, tabs and pages | 2 | |
 | 5 | Scale panel, scale check, carry-over between pages and files | 2, 3 | |
-| 6 | Route tracing, editing, undo and redo | 2, 3 | |
-| 7 | Snapping to lines and angle lock | 6 | |
+| 6 | Route tracing, editing, undo and redo | 3 | Done (#5) |
+| 7 | Snapping to lines and angle lock | 1 | In review (#6) |
 | 8 | Elbow count, tees and valves | 6 | |
 | 9 | Quick measure and results panel | 5, 6 | |
 | 10 | Save and load | 4, 5, 8, 9 | |
@@ -57,6 +57,14 @@ agent, then squash-merged to `main` and the branch deleted.
 | 2026-12-15 | One save file for all open PDFs; PDFs matched by content first, then name | User's choice; content matching survives renaming and flags changed drawings |
 | 2026-12-15 | Fittings are counted only, with no equivalent length | User's choice |
 | 2026-12-15 | Desktop browser with a mouse is the target | User's choice |
+| 2026-12-15 | Unclear numbers are refused with an example, never guessed. `8,400` is fine for mm; `8,4`, `0,500` and `8.400` mm are not | A wrong guess could make a scale 1000 times out |
+| 2026-12-15 | Elbows: a turn under 15° is straight, 15 to 67.5° is a 45, 67.5 to 150° is a 90. Two close fittings count as two. Only a run of small turns in the same direction counts as one swept bend. The user can correct any of them | Review found that the first rule dropped real elbows set close together |
+| 2026-12-15 | A reference under 10 mm on paper is refused, and under 25 mm gives a warning | Click error on a short reference makes every length wrong |
+| 2026-12-15 | While a route is being drawn, Undo and Redo only affect its corners, from the keyboard or the buttons | Review found the buttons could change a finished route |
+| 2026-12-15 | Closing a file with an unfinished route asks first | Work must not be lost silently |
+| 2026-12-15 | When zoomed in, the viewer skips shapes outside the view, but always runs everything that can affect later shapes | Five times faster on dense sheets; skipping more made stamps and highlighter marks draw wrongly |
+| 2026-12-15 | Snapping never offers a point where nothing is drawn, except the middle of one double-line pipe. When unsure it offers the real line or nothing | A trace snapped to the gap between two pipes would look right and be wrong |
+| 2026-12-15 | Fit is `0` or Home, fittings F, scale S, trace T, snap on or off N | One key per function |
 
 ## Changes to the plan
 
@@ -65,13 +73,19 @@ agent, then squash-merged to `main` and the branch deleted.
 | 2026-12-15 | One scale per page became several per page; second-dimension check added; snapping made generic; varied test set added | User: the first sample is only an example |
 | 2026-12-15 | Viewer moves a cached picture while zooming or panning, then sharpens it | A second sample with about 650,000 line paths takes 1.4 to 2.3 s to redraw |
 | 2026-12-15 | Second real drawing added to the final test | User request |
+| 2026-12-15 | Task 7 started before Task 6 | It depends only on the foundation |
+| 2026-12-15 | Merged branches are not deleted by the build environment, which has no permission to | Needs the GitHub setting "Automatically delete head branches", or deletion by hand |
 
 ## Final acceptance
 
 Run on the generated set and, outside the repo, on two real drawings:
 
-- **Drawing A** (plumbing, 1:100): an 8400 mm grid reads 8.40 m; two earlier paper measurements of
-  5.23 in and 18.36 in read about 13.28 m and 46.63 m.
-- **Drawing B** (sanitary, very dense, 1:200 plan with 1:75 sections): thirteen left-hand grid
-  dimensions, 72,725 mm in total, each read within 10 mm; a 1:75 section on the same sheet also reads correctly.
+- **Drawing A** (plumbing, one scale): printed grid dimensions and two earlier paper measurements must match.
+- **Drawing B** (sanitary, very dense, a plan and sections at different scales): every printed grid dimension
+  along the left side must read within 10 mm, and so must a section on the same sheet at its own scale.
 - Save, reload and compare: every route, scale and count is identical.
+
+## Known limits
+
+- After closing a very dense drawing, the browser may take a while to give its memory back.
+- Tested in Chromium (Chrome and Edge use the same engine). Firefox has not been tested.
