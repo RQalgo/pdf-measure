@@ -97,6 +97,11 @@ export function createToolManager({ viewport, snap }) {
     pointerMove: route('pointerMove'),
     pointerUp: route('pointerUp'),
     doubleClick: route('doubleClick'),
+    /** An interrupted gesture (for example the browser took over the pointer). Tools without `pointerCancel` get `pointerUp`. */
+    pointerCancel(ev, screen) {
+      const name = active && typeof active.pointerCancel === 'function' ? 'pointerCancel' : 'pointerUp';
+      route(name)(ev, screen);
+    },
 
     /**
      * Sends a key press to the active tool, then to the shortcuts. Ignored while typing in a field.

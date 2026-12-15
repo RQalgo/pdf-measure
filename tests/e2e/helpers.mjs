@@ -123,7 +123,7 @@ export function pixelAtPagePoint(t, pt, radius = 1) {
     const k = canvas.width / rect.width;
     const cx = Math.round((s.x + stageRect.left - rect.left) * k);
     const cy = Math.round((s.y + stageRect.top - rect.top) * k);
-    const r = Math.max(1, Math.round(radius * k));
+    const r = Math.round(radius * k);
     const x0 = Math.max(0, cx - r), y0 = Math.max(0, cy - r);
     const w = Math.min(canvas.width - x0, 2 * r + 1), h = Math.min(canvas.height - y0, 2 * r + 1);
     if (w <= 0 || h <= 0) return null;

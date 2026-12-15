@@ -31,7 +31,12 @@ export function createOverlay({ container, viewport }) {
 
   function drawLayer(layer) {
     layer.g.replaceChildren();
-    layer.draw(layer.g, viewport);
+    try {
+      layer.draw(layer.g, viewport);
+    } catch (err) {
+      // One broken layer must not stop the others from drawing.
+      console.error(`Overlay layer "${layer.id}" failed:`, err);
+    }
   }
 
   function flush() {

@@ -67,22 +67,44 @@ function openFiles(files) {
     const first = ids.find(Boolean);
     if (first) store.setActive(first, 0);
   });
+  pending = pending.catch((err) => console.error(err));
   return pending;
 }
 
+// Showing a page never waits for file loading or an older render: the stage is cleared at once (so tools
+// get no input and overlays have nothing stale to sit on), then the new page is drawn.
 let showToken = 0;
-async function showActive() {
+let display = Promise.resolve();
+function showActive() {
   const token = ++showToken;
+  stage.showPage(null);
   const doc = store.activeDoc();
-  if (!doc) return stage.showPage(null);
+  if (!doc) {
+    display = Promise.resolve();
+    return;
+  }
   const index = store.activePageIndex;
-  const page = await pdfs.get(doc.id).getPage(index + 1);
-  if (token !== showToken) return;
-  const data = doc.pages[index];
-  await stage.showPage(page, { width: data.width, height: data.height });
+  display = (async () => {
+    try {
+      const page = await pdfs.get(doc.id).getPage(index + 1);
+      if (token !== showToken) return;
+      const data = doc.pages[index];
+      await stage.showPage(page, { width: data.width, height: data.height });
+    } catch (err) {
+      if (token !== showToken) return;
+      console.error(err);
+      toast.error(`Page ${index + 1} of \u201c${doc.name}\u201d could not be drawn. Try another page or file.`);
+    }
+  })();
 }
-store.on('active', () => {
-  pending = pending.then(showActive);
+store.on('active', showActive);
+// Overlay layers draw from the store, so they redraw when its data, selection or active page change.
+for (const event of ['page', 'selection', 'active']) store.on(event, () => overlay.invalidate());
+// Free a document's PDF and worker as soon as it leaves the store, however it was removed.
+store.on('documents', (e) => {
+  if (e.type !== 'remove') return;
+  closePdf(pdfs.get(e.docId));
+  pdfs.delete(e.docId);
 });
 
 const { openPicker } = setupFileOpen({ input: $('file-input'), onFiles: openFiles });
@@ -101,8 +123,6 @@ async function closeDocument(docId) {
     if (!ok) return;
   }
   store.removeDocument(docId);
-  closePdf(pdfs.get(docId));
-  pdfs.delete(docId);
 }
 
 const topbar = createTopbar({ store, tools, openPicker });
@@ -123,15 +143,17 @@ window.__app = {
   stage,
   topbar,
   openFiles,
+  /** How many PDF.js documents are still held open. */
+  openPdfCount: () => pdfs.size,
   /** The PDF.js page proxy of the active document, for tests that render at their own scale. */
   pdfPage: (index = store.activePageIndex) => pdfs.get(store.activeDocId).getPage(index + 1),
   /** Resolves when opening files and drawing the current page have finished. */
   async whenIdle() {
     let seen;
     do {
-      seen = pending;
-      await seen;
-    } while (seen !== pending); // opening a file queues the drawing of it, so look again
-    await stage.whenIdle();
+      seen = [pending, display];
+      await Promise.all(seen);
+    } while (seen[0] !== pending || seen[1] !== display); // opening a file starts drawing it, so look again
+    await stage.whenIdle().catch(() => {});
   },
 };

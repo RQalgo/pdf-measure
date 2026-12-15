@@ -295,3 +295,25 @@ test('listeners of "documents" see a consistent store when the active document i
   store.removeDocument(b.id);
   assert.deepEqual(seen[1], [null, false, false]);
 });
+
+test('replaceDocumentData on a document that is not active fires documents, not page', () => {
+  const { store, doc } = setup();
+  const other = mkDoc('b.pdf', 1, 'b');
+  store.addDocument(other);
+  const seen = [];
+  store.on('page', () => seen.push('page'));
+  store.on('documents', (e) => seen.push(`documents:${e.type}:${e.docId === other.id}`));
+  store.replaceDocumentData(other.id, {});
+  assert.deepEqual(seen, ['documents:data:true']);
+  store.replaceDocumentData(doc.id, {});
+  assert.deepEqual(seen.slice(1), [`documents:data:false`, 'page']);
+});
+
+test('deleting saved measurements and then closing the document still counts as unsaved', () => {
+  const { store, doc } = setup();
+  addMeasure(store, doc.id);
+  store.markSaved();
+  store.commit(doc.id, 'Delete measurement', (d) => { d.pages[0].measures.length = 0; });
+  store.removeDocument(doc.id);
+  assert.equal(store.dirty, true);
+});

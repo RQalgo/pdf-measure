@@ -14,9 +14,14 @@
  *             validate?: (value: string|number, all: Record<string, any>) => string|null|undefined }} Field
  */
 
-/** Reads a decimal number the way people type it: "12.5", "12,5" or " 12 ". Returns NaN if it is not one. */
+/**
+ * Reads a number the way Task 3's parseLength does. A comma is a thousands separator only in exact groups of
+ * three digits ("8,400", "1,234.5"); anything else with a comma is refused, never guessed ("12,5" is not 12.5).
+ * Returns NaN if it is not a number.
+ */
 export function parseNumber(text) {
-  const t = String(text).trim().replace(/,/g, '.');
+  const t = String(text).trim();
+  if (/^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) return Number(t.replace(/,/g, ''));
   return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : NaN;
 }
 
@@ -40,7 +45,7 @@ export function validateFields(fields, raw) {
     }
     if (type === 'number') {
       const n = parseNumber(text);
-      if (!Number.isFinite(n)) errors[f.name] = 'Enter a number, for example 12.5.';
+      if (!Number.isFinite(n)) errors[f.name] = text.includes(',') ? 'Use a point for decimals, for example 12.5.' : 'Enter a number, for example 12.5.';
       else if (f.min !== undefined && n < f.min) errors[f.name] = `Enter a number of at least ${f.min}.`;
       else if (f.max !== undefined && n > f.max) errors[f.name] = `Enter a number of at most ${f.max}.`;
       values[f.name] = n;

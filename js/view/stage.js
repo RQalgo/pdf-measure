@@ -67,6 +67,7 @@ export function createStage({ el, viewport, overlay, tools }) {
   });
   el.addEventListener('pointermove', (ev) => pdfPage && tools.pointerMove(ev, screenOf(ev)));
   el.addEventListener('pointerup', (ev) => pdfPage && tools.pointerUp(ev, screenOf(ev)));
+  el.addEventListener('pointercancel', (ev) => pdfPage && tools.pointerCancel(ev, screenOf(ev)));
   el.addEventListener('dblclick', (ev) => pdfPage && tools.doubleClick(ev, screenOf(ev)));
 
   const stage = {

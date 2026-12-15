@@ -190,3 +190,18 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
   `whenIdle()`.
 - PDF.js is configured with `cMapUrl`, `standardFontDataUrl`, `wasmUrl` and `iccUrl`, all inside `vendor/pdfjs`.
   The scripting sandbox is not used, so its `quickjs` files are left out of the copy.
+
+### Review fixes to Task 1
+
+- `documents` events carry `{ type: 'add' | 'remove' | 'data', docId }`. `data` means `replaceDocumentData` changed a
+  document; `page` fires only when that document is the active one, so listeners for other documents use `documents`.
+- Overlay layers are redrawn on the store's `page`, `selection` and `active` events as well as on viewport changes. A
+  layer that throws is logged and skipped; the others still draw.
+- Pages are shown as soon as the active page changes: the stage is cleared first (it takes no pointer input while it
+  has no page), then the new page is drawn. Stage interface relied on: `showPage(pdfPage | null, size)` returns a
+  promise for the draw and may be called again at any time (the earlier render is cancelled); with `null` it clears
+  the stage and ignores pointer input; `whenIdle()` resolves when drawing settles.
+- Tools may define `pointerCancel(e)`; without it the manager sends `pointerUp` to end the gesture.
+- Number fields: a comma is a thousands separator only in exact groups of three digits (`8,400`); other commas are
+  refused with "Use a point for decimals, for example 12.5."
+- `window.__app.openPdfCount()` for tests.

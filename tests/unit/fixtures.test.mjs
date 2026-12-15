@@ -53,7 +53,7 @@ for (const { name, page } of pages) {
     for (const d of page.dimensions) {
       assert.ok(Math.abs(((dist(d.a, d.b) * MM_PER_PT * d.n) / d.realMm) - 1) < 0.001, `${d.id}`);
     }
-    for (const p of [...page.knownPoints, ...page.routes.flatMap((r) => r.points)]) {
+    for (const p of [...page.knownPoints, ...page.routes.flatMap((r) => r.points), ...page.dimensions.flatMap((d) => [d.a, d.b, d.dimA, d.dimB])]) {
       assert.ok(p.x >= 0 && p.y >= 0 && p.x <= page.width && p.y <= page.height, `(${p.x}, ${p.y}) is on the page`);
     }
     for (const r of page.regions) assert.ok(r.n > 0 && r.xs.length > 1 && r.ys.length > 1);

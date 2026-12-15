@@ -4,11 +4,11 @@ import { parseNumber, validateFields } from '../../js/ui/dialogs.js';
 
 test('parseNumber reads what people type', () => {
   assert.equal(parseNumber('12.5'), 12.5);
-  assert.equal(parseNumber(' 12,5 '), 12.5);
+  assert.equal(parseNumber(' 12.5 '), 12.5);
   assert.equal(parseNumber('-3'), -3);
   assert.equal(parseNumber('.5'), 0.5);
   assert.equal(parseNumber('8400'), 8400);
-  for (const bad of ['', 'abc', '1e5', '1.2.3', '12 mm', '--1', '0x10', 'Infinity']) {
+  for (const bad of ['', 'abc', '1e5', '1.2.3', '12 mm', '--1', '0x10', 'Infinity', '12,5', '8,4', '1,23,456', '8,40', '1,2345', ',5', '8,400,', '1,234,5']) {
     assert.ok(Number.isNaN(parseNumber(bad)), bad);
   }
 });
@@ -50,4 +50,20 @@ test('an empty optional number is null', () => {
   const { values, errors } = validateFields([{ name: 'n', label: 'N', type: 'number', required: false }], { n: '' });
   assert.deepEqual(errors, {});
   assert.equal(values.n, null);
+});
+
+test('a comma is a thousands separator only in exact groups of three digits', () => {
+  assert.equal(parseNumber('8,400'), 8400);
+  assert.equal(parseNumber('1,234.5'), 1234.5);
+  assert.equal(parseNumber('72,725'), 72725);
+  assert.equal(parseNumber('-1,000,000'), -1000000);
+});
+
+test('a comma that is not a thousands separator is refused with a hint, never guessed', () => {
+  const f = [{ name: 'n', label: 'Length', type: 'number' }];
+  for (const text of ['12,5', '8,4', '1,23']) {
+    assert.equal(validateFields(f, { n: text }).errors.n, 'Use a point for decimals, for example 12.5.', text);
+  }
+  assert.deepEqual(validateFields(f, { n: '8,400' }), { values: { n: 8400 }, errors: {} });
+  assert.match(validateFields(f, { n: 'abc' }).errors.n, /^Enter a number/);
 });

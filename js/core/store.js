@@ -31,9 +31,7 @@ export function createStore() {
     if (!doc) throw new Error(`No open document with id ${docId}`);
     return doc;
   };
-  const hasData = (doc) =>
-    Object.values(doc.pages).some((p) => p.scales.length || p.routes.length || p.measures.length);
-
+  
   function refreshDirty() {
     const now = lostData || project.documents.some((d) => d.pages !== histories.get(d.id).savedPages);
     if (now !== dirty) {
@@ -170,7 +168,7 @@ export function createStore() {
     removeDocument(docId) {
       const doc = need(docId);
       const index = project.documents.indexOf(doc);
-      if (hasData(doc) && doc.pages !== histories.get(docId).savedPages) lostData = true;
+      if (doc.pages !== histories.get(docId).savedPages) lostData = true;
       const wasActive = docId === activeDocId;
       project.documents.splice(index, 1);
       histories.delete(docId);
@@ -203,8 +201,12 @@ export function createStore() {
       const h = histories.get(docId);
       h.undo.length = 0;
       h.redo.length = 0;
-      if (docId === activeDocId && !selectionExists(selection)) setSelection(null);
-      emitter.emit('page', { docId, kind: 'replace', label: 'Load' });
+      // 'page' is for the active document only; everyone else hears about it on 'documents'.
+      emitter.emit('documents', { type: 'data', docId });
+      if (docId === activeDocId) {
+        if (!selectionExists(selection)) setSelection(null);
+        emitter.emit('page', { docId, kind: 'replace', label: 'Load' });
+      }
       refreshDirty();
     },
 

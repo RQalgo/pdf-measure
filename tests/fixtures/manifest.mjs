@@ -158,7 +158,7 @@ function a1Landscape() {
 
 function a3Portrait() {
   const b = box(SHEETS.A3);
-  const rg = region({ id: 'plan', n: 50, origin: { x: 90, y: 130 }, xs: bays(4, 3000), ys: bays(5, 3000) });
+  const rg = region({ id: 'plan', n: 50, origin: { x: 90, y: 200 }, xs: bays(4, 3000), ys: bays(5, 3000) });
   const black = [0, 0, 0];
   return page({
     box: b, regions: [rg],
@@ -171,7 +171,7 @@ function a3Portrait() {
       dimension(rg, 'three-bays', [0, 0], [9000, 0], -2700),
     ],
     knownPoints: [known(rg, 'K1', 0, 0), known(rg, 'K2', 12000, 0), known(rg, 'K3', 0, 15000), known(rg, 'K4', 12000, 15000)],
-    title: titleBlock(90, 1020, 660, 130, ['TEST PLAN A3 PORTRAIT', 'Black lines only', 'Scale 1:50']),
+    title: titleBlock(90, 1070, 660, 110, ['TEST PLAN A3 PORTRAIT', 'Black lines only', 'Scale 1:50']),
     extra: { monochrome: true },
   });
 }

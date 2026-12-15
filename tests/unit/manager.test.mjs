@@ -152,3 +152,16 @@ test('comboOf and isTypingTarget', () => {
   assert.equal(isTypingTarget(null), false);
   assert.equal(isTypingTarget({}), false);
 });
+
+test('pointerCancel goes to the tool, or ends the gesture with pointerUp when the tool has no handler', () => {
+  const { tools, mk } = setup();
+  const seen = [];
+  tools.register(mk('a', { pointerUp: () => seen.push('a:up'), pointerCancel: () => seen.push('a:cancel') }));
+  tools.register(mk('b', { pointerUp: () => seen.push('b:up') }));
+  tools.pointerCancel({}, { x: 0, y: 0 });
+  tools.use('a');
+  tools.pointerCancel({}, { x: 0, y: 0 });
+  tools.use('b');
+  tools.pointerCancel({}, { x: 0, y: 0 });
+  assert.deepEqual(seen, ['a:cancel', 'b:up']);
+});

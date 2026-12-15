@@ -82,6 +82,22 @@ for (const name of names) {
   });
 }
 
+test('the picture sits where the viewport says: known points on screen are red', async () => {
+  const wide = await t.page.viewportSize();
+  await t.page.setViewportSize({ width: 1920, height: 1080 });
+  for (const name of ['a4-rotated-90', 'negative-origin', 'userunit']) {
+    await openFixtures(t, name);
+    const { pixelAtPagePoint } = await import('./helpers.mjs');
+    for (const k of FIXTURES[name].pages[0].knownPoints) {
+      const c = await pixelAtPagePoint(t, k, 0);
+      assert.ok(c[0] > 140 && c[1] < 140 && c[2] < 140, `${name} ${k.id} on screen: ${c}`);
+    }
+    await t.page.evaluate(() => window.__app.store.removeDocument(window.__app.store.activeDocId));
+    await t.page.evaluate(() => window.__app.whenIdle());
+  }
+  await t.page.setViewportSize(wide);
+});
+
 test('every page of the mixed-size file has its own size, and each page can be shown', async () => {
   await openFixtures(t, 'mixed-sizes');
   const spec = FIXTURES['mixed-sizes'].pages;

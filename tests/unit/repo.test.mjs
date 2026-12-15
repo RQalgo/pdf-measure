@@ -20,7 +20,8 @@ test('nothing tracked is over 2 MB', () => {
 });
 
 test('PDFs, node_modules and generated fixtures are git-ignored', () => {
-  for (const path of ['x.pdf', 'Y.PDF', 'node_modules/a.js', 'tests/fixtures/out/a1.pdf']) {
+  for (const path of // node_modules itself, not a file inside it: git will not look inside a symlinked one
+  ['x.pdf', 'Y.PDF', 'node_modules', 'tests/fixtures/out/a1.pdf']) {
     const out = execFileSync('git', ['check-ignore', path], { cwd: root, encoding: 'utf8' }).trim();
     assert.equal(out, path);
   }

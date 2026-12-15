@@ -339,7 +339,7 @@ describe('dialogs and toasts', () => {
     await t.page.getByLabel('Scale 1:').fill('0');
     await t.page.keyboard.press('Enter');
     await t.page.getByText('Enter a number of at least 1.').waitFor();
-    await t.page.getByLabel('Scale 1:').fill('1,5');
+    await t.page.getByLabel('Scale 1:').fill('1.5');
     await t.page.getByLabel('Name').fill('');
     await t.page.keyboard.press('Enter');
     await t.page.getByText(/Enter a value for name/).waitFor();
@@ -464,5 +464,118 @@ describe('stage input and overlay', () => {
     assert.deepEqual(result.ids.sort(), ['bottom', 'top']);
     const stage = await t.page.locator('#stage').boundingBox();
     assert.deepEqual(result.size, [String(stage.width), String(stage.height)]);
+  });
+});
+
+describe('showing pages', () => {
+  const registerRecorder = () => t.page.evaluate(() => {
+    window.__events = [];
+    const { tools } = window.__app;
+    tools.register({ id: 'fitting', pointerDown: (e) => window.__events.push(e.page) });
+    tools.use('fitting');
+  });
+  const clickStage = async () => {
+    const box = await t.page.locator('#stage').boundingBox();
+    await t.page.mouse.click(box.x + 400, box.y + 250);
+  };
+
+  test('switching tabs shows the new page at once, and tools get no input from a stale page', async () => {
+    await openFixtures(t, 'a4-rotated-90', 'a0-dense');
+    await registerRecorder();
+    const tabs = t.page.locator('#tabs [role=tab] .tab-label');
+    await tabs.nth(1).click(); // the dense drawing starts a slow render
+    await t.page.waitForTimeout(250);
+    await tabs.nth(0).click();
+    await clickStage();
+    // Whatever arrived must be a point on the A4 page the store says is active.
+    const early = await t.page.evaluate(() => window.__events);
+    for (const p of early) assert.ok(p.x >= 0 && p.x <= 842 && p.y >= 0 && p.y <= 595, `stale point (${p.x}, ${p.y})`);
+    await t.page.evaluate(() => window.__app.whenIdle());
+    await t.page.evaluate(() => { window.__events.length = 0; });
+    await clickStage();
+    const [p] = await t.page.evaluate(() => window.__events);
+    assert.ok(p && p.x <= 842 && p.y <= 595);
+    const s = await appState(t);
+    assert.ok(Math.abs(s.canvas.width / s.canvas.height - 841.89 / 595.28) < 0.01);
+    await t.page.evaluate(() => window.__app.tools.use(null));
+  });
+
+  test('a render that fails shows a message and does not stop later files from opening', async () => {
+    await openFixtures(t, 'a4-rotated-90', 'mixed-sizes');
+    await t.page.evaluate(async () => {
+      const proto = Object.getPrototypeOf(await window.__app.pdfPage(0));
+      const real = proto.render;
+      proto.render = function () {
+        proto.render = real;
+        return { promise: Promise.reject(new Error('forced failure')), cancel() {} };
+      };
+    });
+    await t.page.locator('#tabs [role=tab] .tab-label').nth(1).click();
+    await waitToast(/could not be drawn/);
+    await t.page.evaluate(() => window.__app.whenIdle());
+    await t.page.locator('#tabs [role=tab] .tab-label').nth(0).click();
+    await t.page.evaluate(() => window.__app.whenIdle());
+    const s = await appState(t);
+    assert.ok(s.canvas.width > 0, 'the next page still draws');
+    await openFixtures(t, 'userunit');
+    assert.equal((await appState(t)).documents.length, 3, 'a new file still opens');
+    assert.ok(t.problems.some((p) => /forced failure/.test(p)));
+    t.problems.length = 0;
+  });
+
+  test('removing documents through the store releases their PDFs', async () => {
+    await openFixtures(t, 'a4-rotated-90', 'mixed-sizes', 'userunit');
+    assert.equal(await t.page.evaluate(() => window.__app.openPdfCount()), 3);
+    await t.page.evaluate(() => { const { store } = window.__app; for (const d of [...store.project.documents]) store.removeDocument(d.id); });
+    assert.equal(await t.page.evaluate(() => window.__app.openPdfCount()), 0);
+  });
+});
+
+describe('overlay and the store', () => {
+  test('layers redraw when page data, selection or the active page change, and clear when the last file closes', async () => {
+    await openFixtures(t, 'a4-rotated-90');
+    const counts = async () => t.page.evaluate(() => {
+      window.__app.overlay.flush();
+      return document.querySelectorAll('[data-layer=measures] circle').length;
+    });
+    await t.page.evaluate(async () => {
+      const { svg } = await import('./js/view/overlay.js');
+      const { store, overlay } = window.__app;
+      overlay.addLayer('measures', (g) => {
+        for (const m of store.activePage()?.measures ?? []) svg('circle', { cx: m.a.x, cy: m.a.y, r: 3 }, g);
+      });
+    });
+    assert.equal(await counts(), 0);
+    await t.page.evaluate(async () => {
+      const { createMeasure } = await import('./js/core/model.js');
+      const { store } = window.__app;
+      store.commit(store.activeDocId, 'Add measurement', (d) => d.pages[0].measures.push(createMeasure({ a: { x: 1, y: 1 }, b: { x: 5, y: 5 } })));
+    });
+    assert.equal(await counts(), 1);
+    await t.page.evaluate(() => window.__app.store.undo());
+    assert.equal(await counts(), 0);
+    await t.page.evaluate(() => window.__app.store.redo());
+    assert.equal(await counts(), 1);
+    await t.page.evaluate(() => { const { store } = window.__app; store.removeDocument(store.activeDocId); });
+    assert.equal(await counts(), 0, 'nothing is left on the empty stage');
+    await t.page.evaluate(() => window.__app.overlay.removeLayer('measures'));
+  });
+
+  test('a layer that throws does not stop the layers after it', async () => {
+    await openFixtures(t, 'a4-rotated-90');
+    const drawn = await t.page.evaluate(async () => {
+      const { svg } = await import('./js/view/overlay.js');
+      const { overlay } = window.__app;
+      overlay.addLayer('bad', () => { throw new Error('layer bug'); }, { z: 1 });
+      overlay.addLayer('good', (g) => svg('circle', { cx: 1, cy: 1, r: 1 }, g), { z: 2 });
+      overlay.flush();
+      const n = document.querySelectorAll('[data-layer=good] circle').length;
+      overlay.removeLayer('bad');
+      overlay.removeLayer('good');
+      return n;
+    });
+    assert.equal(drawn, 1);
+    assert.ok(t.problems.some((p) => /layer bug|Overlay layer "bad"/.test(p)));
+    t.problems.length = 0;
   });
 });
