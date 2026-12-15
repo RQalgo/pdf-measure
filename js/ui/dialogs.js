@@ -16,12 +16,12 @@
 
 /**
  * Reads a number the way Task 3's parseLength does. A comma is a thousands separator only in exact groups of
- * three digits ("8,400", "1,234.5"); anything else with a comma is refused, never guessed ("12,5" is not 12.5).
+ * three digits and the first group does not start with 0 ("8,400", "1,234.5"; not "0,500"); anything else with a comma is refused, never guessed ("12,5" is not 12.5).
  * Returns NaN if it is not a number.
  */
 export function parseNumber(text) {
   const t = String(text).trim();
-  if (/^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) return Number(t.replace(/,/g, ''));
+  if (/^[+-]?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(t)) return Number(t.replace(/,/g, ''));
   return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : NaN;
 }
 

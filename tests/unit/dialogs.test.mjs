@@ -8,7 +8,7 @@ test('parseNumber reads what people type', () => {
   assert.equal(parseNumber('-3'), -3);
   assert.equal(parseNumber('.5'), 0.5);
   assert.equal(parseNumber('8400'), 8400);
-  for (const bad of ['', 'abc', '1e5', '1.2.3', '12 mm', '--1', '0x10', 'Infinity', '12,5', '8,4', '1,23,456', '8,40', '1,2345', ',5', '8,400,', '1,234,5']) {
+  for (const bad of ['', 'abc', '1e5', '1.2.3', '12 mm', '--1', '0x10', 'Infinity', '12,5', '8,4', '1,23,456', '8,40', '1,2345', ',5', '8,400,', '1,234,5', '0,500', '00,500']) {
     assert.ok(Number.isNaN(parseNumber(bad)), bad);
   }
 });
