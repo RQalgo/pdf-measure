@@ -1,0 +1,80 @@
+// Lengths and counts for a route, a quick measurement or a whole page. Always computed from the current data and
+// never cached, so a changed scale or an edited point is reflected the next time any of these is called.
+
+import { elbows } from './bends.js';
+import { distance, polylineLength } from './geometry.js';
+import { metres, ptToMm } from './scale.js';
+
+/**
+ * @typedef {{ lengthPt: number, metres: number|null, paperMm: number, n: number|null }} LengthSummary
+ * @typedef {LengthSummary & { count90: number, count45: number, tees: number, valves: number }} RouteSummary
+ */
+
+/** Length of a route along its points, in page points. @param {{ points: { x: number, y: number }[] }} route */
+export function routeLengthPt(route) {
+  return polylineLength(route.points);
+}
+
+/** The N of the scale with this id on the page, or null when there is none. */
+function scaleN(page, scaleId) {
+  if (scaleId == null) return null;
+  const scale = (page.scales ?? []).find((s) => s.id === scaleId);
+  return scale && Number.isFinite(scale.n) && scale.n > 0 ? scale.n : null;
+}
+
+function lengthSummary(page, scaleId, lengthPt) {
+  const n = scaleN(page, scaleId);
+  return { lengthPt, metres: n == null ? null : metres(lengthPt, n), paperMm: ptToMm(lengthPt), n };
+}
+
+/**
+ * Everything the results panel shows for one route. `metres` and `n` are null when the route has no scale (or its
+ * scale was removed); `paperMm` is always there.
+ * @param {{ scales: { id: string, n: number }[] }} page
+ * @param {import('./model.js').Route} route
+ * @param {{ mergeWithinPt?: number }} [options] passed to `elbows`
+ * @returns {RouteSummary}
+ */
+export function routeSummary(page, route, options) {
+  const { count90, count45 } = elbows(route, options);
+  const markers = route.markers ?? [];
+  return {
+    ...lengthSummary(page, route.scaleId, routeLengthPt(route)),
+    count90,
+    count45,
+    tees: markers.filter((m) => m.kind === 'tee').length,
+    valves: markers.filter((m) => m.kind === 'valve').length,
+  };
+}
+
+/**
+ * The same for a two-point measurement. Measurements are kept out of route totals and have no fittings.
+ * @param {{ scales: { id: string, n: number }[] }} page
+ * @param {import('./model.js').Measure} measure
+ * @returns {LengthSummary}
+ */
+export function measureSummary(page, measure) {
+  return lengthSummary(page, measure.scaleId, distance(measure.a, measure.b));
+}
+
+/**
+ * Totals over every route on a page. Routes without a scale add to `unscaledRoutes` and `paperMm` but not to
+ * `metres`, so the caller can say the total is incomplete. Quick measurements are not included.
+ * @param {import('./model.js').PageData} page
+ * @param {{ mergeWithinPt?: number }} [options]
+ */
+export function pageTotals(page, options) {
+  const totals = { routes: 0, unscaledRoutes: 0, metres: 0, paperMm: 0, count90: 0, count45: 0, tees: 0, valves: 0 };
+  for (const route of page.routes ?? []) {
+    const s = routeSummary(page, route, options);
+    totals.routes += 1;
+    totals.paperMm += s.paperMm;
+    totals.count90 += s.count90;
+    totals.count45 += s.count45;
+    totals.tees += s.tees;
+    totals.valves += s.valves;
+    if (s.metres == null) totals.unscaledRoutes += 1;
+    else totals.metres += s.metres;
+  }
+  return totals;
+}
