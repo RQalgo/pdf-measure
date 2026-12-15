@@ -165,3 +165,39 @@ test('pointerCancel goes to the tool, or ends the gesture with pointerUp when th
   tools.pointerCancel({}, { x: 0, y: 0 });
   assert.deepEqual(seen, ['a:cancel', 'b:up']);
 });
+
+test('undo and redo go to the store, except while the active tool owns history', () => {
+  const calls = [];
+  const store = {
+    canUndo: () => true, canRedo: () => true, undoLabel: () => 'Store step', redoLabel: () => null,
+    undo: () => (calls.push('store undo'), true), redo: () => (calls.push('store redo'), true),
+  };
+  const tools = createToolManager({ viewport: createViewport(), snap: { query: () => null } });
+  tools.setContext({ store });
+  tools.register({ id: 'plain' });
+  let owns = false;
+  let own = true;
+  tools.register({
+    id: 'owner', ownsHistory: () => owns, canUndo: () => own, canRedo: () => false,
+    undo: () => (calls.push('tool undo'), true), undoLabel: () => 'last corner',
+  });
+  tools.use('plain');
+  tools.undo();
+  tools.redo();
+  assert.deepEqual(calls, ['store undo', 'store redo']);
+  assert.equal(tools.undoLabel(), 'Store step');
+  calls.length = 0;
+  tools.use('owner');
+  assert.equal(tools.canUndo(), true);
+  assert.equal(tools.undoLabel(), 'last corner');
+  tools.undo();
+  assert.equal(tools.canRedo(), true, 'no redo of its own, so the store is asked');
+  owns = true;
+  own = false;
+  assert.equal(tools.canUndo(), false);
+  assert.equal(tools.canRedo(), false);
+  tools.undo();
+  tools.redo();
+  assert.deepEqual(calls, ['tool undo'], 'the store is left alone while the tool owns history');
+  assert.equal(tools.hasUnsavedWork(), false);
+});

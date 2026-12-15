@@ -122,6 +122,45 @@ export function createToolManager({ viewport, snap }) {
       return handled;
     },
 
+    /**
+     * Undo and redo for the whole app. A tool with work in progress owns history: it may define `ownsHistory()`,
+     * `canUndo()`, `canRedo()`, `undo()`, `redo()` and `undoLabel()`/`redoLabel()`. While `ownsHistory()` is true the
+     * store is never touched, so nothing can change a route under an unfinished one. A tool can also offer history
+     * when it does not own it (`canUndo()` true). Everything else goes to the store.
+     */
+    canUndo() {
+      if (active?.canUndo?.()) return true;
+      return active?.ownsHistory?.() ? false : !!ctx?.store.canUndo();
+    },
+    canRedo() {
+      if (active?.canRedo?.()) return true;
+      return active?.ownsHistory?.() ? false : !!ctx?.store.canRedo();
+    },
+    undo() {
+      if (active?.canUndo?.()) return active.undo();
+      return active?.ownsHistory?.() ? false : !!ctx?.store.undo();
+    },
+    redo() {
+      if (active?.canRedo?.()) return active.redo();
+      return active?.ownsHistory?.() ? false : !!ctx?.store.redo();
+    },
+    undoLabel() {
+      if (active?.canUndo?.()) return active.undoLabel?.() ?? null;
+      return active?.ownsHistory?.() ? null : ctx?.store.undoLabel() ?? null;
+    },
+    redoLabel() {
+      if (active?.canRedo?.()) return active.redoLabel?.() ?? null;
+      return active?.ownsHistory?.() ? null : ctx?.store.redoLabel() ?? null;
+    },
+    /** Tells listeners (the top bar) that a tool's own history changed. */
+    notifyHistory() {
+      emitter.emit('history');
+    },
+    /** True when the active tool holds work that is not in the store yet, for example an unfinished route. */
+    hasUnsavedWork(docId) {
+      return !!active?.hasUnsavedWork?.(docId);
+    },
+
     on: emitter.on,
   };
   return tools;

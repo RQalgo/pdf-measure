@@ -10,6 +10,8 @@ const PATHS = {
   measure: ['M5 19L19 5', 'M3.5 19a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0', 'M17.5 5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0'],
   fitting: ['M3 8h18', 'M12 8v12', 'M9 20h6'],
   close: ['M6 6l12 12', 'M18 6L6 18'],
+  pencil: ['M4 20l1-4L16 5l3 3L8 19z', 'M14 7l3 3'],
+  trash: ['M5 7h14', 'M10 7V4h4v3', 'M7 7l1 13h8l1-13', 'M10 11v6', 'M14 11v6'],
 };
 
 /** @param {keyof typeof PATHS} name @returns {SVGSVGElement} */

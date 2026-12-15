@@ -205,3 +205,21 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
 - Number fields: a comma is a thousands separator only in exact groups of three digits (`8,400`); other commas are
   refused with "Use a point for decimals, for example 12.5."
 - `window.__app.openPdfCount()` for tests.
+
+## Added in Task 6
+
+- `core/route-edit.js`: pure edits that return a new route: `insertPoint(route, index, pt, id?)`, `removePoint`,
+  `movePoint`, `appendPoint`, `prependPoint`, `pruneBends`, `markerPosition`. Inserting or removing a corner moves each
+  affected marker to the nearest spot on the new segments (a marker whose segment goes with a removed end is dropped) and
+  drops `bends` entries of points that are no longer inner corners.
+- `core/constrain.js` (Shift lock to 45 degrees from the page axes or the previous segment, plus snap hits),
+  `core/palette.js` (six route colours, default names), `core/route-text.js` (length as metres or paper mm with "no scale").
+- `view/routes-layer.js`: draws the routes (band, casing, core, end dots, name and length label). `createRoutesLayer` returns
+  `{ setHover(id), setPreview(route|null) }` and is passed to tools as `ctx.routesLayer`. `strokeRoute` and `drawLabel` are
+  exported for tools that draw routes in progress.
+- Tools: `select` (default) and `trace` are registered in `main.js`. Trace is on the T key. `trace.continueRoute(routeId, 'start'|'end')`
+  carries on from an end of a stored route; select calls it right after switching tools. A route in progress is held by the trace tool
+  and committed on finish; leaving the page, the tool or the tab finishes it first when it has two points.
+- `ui/toast.js`: `toast.info(text, { action: { label, run }, timeout })` adds one button to a toast.
+- `ui/routes-panel.js` fills `#panel-routes`. Each row has an empty `.route-fittings[data-slot="fittings"]` block for fitting
+  counts; the list is the `ul.route-list` at the start of the container, so later sections can be appended after it.
