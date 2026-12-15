@@ -1,0 +1,181 @@
+// Small promise-based modal dialogs on the native <dialog> element.
+//
+//   const v = await dialogs.prompt({ title: 'Set scale', fields: [{ name: 'n', label: 'Scale 1:', type: 'number', min: 1 }] });
+//   // v is { n: 100 }, or null if the user cancelled
+//   if (await dialogs.confirm({ title: 'Delete route?', okLabel: 'Delete', danger: true })) ...
+//
+// Enter submits, Esc cancels, and invalid fields show a message instead of closing the dialog.
+
+/**
+ * @typedef {{ value: string, label: string }} Option
+ * @typedef {{ name: string, label: string, type?: 'text'|'number'|'select', value?: string|number,
+ *             options?: (string|Option)[], required?: boolean, min?: number, max?: number,
+ *             unit?: string, hint?: string,
+ *             validate?: (value: string|number, all: Record<string, any>) => string|null|undefined }} Field
+ */
+
+/** Reads a decimal number the way people type it: "12.5", "12,5" or " 12 ". Returns NaN if it is not one. */
+export function parseNumber(text) {
+  const t = String(text).trim().replace(/,/g, '.');
+  return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : NaN;
+}
+
+/**
+ * Checks raw field values (as typed) against their field definitions. Pure, so it can be tested without a page.
+ * @param {Field[]} fields
+ * @param {Record<string, string>} raw
+ * @returns {{ values: Record<string, string|number>, errors: Record<string, string> }}
+ */
+export function validateFields(fields, raw) {
+  const values = {};
+  const errors = {};
+  for (const f of fields) {
+    const type = f.type ?? 'text';
+    const text = String(raw[f.name] ?? '').trim();
+    const required = f.required ?? true;
+    if (text === '') {
+      if (required) errors[f.name] = `Enter a value for ${f.label.replace(/[:\s]+$/, '').toLowerCase()}.`;
+      values[f.name] = type === 'number' ? null : '';
+      continue;
+    }
+    if (type === 'number') {
+      const n = parseNumber(text);
+      if (!Number.isFinite(n)) errors[f.name] = 'Enter a number, for example 12.5.';
+      else if (f.min !== undefined && n < f.min) errors[f.name] = `Enter a number of at least ${f.min}.`;
+      else if (f.max !== undefined && n > f.max) errors[f.name] = `Enter a number of at most ${f.max}.`;
+      values[f.name] = n;
+    } else {
+      values[f.name] = text;
+    }
+  }
+  for (const f of fields) {
+    if (errors[f.name] || !f.validate || values[f.name] === '' || values[f.name] === null) continue;
+    const message = f.validate(values[f.name], values);
+    if (message) errors[f.name] = message;
+  }
+  return { values, errors };
+}
+
+function el(tag, attrs = {}, text) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+let uid = 0;
+
+export function createDialogs() {
+  let queue = Promise.resolve();
+
+  function open({ title, message, fields = [], okLabel = 'OK', cancelLabel = 'Cancel', danger = false, showCancel = true }) {
+    const run = () =>
+      new Promise((resolve) => {
+        const id = `dlg${++uid}`;
+        const dialog = el('dialog', { class: 'dialog', 'aria-labelledby': `${id}-title` });
+        const form = el('form', { novalidate: '' });
+        form.appendChild(el('h2', { id: `${id}-title` }, title));
+        if (message) form.appendChild(el('p', { class: 'dialog-message' }, message));
+
+        /** @type {Record<string, { input: HTMLInputElement|HTMLSelectElement, error: HTMLElement }>} */
+        const controls = {};
+        fields.forEach((f, i) => {
+          const type = f.type ?? 'text';
+          const fid = `${id}-f${i}`;
+          const row = el('div', { class: 'field' });
+          row.appendChild(el('label', { for: fid }, f.label));
+          let input;
+          if (type === 'select') {
+            input = el('select', { id: fid, name: f.name });
+            for (const o of f.options ?? []) {
+              const opt = typeof o === 'string' ? { value: o, label: o } : o;
+              const node = el('option', { value: opt.value }, opt.label);
+              if (String(f.value ?? '') === opt.value) node.selected = true;
+              input.appendChild(node);
+            }
+          } else {
+            input = el('input', { id: fid, name: f.name, type: 'text', autocomplete: 'off' });
+            if (type === 'number') input.setAttribute('inputmode', 'decimal');
+            input.value = f.value === undefined || f.value === null ? '' : String(f.value);
+          }
+          const line = el('div', { class: 'field-input' });
+          line.appendChild(input);
+          if (f.unit) line.appendChild(el('span', { class: 'unit' }, f.unit));
+          row.appendChild(line);
+          const describedBy = [];
+          if (f.hint) {
+            row.appendChild(el('p', { class: 'hint', id: `${fid}-hint` }, f.hint));
+            describedBy.push(`${fid}-hint`);
+          }
+          const error = el('p', { class: 'error', id: `${fid}-err`, role: 'alert' });
+          row.appendChild(error);
+          describedBy.push(`${fid}-err`);
+          input.setAttribute('aria-describedby', describedBy.join(' '));
+          controls[f.name] = { input, error };
+          form.appendChild(row);
+        });
+
+        const actions = el('div', { class: 'dialog-actions' });
+        let cancelBtn = null;
+        if (showCancel) {
+          cancelBtn = el('button', { type: 'button', class: 'btn' }, cancelLabel);
+          actions.appendChild(cancelBtn);
+        }
+        const okBtn = el('button', { type: 'submit', class: danger ? 'btn btn-danger' : 'btn btn-primary' }, okLabel);
+        actions.appendChild(okBtn);
+        form.appendChild(actions);
+        dialog.appendChild(form);
+
+        let result = null;
+        const finish = (value) => {
+          result = value;
+          dialog.close();
+        };
+        form.addEventListener('submit', (ev) => {
+          ev.preventDefault();
+          if (!fields.length) return finish(true);
+          const raw = {};
+          for (const f of fields) raw[f.name] = controls[f.name].input.value;
+          const { values, errors } = validateFields(fields, raw);
+          let first = null;
+          for (const f of fields) {
+            const { input, error } = controls[f.name];
+            error.textContent = errors[f.name] ?? '';
+            input.toggleAttribute('aria-invalid', !!errors[f.name]);
+            if (errors[f.name] && !first) first = input;
+          }
+          if (first) first.focus();
+          else finish(values);
+        });
+        cancelBtn?.addEventListener('click', () => finish(null));
+        dialog.addEventListener('close', () => {
+          dialog.remove();
+          resolve(result);
+        });
+        document.body.appendChild(dialog);
+        dialog.showModal();
+        const firstInput = fields.length ? controls[fields[0].name].input : null;
+        if (firstInput) {
+          firstInput.focus();
+          if (firstInput instanceof HTMLInputElement) firstInput.select();
+        } else (danger && cancelBtn ? cancelBtn : okBtn).focus();
+      });
+    const next = queue.then(run, run);
+    queue = next.catch(() => {});
+    return next;
+  }
+
+  return {
+    /** @param {{ title: string, message?: string, fields: Field[], okLabel?: string, cancelLabel?: string }} opts
+     *  @returns {Promise<Record<string, string|number>|null>} the values, or null if cancelled */
+    prompt: (opts) => open(opts),
+    /** @returns {Promise<boolean>} */
+    async confirm(opts) {
+      return (await open({ ...opts, fields: [] })) === true;
+    },
+    /** A message with one OK button. @returns {Promise<void>} */
+    async alert(opts) {
+      await open({ ...opts, fields: [], showCancel: false });
+    },
+  };
+}
