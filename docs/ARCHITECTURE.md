@@ -288,3 +288,18 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
 - `view/scale-ref-layer.js` draws the active scale's reference line. `css/scale.css` holds the scale styles.
 - Routes panel: with more than one scale on the page each route row shows a `.route-scale` chip that opens a menu of the scales.
 - Status bar: a page with no scale reads "not set, lengths are paper mm" in a warning colour.
+
+
+## Added in Task 8
+
+- `core/fittings.js` (pure): `placementAt(route, pt, { cornerRadiusPt })` gives the nearest marker position (a corner reads as `t = 0` on the segment that
+  starts there; the last corner as `t = 1` on the segment before it), `addMarker`, `removeMarker`, `moveMarker`, and the elbow corrections `elbowState`,
+  `setElbow(route, pointId, 'auto'|'90'|'45'|'none')` (Automatic removes every correction in the group; others store one on the group's lead point),
+  `nextElbowChoice` (cycle order Automatic, 90, 45, Not an elbow, skipping a choice that counts the same as Automatic) and `elbowTags`.
+  `core/route-text.js` gains `fittingParts(summary)` for the panel line, zeros left out.
+- `view/fittings-layer.js`: draws tees, valves (hidden when the route is under 48 px on screen) and the elbow tags of the selected or hovered route.
+  Passed to tools as `ctx.fittingsLayer` with `setHoverMarker(id)` and `setMarkerPreview({ markerId, pointId, t } | null)`. `routesLayer.setHover` also redraws it.
+- `tools/fitting.js` (`fitting`, key F; 1 tee, 2 valve; the choice is remembered). Click a route to place, click a fitting to remove it, click an elbow tag to cycle it.
+  The select tool selects fittings (`store.selection` type `marker`), drags them along their route and removes them with Delete.
+  `ui/elbow-menu.js`: right-click on a corner of the selected or hovered route, in the select or fitting tool, chooses what the elbow counts as.
+  `tools/route-commit.js`: `commitRoute(store, label, routeId, change)`, one undo step for one route.

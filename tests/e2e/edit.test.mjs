@@ -201,7 +201,7 @@ describe('inserting and deleting corners', () => {
   });
 
   test('markers keep their place on the drawing when a corner is inserted or removed', async () => {
-    const markers = [{ id: 'm1', kind: 'tee', pointId: 'q0', t: 0.5 }, { id: 'm2', kind: 'valve', pointId: 'q2', t: 0.25 }];
+    const markers = [{ id: 'm1', kind: 'tee', pointId: 'q0', t: 0.3 }, { id: 'm2', kind: 'valve', pointId: 'q2', t: 0.25 }];
     await setup(P, { markers });
     await ev(async () => {
       const { store } = window.__app;

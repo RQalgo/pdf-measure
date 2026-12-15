@@ -81,7 +81,7 @@ describe('the shell', () => {
     assert.equal(state.tools.length, 5);
     for (const tool of state.tools) {
       assert.ok(tool.label, `${tool.id} has an accessible name`);
-      const built = tool.id === 'select' || tool.id === 'trace' || tool.id === 'scale';
+      const built = ['select', 'trace', 'scale', 'fitting'].includes(tool.id);
       assert.equal(tool.disabled, !built, tool.id);
       if (!built) assert.match(tool.title, /not available yet/);
     }
