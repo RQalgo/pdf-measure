@@ -29,7 +29,19 @@ const tools = createToolManager({ viewport, snap });
 const toast = createToast($('toasts'));
 const dialogs = createDialogs();
 const overlay = createOverlay({ container: $('stage'), viewport });
-const stage = createStage({ el: $('stage'), viewport, overlay, tools });
+const stage = createStage({
+  el: $('stage'),
+  viewport,
+  overlay,
+  tools,
+  controls: $('zoom-controls'),
+  busy: $('status-busy'),
+  progress: $('stage-progress'),
+  onError: (err) => {
+    console.error(err);
+    toast.error('The drawing could not be drawn. Try another zoom level, or reopen the file.');
+  },
+});
 const status = createStatus({ store, viewport });
 const routesLayer = createRoutesLayer({ store, viewport, overlay });
 
@@ -76,25 +88,29 @@ function openFiles(files) {
   return pending;
 }
 
-// Showing a page never waits for file loading or an older render: the stage is cleared at once (so tools
-// get no input and overlays have nothing stale to sit on), then the new page is drawn.
+// Showing a page never waits for file loading or an older render: the stage is held at once (so tools
+// get no input and overlays have nothing stale to sit on), then the new page is drawn over the old picture.
 let showToken = 0;
 let display = Promise.resolve();
+let shownDocId = null; // the document the stage is showing or about to show
 function showActive() {
   const token = ++showToken;
-  stage.showPage(null);
   const doc = store.activeDoc();
   if (!doc) {
+    stage.showPage(null);
+    shownDocId = null;
     display = Promise.resolve();
     return;
   }
+  stage.hold();
+  shownDocId = doc.id;
   const index = store.activePageIndex;
   display = (async () => {
     try {
       const page = await pdfs.get(doc.id).getPage(index + 1);
       if (token !== showToken) return;
       const data = doc.pages[index];
-      await stage.showPage(page, { width: data.width, height: data.height });
+      stage.showPage(page, { width: data.width, height: data.height }, { key: `${doc.id}:${index}` });
     } catch (err) {
       if (token !== showToken) return;
       console.error(err);
@@ -108,6 +124,10 @@ for (const event of ['page', 'selection', 'active']) store.on(event, () => overl
 // Free a document's PDF and worker as soon as it leaves the store, however it was removed.
 store.on('documents', (e) => {
   if (e.type !== 'remove') return;
+  // Stop drawing from a file that is about to be closed, if the stage is on it. When it is on another file
+  // nothing is held: no new page is coming to un-hold it.
+  if (e.docId === shownDocId) stage.hold();
+  stage.forgetViews(`${e.docId}:`);
   closePdf(pdfs.get(e.docId));
   pdfs.delete(e.docId);
 });

@@ -187,9 +187,47 @@ body {
   background: var(--stage-bg);
   touch-action: none;
 }
-.paper { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #fff; outline: 1px solid var(--border-strong); }
-.paper canvas { display: block; }
+.paper { position: absolute; left: 0; top: 0; background: #fff; outline: 1px solid var(--border-strong); }
+.paper canvas { display: block; width: 100%; height: 100%; }
 .stage:not(.has-page) .paper { display: none; }
+.stage canvas.detail { position: absolute; left: 0; top: 0; pointer-events: none; }
+.stage.held .overlay { visibility: hidden; }
+.stage.pan-ready { cursor: grab !important; }
+.stage.panning { cursor: grabbing !important; }
+
+.zoom-controls {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.stage:not(.has-page) .zoom-controls { display: none; }
+
+/* A thin bar along the top of the stage while a picture is being drawn. It never blocks input. */
+.progress {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  width: 100%;
+  height: 3px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.progress::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  height: 100%;
+  width: 30%;
+  background: var(--accent);
+  animation: progress-slide 1.1s ease-in-out infinite;
+}
+@keyframes progress-slide { from { left: -30%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .progress::before { width: 100%; animation: none; opacity: 0.5; } }
 .overlay { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
 
 .drop-area {
@@ -261,6 +299,7 @@ body.dragging .stage.has-page::after {
   white-space: nowrap;
 }
 .status-item .num { color: var(--text); }
+.status-busy { color: var(--accent); }
 .status-hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; }
 
 /* ---------------------------------------------------------------- toasts */

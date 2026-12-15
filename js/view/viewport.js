@@ -140,6 +140,28 @@ export function createViewport() {
       return true;
     },
 
+    /**
+     * The view as plain data that survives a stage resize: zoom, and the page point at the stage centre.
+     * @returns {{ scale: number, cx: number, cy: number, fitted: boolean }}
+     */
+    getView() {
+      return { scale, cx: (stageW / 2 - tx) / scale, cy: (stageH / 2 - ty) / scale, fitted };
+    },
+
+    /** Goes back to a view from `getView`, whatever the stage size is now. */
+    setView(view) {
+      if (view.fitted || !(stageW > 0 && pageW > 0)) {
+        vp.fit();
+        return;
+      }
+      scale = clampScale(view.scale);
+      tx = stageW / 2 - view.cx * scale;
+      ty = stageH / 2 - view.cy * scale;
+      clampPan();
+      fitted = false;
+      emit('view');
+    },
+
     /** Shows the whole page, centred. */
     fit() {
       if (pageW > 0 && stageW > 0) applyRect({ x: 0, y: 0, width: pageW, height: pageH }, FIT_MARGIN);
