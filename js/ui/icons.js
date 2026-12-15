@@ -1,0 +1,27 @@
+// Inline SVG icons for UI built from script. Each is a 24x24 outline drawn with `currentColor`.
+// Icons are decorative: the button that holds one carries the accessible name.
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+const PATHS = {
+  select: ['M5 3l14 7-6 2-2 6z'],
+  scale: ['M3 17L17 3l4 4L7 21z', 'M7 13l2 2', 'M10 10l2 2', 'M13 7l2 2'],
+  trace: ['M4 18l5-8 5 4 6-9', 'M2.5 18a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0', 'M18.5 5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0'],
+  measure: ['M5 19L19 5', 'M3.5 19a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0', 'M17.5 5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0'],
+  fitting: ['M3 8h18', 'M12 8v12', 'M9 20h6'],
+  close: ['M6 6l12 12', 'M18 6L6 18'],
+};
+
+/** @param {keyof typeof PATHS} name @returns {SVGSVGElement} */
+export function icon(name) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of PATHS[name]) {
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', d);
+    svg.appendChild(path);
+  }
+  return svg;
+}

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDF Measure</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <h1 class="app-name">PDF Measure</h1>
+      <div class="group">
+        <button type="button" class="btn" id="btn-open" title="Open PDF files (Ctrl+O)">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          <span>Open PDFs</span>
+        </button>
+      </div>
+      <div class="group">
+        <button type="button" class="btn" id="btn-save" data-action="save" disabled title="Save measurements (not available yet)">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3"/><path d="M8 21v-7h8v7"/></svg>
+          <span>Save</span>
+        </button>
+        <button type="button" class="btn" id="btn-load" data-action="load" disabled title="Load measurements (not available yet)">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="M7 9l5-5 5 5"/><path d="M4 15v5h16v-5"/></svg>
+          <span>Load</span>
+        </button>
+      </div>
+      <div class="group">
+        <button type="button" class="btn btn-icon" id="btn-undo" disabled aria-label="Undo" title="Undo (Ctrl+Z)">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
+        </button>
+        <button type="button" class="btn btn-icon" id="btn-redo" disabled aria-label="Redo" title="Redo (Ctrl+Y)">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Open files"></nav>
+
+    <main class="workspace">
+      <div class="toolcol" id="toolcol" role="toolbar" aria-orientation="vertical" aria-label="Tools"></div>
+
+      <div class="stage" id="stage" aria-label="Drawing">
+        <div class="paper"><canvas id="page-canvas"></canvas></div>
+        <div class="drop-area" id="drop-area">
+          <button type="button" class="btn btn-primary btn-large" id="btn-open-empty">Open PDF files</button>
+          <p>You can also drop PDF files here.</p>
+          <p class="privacy">Files stay on this computer. Nothing is uploaded.</p>
+        </div>
+      </div>
+
+      <aside class="panel" id="panel" aria-label="Measurements and scales">
+        <section class="panel-section" aria-labelledby="h-scale">
+          <h2 id="h-scale">Scale</h2>
+          <div class="panel-body" id="panel-scale" data-empty="No scale set."></div>
+        </section>
+        <section class="panel-section" aria-labelledby="h-routes">
+          <h2 id="h-routes">Routes</h2>
+          <div class="panel-body" id="panel-routes" data-empty="No routes yet."></div>
+        </section>
+        <section class="panel-section" aria-labelledby="h-measurements">
+          <h2 id="h-measurements">Measurements</h2>
+          <div class="panel-body" id="panel-measurements" data-empty="No measurements yet."></div>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="statusbar" aria-label="Status">
+      <span class="status-item" id="status-page">No file open</span>
+      <span class="status-item">Zoom <span class="num" id="status-zoom">&ndash;</span></span>
+      <span class="status-item">Scale <span class="num" id="status-scale">&ndash;</span></span>
+      <span class="status-hint" id="status-hint"></span>
+    </footer>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <input type="file" id="file-input" accept=".pdf,application/pdf" multiple hidden>
+  <noscript>PDF Measure needs JavaScript. Turn it on in your browser settings.</noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

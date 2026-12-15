@@ -1,0 +1,159 @@
+// Creates every module and wires them together. Keep this file short: behaviour lives in the modules.
+
+import { createDoc } from './core/model.js';
+import { createStore } from './core/store.js';
+import { closePdf, openPdf, PdfOpenError } from './pdf/loader.js';
+import { createSnap } from './snap/index.js';
+import { createToolManager } from './tools/manager.js';
+import { createDialogs } from './ui/dialogs.js';
+import { setupFileOpen } from './ui/file-open.js';
+import { createStatus } from './ui/status.js';
+import { createTabs } from './ui/tabs.js';
+import { createToast } from './ui/toast.js';
+import { createToolbar } from './ui/toolbar.js';
+import { createTopbar } from './ui/topbar.js';
+import { createOverlay } from './view/overlay.js';
+import { createStage } from './view/stage.js';
+import { createViewport } from './view/viewport.js';
+
+const $ = (id) => document.getElementById(id);
+
+const store = createStore();
+const viewport = createViewport();
+const snap = createSnap();
+const tools = createToolManager({ viewport, snap });
+const toast = createToast($('toasts'));
+const dialogs = createDialogs();
+const overlay = createOverlay({ container: $('stage'), viewport });
+const stage = createStage({ el: $('stage'), viewport, overlay, tools });
+const status = createStatus({ store, viewport });
+
+/** Open PDF.js documents by store document id. */
+const pdfs = new Map();
+let pending = Promise.resolve();
+
+async function openFile(file) {
+  try {
+    const opened = await openPdf(new Uint8Array(await file.arrayBuffer()), file.name);
+    const twin = store.project.documents.find((d) => d.fingerprint === opened.fingerprint);
+    if (twin) {
+      closePdf(opened.pdf);
+      toast.info(`“${file.name}” is already open${twin.name === file.name ? '' : ` as “${twin.name}”`}.`);
+      return twin.id;
+    }
+    const doc = createDoc({
+      name: file.name,
+      byteLength: opened.byteLength,
+      fingerprint: opened.fingerprint,
+      pageSizes: opened.pageSizes,
+    });
+    pdfs.set(doc.id, opened.pdf);
+    store.addDocument(doc);
+    return doc.id;
+  } catch (err) {
+    if (err instanceof PdfOpenError) toast.error(err.message);
+    else {
+      console.error(err);
+      toast.error(`“${file.name}” could not be opened. Try again, or try another file.`);
+    }
+    return null;
+  }
+}
+
+function openFiles(files) {
+  pending = pending.then(async () => {
+    const ids = [];
+    for (const file of files) ids.push(await openFile(file));
+    const first = ids.find(Boolean);
+    if (first) store.setActive(first, 0);
+  });
+  pending = pending.catch((err) => console.error(err));
+  return pending;
+}
+
+// Showing a page never waits for file loading or an older render: the stage is cleared at once (so tools
+// get no input and overlays have nothing stale to sit on), then the new page is drawn.
+let showToken = 0;
+let display = Promise.resolve();
+function showActive() {
+  const token = ++showToken;
+  stage.showPage(null);
+  const doc = store.activeDoc();
+  if (!doc) {
+    display = Promise.resolve();
+    return;
+  }
+  const index = store.activePageIndex;
+  display = (async () => {
+    try {
+      const page = await pdfs.get(doc.id).getPage(index + 1);
+      if (token !== showToken) return;
+      const data = doc.pages[index];
+      await stage.showPage(page, { width: data.width, height: data.height });
+    } catch (err) {
+      if (token !== showToken) return;
+      console.error(err);
+      toast.error(`Page ${index + 1} of \u201c${doc.name}\u201d could not be drawn. Try another page or file.`);
+    }
+  })();
+}
+store.on('active', showActive);
+// Overlay layers draw from the store, so they redraw when its data, selection or active page change.
+for (const event of ['page', 'selection', 'active']) store.on(event, () => overlay.invalidate());
+// Free a document's PDF and worker as soon as it leaves the store, however it was removed.
+store.on('documents', (e) => {
+  if (e.type !== 'remove') return;
+  closePdf(pdfs.get(e.docId));
+  pdfs.delete(e.docId);
+});
+
+const { openPicker } = setupFileOpen({ input: $('file-input'), onFiles: openFiles });
+$('btn-open-empty').addEventListener('click', openPicker);
+
+async function closeDocument(docId) {
+  const doc = store.getDoc(docId);
+  const hasData = Object.values(doc.pages).some((p) => p.scales.length || p.routes.length || p.measures.length);
+  if (hasData) {
+    const ok = await dialogs.confirm({
+      title: `Close ${doc.name}?`,
+      message: 'Its scales, routes and measurements will be lost unless you save them first.',
+      okLabel: 'Close file',
+      danger: true,
+    });
+    if (!ok) return;
+  }
+  store.removeDocument(docId);
+}
+
+const topbar = createTopbar({ store, tools, openPicker });
+createToolbar({ container: $('toolcol'), tools });
+createTabs({ container: $('tabs'), store, onClose: closeDocument });
+
+const ctx = { store, viewport, overlay, snap, toast, dialogs, status, tools };
+tools.setContext(ctx);
+
+document.addEventListener('keydown', (ev) => tools.keyDown(ev));
+window.addEventListener('beforeunload', (ev) => {
+  if (store.dirty) ev.preventDefault();
+});
+
+// For tests and debugging in the browser console.
+window.__app = {
+  ...ctx,
+  stage,
+  topbar,
+  openFiles,
+  /** How many PDF.js documents are still held open. */
+  openPdfCount: () => pdfs.size,
+  /** The PDF.js page proxy of the active document, for tests that render at their own scale. */
+  pdfPage: (index = store.activePageIndex) => pdfs.get(store.activeDocId).getPage(index + 1),
+  /** Resolves when opening files and drawing the current page have finished. */
+  async whenIdle() {
+    let seen;
+    do {
+      seen = [pending, display];
+      await Promise.all(seen);
+    } while (seen[0] !== pending || seen[1] !== display); // opening a file starts drawing it, so look again
+    await stage.whenIdle().catch(() => {});
+  },
+};
