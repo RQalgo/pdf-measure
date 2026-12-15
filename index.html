@@ -44,6 +44,18 @@
 
       <div class="stage" id="stage" aria-label="Drawing">
         <div class="paper"><canvas id="page-canvas"></canvas></div>
+        <div class="progress" id="stage-progress" hidden></div>
+        <div class="zoom-controls" id="zoom-controls" role="group" aria-label="Zoom">
+          <button type="button" class="btn btn-icon" id="btn-zoom-in" disabled aria-label="Zoom in" title="Zoom in (+)">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon" id="btn-zoom-out" disabled aria-label="Zoom out" title="Zoom out (-)">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon" id="btn-zoom-fit" disabled aria-label="Fit page" title="Fit page (0)">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg>
+          </button>
+        </div>
         <div class="drop-area" id="drop-area">
           <button type="button" class="btn btn-primary btn-large" id="btn-open-empty">Open PDF files</button>
           <p>You can also drop PDF files here.</p>
@@ -71,6 +83,7 @@
       <span class="status-item" id="status-page">No file open</span>
       <span class="status-item">Zoom <span class="num" id="status-zoom">&ndash;</span></span>
       <span class="status-item">Scale <span class="num" id="status-scale">&ndash;</span></span>
+      <span class="status-item status-busy" id="status-busy" hidden>Drawing&hellip;</span>
       <span class="status-hint" id="status-hint"></span>
     </footer>
   </div>

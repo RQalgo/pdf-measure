@@ -1,27 +1,103 @@
-// Basic page renderer: draws a whole page into one canvas. Task 2 replaces this with tiled,
-// cancellable, sharp rendering; the page-space rule stays the same.
+// Draws a page, or a part of it, into a canvas with PDF.js. Cancellable, and never throws for a
+// cancelled render.
 //
-// `scale` is CSS pixels per page point, as in the viewport. The PDF.js viewport at that scale has the
-// same origin and orientation as page space, so no extra transform is needed.
+// Page space rule (docs/ARCHITECTURE.md): the PDF.js viewport at `scale` has the same origin and
+// orientation as page space, so a canvas pixel (px, py) shows page point ((px + origin.x) / s, (py + origin.y) / s)
+// where s = scale * pixelRatio.
+//
+// Dense drawings: PDF.js walks every operation on every render, even those far off screen. A render
+// with `record: true` also records where each operation draws; once that has finished, later renders
+// with `cull: true` skip the operations that cannot touch the canvas. See `cullFilter`.
+
+import { cullBounds } from '../view/regions.js';
+
+/** Recorded operation boxes by page: { boxes, slack } where slack is the recording's rounding error in points. */
+const recordings = new WeakMap();
+
+/** Whether `pdfPage` has a finished recording, so that `cull` works. */
+export function hasRecording(pdfPage) {
+  return recordings.has(pdfPage);
+}
+
+/**
+ * Operations filter for PDF.js: true for operations whose recorded box meets `bounds`.
+ * Operations with no box draw nothing by themselves; PDF.js's recording gives the state they set up
+ * (transforms, colours, clips) the boxes of the drawing that needs them.
+ * @param {{ isEmpty(i: number): boolean, minX(i: number): number, maxX(i: number): number, minY(i: number): number, maxY(i: number): number }} boxes
+ * @param {{ minX: number, minY: number, maxX: number, maxY: number }} bounds
+ */
+export function cullFilter(boxes, bounds) {
+  return (index) => !boxes.isEmpty(index)
+    && boxes.minX(index) <= bounds.maxX && boxes.maxX(index) >= bounds.minX
+    && boxes.minY(index) <= bounds.maxY && boxes.maxY(index) >= bounds.minY;
+}
 
 /**
  * @param {import('pdfjs-dist').PDFPageProxy} pdfPage
- * @param {HTMLCanvasElement} canvas
- * @param {{ scale: number, pixelRatio?: number }} opts
- * @returns {{ promise: Promise<void>, cancel: () => void }}
+ * @param {HTMLCanvasElement | OffscreenCanvas} canvas
+ * @param {{ scale: number, pixelRatio?: number,
+ *           origin?: { x: number, y: number }, size?: { width: number, height: number },
+ *           background?: string | null, record?: boolean, cull?: boolean }} opts
+ *   `scale` CSS pixels per point. Without `size` the canvas holds the whole page. With it, the canvas is
+ *   that many pixels and its top-left pixel is at `origin` (pixels from the page's top-left at this scale).
+ *   `background` fills the canvas first (PDF.js leaves paper transparent). `record` records operation boxes
+ *   (only worthwhile for a whole-page render). `cull` skips operations outside the canvas when a recording exists.
+ * @returns {{ promise: Promise<{ cancelled: boolean, culled: boolean }>, cancel: () => void }}
  */
-export function renderPage(pdfPage, canvas, { scale, pixelRatio = 1 }) {
-  const viewport = pdfPage.getViewport({ scale: scale * pixelRatio });
-  canvas.width = Math.ceil(viewport.width);
-  canvas.height = Math.ceil(viewport.height);
-  canvas.style.width = `${viewport.width / pixelRatio}px`;
-  canvas.style.height = `${viewport.height / pixelRatio}px`;
-  const task = pdfPage.render({ canvas, canvasContext: canvas.getContext('2d'), viewport });
-  return {
-    promise: task.promise.catch((err) => {
-      if (err && err.name === 'RenderingCancelledException') return;
+export function renderPage(pdfPage, canvas, { scale, pixelRatio = 1, origin = null, size = null, background = null, record = false, cull = false }) {
+  const s = scale * pixelRatio;
+  const viewport = pdfPage.getViewport({ scale: s });
+  if (size) {
+    canvas.width = size.width;
+    canvas.height = size.height;
+  } else {
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+  }
+  const ox = origin ? origin.x : 0;
+  const oy = origin ? origin.y : 0;
+
+  let operationsFilter;
+  const recording = cull ? recordings.get(pdfPage) : null;
+  if (recording) {
+    const page = pdfPage.getViewport({ scale: 1 });
+    const rect = { x: ox / s, y: oy / s, width: canvas.width / s, height: canvas.height / s };
+    // Strokes thinner than a pixel are drawn one pixel wide, so a line just off the canvas can bleed in.
+    const bounds = cullBounds(rect, page.width, page.height, 2 / s + recording.slack);
+    const covers = bounds.minX <= 0 && bounds.minY <= 0 && bounds.maxX >= 1 && bounds.maxY >= 1;
+    if (!covers) operationsFilter = cullFilter(recording.boxes, bounds);
+  }
+
+  let cancelled = false;
+  const task = pdfPage.render({
+    canvas,
+    canvasContext: canvas.getContext('2d'),
+    viewport,
+    transform: ox || oy ? [1, 0, 0, 1, -ox, -oy] : undefined,
+    background: background ?? undefined,
+    recordOperations: record && !recordings.has(pdfPage),
+    operationsFilter,
+  });
+  const promise = task.promise.then(
+    () => {
+      if (record && !recordings.has(pdfPage) && pdfPage.recordedBBoxes) {
+        // Boxes are fractions of the canvas; a pixel of rounding either way, plus a pixel of anti-aliasing.
+        recordings.set(pdfPage, { boxes: pdfPage.recordedBBoxes, slack: 2 / s });
+      }
+      return { cancelled: false, culled: !!operationsFilter };
+    },
+    (err) => {
+      // A recording that stopped half way is incomplete; make PDF.js start a new one next time.
+      if (record && !recordings.has(pdfPage)) pdfPage.recordedBBoxes = null;
+      if (cancelled || (err && err.name === 'RenderingCancelledException')) return { cancelled: true, culled: false };
       throw err;
-    }),
-    cancel: () => task.cancel(),
+    },
+  );
+  return {
+    promise,
+    cancel() {
+      cancelled = true;
+      task.cancel();
+    },
   };
 }
