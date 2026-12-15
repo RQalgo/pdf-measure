@@ -166,21 +166,29 @@ export function createSelectTool() {
     });
   }
 
+  /** Moves the preview to the pointer. Returns false (and ends the drag) when the route has gone. */
   function updateDrag(e) {
+    const route = page()?.routes.find((r) => r.id === press.routeId);
+    if (!route || (press.kind === 'corner' && !route.points.some((p) => p.id === press.pointId))) {
+      endPress();
+      return false;
+    }
     const target = dragTarget(e);
-    const route = page().routes.find((r) => r.id === press.routeId);
     press.target = target;
     press.route = press.kind === 'corner'
       ? movePoint(route, press.pointId, target)
       : insertPoint(route, press.index, target, press.newId);
     ctx.routesLayer.setPreview(press.route);
     ctx.overlay.invalidate('handles');
+    return true;
   }
 
   function endPress() {
     press = null;
     ctx.routesLayer.setPreview(null);
+    ctx.routesLayer.setDimmed(false);
     ctx.overlay.invalidate('handles');
+    ctx.tools.notifyHistory();
     hint();
   }
 
@@ -240,6 +248,7 @@ export function createSelectTool() {
       cleanups.push(ctx.store.on('active', () => {
         press = null;
         ctx.routesLayer.setPreview(null);
+        ctx.routesLayer.setDimmed(false);
         setHover(null);
       }));
       hint();
@@ -250,6 +259,7 @@ export function createSelectTool() {
       hoverHandle = null;
       ctx.routesLayer.setPreview(null);
       ctx.routesLayer.setHover(null);
+      ctx.routesLayer.setDimmed(false);
       for (const fn of cleanups) fn();
       cleanups = [];
       ctx.overlay.removeLayer('handles');
@@ -275,6 +285,7 @@ export function createSelectTool() {
         return;
       }
       press = { ...hit, start: e.screen, dragging: false, newId: createId('p'), route: null, target: null };
+      ctx.tools.notifyHistory();
     },
 
     pointerMove(e) {
@@ -285,6 +296,7 @@ export function createSelectTool() {
       if (!press.dragging && distance(press.start, e.screen) < DRAG_START_PX) return;
       if (!press.dragging) {
         press.dragging = true;
+        ctx.routesLayer.setDimmed(true);
         hint();
       }
       updateDrag(e);
@@ -294,7 +306,7 @@ export function createSelectTool() {
       if (!press) return;
       const done = press;
       const { store } = ctx;
-      if (done.dragging) updateDrag(e);
+      if (done.dragging && !updateDrag(e)) return;
       endPress();
       if (!done.dragging) {
         if (done.kind === 'corner') store.setSelection({ type: 'point', id: done.pointId, routeId: done.routeId });
@@ -310,6 +322,9 @@ export function createSelectTool() {
       }
       setHover(hitTest(e.screen));
     },
+
+    // While a handle is held, undo and redo wait: they must not change the route under the pointer.
+    ownsHistory: () => !!press,
 
     pointerCancel() {
       if (press) endPress();

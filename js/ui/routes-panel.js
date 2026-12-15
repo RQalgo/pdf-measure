@@ -75,11 +75,17 @@ export function createRoutesPanel({ container, store, viewport }) {
     const onDown = (ev) => {
       if (!pop.contains(ev.target)) closePopover();
     };
+    // The menu owns the keyboard while it is open: Delete or Backspace must not reach the tools.
     const onKey = (ev) => {
+      ev.stopPropagation();
       if (ev.key === 'Escape') {
-        ev.stopPropagation();
         closePopover();
         anchor.focus();
+      } else if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
+        const choices = [...pop.children];
+        const next = choices.indexOf(document.activeElement) + (ev.key === 'ArrowRight' ? 1 : -1);
+        choices[(next + choices.length) % choices.length].focus();
+        ev.preventDefault();
       }
     };
     document.addEventListener('pointerdown', onDown, true);

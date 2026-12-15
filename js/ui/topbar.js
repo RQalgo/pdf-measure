@@ -12,23 +12,25 @@ export function createTopbar({ store, tools, openPicker }) {
   const redo = $('btn-redo');
 
   function refresh() {
-    undo.disabled = !store.canUndo();
-    redo.disabled = !store.canRedo();
-    const u = store.undoLabel();
-    const r = store.redoLabel();
+    undo.disabled = !tools.canUndo();
+    redo.disabled = !tools.canRedo();
+    const u = tools.undoLabel();
+    const r = tools.redoLabel();
     undo.title = u ? `Undo ${u} (Ctrl+Z)` : 'Undo (Ctrl+Z)';
     redo.title = r ? `Redo ${r} (Ctrl+Y)` : 'Redo (Ctrl+Y)';
   }
 
   $('btn-open').addEventListener('click', openPicker);
-  undo.addEventListener('click', () => store.undo());
-  redo.addEventListener('click', () => store.redo());
+  undo.addEventListener('click', () => tools.undo());
+  redo.addEventListener('click', () => tools.redo());
   for (const event of ['page', 'active', 'documents']) store.on(event, refresh);
+  tools.on('history', refresh);
+  tools.on('change', refresh);
 
   tools.addShortcut('ctrl+o', openPicker);
-  tools.addShortcut('ctrl+z', () => store.undo());
-  tools.addShortcut('ctrl+y', () => store.redo());
-  tools.addShortcut('ctrl+shift+z', () => store.redo());
+  tools.addShortcut('ctrl+z', () => tools.undo());
+  tools.addShortcut('ctrl+y', () => tools.redo());
+  tools.addShortcut('ctrl+shift+z', () => tools.redo());
   refresh();
 
   return {

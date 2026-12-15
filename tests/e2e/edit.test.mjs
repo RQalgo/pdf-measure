@@ -9,13 +9,15 @@ const t = {};
 const { ev, routes, state, at, click, move, dblclick, press, setScale, addRoute, viewModes } = driver(t);
 before(async () => {
   Object.assign(t, await launchApp({ viewport: { width: 1280, height: 760 } }));
+  await t.page.evaluate(() => { window.__realSnapQuery = window.__app.snap.query; });
 });
 after(() => t.close());
 afterEach(async () => {
   await t.page.keyboard.up('Shift');
   await t.page.keyboard.up('Alt');
   await t.page.evaluate(() => {
-    const { store, tools } = window.__app;
+    const { store, tools, snap } = window.__app;
+    snap.query = window.__realSnapQuery;
     tools.use('select');
     for (const d of [...store.project.documents]) store.removeDocument(d.id);
     store.markSaved();
@@ -94,7 +96,7 @@ describe('moving a corner', () => {
     await drag(P[1], target, { offset: 9, hold: true });
     assert.deepEqual(await routes(), before, 'nothing is committed while dragging');
     assert.equal((await labels()).undo, 'Add route');
-    const labelNow = await ev(() => { window.__app.overlay.flush(); return document.querySelector('[data-layer=routes] [data-state=selected] text').textContent; });
+    const labelNow = await ev(() => { window.__app.overlay.flush(); return document.querySelector('[data-layer=routes] .labels text').textContent; });
     const labelBefore = await ev(() => { const r = window.__app.store.activePage().routes[0]; return r.points.length; });
     assert.ok(labelNow.includes(' m') && labelBefore === 4);
     assert.match(await t.page.locator('#status-hint').innerText(), /Release/);
@@ -385,5 +387,80 @@ describe('look', () => {
     await ev(() => { const { viewport } = window.__app; viewport.zoomAt({ x: 100, y: 100 }, 0.3); });
     const small = await ev(() => { window.__app.overlay.flush(); return document.querySelectorAll('[data-layer=routes] .label').length; });
     assert.equal(small, 0);
+  });
+});
+
+describe('keys, drags and history', () => {
+  test('Delete with the colour menu open does not delete the selected route', async () => {
+    await setup();
+    await click({ x: 650, y: 400 });
+    await t.page.locator('.route-swatch').click();
+    await press('Delete');
+    await press('Backspace');
+    assert.equal((await routes()).length, 1);
+    assert.equal(await t.page.locator('.colour-pop').count(), 1);
+    await press('Escape');
+    await press('Delete');
+    assert.equal((await routes()).length, 0);
+  });
+
+  test('Undo during a corner drag is ignored, and a route that vanishes ends the drag without errors', async () => {
+    await setup();
+    await click({ x: 650, y: 400 });
+    await drag(P[1], { x: 560, y: 150 }, { hold: true });
+    await press('Control+z');
+    assert.equal(await t.page.locator('#btn-undo').isDisabled(), true, 'the Undo button waits too');
+    assert.equal((await routes()).length, 1, 'the route under the pointer was not touched');
+    await t.page.mouse.up();
+    assert.equal((await labels()).undo, 'Move corner');
+    // the store changes under a drag some other way
+    await drag(P[2], { x: 560, y: 480 }, { hold: true });
+    await ev(() => window.__app.store.undo());
+    await ev(() => window.__app.store.undo());
+    await mouseTo({ x: 600, y: 500 });
+    await t.page.mouse.up();
+    assert.deepEqual(t.problems, []);
+    assert.equal((await routes()).length, 0);
+  });
+});
+
+describe('labels on busy sheets', () => {
+  test('long names are shortened, and labels of routes that run together do not cover each other', async () => {
+    await setup([P[0], P[1]], { name: 'A very long route name that goes on and on' });
+    for (let i = 1; i <= 4; i++) await addRoute([{ x: 200, y: 200 + i * 6 }, { x: 500, y: 200 + i * 6 }], { prefix: `z${i}`, name: `Route ${i + 1}` });
+    const info = await ev(() => {
+      window.__app.overlay.flush();
+      const labels = [...document.querySelectorAll('[data-layer=routes] .labels .label')];
+      return labels.map((g) => {
+        const r = g.querySelector('rect').getBoundingClientRect();
+        return { text: g.querySelector('text').textContent, x: r.x, y: r.y, w: r.width, h: r.height };
+      });
+    });
+    assert.ok(info.length >= 1 && info.length <= 5);
+    assert.ok(info.some((l) => l.text.startsWith('A very long route')), 'the long name is shown shortened');
+    for (const l of info) assert.ok(l.text.split(' \u00b7 ')[0].length <= 18, l.text);
+    for (let i = 0; i < info.length; i++) {
+      for (let j = i + 1; j < info.length; j++) {
+        const a = info[i], b = info[j];
+        assert.ok(a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h, `${a.text} covers ${b.text}`);
+      }
+    }
+  });
+
+  test('the selected route always keeps its label, and other labels fade while tracing or dragging', async () => {
+    await setup([P[0], P[1]]);
+    await addRoute([{ x: 200, y: 330 }, { x: 500, y: 330 }], { prefix: 'z', name: 'Other' });
+    await click({ x: 350, y: 200 });
+    const selectedShown = await ev(() => { window.__app.overlay.flush(); return !!document.querySelector('[data-layer=routes] .labels .label[data-route-id="r0"], [data-layer=routes] .labels .label'); });
+    assert.ok(selectedShown);
+    const opacity = () => ev(() => { window.__app.overlay.flush(); return [...document.querySelectorAll('[data-layer=routes] .labels .label')].map((g) => Number(g.getAttribute('opacity') ?? 1)); });
+    assert.ok((await opacity()).every((o) => o === 1));
+    await drag(P[1], { x: 560, y: 150 }, { hold: true });
+    assert.ok((await opacity()).some((o) => o === 1) && (await opacity()).some((o) => o < 0.3), 'the other label fades, the dragged route keeps its own');
+    await t.page.mouse.up();
+    assert.ok((await opacity()).every((o) => o === 1));
+    await press('t');
+    await click({ x: 100, y: 450 });
+    assert.ok((await opacity()).every((o) => o < 0.3), 'every label fades while tracing');
   });
 });

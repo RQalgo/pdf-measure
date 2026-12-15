@@ -9,12 +9,14 @@ const t = {};
 const { ev, routes, state, at, click, move, dblclick, press, setScale, viewModes, labelText } = driver(t);
 before(async () => {
   Object.assign(t, await launchApp({ viewport: { width: 1280, height: 760 } }));
+  await t.page.evaluate(() => { window.__realSnapQuery = window.__app.snap.query; });
 });
 after(() => t.close());
 afterEach(async () => {
   await t.page.keyboard.up('Shift');
   await t.page.evaluate(() => {
-    const { store, tools } = window.__app;
+    const { store, tools, snap } = window.__app;
+    snap.query = window.__realSnapQuery;
     tools.use('select');
     for (const d of [...store.project.documents]) store.removeDocument(d.id);
     store.markSaved();
@@ -326,22 +328,37 @@ describe('leaving a route unfinished', () => {
     assert.equal(await t.page.locator('.toast').count(), 1, 'no second message');
   });
 
-  test('closing the tab keeps the route and asks first', async () => {
+  test('closing the tab asks first, and leaves the route in progress alone', async () => {
     await openFixtures(t, 'a1-landscape-1-100');
     await trace2();
-    const prevented = await ev(() => {
+    const asked = () => ev(() => {
       const e = new Event('beforeunload', { cancelable: true });
       window.dispatchEvent(e);
       return e.defaultPrevented;
     });
-    assert.equal(prevented, true);
-    assert.equal((await routes()).length, 1);
+    assert.equal(await asked(), true);
+    assert.equal((await routes()).length, 0, 'nothing was committed behind the question');
+    await press('Enter');
+    assert.equal((await routes()).length, 1, 'the route is still there to finish');
+    assert.equal(await asked(), true, 'asks because the project has changed');
   });
 
-  test('closing the file drops the unfinished route without errors', async () => {
+  test('closing the file asks first when a route is in progress, even in a file with no data', async () => {
     await openFixtures(t, 'a1-landscape-1-100');
     await trace2();
-    await ev(() => { const { store } = window.__app; store.removeDocument(store.activeDocId); });
+    await click({ x: 300, y: 300 });
+    await t.page.locator('.tab-close').click();
+    assert.match(await t.page.locator('dialog[open]').innerText(), /not finished/);
+    await t.page.getByRole('button', { name: 'Cancel' }).click();
+    assert.equal((await state()).documents.length, 1);
+    await press('Enter');
+    assert.equal((await routes()).length, 1, 'keeping the file keeps the route');
+    // and with a new unfinished route, agreeing drops it without errors
+    await click({ x: 100, y: 400 });
+    await click({ x: 300, y: 400 });
+    await t.page.locator('.tab-close').click();
+    await t.page.locator('dialog[open] .btn-danger').click();
+    await t.page.waitForFunction(() => window.__app.store.project.documents.length === 0);
     assert.deepEqual(t.problems, []);
   });
 });
@@ -363,5 +380,150 @@ describe('undo and redo', () => {
     assert.equal((await routes()).length, 1);
     assert.equal(await t.page.locator('.route-row').count(), 1);
     assert.match(await t.page.locator('#btn-undo').getAttribute('title'), /Undo Trace route/);
+  });
+});
+
+describe('double-click, Shift and history while drawing', () => {
+  const corners = async () => (await routes()).map((r) => r.points.map((p) => [Math.round(p.x), Math.round(p.y)]));
+
+  test('Shift + double-click does not add a corner that was never clicked', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await press('t');
+    await click({ x: 200, y: 200 });
+    await t.page.keyboard.down('Shift');
+    await dblclick({ x: 500, y: 225 });
+    await t.page.keyboard.up('Shift');
+    assert.deepEqual(await corners(), [[[200, 200], [500, 200]]]);
+  });
+
+  test('a double-click next to a snap hit adds one corner, not two', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await ev(() => {
+      let calls = 0;
+      window.__app.snap.query = (pt) => (calls++ % 2 === 0 ? { x: 500, y: 200, kind: 'end' } : null);
+    });
+    await press('t');
+    await click({ x: 200, y: 200 });
+    await dblclick({ x: 508, y: 204 });
+    assert.equal((await routes())[0].points.length, 2);
+  });
+
+  test('Shift held while another tool was active does not stick when trace starts again', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await press('t');
+    await t.page.keyboard.down('Shift');
+    await press('v');
+    await t.page.keyboard.up('Shift');
+    await press('t');
+    await click({ x: 100, y: 100 });
+    await click({ x: 500, y: 460 });
+    await press('Enter');
+    const [r] = await routes();
+    assert.ok(Math.hypot(r.points[1].x - 500, r.points[1].y - 460) < 0.05, JSON.stringify(r.points[1]));
+  });
+
+  test('the Undo and Redo buttons take corners off and put them back while drawing; finished routes are safe', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await press('t');
+    await click({ x: 100, y: 100 });
+    await click({ x: 300, y: 100 });
+    await press('Enter');
+    await click({ x: 100, y: 300 });
+    await click({ x: 300, y: 300 });
+    await click({ x: 300, y: 500 });
+    await t.page.locator('#btn-undo').click();
+    assert.equal((await routes()).length, 1, 'the finished route stays');
+    assert.equal(await t.page.locator('#btn-redo').isDisabled(), false);
+    assert.match(await t.page.locator('#btn-undo').getAttribute('title'), /Undo last corner/);
+    await t.page.locator('#btn-redo').click();
+    await press('Enter');
+    assert.deepEqual(await corners(), [[[100, 100], [300, 100]], [[100, 300], [300, 300], [300, 500]]]);
+    await t.page.locator('#btn-undo').click();
+    assert.equal((await routes()).length, 1, 'now Undo is the store again: the second route goes');
+  });
+
+  test('Ctrl+Y puts back a corner taken off with Ctrl+Z, and a new corner ends redo', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await press('t');
+    await click({ x: 100, y: 100 });
+    await click({ x: 300, y: 100 });
+    await click({ x: 300, y: 300 });
+    await press('Control+z');
+    await press('Control+y');
+    await press('Control+z');
+    await click({ x: 500, y: 100 });
+    await press('Control+y');
+    await press('Enter');
+    assert.deepEqual(await corners(), [[[100, 100], [300, 100], [500, 100]]]);
+    assert.equal(await ev(() => window.__app.store.canRedo()), false);
+  });
+
+  test('undo while carrying on a route cannot change the stored route under it', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await ev(async () => {
+      const { createRoute, createRoutePt } = await import('./js/core/model.js');
+      const { store } = window.__app;
+      const pts = [{ x: 200, y: 200 }, { x: 400, y: 200 }];
+      store.commit(store.activeDocId, 'Add route', (d) => d.pages[0].routes.push(createRoute({ name: 'R', color: '#00a152', points: pts.map((p, i) => createRoutePt({ id: `q${i}`, ...p })) })));
+      store.commit(store.activeDocId, 'Extend route', (d) => d.pages[0].routes[0].points.push(createRoutePt({ id: 'q2', x: 400, y: 400 })));
+    });
+    await press('v');
+    await click({ x: 300, y: 200 });
+    await dblclick({ x: 400, y: 400 });
+    await click({ x: 600, y: 400 });
+    await t.page.locator('#btn-undo').click();
+    await click({ x: 600, y: 600 });
+    await press('Enter');
+    assert.deepEqual(await corners(), [[[200, 200], [400, 200], [400, 400], [600, 600]]]);
+  });
+
+  test('Esc, then starting another route, removes the toast whose Undo would do nothing', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await press('t');
+    for (const p of [{ x: 100, y: 100 }, { x: 300, y: 100 }, { x: 300, y: 300 }]) await click(p);
+    await press('Escape');
+    assert.equal(await t.page.locator('.toast-action').count(), 1);
+    await click({ x: 500, y: 500 });
+    assert.equal(await t.page.locator('.toast-action').count(), 0);
+  });
+});
+
+describe('what the route covers', () => {
+  test('a dark pipe stays visible under a finished route and one being drawn', async () => {
+    await openFixtures(t, 'a3-portrait-single-line');
+    const route = fixtureRoute('a3-portrait-single-line');
+    const [a, b] = route.points; // a vertical black single line
+    await ev(({ a, b }) => {
+      const { viewport } = window.__app;
+      const w = viewport.stageWidth / 2.67;
+      viewport.fitRect({ x: a.x - w / 2, y: (a.y + b.y) / 2 - w / 3, width: w, height: w * 0.66 });
+    }, { a, b });
+    const scale = await ev(() => window.__app.viewport.scale);
+    assert.ok(scale > 2.2 && scale < 3.4, `about 200% (${scale})`);
+    await press('t');
+    await click(a);
+    await click(b);
+    const middle = { x: a.x, y: (a.y + b.y) / 2 };
+    const darkest = async () => {
+      const c = await at(middle);
+      const png = await t.page.screenshot({ clip: { x: c.x - 6, y: c.y - 6, width: 12, height: 12 } });
+      return ev(async (b64) => {
+        const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+        const cv = new OffscreenCanvas(img.width, img.height);
+        const cx = cv.getContext('2d');
+        cx.drawImage(img, 0, 0);
+        const d = cx.getImageData(0, 0, img.width, img.height).data;
+        let min = 255;
+        for (let i = 0; i < d.length; i += 4) min = Math.min(min, 0.3 * d[i] + 0.6 * d[i + 1] + 0.1 * d[i + 2]);
+        return min;
+      }, png.toString('base64'));
+    };
+    await move({ x: a.x + 80, y: middle.y });
+    const drawing = await darkest();
+    await press('Enter');
+    await move({ x: a.x + 80, y: middle.y + 90 });
+    const finished = await darkest();
+    assert.ok(drawing < 70, `pipe shows while drawing (${drawing})`);
+    assert.ok(finished < 70, `pipe shows under the finished route (${finished})`);
   });
 });

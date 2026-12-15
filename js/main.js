@@ -118,10 +118,13 @@ $('btn-open-empty').addEventListener('click', openPicker);
 async function closeDocument(docId) {
   const doc = store.getDoc(docId);
   const hasData = Object.values(doc.pages).some((p) => p.scales.length || p.routes.length || p.measures.length);
-  if (hasData) {
+  const unfinished = tools.hasUnsavedWork(docId);
+  if (hasData || unfinished) {
     const ok = await dialogs.confirm({
       title: `Close ${doc.name}?`,
-      message: 'Its scales, routes and measurements will be lost unless you save them first.',
+      message: unfinished
+        ? 'A route you are tracing is not finished, and it will be lost along with any scales, routes and measurements you have not saved.'
+        : 'Its scales, routes and measurements will be lost unless you save them first.',
       okLabel: 'Close file',
       danger: true,
     });
@@ -143,7 +146,7 @@ createRoutesPanel({ container: $('panel-routes'), store, viewport });
 
 document.addEventListener('keydown', (ev) => tools.keyDown(ev));
 window.addEventListener('beforeunload', (ev) => {
-  if (store.dirty) ev.preventDefault();
+  if (store.dirty || tools.hasUnsavedWork()) ev.preventDefault();
 });
 
 // For tests and debugging in the browser console.

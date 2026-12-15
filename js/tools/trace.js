@@ -17,8 +17,9 @@ import { drawLabel, strokeRoute } from '../view/routes-layer.js';
 import { svg } from '../view/overlay.js';
 
 const SNAP_RADIUS_PX = 10; // the same radius the tool manager uses for `e.snap`
-const DUPLICATE_PX = 4; // a click this close to the last corner is the second half of a double-click
+const DUPLICATE_PX = 4; // a press this close (on screen) to the one before, soon after it, is the second half of a double-click
 const LABEL_OFFSET_PX = 18;
+const DOUBLE_CLICK_MS = 500;
 
 const HINTS = {
   idle: 'Click to start a route. Hold Shift to lock to 45° steps. Esc leaves the tool.',
@@ -36,7 +37,11 @@ export function createTraceTool() {
   /** Last pointer state: { screen, shift, hit }, or null while the pointer is off the stage. */
   let cursor = null;
   let preview = null;
-  let shiftKey = false;
+  /** Corners taken back with undo while drawing, newest last, so redo can put them back. */
+  let redoStack = [];
+  /** Raw pointer position and time of the last press, to recognise the second press of a double-click. */
+  let lastPress = null;
+  let closeToast = null;
   let cleanups = [];
 
   const added = () => (draft ? draft.points.length - draft.anchor : 0);
@@ -73,6 +78,8 @@ export function createTraceTool() {
   }
 
   function hint() {
+    ctx.tools.notifyHistory();
+    ctx.routesLayer.setDimmed(!!draft);
     ctx.status.hint(!draft || draft.points.length === 0 ? HINTS.idle : draft.points.length === 1 ? HINTS.first : HINTS.drawing);
   }
 
@@ -117,7 +124,8 @@ export function createTraceTool() {
   function finish() {
     if (!canFinish()) return false;
     commitDraft({ select: true });
-    discarded = null;
+    redoStack = [];
+    forgetDiscarded();
     hint();
     refresh();
     return true;
@@ -131,14 +139,21 @@ export function createTraceTool() {
     if (name) ctx.toast.info(`The unfinished route was kept as “${name}”.`);
   }
 
+  function forgetDiscarded() {
+    discarded = null;
+    closeToast?.();
+    closeToast = null;
+  }
+
   function discard() {
     const hadWork = added() >= 2 || (draft.anchor > 0 && added() >= 1);
     discarded = hadWork ? draft : null;
+    redoStack = [];
     draft = null;
     hint();
     refresh();
     if (hadWork) {
-      ctx.toast.info('Route cancelled.', { timeout: 8000, action: { label: 'Undo', run: restore } });
+      closeToast = ctx.toast.info('Route cancelled.', { timeout: 8000, action: { label: 'Undo', run: restore } });
     }
   }
 
@@ -146,22 +161,30 @@ export function createTraceTool() {
     const d = discarded;
     if (!d || draft || ctx.tools.active?.id !== 'trace') return;
     if (ctx.store.activeDocId !== d.docId || ctx.store.activePageIndex !== d.pageIndex) return;
-    discarded = null;
+    forgetDiscarded();
     draft = d;
     hint();
     refresh();
   }
 
   function removeLast() {
-    if (added() > 0) draft.points.pop();
+    if (added() > 0) redoStack.push(draft.points.pop());
     else draft = null;
     if (draft && draft.points.length === 0) draft = null;
     hint();
     refresh();
   }
 
+  function putBack() {
+    if (!draft || !redoStack.length) return;
+    draft.points.push(redoStack.pop());
+    hint();
+    refresh();
+  }
+
   function start(point) {
-    discarded = null;
+    forgetDiscarded();
+    redoStack = [];
     const { store } = ctx;
     draft = { docId: store.activeDocId, pageIndex: store.activePageIndex, routeId: null, side: 'end', anchor: 0, points: [{ x: point.x, y: point.y }] };
   }
@@ -176,7 +199,7 @@ export function createTraceTool() {
     const color = route ? route.color : page ? nextColor(page) : PALETTE[0];
     const screen = (draft ? draft.points : []).map((p) => viewport.toScreen(p));
     if (draft) {
-      strokeRoute(g, screen.slice(Math.max(draft.anchor - 1, 0)), color, { state: 'hover' });
+      strokeRoute(g, screen.slice(Math.max(draft.anchor - 1, 0)), color, { state: 'draft' });
       screen.slice(draft.anchor).forEach((p, i) => {
         svg('circle', { cx: p.x, cy: p.y, r: i === 0 && !draft.anchor ? 5.5 : 4, fill: '#ffffff', stroke: color, 'stroke-width': 2.2 }, g);
       });
@@ -184,7 +207,7 @@ export function createTraceTool() {
     if (!cursor || !preview) return;
     const end = viewport.toScreen(preview);
     if (draft) {
-      strokeRoute(g, [screen.at(-1), end], color, { dashed: true });
+      strokeRoute(g, [screen.at(-1), end], color, { state: 'draft', dashed: true });
       drawReadout(g, page, route);
     }
     drawCursorMarks(g, end);
@@ -241,34 +264,23 @@ export function createTraceTool() {
         cursor = null;
         refresh();
       });
-      on(window, 'keydown', (ev) => {
-        if (ev.key === 'Shift' && !shiftKey) {
-          shiftKey = true;
-          if (cursor) cursor.shift = true;
-          refresh();
-        }
-      });
-      on(window, 'keyup', (ev) => {
-        if (ev.key === 'Shift') {
-          shiftKey = false;
-          if (cursor) cursor.shift = false;
-          refresh();
-        }
-      });
+      // Shift is read from the event, never remembered: a key released while another tool was active must not stick.
+      const shiftChanged = (ev) => {
+        if (ev.key !== 'Shift' || !cursor) return;
+        cursor.shift = ev.shiftKey;
+        refresh();
+      };
+      on(window, 'keydown', shiftChanged);
+      on(window, 'keyup', shiftChanged);
       on(window, 'blur', () => {
-        shiftKey = false;
         if (cursor) cursor.shift = false;
       });
-      on(window, 'beforeunload', (ev) => {
-        if (!canFinish()) return;
-        commitDraft({ select: false });
-        ev.preventDefault();
-      }, true);
       cleanups.push(ctx.viewport.on('change', () => refresh({ requery: true })));
       cleanups.push(ctx.store.on('active', () => {
         keepUnfinished();
         cursor = null;
-        discarded = null;
+        forgetDiscarded();
+        redoStack = [];
         hint();
         refresh();
       }));
@@ -288,7 +300,11 @@ export function createTraceTool() {
 
     deactivate() {
       keepUnfinished();
-      discarded = null;
+      forgetDiscarded();
+      redoStack = [];
+      lastPress = null;
+      ctx.routesLayer.setDimmed(false);
+      ctx.tools.notifyHistory();
       cursor = null;
       preview = null;
       for (const fn of cleanups) fn();
@@ -299,7 +315,7 @@ export function createTraceTool() {
     },
 
     pointerDown(e) {
-      cursor = { screen: e.screen, shift: e.shift || shiftKey, hit: e.snap };
+      cursor = { screen: e.screen, shift: e.shift, hit: e.snap };
       if (e.button === 2) {
         if (draft && !finish()) {
           draft = null;
@@ -309,19 +325,25 @@ export function createTraceTool() {
         return;
       }
       if (e.button !== 0) return;
+      // The second press of a double-click is judged by where the pointer really was and when, not by where the
+      // corner ended up: Shift or a snap can put a corner far from the pointer.
+      const previous = lastPress;
+      lastPress = { screen: e.screen, time: e.original?.timeStamp ?? performance.now() };
+      if (previous && lastPress.time - previous.time < DOUBLE_CLICK_MS && distance(previous.screen, e.screen) < DUPLICATE_PX) return;
       const point = resolve(e.screen, cursor.shift, e.snap);
       if (!draft) start(point);
       else {
         const last = ctx.viewport.toScreen(draft.points.at(-1));
-        if (distance(last, ctx.viewport.toScreen(point)) < DUPLICATE_PX) return;
+        if (distance(last, ctx.viewport.toScreen(point)) < 1) return; // would be a zero-length segment
         draft.points.push({ x: point.x, y: point.y });
+        redoStack = [];
       }
       hint();
       refresh();
     },
 
     pointerMove(e) {
-      cursor = { screen: e.screen, shift: e.shift || shiftKey, hit: e.snap };
+      cursor = { screen: e.screen, shift: e.shift, hit: e.snap };
       refresh();
     },
 
@@ -330,18 +352,11 @@ export function createTraceTool() {
     },
 
     key(e) {
-      const ctrl = e.ctrlKey || e.metaKey;
       if (e.key === 'Enter') return draft ? (finish(), true) : false;
-      if (e.key === 'Backspace' || (ctrl && !e.shiftKey && e.key.toLowerCase() === 'z')) {
-        if (draft) {
-          removeLast();
-          return true;
-        }
-        if (e.key !== 'Backspace' && discarded) {
-          restore();
-          return true;
-        }
-        return false;
+      if (e.key === 'Backspace') {
+        if (!draft) return false;
+        removeLast();
+        return true;
       }
       if (e.key === 'Escape') {
         if (draft) discard();
@@ -351,13 +366,32 @@ export function createTraceTool() {
       return false;
     },
 
+    // While a route is being drawn, undo and redo take corners off and put them back; the store is not touched.
+    ownsHistory: () => !!draft,
+    canUndo: () => !!draft || !!discarded,
+    canRedo: () => !!draft && redoStack.length > 0,
+    undo() {
+      if (draft) removeLast();
+      else restore();
+      return true;
+    },
+    redo() {
+      putBack();
+      return true;
+    },
+    undoLabel: () => (draft ? 'last corner' : 'cancelled route'),
+    redoLabel: () => 'last corner',
+    /** True when an unfinished route would be lost by closing the file (or the tab, without a docId). */
+    hasUnsavedWork: (docId) => !!draft && draft.points.length >= 2 && added() >= 1 && (docId === undefined || draft.docId === docId),
+
     /** Carries on tracing from an end of an existing route (called by the select tool right after it switches here). */
     continueRoute(routeId, side) {
       const { store } = ctx;
       const route = store.activePage()?.routes.find((r) => r.id === routeId);
       if (!route) return;
       const points = (side === 'end' ? route.points : [...route.points].reverse()).map((p) => ({ x: p.x, y: p.y }));
-      discarded = null;
+      forgetDiscarded();
+      redoStack = [];
       draft = { docId: store.activeDocId, pageIndex: store.activePageIndex, routeId, side, anchor: points.length, points };
       store.setSelection({ type: 'route', id: routeId });
       hint();
