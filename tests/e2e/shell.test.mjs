@@ -48,6 +48,9 @@ describe('the shell', () => {
       assert.ok(m.topbar.h < 50 && m.tabs.y >= m.topbar.h - 1);
     });
   }
+  test('back to the smallest supported window for the other tests', async () => {
+    await t.page.setViewportSize({ width: 1280, height: 720 });
+  });
 
   test('empty state invites opening files and says they stay local', async () => {
     const text = await t.page.locator('#drop-area').innerText();
@@ -459,6 +462,7 @@ describe('stage input and overlay', () => {
     assert.notDeepEqual(result.before, result.after);
     assert.ok(Math.abs(result.after[0] - result.expected[0]) < 1e-6 && Math.abs(result.after[1] - result.expected[1]) < 1e-6);
     assert.deepEqual(result.ids.sort(), ['bottom', 'top']);
-    assert.deepEqual(result.size, ['928', '614']);
+    const stage = await t.page.locator('#stage').boundingBox();
+    assert.deepEqual(result.size, [String(stage.width), String(stage.height)]);
   });
 });
