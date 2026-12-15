@@ -393,3 +393,72 @@ describe('dialogs and toasts', () => {
     assert.equal(await t.page.locator('.toast-info').count(), 0);
   });
 });
+
+describe('stage input and overlay', () => {
+  test('clicks reach the active tool as page-space points', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await t.page.evaluate(() => {
+      window.__events = [];
+      window.__app.tools.register({
+        id: 'trace',
+        pointerDown: (e) => window.__events.push(['down', e.page, e.screen, e.button]),
+        pointerMove: (e) => window.__events.push(['move', e.page]),
+        pointerUp: (e) => window.__events.push(['up', e.page]),
+        doubleClick: (e) => window.__events.push(['double', e.page]),
+      });
+      window.__app.tools.use('trace');
+    });
+    const box = await t.page.locator('#stage').boundingBox();
+    const at = { x: box.x + 400, y: box.y + 250 };
+    await t.page.mouse.move(at.x, at.y);
+    await t.page.mouse.down();
+    await t.page.mouse.up();
+    await t.page.mouse.dblclick(at.x, at.y);
+    const { events, expected } = await t.page.evaluate(() => ({
+      events: window.__events,
+      expected: window.__app.viewport.toPage({ x: 400, y: 250 }),
+    }));
+    assert.deepEqual(events.slice(0, 3).map((e) => e[0]), ['move', 'down', 'up']);
+    assert.equal(events.at(-1)[0], 'double');
+    const down = events.find((e) => e[0] === 'down');
+    assert.deepEqual(down[2], { x: 400, y: 250 });
+    assert.ok(Math.abs(down[1].x - expected.x) < 1e-6 && Math.abs(down[1].y - expected.y) < 1e-6);
+    assert.equal(down[3], 0);
+    // outside the page nothing is sent while no page is shown
+    await t.page.evaluate(() => window.__app.store.removeDocument(window.__app.store.activeDocId));
+    await t.page.evaluate(() => window.__app.whenIdle());
+    await t.page.evaluate(() => { window.__events.length = 0; });
+    await t.page.mouse.click(at.x, at.y);
+    assert.deepEqual(await t.page.evaluate(() => window.__events), []);
+  });
+
+  test('overlay layers keep their order and follow the viewport', async () => {
+    await openFixtures(t, 'a4-rotated-90');
+    const result = await t.page.evaluate(async () => {
+      const { overlay, viewport } = window.__app;
+      const { svg } = await import('./js/view/overlay.js');
+      const pt = { x: 100, y: 100 };
+      overlay.addLayer('top', (g) => svg('circle', { cx: 5, cy: 5, r: 2 }, g), { z: 20 });
+      overlay.addLayer('marker', (g, vp) => {
+        const s = vp.toScreen(pt);
+        svg('circle', { cx: s.x, cy: s.y, r: 4 }, g);
+      }, { z: 10 });
+      overlay.addLayer('bottom', () => {}, { z: 0 });
+      overlay.flush();
+      const order = [...overlay.root.children].map((g) => g.dataset.layer);
+      const at = () => { const c = overlay.root.querySelector('[data-layer=marker] circle'); return [Number(c.getAttribute('cx')), Number(c.getAttribute('cy'))]; };
+      const before = at();
+      viewport.zoomAt({ x: 300, y: 200 }, 2);
+      overlay.flush();
+      const after = at();
+      const expected = viewport.toScreen(pt);
+      overlay.removeLayer('marker');
+      return { order, before, after, expected: [expected.x, expected.y], ids: overlay.layerIds(), size: [overlay.root.getAttribute('width'), overlay.root.getAttribute('height')] };
+    });
+    assert.deepEqual(result.order, ['bottom', 'marker', 'top']);
+    assert.notDeepEqual(result.before, result.after);
+    assert.ok(Math.abs(result.after[0] - result.expected[0]) < 1e-6 && Math.abs(result.after[1] - result.expected[1]) < 1e-6);
+    assert.deepEqual(result.ids.sort(), ['bottom', 'top']);
+    assert.deepEqual(result.size, ['928', '614']);
+  });
+});
