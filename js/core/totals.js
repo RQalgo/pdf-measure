@@ -58,13 +58,13 @@ export function measureSummary(page, measure) {
 }
 
 /**
- * Totals over every route on a page. Routes without a scale add to `unscaledRoutes` and `paperMm` but not to
+ * Totals over every route on a page. `metres` is null when no route has a scale. Routes without a scale add to `unscaledRoutes` and `paperMm` but not to
  * `metres`, so the caller can say the total is incomplete. Quick measurements are not included.
  * @param {import('./model.js').PageData} page
  * @param {{ mergeWithinPt?: number }} [options]
  */
 export function pageTotals(page, options) {
-  const totals = { routes: 0, unscaledRoutes: 0, metres: 0, paperMm: 0, count90: 0, count45: 0, tees: 0, valves: 0 };
+  const totals = { routes: 0, unscaledRoutes: 0, metres: null, paperMm: 0, count90: 0, count45: 0, tees: 0, valves: 0 };
   for (const route of page.routes ?? []) {
     const s = routeSummary(page, route, options);
     totals.routes += 1;
@@ -74,7 +74,7 @@ export function pageTotals(page, options) {
     totals.tees += s.tees;
     totals.valves += s.valves;
     if (s.metres == null) totals.unscaledRoutes += 1;
-    else totals.metres += s.metres;
+    else totals.metres = (totals.metres ?? 0) + s.metres;
   }
   return totals;
 }

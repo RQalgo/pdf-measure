@@ -146,7 +146,7 @@ export function turnAngle(a, b, c) {
 export function lockAngle(from, to, stepDeg = 45, baseAngle = 0) {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
-  if (Math.hypot(dx, dy) <= EPS || !(stepDeg > 0)) return { x: to.x, y: to.y };
+  if (Math.hypot(dx, dy) <= EPS || !(stepDeg > 0) || !Number.isFinite(stepDeg)) return { x: to.x, y: to.y };
   const rel = Math.atan2(dy, dx) * DEG - baseAngle;
   const snapped = (Math.round(rel / stepDeg) * stepDeg + baseAngle) * RAD;
   const ux = Math.cos(snapped);

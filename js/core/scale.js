@@ -8,8 +8,13 @@ import { distance } from './geometry.js';
 export const MM_PER_INCH = 25.4;
 export const PT_PER_INCH = 72;
 
-/** Reference points closer than this on paper (points, about 1 mm) are rejected: the scale would be mostly click noise. */
-export const MIN_REFERENCE_PT = 3;
+/** A reference shorter than this on paper (mm) is refused: a 0.5 mm click error would be 5% or more. */
+export const MIN_REFERENCE_MM = 10;
+/** A reference shorter than this on paper (mm) is accepted but flagged `shortReference`. */
+export const WARN_REFERENCE_MM = 25;
+/** Smallest and largest N accepted from a typed ratio or factor (1:0.01 is 100:1, 1:100000 is a site plan). */
+export const MIN_N = 0.01;
+export const MAX_N = 100000;
 
 /** Scale check tolerance: the larger of this percentage of the expected length ... */
 export const CHECK_TOLERANCE_PCT = 1;
@@ -65,25 +70,32 @@ export function metres(lengthPt, n) {
 // ------------------------------------------------------------------ making N
 
 /**
- * N from two clicked points and the real distance between them.
- * Codes: `points-too-close`, `length-not-positive`.
+ * N from two clicked points and the real distance between them. Returns `{ n, shortReference }`; `shortReference`
+ * is true when the points are 10 to 25 mm apart on paper, where click error is noticeable, so the caller should warn
+ * and suggest a longer dimension.
+ * Codes: `points-too-close` (under 10 mm on paper), `length-not-positive`.
  * @param {{ x: number, y: number }} a @param {{ x: number, y: number }} b @param {number} lengthMm
+ * @returns {{ n: number, shortReference: boolean }}
  */
 export function nFromReference(a, b, lengthMm) {
   if (!isPositive(lengthMm)) throw new ScaleError('length-not-positive', 'The known length must be more than zero.');
-  const pt = distance(a, b);
-  if (!(pt >= MIN_REFERENCE_PT)) {
-    throw new ScaleError('points-too-close', 'The two points are too close together. Pick two points further apart, ideally the ends of a long dimension.');
+  const onPaper = ptToMm(distance(a, b));
+  if (!(onPaper >= MIN_REFERENCE_MM)) {
+    throw new ScaleError('points-too-close', 'The two points are too close together to set a scale. Pick two points at least 10 mm apart on the sheet, ideally the ends of a long dimension.');
   }
-  return lengthMm / ptToMm(pt);
+  const n = lengthMm / onPaper;
+  if (!isPositive(n)) throw new ScaleError('length-not-positive', 'That length gives no usable scale.');
+  return { n, shortReference: onPaper < WARN_REFERENCE_MM };
 }
 
 /**
- * N from a ratio value such as 100 for 1:100 (0.5 for 2:1). Code: `ratio-invalid`.
+ * N from a ratio value such as 100 for 1:100 (0.5 for 2:1). Must be between `MIN_N` and `MAX_N`. Code: `ratio-invalid`.
  * @param {number} value
  */
 export function nFromRatio(value) {
-  if (!isPositive(value)) throw new ScaleError('ratio-invalid', 'The ratio must be a number above zero, for example 1:100.');
+  if (!isPositive(value) || value < MIN_N || value > MAX_N) {
+    throw new ScaleError('ratio-invalid', 'The ratio must be a number above zero, for example 1:100.');
+  }
   return value;
 }
 
@@ -95,17 +107,24 @@ export function nFromFactor(paperLengthMm, realLengthMm) {
   if (!isPositive(paperLengthMm) || !isPositive(realLengthMm)) {
     throw new ScaleError('factor-invalid', 'Both lengths must be more than zero.');
   }
-  return realLengthMm / paperLengthMm;
+  const n = realLengthMm / paperLengthMm;
+  if (!isPositive(n) || n < MIN_N || n > MAX_N) throw new ScaleError('factor-invalid', 'Those lengths give a scale that is out of range.');
+  return n;
 }
 
 // ------------------------------------------------------------------ checking
 
 /**
- * Compare a second known dimension with what the scale gives.
- * `ok` when the difference is within the larger of 1% of the expected length and 0.5 mm on paper (times N), because a
- * click on a zoomed drawing is rarely more accurate than that. `toleranceMm` is the limit that was used.
+ * Compare a second known dimension with what the scale gives. `status` is
+ * - 'too-short': the dimension is under 10 mm on paper (measured or expected), so a click error is a large part of it
+ *   and the check proves nothing. Pick a longer dimension.
+ * - 'ok': within the larger of 1% of the expected length and 0.5 mm on paper (times N), about what a click on a zoomed
+ *   drawing can achieve.
+ * - 'off': outside that.
+ * `shortReference` is true from 10 to 25 mm on paper: usable, but a longer dimension would be better.
+ * `toleranceMm` is the limit used.
  * @param {{ x: number, y: number }} a @param {{ x: number, y: number }} b @param {number} expectedMm @param {number} n
- * @returns {{ measuredMm: number, diffMm: number, diffPct: number, ok: boolean, toleranceMm: number }}
+ * @returns {{ status: 'ok'|'off'|'too-short', measuredMm: number, diffMm: number, diffPct: number, toleranceMm: number, shortReference: boolean }}
  */
 export function checkScale(a, b, expectedMm, n) {
   if (!isPositive(expectedMm)) throw new ScaleError('length-not-positive', 'The known length must be more than zero.');
@@ -113,7 +132,10 @@ export function checkScale(a, b, expectedMm, n) {
   const measuredMm = realMm(distance(a, b), n);
   const diffMm = measuredMm - expectedMm;
   const toleranceMm = Math.max((CHECK_TOLERANCE_PCT / 100) * expectedMm, CHECK_TOLERANCE_PAPER_MM * n);
-  return { measuredMm, diffMm, diffPct: (diffMm / expectedMm) * 100, ok: Math.abs(diffMm) <= toleranceMm, toleranceMm };
+  const shortest = Math.min(measuredMm, expectedMm) / n;
+  let status = Math.abs(diffMm) <= toleranceMm ? 'ok' : 'off';
+  if (shortest < MIN_REFERENCE_MM) status = 'too-short';
+  return { status, measuredMm, diffMm, diffPct: (diffMm / expectedMm) * 100, toleranceMm, shortReference: shortest < WARN_REFERENCE_MM };
 }
 
 // ------------------------------------------------------------------ parsing
@@ -127,58 +149,57 @@ const UNIT_ALIASES = {
 };
 const MM_PER_UNIT = { mm: 1, cm: 10, m: 1000, in: MM_PER_INCH, ft: 12 * MM_PER_INCH };
 
-const BAD_NUMBER = (text) => new ScaleError('bad-number', `"${text}" is not a number. Type something like 8400, 8.4 m or 27'6".`);
+const badNumber = (text, example) => new ScaleError('bad-number', `"${String(text).trim()}" is not a number I can read. Type something like ${example}.`);
+const LENGTH_EXAMPLE = `8400, 8.4 m or 27'6"`;
+const RATIO_EXAMPLE = '1:100';
 
 /**
- * Read a number as typed. Rules:
- * - A dot is always the decimal point: "8.4" is 8.4, "8.400" is 8.4.
- * - A comma is a thousands separator only when exactly three digits follow it: "8,400" is 8400 and "1,234,567" is
- *   1234567. A lone comma with anything else after it ("8,4", "8,40", "8,4000") could be a European decimal or a
- *   typing slip, so it is rejected with code `ambiguous-comma` rather than guessed.
- * - A dot and a comma together: the one that comes last is the decimal point ("1,234.5" and "1.234,5" are both 1234.5).
- * - Spaces may group thousands in threes ("8 400"); a leading dot ("0.5" or ".5") is fine; a trailing dot is not.
- * @param {string} raw @returns {number}
+ * Read a number as typed, refusing anything that could be read two ways instead of guessing.
+ * - A dot is the decimal point. Options: with `strictDot`, a dot followed by exactly three digits ("8.400") is refused
+ *   (`ambiguous-dot`), because it could be thousands.
+ * - A comma or space is a thousands separator only with `groups`, only in groups of exactly three digits, and only
+ *   when the first group does not start with 0: "8,400" and "1,234.5" are fine; "8,4", "8,40", "0,500" are refused as
+ *   `ambiguous-comma`. Without `groups` any comma is refused.
+ * - Anything that is not a finite number is `bad-number`.
+ * @param {string} raw
+ * @param {{ groups?: boolean, strictDot?: boolean, example?: string, decimalExample?: string }} [o]
+ * @returns {number}
  */
-function parseNumber(raw) {
+function parseNumber(raw, { groups = false, strictDot = false, example = LENGTH_EXAMPLE, decimalExample = '8.4 m' } = {}) {
   const s = raw.trim();
   if (s === '') throw new ScaleError('empty', 'Type a length first.');
   let body = s;
-  if (/^\d{1,3}( \d{3})+(\.\d+)?$/.test(body)) body = body.replace(/ /g, ',');
-  if (!/^[0-9.,]+$/.test(body)) throw BAD_NUMBER(raw);
-  const lastDot = body.lastIndexOf('.');
-  const lastComma = body.lastIndexOf(',');
-  const grouped = /^\d{1,3}(?:,\d{3})+$/;
-  let normal;
-  if (lastComma === -1) {
-    normal = body;
-  } else if (lastDot === -1) {
-    if (!grouped.test(body)) {
-      if (/^\d+,\d+$/.test(body)) {
-        throw new ScaleError('ambiguous-comma', `"${raw.trim()}" could mean a decimal or thousands. Use a dot for decimals (8.4) and no separator or "8,400" for thousands.`);
-      }
-      throw BAD_NUMBER(raw);
-    }
-    normal = body.replace(/,/g, '');
-  } else if (lastComma > lastDot) {
-    const intPart = body.slice(0, lastComma);
-    if (!/^\d{1,3}(\.\d{3})+$/.test(intPart) || !/^\d+$/.test(body.slice(lastComma + 1))) throw BAD_NUMBER(raw);
-    normal = intPart.replace(/\./g, '') + '.' + body.slice(lastComma + 1);
-  } else {
-    const intPart = body.slice(0, lastDot);
-    if (!grouped.test(intPart) || !/^\d+$/.test(body.slice(lastDot + 1))) throw BAD_NUMBER(raw);
-    normal = intPart.replace(/,/g, '') + '.' + body.slice(lastDot + 1);
+  if (/^[1-9]\d{0,2}( \d{3})+(\.\d+)?$/.test(body)) {
+    if (!groups) throw new ScaleError('ambiguous-comma', `"${s}" could be read two ways. Write it without spaces, for example ${decimalExample}.`);
+    body = body.replace(/ /g, ',');
   }
-  if (!/^(\d+(\.\d+)?|\.\d+)$/.test(normal)) throw BAD_NUMBER(raw);
-  return Number(normal);
+  if (!/^[0-9.,]+$/.test(body)) throw badNumber(raw, example);
+  if (body.includes(',')) {
+    const ambiguous = new ScaleError('ambiguous-comma', `"${s}" could mean a decimal or thousands. Use a dot for decimals, for example ${decimalExample}, and no separator for thousands.`);
+    if (/^\d+,\d+$/.test(body) && !/^[1-9]\d{0,2},\d{3}$/.test(body)) throw ambiguous;
+    if (!groups || !/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(body)) {
+      if (/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(body)) throw ambiguous;
+      throw badNumber(raw, example);
+    }
+    body = body.replace(/,/g, '');
+  }
+  if (!/^(\d+(\.\d+)?|\.\d+)$/.test(body)) throw badNumber(raw, example);
+  if (strictDot && /\.\d{3}$/.test(body)) {
+    throw new ScaleError('ambiguous-dot', `"${s}" could mean a decimal or thousands. Write ${body.replace(/\.(\d{3})$/, '$1')} for thousands or add a unit such as m for a decimal.`);
+  }
+  const value = Number(body);
+  if (!Number.isFinite(value)) throw badNumber(raw, example);
+  return value;
 }
 
-/** Inches may be "6", "6.5", "1/2" or "6 1/2". */
+/** Inches may be "6", "6.5", "1/2" or "6 1/2" (a whole number before the fraction). */
 function parseInches(raw) {
-  const m = /^(?:(\d+(?:\.\d+)?)\s+)?(\d+)\/(\d+)$/.exec(raw.trim());
+  const m = /^(?:(\d+)\s+)?(\d+)\/(\d+)$/.exec(raw.trim());
   if (m) {
-    if (Number(m[3]) === 0) throw BAD_NUMBER(raw);
+    if (Number(m[3]) === 0) throw badNumber(raw, LENGTH_EXAMPLE);
     return (m[1] ? Number(m[1]) : 0) + Number(m[2]) / Number(m[3]);
   }
+  if (/^\d+\s+\d/.test(raw.trim())) throw badNumber(raw, LENGTH_EXAMPLE);
   return parseNumber(raw);
 }
 
@@ -193,13 +214,17 @@ function tidy(text) {
 }
 
 /**
- * Read a length typed by a person and return it in millimetres.
+ * Read a length typed by a person and return it in millimetres, refusing anything that could be read two ways.
  * Accepts "8400", "8,400", "8400mm", "8.4 m", "8.4m", "84 cm", and feet and inches as 27'6", 27' 6", 27 ft 6 in,
- * 27ft, 5.23 in, 5.23", 6 1/2". A bare number uses `defaultUnit`. See `parseNumber` rules for dots and commas.
- * Codes: `empty`, `bad-number`, `ambiguous-comma`, `negative`, `zero`, `unknown-unit`.
+ * 27ft, 5.23 in, 5.23", 6 1/2". A bare number uses `defaultUnit`.
+ * - Thousands separators (comma or space, groups of three, first group not starting with 0) are accepted for mm only:
+ *   "8,400 m" or "8,4" could be a decimal comma, so they are refused. "0,500" is refused everywhere.
+ * - In mm, a dot with exactly three digits ("8.400") is refused as it could be thousands; "8.400 m" is fine.
+ * - After feet, inches must be a whole number or fraction under 12; feet before inches must be whole.
+ * Codes: `empty`, `bad-number`, `ambiguous-comma`, `ambiguous-dot`, `bad-inches`, `negative`, `zero`, `unknown-unit`.
  * @param {string} text
  * @param {'mm'|'cm'|'m'|'in'|'ft'} [defaultUnit='mm']
- * @returns {number} millimetres, always above zero
+ * @returns {number} millimetres, finite and above zero
  */
 export function parseLength(text, defaultUnit = 'mm') {
   if (typeof text !== 'string' && typeof text !== 'number') throw new ScaleError('empty', 'Type a length first.');
@@ -211,40 +236,45 @@ export function parseLength(text, defaultUnit = 'mm') {
   let mm;
   const feetInches = /^(\d[\d.,\s]*?)\s*(?:'|ft|feet|foot)\s*-?\s*(\d[\d./\s]*?)\s*(?:"|in|inch|inches)?$/.exec(s);
   if (feetInches && /\S/.test(feetInches[2])) {
-    mm = (parseNumber(feetInches[1]) * 12 + parseInches(feetInches[2])) * MM_PER_INCH;
+    if (!/^\d+$/.test(feetInches[1].trim())) {
+      throw new ScaleError('bad-number', `"${text}" mixes decimal feet with inches. Write whole feet then inches, for example 27'6", or one unit such as 27.5 ft.`);
+    }
+    const inches = parseInches(feetInches[2]);
+    if (inches >= 12) throw new ScaleError('bad-inches', `Inches must be under 12 after feet. Write ${Math.floor(inches / 12) + Number(feetInches[1])}'${inches % 12 ? ` ${inches % 12}"` : ''} if you meant that.`);
+    mm = (Number(feetInches[1]) * 12 + inches) * MM_PER_INCH;
   } else {
     const m = /^([\d.,\s/]+?)\s*([a-z"']*)$/.exec(s);
-    if (!m) throw BAD_NUMBER(text);
+    if (!m) throw badNumber(text, LENGTH_EXAMPLE);
     const unit = m[2] === '' ? defaultUnit : UNIT_ALIASES[m[2]];
     if (!unit || !(unit in MM_PER_UNIT)) {
       throw new ScaleError('unknown-unit', `"${m[2] || defaultUnit}" is not a unit I know. Use mm, cm, m, ft or in.`);
     }
-    const value = unit === 'in' ? parseInchesOrNumber(m[1]) : parseNumber(m[1]);
+    const options = { groups: unit === 'mm', strictDot: unit === 'mm' };
+    const value = unit === 'in' && m[1].includes('/') ? parseInches(m[1]) : parseNumber(m[1], options);
     mm = value * MM_PER_UNIT[unit];
   }
+  if (!Number.isFinite(mm)) throw badNumber(text, LENGTH_EXAMPLE);
   if (negative) throw new ScaleError('negative', 'A length cannot be negative.');
   if (!(mm > 0)) throw new ScaleError('zero', 'A length must be more than zero.');
   return mm;
 }
 
-function parseInchesOrNumber(raw) {
-  return raw.includes('/') ? parseInches(raw) : parseNumber(raw);
-}
-
 /**
  * Read a scale ratio and return N. "100", "1:100", "1 : 100" and "1/100" are all N = 100; "2:1" is N = 0.5 (enlarged).
- * Codes: `empty`, `bad-number`, `ambiguous-comma`, `ratio-invalid`.
+ * Commas group thousands as in lengths ("1:1,000"); "1:1.000", "1:1,5" and "1:0,100" are refused as ambiguous.
+ * N must be between `MIN_N` and `MAX_N`.
+ * Codes: `empty`, `bad-number`, `ambiguous-comma`, `ambiguous-dot`, `ratio-invalid`.
  * @param {string} text
  */
 export function parseRatio(text) {
   const s = tidy(text);
   if (s === '') throw new ScaleError('empty', 'Type a scale first, for example 1:100.');
   const parts = s.split(/\s*[:/]\s*/);
-  if (parts.length > 2) throw new ScaleError('ratio-invalid', 'Write the scale as 1:100.');
-  if (parts.some((p) => p.trim() === '')) throw new ScaleError('ratio-invalid', 'Write the scale as 1:100.');
-  const nums = parts.map((p) => parseNumber(p));
+  if (parts.length > 2 || parts.some((p) => p.trim() === '')) throw new ScaleError('ratio-invalid', 'Write the scale as 1:100.');
+  const options = { groups: true, strictDot: true, example: RATIO_EXAMPLE, decimalExample: '1:141.4' };
+  const nums = parts.map((p) => parseNumber(p, options));
   if (nums.some((v) => !(v > 0))) throw new ScaleError('ratio-invalid', 'The ratio must be a number above zero, for example 1:100.');
-  return nums.length === 1 ? nums[0] : nums[1] / nums[0];
+  return nFromRatio(nums.length === 1 ? nums[0] : nums[1] / nums[0]);
 }
 
 // ------------------------------------------------------------------ describing
@@ -318,11 +348,14 @@ export const RESIZE_ASPECT_TOLERANCE = 0.02;
 
 /**
  * Compare two page sizes before carrying a scale from one page to another. Orientation is ignored (a scale means the
- * same on a rotated sheet), so the longer sides are compared with each other.
- * - `same`: both sides agree within the larger of 1% and 3 mm (small plot margins).
- * - `resized`: the shape matches within 2% but the size differs; `ratio` is b's size divided by a's (A3 to A1
- *   is 2). The same printed scale then means a different real length, so the caller should warn.
+ * same on a rotated sheet), so the longer sides are compared with each other. The result does not depend on argument
+ * order, apart from `ratio` being b's size over a's.
+ * - `same`: both sides agree within the larger of 1% and 3 mm, measured against the larger page (small plot margins).
+ * - `resized`: the shape matches within 2% but the size differs.
  * - `different`: anything else.
+ * `ratio` is always the real size ratio (b over a, average of the two sides), also for `same`.
+ * It is only for deciding whether to warn. The caller must never multiply N by it: a cropped plot, for example an A1
+ * sheet trimmed by a 10 mm margin, reads as `resized` at about 0.97 while its scale is unchanged.
  * @param {{ width: number, height: number }} a @param {{ width: number, height: number }} b
  * @returns {{ kind: 'same' | 'resized' | 'different', ratio: number }}
  */
@@ -331,9 +364,9 @@ export function comparePageSize(a, b) {
   const sb = [Math.max(b.width, b.height), Math.min(b.width, b.height)];
   if (!(sa[1] > 0) || !(sb[1] > 0)) return { kind: 'different', ratio: NaN };
   const ratios = [sb[0] / sa[0], sb[1] / sa[1]];
-  const close = sa.every((v, i) => Math.abs(sb[i] - v) <= Math.max(SAME_SIZE_FRACTION * v, mmToPt(SAME_SIZE_MIN_MM)));
   const ratio = (ratios[0] + ratios[1]) / 2;
-  if (close) return { kind: 'same', ratio: 1 };
-  if (Math.abs(ratios[0] - ratios[1]) / ratio <= RESIZE_ASPECT_TOLERANCE) return { kind: 'resized', ratio };
+  const close = sa.every((v, i) => Math.abs(sb[i] - v) <= Math.max(SAME_SIZE_FRACTION * Math.max(v, sb[i]), mmToPt(SAME_SIZE_MIN_MM)));
+  if (close) return { kind: 'same', ratio };
+  if (Math.abs(Math.log(ratios[0] / ratios[1])) <= RESIZE_ASPECT_TOLERANCE) return { kind: 'resized', ratio };
   return { kind: 'different', ratio };
 }

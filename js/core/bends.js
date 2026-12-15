@@ -1,6 +1,6 @@
 // Elbow detection from a route's corner points. Pure and never cached: call it whenever the route changes.
 
-import { EPS, distance, normalizeAngle, segmentAngle } from './geometry.js';
+import { distance, normalizeAngle, segmentAngle } from './geometry.js';
 
 /** Turns below this many degrees are a straight joint, not an elbow. */
 export const STRAIGHT_BELOW_DEG = 15;
@@ -8,12 +8,16 @@ export const STRAIGHT_BELOW_DEG = 15;
 export const ELBOW_45_MAX_DEG = 67.5;
 /** Turns above this are the pipe doubling back on itself, which is not an elbow. */
 export const DOUBLING_BACK_ABOVE_DEG = 150;
-/** Default for `mergeWithinPt`: about 1 mm on paper. */
+/** Points closer than this (page points; 9, 18 and 35 mm real at 1:50, 1:100, 1:200) are one click. */
+export const DEFAULT_NOISE_PT = 0.5;
+/** A swept bend is made of turns each smaller than this many degrees. */
+export const SWEPT_TURN_BELOW_DEG = 40;
+/** Segments up to this long (page points) can join the turns of a swept bend. */
 export const DEFAULT_MERGE_WITHIN_PT = 3;
 
 /**
  * @typedef {'90'|'45'|'none'} BendKind
- * @typedef {{ angle: number, kind: BendKind, auto: boolean }} BendInfo
+ * @typedef {{ angle: number, kind: BendKind, auto: boolean, lead: string, group: string[] }} BendInfo
  */
 
 /**
@@ -31,67 +35,79 @@ export function classifyTurn(angle) {
 /**
  * Count elbows on a route.
  *
- * Every interior point gets an entry in `byPoint`; the two end points never do and never count.
- * - `angle` is the size of the turn in degrees (0 to 180); `kind` is '90', '45' or 'none'; `auto` is false when the
- *   user's correction in `route.bends[pointId]` decided it (corrections always win, including '90' on a straight point).
- * - Automatic rule: under 15 degrees is straight, 15 to 67.5 is a 45, over 67.5 up to 150 is a 90, over 150 is a
- *   doubling back and counts as none.
- * - Merging: a swept bend traced as several short segments, or a small jog from imprecise clicking, is one elbow. Turns
- *   at consecutive points that are joined by a segment shorter than `mergeWithinPt` are added up (with their signs, so
- *   a jog that turns one way and straight back cancels) and judged as one turn. The merged elbow is reported at the
- *   point with the largest single turn; the others in the group are 'none'. Points with a user correction are never
- *   merged and break a group. A duplicate of the previous point (zero-length segment) adds no turn of its own.
+ * Rules, in order:
+ * 1. Noise: consecutive points closer than `noisePt` (0.5 by default) to the point that started the run are one
+ *    click and act as one corner. This includes the ends, so a stray extra click beside the end of a route is not an
+ *    elbow. The end points themselves, and anything that joins them, never count.
+ * 2. Swept bend: neighbouring corners are one elbow only if they turn the same way, each turns less than 40 degrees,
+ *    and the segment between them is `mergeWithinPt` (3 by default) or shorter. Their turns are added and judged as one.
+ *    Nothing else is merged or cancelled: every other turn is its own elbow, even two a few millimetres apart.
+ * 3. A group's size decides its kind: under 15 degrees none, 15 to 67.5 a '45', over 67.5 up to 150 a '90', over 150 a
+ *    doubling back, which is none.
+ * 4. User corrections: if any point of a group (including the points of a noise run) has an entry in `route.bends`,
+ *    that entry decides the whole group, so correcting what is shown never changes a neighbour. The entry of the
+ *    group's lead point is used if it has one, otherwise the first one along the route.
+ *
+ * `byPoint` has an entry for every point that is not part of an end. For a group of several points all entries share
+ * `group` (the point ids, in route order) and `lead`; the elbow is counted once and `kind` is the group's kind only on
+ * the lead point (the corner with the largest turn); the other points say 'none'. To draw each counted elbow once, draw
+ * the entries where the key equals `lead` and `kind` is not 'none'. `angle` is the group's total turn in degrees (0 to 180)
+ * on every member. `auto` is false when a correction decided it.
  *
  * @param {{ points: { id: string, x: number, y: number }[], bends?: Record<string, BendKind> }} route
- * @param {{ mergeWithinPt?: number }} [options] default `DEFAULT_MERGE_WITHIN_PT`
+ * @param {{ mergeWithinPt?: number, noisePt?: number }} [options]
  * @returns {{ count90: number, count45: number, byPoint: Map<string, BendInfo> }}
  */
-export function elbows(route, { mergeWithinPt = DEFAULT_MERGE_WITHIN_PT } = {}) {
+export function elbows(route, { mergeWithinPt = DEFAULT_MERGE_WITHIN_PT, noisePt = DEFAULT_NOISE_PT } = {}) {
   const pts = route.points ?? [];
   const bends = route.bends ?? {};
   const byPoint = new Map();
   let count90 = 0;
   let count45 = 0;
-  const count = (kind) => {
-    if (kind === '90') count90 += 1;
-    else if (kind === '45') count45 += 1;
-  };
 
-  // Signed turn at each interior point, using the nearest different points either side.
-  const turns = new Array(pts.length).fill(0);
-  for (let i = 1; i < pts.length - 1; i++) {
-    if (distance(pts[i - 1], pts[i]) <= EPS) continue; // duplicate: the turn belongs to the first copy
-    let j = i + 1;
-    while (j < pts.length - 1 && distance(pts[i], pts[j]) <= EPS) j++;
-    if (distance(pts[i], pts[j]) <= EPS) continue;
-    turns[i] = normalizeAngle(segmentAngle(pts[i], pts[j]) - segmentAngle(pts[i - 1], pts[i]));
+  // Rule 1: runs of points that are one click.
+  /** @type {{ x: number, y: number, ids: string[] }[]} */
+  const corners = [];
+  for (const p of pts) {
+    const last = corners.at(-1);
+    if (last && distance(last, p) < noisePt) last.ids.push(p.id);
+    else corners.push({ x: p.x, y: p.y, ids: [p.id] });
   }
+  if (corners.length < 3) return { count90, count45, byPoint };
 
-  const overridden = (i) => Object.hasOwn(bends, pts[i].id);
+  const turns = corners.map((c, i) => {
+    if (i === 0 || i === corners.length - 1) return 0;
+    return normalizeAngle(segmentAngle(c, corners[i + 1]) - segmentAngle(corners[i - 1], c));
+  });
+
+  // Rule 2: groups of consecutive interior corners.
   let i = 1;
-  while (i < pts.length - 1) {
-    if (overridden(i)) {
-      const kind = bends[pts[i].id];
-      byPoint.set(pts[i].id, { angle: Math.abs(turns[i]), kind, auto: false });
-      count(kind);
-      i += 1;
-      continue;
-    }
+  while (i < corners.length - 1) {
     let end = i;
-    while (end + 1 < pts.length - 1 && !overridden(end + 1) && distance(pts[end], pts[end + 1]) < mergeWithinPt) end++;
+    while (
+      end + 1 < corners.length - 1
+      && Math.abs(turns[end]) < SWEPT_TURN_BELOW_DEG && Math.abs(turns[end + 1]) < SWEPT_TURN_BELOW_DEG
+      && Math.sign(turns[end]) === Math.sign(turns[end + 1])
+      && distance(corners[end], corners[end + 1]) <= mergeWithinPt
+    ) end++;
+
     let total = 0;
     let lead = i;
     for (let k = i; k <= end; k++) {
       total += turns[k];
       if (Math.abs(turns[k]) > Math.abs(turns[lead])) lead = k;
     }
+    const ids = corners.slice(i, end + 1).flatMap((c) => c.ids);
+    const leadId = corners[lead].ids[0];
     const angle = Math.abs(normalizeAngle(total));
-    const kind = classifyTurn(angle);
-    for (let k = i; k <= end; k++) {
-      if (k === lead) byPoint.set(pts[k].id, { angle, kind, auto: true });
-      else byPoint.set(pts[k].id, { angle: Math.abs(turns[k]), kind: 'none', auto: true });
-    }
-    count(kind);
+
+    // Rules 3 and 4.
+    const decidedBy = Object.hasOwn(bends, leadId) ? leadId : ids.find((id) => Object.hasOwn(bends, id));
+    const auto = decidedBy === undefined;
+    const kind = auto ? classifyTurn(angle) : bends[decidedBy];
+    if (kind === '90') count90 += 1;
+    else if (kind === '45') count45 += 1;
+    for (const id of ids) byPoint.set(id, { angle, kind: id === leadId ? kind : 'none', auto, lead: leadId, group: ids });
     i = end + 1;
   }
   return { count90, count45, byPoint };

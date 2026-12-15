@@ -36,10 +36,10 @@ for (const { label, page } of cases) {
     test(`${label}: dimension ${d.id} reads ${d.realMm} mm and gives back N`, () => {
       const lengthPt = distance(d.a, d.b);
       assert.ok(Math.abs(realMm(lengthPt, d.n) - d.realMm) <= Math.max(1, d.n * 0.004), `${realMm(lengthPt, d.n)} mm`);
-      const n = nFromReference(d.a, d.b, d.realMm);
+      const { n } = nFromReference(d.a, d.b, d.realMm);
       assert.ok(Math.abs(n - d.n) / d.n < 0.001, `N ${n}`);
-      assert.equal(checkScale(d.a, d.b, d.realMm, d.n).ok, true);
-      assert.equal(checkScale(d.a, d.b, d.realMm * 1.05, d.n).ok, false);
+      assert.equal(checkScale(d.a, d.b, d.realMm, d.n).status, 'ok');
+      assert.equal(checkScale(d.a, d.b, d.realMm * 1.05, d.n).status, 'off');
     });
   }
 }

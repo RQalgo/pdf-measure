@@ -54,9 +54,16 @@ test('summaries follow user bend corrections and are never cached', () => {
   near(routeSummary(p, route).lengthPt, 400);
   p.scales[0].n = 200;
   near(routeSummary(p, route).metres, 400 * 25.4 / 72 * 200 / 1000);
-  const jog = { ...route, bends: {}, points: pts([[0, 0], [100, 0], [100, 5], [200, 5]]) };
-  assert.equal(routeSummary(p, jog).count90, 2);
-  assert.equal(routeSummary(p, jog, { mergeWithinPt: 10 }).count90, 0, 'options reach elbows');
+  const swept = [[0, 0], [100, 0]];
+  for (const deg of [30, 60, 90]) {
+    const [x, y] = swept.at(-1);
+    swept.push([x + 2 * Math.cos((deg * Math.PI) / 180), y + 2 * Math.sin((deg * Math.PI) / 180)]);
+  }
+  swept.push([swept.at(-1)[0], swept.at(-1)[1] + 100]);
+  const bend = { ...route, bends: {}, points: pts(swept) };
+  assert.equal(routeSummary(p, bend).count90, 1);
+  const split = routeSummary(p, bend, { mergeWithinPt: 1 });
+  assert.deepEqual([split.count90, split.count45], [0, 3], 'options reach elbows');
 });
 
 test('measure summary', () => {
@@ -81,5 +88,8 @@ test('page totals add scaled routes and flag the unscaled ones', () => {
   assert.deepEqual([t.routes, t.unscaledRoutes, t.count90, t.count45, t.tees, t.valves], [3, 1, 3, 0, 1, 1]);
   near(t.metres, (200 * 100 + 300 * 50) * 25.4 / 72 / 1000);
   near(t.paperMm, 550 * 25.4 / 72);
-  assert.deepEqual(pageTotals({ ...p, routes: [] }).routes, 0);
+  assert.equal(pageTotals({ ...p, routes: [] }).routes, 0);
+  assert.equal(pageTotals({ ...p, routes: [] }).metres, null);
+  assert.equal(pageTotals({ ...p, routes: [p.routes[2]] }).metres, null, 'nothing has a scale');
+  assert.ok(pageTotals({ ...p, routes: [p.routes[0]] }).metres > 0);
 });

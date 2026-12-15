@@ -127,6 +127,11 @@ test('lockAngle can be relative to a base angle', () => {
   near(segmentAngle(from, lockAngle(from, P(Math.cos(2), Math.sin(2)), 90, 30)), 120, 1e-9);
 });
 
+test('lockAngle ignores a step that is not a usable number', () => {
+  const from = P(0, 0);
+  for (const step of [Infinity, NaN, 0, -45]) assert.deepEqual(lockAngle(from, P(7, 3), step), { x: 7, y: 3 });
+});
+
 test('bounding box', () => {
   const b = boundingBox([P(3, 4), P(-1, 10), P(5, 0)]);
   assert.deepEqual(b, { minX: -1, minY: 0, maxX: 5, maxY: 10, width: 6, height: 10 });
