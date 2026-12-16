@@ -382,3 +382,31 @@ test('each document knows whether it has unsaved changes, and undoing back to th
   store.markSaved();
   assert.equal(store.hasUnsavedChanges(doc.id), false);
 });
+
+test('replaceDocumentData with { saved: true } makes that document clean without touching the others', () => {
+  const { store, doc } = setup();
+  const other = mkDoc('b.pdf', 1, 'b');
+  store.addDocument(other);
+  addMeasure(store, other.id);
+  const pages = { 0: { ...createPageData({ width: 100, height: 100 }), measures: [createMeasure({ id: 'q9', a: { x: 0, y: 0 }, b: { x: 1, y: 1 } })] } };
+  store.replaceDocumentData(doc.id, pages, { saved: true });
+  assert.equal(store.hasUnsavedChanges(doc.id), false);
+  assert.equal(store.hasUnsavedChanges(other.id), true);
+  assert.equal(store.dirty, true);
+  store.replaceDocumentData(doc.id, pages);
+  assert.equal(store.hasUnsavedChanges(doc.id), true, 'without the option it counts as a change');
+});
+
+test('markSaved(written) marks only what was written: later edits stay unsaved', () => {
+  const { store, doc } = setup();
+  addMeasure(store, doc.id, 'q1');
+  const written = { [doc.id]: doc.pages };
+  addMeasure(store, doc.id, 'q2');
+  store.markSaved(written);
+  assert.equal(store.dirty, true);
+  store.undo();
+  assert.equal(store.dirty, false, 'back at the written state is clean');
+  addMeasure(store, doc.id, 'q3');
+  store.markSaved();
+  assert.equal(store.dirty, false);
+});

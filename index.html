@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/scale.css">
   <link rel="stylesheet" href="css/results.css">
+  <link rel="stylesheet" href="css/save.css">
 </head>
 <body>
   <div class="app">
@@ -20,11 +21,11 @@
         </button>
       </div>
       <div class="group">
-        <button type="button" class="btn" id="btn-save" data-action="save" disabled title="Save measurements (not available yet)">
+        <button type="button" class="btn" id="btn-save" data-action="save" disabled title="Save measurements (Ctrl+S)">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3"/><path d="M8 21v-7h8v7"/></svg>
           <span>Save</span>
         </button>
-        <button type="button" class="btn" id="btn-load" data-action="load" disabled title="Load measurements (not available yet)">
+        <button type="button" class="btn" id="btn-load" data-action="load" disabled title="Load a save file (Ctrl+Shift+O)">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="M7 9l5-5 5 5"/><path d="M4 15v5h16v-5"/></svg>
           <span>Load</span>
         </button>
@@ -90,12 +91,14 @@
       <span class="status-item">Scale <span class="num" id="status-scale">&ndash;</span></span>
       <span class="status-item status-busy" id="status-busy" hidden>Drawing&hellip;</span>
       <span class="status-item status-busy" id="status-opening" role="status" hidden></span>
+      <button type="button" class="status-item status-link" id="status-waiting" title="Measurements held for PDFs that are not open" hidden></button>
       <span class="status-hint" id="status-hint"></span>
     </footer>
   </div>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
-  <input type="file" id="file-input" accept=".pdf,application/pdf" multiple hidden>
+  <input type="file" id="file-input" accept=".pdf,application/pdf,.txt,text/plain" multiple hidden>
+  <input type="file" id="save-input" accept=".txt,text/plain" hidden>
   <noscript>PDF Measure needs JavaScript. Turn it on in your browser settings.</noscript>
   <script type="module" src="js/main.js"></script>
 </body>

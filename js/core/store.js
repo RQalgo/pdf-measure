@@ -221,9 +221,10 @@ export function createStore() {
     /**
      * Swaps in measured data, for example from a save file, and clears that document's history.
      * Pages missing from `pages` are reset to empty ones of the same size. It counts as a change:
-     * call `markSaved()` afterwards if the data came from a file.
+     * call `markSaved()` afterwards if the data came from a file, or pass `{ saved: true }` to make this document's new data
+     * its saved state without touching the others.
      */
-    replaceDocumentData(docId, pages) {
+    replaceDocumentData(docId, pages, { saved = false } = {}) {
       const doc = need(docId);
       const next = {};
       for (const [key, old] of Object.entries(doc.pages)) next[key] = pages[key] ?? createPageData(old);
@@ -231,6 +232,7 @@ export function createStore() {
       const h = histories.get(docId);
       h.undo.length = 0;
       h.redo.length = 0;
+      if (saved) h.savedPages = doc.pages;
       // 'page' is for the active document only; everyone else hears about it on 'documents'.
       emitter.emit('documents', { type: 'data', docId });
       if (docId === activeDocId) {
@@ -240,9 +242,13 @@ export function createStore() {
       refreshDirty();
     },
 
-    markSaved() {
+    /**
+     * Records the current data as saved. Pass the `pages` objects that were written (`{ [docId]: pages }`) when edits could
+     * have happened since: a document whose data has moved on stays changed.
+     */
+    markSaved(written) {
       lostData = false;
-      for (const d of project.documents) histories.get(d.id).savedPages = d.pages;
+      for (const d of project.documents) histories.get(d.id).savedPages = written ? written[d.id] ?? histories.get(d.id).savedPages : d.pages;
       refreshDirty();
     },
 

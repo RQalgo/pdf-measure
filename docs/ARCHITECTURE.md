@@ -351,3 +351,40 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
   `ui/panel-sections.js` makes section headings collapse buttons (headings are sticky); `ui/measures-panel.js` fills `#panel-measurements`; `ui/route-details.js`
   fills `#panel-details`; `ui/copy.js` copies with `navigator.clipboard` and falls back to a dialog with the text selected when the browser refuses.
   Styles are in `css/results.css`.
+## Added in Task 10
+
+- **The file.** `core/project.js` (pure): `serialise(project, { savedAt?, waiting? })`, `parse(text)`, `match(savedDocs, openDocs)`, `defaultFileName(name)`,
+  `hasContent(doc)`, `sameMeasurements(a, b)`, `SaveFileError` (codes `not-save-file`, `newer-version`, `damaged`, `too-large`), `LIMITS`.
+  The text has a plain-English summary for people (read only), then one data block between
+  `----- PDF MEASURE DATA START, checksum <16 hex> -----` and `----- PDF MEASURE DATA END -----`. The block is JSON:
+  `{ format: "pdf-measure", version: 1, savedAt, documents: [{ name, byteLength, fingerprint, pageCount, pageSizes: [[w, h], ...], pages: { "<index>": { scales, activeScaleId, routes, measures } } }] }`.
+  Pages with nothing on them are left out (their sizes are in `pageSizes`). Document ids are not written; `parse` gives fresh ones. Passwords, local paths and
+  session notes (such as "carried over") are never written; names are cut to the file name. The checksum is the first 16 hex digits of the SHA-256 of the
+  block with CRLF and trailing spaces removed, so line-end changes do not matter. A mismatch is a warning (`checksumOk: false`), not an error, when the data validates.
+  `parse` copies only known fields into fresh objects (unknown fields are ignored), refuses non-finite numbers and the ids `__proto__`, `constructor`, `prototype`,
+  and stops at the limits in `LIMITS` (80 million characters, 500 PDFs, 20,000 pages per PDF, 20,000 routes, scales or measures per page, 4 million points).
+  A newer `version` is refused with advice; the format changes by raising `version`.
+- **Matching** (`match`): by fingerprint first, so a renamed PDF still matches; then the same name (case ignored) with another fingerprint is a `changed` drawing;
+  otherwise `missing`. Each entry has `pageCountDiffers` and `sizeDiffers` (pages whose sheet size is not the same by `comparePageSize`).
+- **Controller** `ui/save-load.js` (`window.__app.saveLoad`): `save({ saveAs })`, `chooseSaveFile()`, `loadFile(file, handle?)`, `keepForLater(docId)`, `isDirty()`,
+  `waiting()`, `idle()`. `ui/save-io.js` holds the browser parts (file pickers, permission, write, download) and looks features up when called, so tests can replace them.
+  `ui/save-text.js` has the wording. `dialogs.prompt/confirm/alert` accept `content` (a node built from text) and `wide`.
+- **Saving**: Chrome and Edge use `showSaveFilePicker` once and keep the handle, so saving again (and Ctrl+S) overwrites the same file; Ctrl+Shift+S always asks. A cancelled
+  picker, a refused permission or a failed write leaves the data unsaved and the old file as it was. Other browsers download. After a write, `store.markSaved(written)` marks only
+  what was written, so an edit made during the save stays unsaved. Load uses `showOpenFilePicker` where it exists (keeping the handle), else a file input.
+  A `.txt` file dropped on the window, or picked together with PDFs in Open, is a save file; PDFs open first, then it loads.
+- **Waiting measurements.** A browser cannot open the PDFs, so measurements of PDFs that are not open are held in memory ("waiting") and written by every later save; the header says
+  so. They attach by themselves when the PDF is opened (by fingerprint; a same-name PDF with other content asks "Attach anyway" or "Skip"). The status bar shows "Waiting for n PDFs"; its dialog
+  has Forget (two clicks), the only way to drop held measurements.
+- **Closing a PDF** that has measurements keeps them as waiting data (`keepForLater` runs in `closeDocuments`), so a save after closing never erases them. The close question for unsaved
+  changes says they are kept for the next save but lost if the page is left without saving.
+- **Loading rules.** Nothing is merged. A PDF that already has different measurements, a changed drawing, or waiting measurements that differ from the file's, is asked about per PDF
+  (select field; the safe choice is the default) in one dialog; Cancel changes nothing. Attached documents get their history cleared and are clean (`replaceDocumentData(id, pages, { saved: true })`);
+  a changed drawing that is attached stays unsaved, because the file holds the old fingerprint. If the new PDF has fewer pages and measurements would be left without a page, the old entry stays waiting.
+  A kept-current choice or older waiting data not in the file leaves the project unsaved. The Save button shows a dot and the page title a bullet while `isDirty()`; `beforeunload` uses it.
+- `store.markSaved(written?)` and `store.replaceDocumentData(id, pages, { saved })` gained the optional arguments described above.
+- Review fixes: at most one waiting entry per fingerprint (`hold`); a file listing one fingerprint twice is refused as damaged; held-versus-file differences are asked about too.
+  The per-PDF choices have no preselected answer and Load stays off until each is answered (`dialogs.prompt({ requireAll })`, select `''` placeholder). When any part of a file is not
+  taken over, the file handle and name are dropped, so the next Save asks where to save. Save and load share one queue. Open or held PDFs the loaded file does not list are
+  listed in the report and keep the project unsaved. Ctrl+S, Ctrl+Shift+S, Ctrl+O and Ctrl+Shift+O are captured on `window`: in a field the field is blurred (committed) first, in a dialog nothing happens, and the
+  browser's own action never runs. Saving while a route is being traced says it is left out. PDFs saved with nothing on them are not held.

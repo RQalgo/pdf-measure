@@ -77,7 +77,8 @@ describe('the shell', () => {
     });
     const byId = Object.fromEntries(state.top.map((b) => [b.id, b]));
     assert.equal(byId['btn-open'].disabled, false);
-    for (const id of ['btn-save', 'btn-load', 'btn-undo', 'btn-redo']) assert.equal(byId[id].disabled, true, id);
+    for (const id of ['btn-undo', 'btn-redo']) assert.equal(byId[id].disabled, true, id);
+    for (const id of ['btn-save', 'btn-load']) assert.equal(byId[id].disabled, false, id);
     assert.equal(state.tools.length, 5);
     for (const tool of state.tools) {
       assert.ok(tool.label, `${tool.id} has an accessible name`);
@@ -240,9 +241,9 @@ describe('files that cannot be opened', () => {
   };
 
   test('a file that is not a PDF', async () => {
-    await open({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('just some notes\n') });
+    await open({ name: 'notes.docx', mimeType: 'text/plain', buffer: Buffer.from('just some notes\n') });
     await waitToast(/not a PDF/);
-    assert.match((await toasts())[0], /“notes\.txt” is not a PDF file\. Choose a file that ends in \.pdf\./);
+    assert.match((await toasts())[0], /“notes\.docx” is not a PDF file\. Choose a file that ends in \.pdf\./);
     assert.equal((await appState(t)).documents.length, 0);
   });
 
@@ -274,13 +275,13 @@ describe('files that cannot be opened', () => {
 
   test('a bad file among good ones does not stop the good ones', async () => {
     await t.page.setInputFiles('#file-input', [
-      { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') },
+      { name: 'notes.docx', mimeType: 'text/plain', buffer: Buffer.from('hello') },
       { name: 'ok.pdf', mimeType: 'application/pdf', buffer: await readFile(fixturePath('a4-rotated-90')) },
     ]);
     await t.page.evaluate(() => window.__app.whenIdle());
     const s = await appState(t);
     assert.deepEqual(s.documents.map((d) => d.name), ['ok.pdf']);
-    assert.match(s.toasts.join(' '), /notes\.txt/);
+    assert.match(s.toasts.join(' '), /notes\.docx/);
   });
 
   test('none of that was logged as an error', () => {
