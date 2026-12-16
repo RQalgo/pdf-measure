@@ -271,3 +271,20 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
 - Snap UI: `ui/snap-ui.js` draws the marker (square end, X cross, diamond mid, circle line), the Snap button (bottom of the
   tool column) and the status text. The toggle key is **N** because S is already Set scale.
 - `tests/bench/snap-bench.mjs file.pdf` prints timings and peak memory.
+
+## Added in Task 5
+
+- `core/scale-ops.js` (pure): changing a page draft (`addScale`, `useScale`, `changeScale`, `replaceScaleFromReference`, `removeScale`,
+  `assignRouteScale`), counting use (`usage`, `usageText`), the wording of a reference preview and of a check (`previewReference`,
+  `previewFactor`, `describeCheck`), and carry-over (`carryCandidates`, `carryDecision`, `sourceLabel`). A new scale becomes the active
+  one; the first scale on a page also goes to everything drawn before it. Default names are "Scale 1", "Scale 2" (a name made from the
+  ratio would go stale when N is edited). Changing N turns a measured scale into a typed ratio and drops its `ref`.
+- Setting a scale from a dimension keeps `ref` and method `reference` even when the person picks the standard value (N is then the
+  standard one); a carried scale is a copy with method `ratio` and `ref` null.
+- `tools/scale.js` is the scale tool (key S, `snaps: true`). `begin('set' | 'check')` restarts picking; the panel calls it after `tools.use('scale')`.
+  The dialogs and commits are in `ui/scale-actions.js`, which every scale change goes through (one undo step each).
+- Carry-over (`ui/carry-over.js`) is applied by itself only for a page of the same size, never seen before, when "Use this scale for new
+  pages and files" is on. It is kept in the session, not in the save file. Notes such as "Carried over from ..." are kept the same way.
+- `view/scale-ref-layer.js` draws the active scale's reference line. `css/scale.css` holds the scale styles.
+- Routes panel: with more than one scale on the page each route row shows a `.route-scale` chip that opens a menu of the scales.
+- Status bar: a page with no scale reads "not set, lengths are paper mm" in a warning colour.

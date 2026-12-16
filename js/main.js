@@ -6,12 +6,16 @@ import { closePdf, openPdf, PdfOpenError } from './pdf/loader.js';
 import { createSnap } from './snap/index.js';
 import { openLinesReader } from './pdf/lines-reader.js';
 import { createToolManager } from './tools/manager.js';
+import { createScaleTool } from './tools/scale.js';
 import { createSelectTool } from './tools/select.js';
 import { createTraceTool } from './tools/trace.js';
 import { createDialogs } from './ui/dialogs.js';
 import { setupFileOpen } from './ui/file-open.js';
+import { createCarryOver } from './ui/carry-over.js';
 import { createRoutesPanel } from './ui/routes-panel.js';
 import { createSnapUi } from './ui/snap-ui.js';
+import { createScaleActions } from './ui/scale-actions.js';
+import { createScalePanel } from './ui/scale-panel.js';
 import { createStatus } from './ui/status.js';
 import { createTabs } from './ui/tabs.js';
 import { createToast } from './ui/toast.js';
@@ -19,6 +23,7 @@ import { createToolbar } from './ui/toolbar.js';
 import { createTopbar } from './ui/topbar.js';
 import { createOverlay } from './view/overlay.js';
 import { createRoutesLayer } from './view/routes-layer.js';
+import { createScaleRefLayer } from './view/scale-ref-layer.js';
 import { createStage } from './view/stage.js';
 import { createViewport } from './view/viewport.js';
 
@@ -46,6 +51,7 @@ const stage = createStage({
 });
 const status = createStatus({ store, viewport });
 const routesLayer = createRoutesLayer({ store, viewport, overlay });
+const scaleRefLayer = createScaleRefLayer({ store, viewport, overlay });
 
 /** Open PDF.js documents by store document id. */
 const pdfs = new Map();
@@ -173,8 +179,12 @@ const ctx = { store, viewport, overlay, snap, toast, dialogs, status, tools, rou
 tools.setContext(ctx);
 tools.register(createSelectTool());
 tools.register(createTraceTool());
+const scaleActions = createScaleActions({ store, toast, dialogs, tools, snap });
+tools.register(createScaleTool(scaleActions));
 tools.use('select');
 createRoutesPanel({ container: $('panel-routes'), store, viewport });
+const carryOver = createCarryOver({ store, toast, actions: scaleActions });
+createScalePanel({ container: $('panel-scale'), store, actions: scaleActions, carry: carryOver, refLayer: scaleRefLayer });
 
 document.addEventListener('keydown', (ev) => tools.keyDown(ev));
 window.addEventListener('beforeunload', (ev) => {

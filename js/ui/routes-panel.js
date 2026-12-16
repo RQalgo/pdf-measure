@@ -8,6 +8,7 @@ import { PALETTE, PALETTE_NAMES } from '../core/palette.js';
 import { lengthText } from '../core/route-text.js';
 import { routeSummary } from '../core/totals.js';
 import { icon } from './icons.js';
+import { createScaleChip } from './scale-menu.js';
 
 const ZOOM_PADDING = 0.15; // of the route's longer side, and never less than 20 points
 
@@ -162,7 +163,11 @@ export function createRoutesPanel({ container, store, viewport }) {
         p.routes = p.routes.filter((r) => r.id !== route.id);
       });
     });
-    main.append(swatch, name, pencil, length, trash);
+    // With more than one scale on the page, each route shows which one it uses and can change it.
+    const chip = page.scales.length > 1
+      ? createScaleChip({ page, route, onPick: (scaleId) => editRoute('Change route scale', route.id, (r) => { r.scaleId = scaleId; }) })
+      : null;
+    main.append(swatch, name, pencil, ...(chip ? [chip] : []), length, trash);
 
     const fittings = document.createElement('div');
     fittings.className = 'route-fittings';

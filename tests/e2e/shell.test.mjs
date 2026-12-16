@@ -81,7 +81,7 @@ describe('the shell', () => {
     assert.equal(state.tools.length, 5);
     for (const tool of state.tools) {
       assert.ok(tool.label, `${tool.id} has an accessible name`);
-      const built = tool.id === 'select' || tool.id === 'trace';
+      const built = tool.id === 'select' || tool.id === 'trace' || tool.id === 'scale';
       assert.equal(tool.disabled, !built, tool.id);
       if (!built) assert.match(tool.title, /not available yet/);
     }
@@ -105,13 +105,13 @@ describe('the shell', () => {
   test('a tool registered later switches its button on, and the button selects it', async () => {
     await t.page.evaluate(() => {
       window.__calls = [];
-      window.__app.tools.register({ id: 'scale', activate: () => window.__calls.push('on'), deactivate: () => window.__calls.push('off'), key: (e) => (window.__calls.push(`key:${e.key}`), e.key === 'q') });
+      window.__app.tools.register({ id: 'fitting', activate: () => window.__calls.push('on'), deactivate: () => window.__calls.push('off'), key: (e) => (window.__calls.push(`key:${e.key}`), e.key === 'q') });
     });
-    const button = t.page.locator('[data-tool="scale"]');
+    const button = t.page.locator('[data-tool="fitting"]');
     assert.equal(await button.isDisabled(), false);
     await button.click();
     assert.equal(await button.getAttribute('aria-pressed'), 'true');
-    assert.equal((await appState(t)).tool, 'scale');
+    assert.equal((await appState(t)).tool, 'fitting');
     // keys go to the tool; typing in a field does not
     await t.page.keyboard.press('q');
     await t.page.evaluate(() => {
@@ -473,8 +473,8 @@ describe('showing pages', () => {
   const registerRecorder = () => t.page.evaluate(() => {
     window.__events = [];
     const { tools } = window.__app;
-    tools.register({ id: 'fitting', pointerDown: (e) => window.__events.push(e.page) });
-    tools.use('fitting');
+    tools.register({ id: 'recorder', pointerDown: (e) => window.__events.push(e.page) });
+    tools.use('recorder');
   });
   const clickStage = async () => {
     const box = await t.page.locator('#stage').boundingBox();
