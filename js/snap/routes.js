@@ -1,9 +1,9 @@
 // Snapping to routes already on the page: their ends and corners first, then anywhere along them. Pure.
 // The hit has the shape of a line snap (`end` for an end or corner, `line` with the segment for a place along a route)
-// plus `route: { id, name }`, so a tool can say what it joins. These hits win over drawing lines within the radius,
-// and work on scans, where there are no lines at all.
+// plus `route: { id, name }`, so a tool can say what it joins. They work on scans, where there are no lines at all;
+// next to a drawing the nearer of the two wins, with a small bonus for the route (see chooseSnap).
 
-import { distance, projectOnSegment } from '../core/geometry.js';
+import { distance, projectOnPolyline, projectOnSegment } from '../core/geometry.js';
 
 /**
  * @typedef {{ x: number, y: number, kind: 'end'|'line', line?: { x1: number, y1: number, x2: number, y2: number }, route: { id: string, name: string }|null }} RouteSnapHit
@@ -49,4 +49,36 @@ export function snapToRoutes(routes, pt, radiusPt, { ignoreRoute = null, extraEn
   if (corner) return { x: corner.x, y: corner.y, kind: 'end', route: corner.route };
   if (along) return { x: along.x, y: along.y, kind: 'line', line: along.line, route: along.route };
   return null;
+}
+
+/** The bonus a route hit gets over a drawing hit, as a fraction of the snap radius (2 px of the usual 10). */
+export const ROUTE_BONUS = 0.2;
+/** A pointer this near (fraction of the snap radius, half a pixel of ten) to a drawing line is on it. */
+export const ON_LINE = 0.05;
+/** A drawing end or crossing this close (page points) to a route lies on it. */
+const ON_ROUTE_PT = 1;
+
+/**
+ * Chooses between the best route hit and the best drawing hit for a pointer. The nearer wins, and a route gets a bonus of
+ * at most 2 px of a 10 px radius (never more than half its own distance, so a route cannot pull the pointer off a drawing
+ * line that is right under it; and a pointer on a drawing line keeps that line unless a route is as close). A drawing end or crossing that lies on the route that was hit wins over a plain place
+ * along that route, and the result is placed exactly on the route. Pure.
+ * @param {{ x: number, y: number }} pt the pointer, page points
+ * @param {number} radiusPt
+ * @param {RouteSnapHit|null} routeHit
+ * @param {{ x: number, y: number, kind: string }|null} drawHit
+ * @param {{ id: string, points: { x: number, y: number }[] }[]} routes
+ * @param {boolean} [onLine] the pointer is on a drawing line: a route then wins only when it is as close (see ON_LINE)
+ */
+export function chooseSnap(pt, radiusPt, routeHit, drawHit, routes, onLine = false) {
+  if (!routeHit || !drawHit) return routeHit ?? drawHit;
+  if (onLine && distance(pt, routeHit) > ON_LINE * radiusPt) return drawHit;
+  if (routeHit.kind === 'line' && (drawHit.kind === 'end' || drawHit.kind === 'cross')) {
+    const route = routes.find((r) => r.id === routeHit.route.id);
+    const near = route && projectOnPolyline(drawHit, route.points);
+    if (near && near.distance <= ON_ROUTE_PT) return { ...drawHit, x: near.x, y: near.y, route: routeHit.route };
+  }
+  const d = distance(pt, routeHit);
+  const cost = Math.max(d - ROUTE_BONUS * radiusPt, d / 2);
+  return cost < distance(pt, drawHit) ? routeHit : drawHit;
 }

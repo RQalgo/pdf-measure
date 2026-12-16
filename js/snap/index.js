@@ -6,7 +6,7 @@ import { createEmitter } from '../core/emitter.js';
 import { extract as extractLines } from '../pdf/lines.js';
 import { buildIndex } from './grid.js';
 import { createQuery } from './query.js';
-import { snapToRoutes } from './routes.js';
+import { chooseSnap, ON_LINE, snapToRoutes } from './routes.js';
 
 /**
  * @typedef {{ x: number, y: number, kind: 'end'|'cross'|'mid'|'line',
@@ -215,17 +215,16 @@ export function createSnap({ extract = extractLines } = {}) {
      * @param {number} radiusPt search radius in page points
      * @param {{ enabled?: boolean, routes?: boolean|{ ignoreRoute?: string|null, extraEnds?: { x: number, y: number }[] } }} [opts]
      *   pass `enabled: false` to switch snapping off for this call. `routes` also snaps to the routes already on the page
-     *   (see snap/routes.js), and those win over drawing lines; they work on scans too. Off unless asked for.
+     *   (see snap/routes.js): the nearer of a route and a drawing line wins, with a small bonus for the route; routes work on scans too. Off unless asked for.
      * @returns {SnapHit | null}
      */
     query(pagePt, radiusPt, { enabled: allowed = true, routes = false } = {}) {
       if (!allowed || !enabled) return null;
-      if (routes && routesOf) {
-        const hit = snapToRoutes(routesOf(), pagePt, radiusPt, routes === true ? {} : routes);
-        if (hit) return hit;
-      }
-      if (!current || current.status !== 'ready') return null;
-      return current.query(pagePt.x, pagePt.y, radiusPt);
+      const on = routes && routesOf ? routesOf() : null;
+      const routeHit = on ? snapToRoutes(on, pagePt, radiusPt, routes === true ? {} : routes) : null;
+      const drawHit = current && current.status === 'ready' ? current.query(pagePt.x, pagePt.y, radiusPt) : null;
+      if (!on || !routeHit || !drawHit) return routeHit ?? drawHit;
+      return chooseSnap(pagePt, radiusPt, routeHit, drawHit, on, current.query(pagePt.x, pagePt.y, radiusPt * ON_LINE) !== null);
     },
 
     /** Tells the snap where to find the routes of the page on show: `provider()` returns them. */
