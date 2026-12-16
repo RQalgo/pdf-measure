@@ -10,7 +10,7 @@ Click **Open PDFs** (or press Ctrl+O), or drop files on the window. You can open
 
 Nothing is correct until the scale is. The Scale panel gives three ways:
 
-- **Measure a dimension** (the most reliable): press S, click both ends of a dimension printed on the drawing, then type its real length, such as `8400` (mm) or `8.4 m`.
+- **Measure a dimension** (the most reliable): click Measure a dimension in the Scale section, click both ends of a dimension printed on the drawing, then type its real length, such as `8400` (mm) or `8.4 m`.
 - **Enter a ratio**, such as 1:100.
 - **Enter a factor**: millimetres on paper equal how many metres.
 

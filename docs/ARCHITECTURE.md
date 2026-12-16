@@ -179,7 +179,7 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
   `isFitted`. Zoom limits are 0.25 times the fitted scale up to 64 times it, never below 16 and never above 128 CSS
   pixels per point. `zoomAt` and `panBy` return whether anything changed.
 - `tools/manager.js`: `setContext(ctx)`, `has(id)`, `addShortcut('ctrl+z', fn)`, `keyDown(event)`; `on('change')` and
-  `on('register')`. The tool column enables a button when a tool with the matching id (`select`, `scale`, `trace`,
+  `on('register')`. The tool buttons in the top bar are enabled when a tool with the matching id (`select`, `trace`,
   `measure`, `fitting`) is registered, so registering is all a tool has to do.
 - `pdf/loader.js`: `openPdf(bytes, name)` returns `{ pdf, fingerprint, byteLength, pageCount, pageSizes }` or throws
   `PdfOpenError` with `code` `empty`, `not-pdf`, `password` or `damaged` and a message ready to show. `closePdf(pdf)`.
@@ -437,5 +437,5 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
 - `ui/toolbar.js` fills `#topbar-tools`. Each button's `title` and `aria-label` carry the key, for example "Trace route (T)". The tool in use is a filled button (`aria-pressed="true"`); Snap is only tinted while on. There is no arrow-key roving: every button is a normal tab stop.
 - The scale tool is still registered (the scale panel starts it with `actions.startPick`), but it has no button and no key. While picking a scale no tool button looks active. `TOOL_KEYS` and the help list no longer have S.
 - `ui/pages.js` builds the page control in the top bar: "Page", previous, a number box, "of N", next and the page list. It is hidden for a file of one page. PageUp and PageDown are unchanged. The status bar keeps the sheet size ("A1 landscape") in `#status-page`, written by `ui/status.js`.
-- Narrow windows: below 1280 px the app name is hidden, below 1100 px Open, Save and Load show only their icons (they keep titles and aria-labels). The top bar never wraps and clips nothing from 900 px up, including a file of three-digit page count.
+- Narrow windows: below 1100 px the app name is hidden, below 1000 px Open, Save and Load show only their icons (they keep titles and aria-labels). The top bar never wraps and clips nothing from 900 px up, including a file of three-digit page count.
 - The fitting tool's switch stays on the stage. `--tool-w` and the `.toolcol` styles were removed; the stage already follows its own size through a `ResizeObserver` in `view/stage.js`.

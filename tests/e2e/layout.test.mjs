@@ -60,7 +60,7 @@ const topbarReport = () => t.page.evaluate(() => {
 });
 
 describe('the top bar at every width', () => {
-  for (const width of [900, 1024, 1280, 1600, 1920]) {
+  for (const width of [900, 1000, 1024, 1100, 1280, 1600, 1920]) {
     test(`${width} px: one row, nothing cut off or overlapping, with 120 pages and a long file name`, async () => {
       await t.page.setViewportSize({ width, height: 720 });
       await manyPages(120);
@@ -78,10 +78,21 @@ describe('the top bar at every width', () => {
       assert.equal(r.height, 44);
       assert.equal(await t.page.locator('.page-input').inputValue(), '120');
       const names = await t.page.evaluate(() => ({ nameShown: !!document.querySelector('.app-name').getClientRects().length, textShown: !!document.querySelector('#btn-open .btn-text').getClientRects().length }));
-      assert.equal(names.nameShown, width >= 1280);
-      assert.equal(names.textShown, width >= 1100);
+      assert.equal(names.nameShown, width >= 1100);
+      assert.equal(names.textShown, width >= 1000);
     });
   }
+
+  test('a 999-page file leaves at least 60 px free at the edges of the label limits, for wider fonts', async () => {
+    await manyPages(999);
+    for (const width of [999, 1000, 1099, 1100, 900]) {
+      await t.page.setViewportSize({ width, height: 720 });
+      const free = await t.page.evaluate(() => document.getElementById('btn-help').getBoundingClientRect().left - document.querySelector('.page-list').getBoundingClientRect().right);
+      assert.ok(free >= 60, `${width} px: ${free} px free`);
+      const r = await topbarReport();
+      assert.deepEqual([r.overlaps, r.outside, r.scrolls], [[], [], false], String(width));
+    }
+  });
 
   test('with no file or one page the bar still fits and the page control is not shown', async () => {
     await t.page.setViewportSize({ width: 900, height: 720 });
@@ -197,6 +208,21 @@ describe('tools in the top bar', () => {
     assert.equal(await t.page.locator('.tool[aria-pressed=true]:not([data-action])').count(), 0);
   });
 
+  test('the snap switch is the same size and has the same border as a tool button, on or off', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    const look = (sel) => t.page.evaluate((q) => {
+      const el = document.querySelector(q);
+      const r = el.getBoundingClientRect();
+      const c = getComputedStyle(el);
+      return { w: r.width, h: r.height, border: c.borderTopWidth + c.borderTopStyle, radius: c.borderTopLeftRadius };
+    }, sel);
+    const reference = await look('.tool[data-tool=trace]');
+    assert.deepEqual(await look('#btn-snap'), reference, 'on');
+    await t.page.locator('#btn-snap').click();
+    assert.deepEqual(await look('#btn-snap'), reference, 'off');
+    await t.page.locator('#btn-snap').click();
+  });
+
   test('the snap switch toggles by click and by N, and says which it is', async () => {
     await openFixtures(t, 'a1-landscape-1-100');
     const snap = t.page.locator('#btn-snap');
@@ -241,6 +267,31 @@ describe('the page control in the top bar', () => {
     await t.page.locator('.menu-pages .menu-item').nth(4).click();
     await waitIdle(t);
     assert.equal(await index(), 4);
+  });
+
+  test('the page list opens below its button, and a double-click on the button leaves the page alone', async () => {
+    await manyPages(12);
+    await t.page.locator('.page-next').click();
+    await t.page.locator('.page-next').click();
+    const index = () => t.page.evaluate(() => window.__app.store.activePageIndex);
+    assert.equal(await index(), 2);
+    await t.page.locator('.page-list').click();
+    const geo = await t.page.evaluate(() => ({ menu: document.querySelector('.menu-pages').getBoundingClientRect().top, button: document.querySelector('.page-list').getBoundingClientRect().bottom }));
+    assert.ok(geo.menu >= geo.button, `menu top ${geo.menu} is below the button bottom ${geo.button}`);
+    await t.page.keyboard.press('Escape');
+    await t.page.locator('.page-list').dblclick();
+    await waitIdle(t);
+    assert.equal(await index(), 2, 'the page did not change');
+  });
+
+  test('the page list button looks like the file list button in the tab row', async () => {
+    await manyPages(12);
+    const look = (sel) => t.page.evaluate((q) => {
+      const c = getComputedStyle(document.querySelector(q));
+      return { border: c.borderTopWidth + c.borderTopStyle + c.borderTopColor, radius: c.borderTopLeftRadius, bg: c.backgroundColor };
+    }, sel);
+    await t.page.mouse.move(600, 400);
+    assert.deepEqual(await look('.page-list'), await look('.tabs-list-button'));
   });
 
   test('letters typed in the page box do not trigger tool keys', async () => {

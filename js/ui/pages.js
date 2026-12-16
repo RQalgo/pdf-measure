@@ -80,7 +80,7 @@ export function createPages({ container, store, tools, toast, status }) {
       label: 'Pages',
       role: 'listbox',
       className: 'menu-pages',
-      at: { rect: list.getBoundingClientRect(), up: true },
+      at: { rect: list.getBoundingClientRect() },
       returnFocus: list,
       items: Array.from({ length: doc.pageCount }, (_, i) => ({
         label: `Page ${i + 1} · ${pageSizeLabel(doc.pages[i].width, doc.pages[i].height)}`,

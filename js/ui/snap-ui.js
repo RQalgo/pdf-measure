@@ -51,7 +51,7 @@ export function createSnapUi({ snap, tools, viewport, overlay, store, stageEl, t
   // ---- toggle button
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = 'tool';
+  button.className = 'btn btn-icon tool';
   button.id = 'btn-snap';
   button.dataset.action = 'snap';
   button.appendChild(icon('snap'));
