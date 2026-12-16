@@ -21,6 +21,14 @@ export function elbowTotals(page, ids) {
   return { count90, count45 };
 }
 
+/**
+ * The page as it would be with some routes taken out and others put in, for a preview of a split or a join.
+ * @param {{ routes: import('./model.js').Route[] }} page @param {string[]} removeIds @param {import('./model.js').Route[]} add
+ */
+export function withRoutes(page, removeIds, add) {
+  return { ...page, routes: [...page.routes.filter((r) => !removeIds.includes(r.id)), ...add] };
+}
+
 /** The tees of a whole page. @param {{ routes: import('./model.js').Route[] }} page @returns {{ teesStraight: number, teesBranch: number }} */
 export function teeTotals(page) {
   let teesStraight = 0;

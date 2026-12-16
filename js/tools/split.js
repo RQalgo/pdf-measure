@@ -2,7 +2,7 @@
 // Split button (key X) or the route's right-click menu; it works on one route, and Esc leaves it. Within 9 px of a corner
 // the cut is at that corner. The cut itself, the toast and the selection are in ui/route-ops.js.
 
-import { elbowTotals, splitElbowNote } from '../core/elbow-words.js';
+import { elbowTotals, splitElbowNote, teeChange, teeTotals, withRoutes } from '../core/elbow-words.js';
 import { placementAt } from '../core/fittings.js';
 import { distance, projectOnPolyline } from '../core/geometry.js';
 import { splitRoute } from '../core/route-edit.js';
@@ -80,8 +80,11 @@ export function createSplitTool(ops) {
     const lines = [text];
     if (!blocked) {
       const out = splitRoute(r, cut.at);
-      const note = out && splitElbowNote(elbowTotals([r]), elbowTotals([out.first, out.second]));
-      if (note) lines.push(note);
+      if (out) {
+        const now = ctx.store.activePage();
+        const after = withRoutes(now, [r.id], [out.first, out.second]);
+        lines.push(...[splitElbowNote(elbowTotals(now, [r.id]), elbowTotals(after, [out.first.id, out.second.id])), teeChange(teeTotals(now), teeTotals(after))].filter(Boolean));
+      }
     }
     const label = drawLabel(g, lines, { color: blocked ? '#8a929c' : COLOR });
     label.moveTo(p.x - n.x * 34, p.y - n.y * 34 + (Math.abs(n.y) < 0.3 ? 0 : n.y < 0 ? 8 : -8));

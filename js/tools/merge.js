@@ -5,7 +5,7 @@
 // The join itself, the toast and the selection are in ui/route-ops.js.
 
 import { projectOnPolyline } from '../core/geometry.js';
-import { elbowTotals, joinElbowNote } from '../core/elbow-words.js';
+import { elbowTotals, joinElbowNote, teeChange, teeTotals, withRoutes } from '../core/elbow-words.js';
 import { mergeRoutes, planMerge } from '../core/route-edit.js';
 import { closedWords, lengthWords } from '../ui/route-ops.js';
 import { svg } from '../view/overlay.js';
@@ -83,7 +83,9 @@ export function createMergeTool(ops) {
       }
       text = plan.touching ? `Join ${other.name} to ${a.name}` : `Join adds ${lengthWords(page(), a, plan.gap)}`;
       const merged = mergeRoutes(a, other, { aEnd: plan.aEnd, bEnd: plan.bEnd, join: 'straight' });
-      lines.push(closedWords(page(), merged), joinElbowNote(elbowTotals([a, other]), elbowTotals([merged.route])) ?? '');
+      const now = page();
+      const after = withRoutes(now, [a.id, other.id], [merged.route]);
+      lines.push(closedWords(now, merged), joinElbowNote(elbowTotals(now, [a.id, other.id]), elbowTotals(after, [a.id])) ?? '', teeChange(teeTotals(now), teeTotals(after)) ?? '');
     } else {
       color = NO_COLOR;
       text = plan.short;
