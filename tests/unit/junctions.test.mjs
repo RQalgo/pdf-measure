@@ -105,10 +105,114 @@ test('two overlapping routes that both pass through the place each get the tee, 
   assert.ok(pageTotals(p).paperMm > 0 && Math.abs(pageTotals(p).paperMm - (routeSummary(p, a).paperMm + routeSummary(p, a2).paperMm + routeSummary(p, b).paperMm)) < 1e-9);
 });
 
-test("a route's own end on itself is ignored", () => {
-  const loop = mk('r1', [[0, 0], [100, 0], [100, 100], [50, 0.2]]); // ends on its own first segment
-  assert.deepEqual(fit(page(loop), loop), [1, 0, 0, 0]);
-  assert.equal(junctionTees(page(loop), loop).length, 0);
+test("a route's own end on its own start or its own end segment is ignored", () => {
+  const closed = mk('r1', [[0, 0], [100, 0], [100, 100], [0, 100], [0, 0]]); // closes on its own start
+  assert.deepEqual(fit(page(closed), closed), [3, 0, 0, 0]);
+  const hook = mk('r2', [[0, 0], [100, 0], [100, 0.3]]); // a tiny last leg: the end is on the corner it shares
+  assert.equal(junctionTees(page(hook), hook).length, 0);
+});
+
+test('a route that ends on its own middle has a tee there, of the kind the place is', () => {
+  const six = mk('r1', [[0, 0], [100, 0], [100, 100], [50, 100], [50, 0.2]]);
+  const [tee, ...more] = junctionTees(page(six), six);
+  assert.equal(more.length, 0);
+  assert.equal(tee.kind, 'straight');
+  assert.deepEqual(tee.branches.map((b) => [b.routeId, b.end]), [['r1', 'end']]);
+  const corner = mk('r2', [[0, 0], [100, 0], [100, 100], [-50, 100], [-50, 50], [100, 0.1]]);
+  assert.equal(junctionTees(page(corner), corner)[0].pointId, 'r2p1');
+  assert.deepEqual(fit(page(corner), corner).slice(2), [0, 1]);
+});
+
+test('a branch at the start point of a closed loop counts a tee on the loop, the branch nothing', () => {
+  const loop = mk('r1', [[0, 0], [100, 0], [100, 100], [0, 100], [0, 0]]);
+  const branch = mk('r2', [[0, 0], [-60, -30]]);
+  const p = page(loop, branch);
+  assert.deepEqual(fit(p, loop), [3, 0, 0, 1], 'the turn at the start is 90 degrees: a branch');
+  assert.deepEqual(fit(p, branch), [0, 0, 0, 0]);
+  const smooth = mk('r3', [[0, 0], [100, 0], [100, 100], [-100, 100], [-100, 5], [0, 0]]);
+  assert.equal(routeFittings(page(smooth, mk('r4', [[0, 0], [30, -30]])), smooth).teesStraight, 1, 'a gentle closing turn is straight');
+});
+
+test('a branch end that runs along the other route is no junction; one that leaves is', () => {
+  const a = mk('r1', [[0, 0], [100, 0]]);
+  const along = mk('r2', [[50, 0], [80, 3]]); // lies along it (about 6 degrees)
+  assert.deepEqual(fit(page(a, along), a), [0, 0, 0, 0]);
+  const back = mk('r3', [[50, 0], [20, -2]]);
+  assert.deepEqual(fit(page(a, back), a), [0, 0, 0, 0]);
+  const leaves = mk('r4', [[50, 0], [80, 30]]); // 45 degrees
+  assert.deepEqual(fit(page(a, leaves), a), [0, 0, 1, 0]);
+  const overlap = mk('r5', [[60, 0], [140, 0]]); // carrying on a pipe with an overlap
+  const first = mk('r6', [[0, 0], [80, 0]]);
+  assert.deepEqual(fit(page(first, overlap), first), [0, 0, 0, 0]);
+  assert.deepEqual(fit(page(first, overlap), overlap), [0, 0, 0, 0]);
+  const cornerMain = mk('r7', [[0, 0], [50, 0], [50, 50]]);
+  assert.deepEqual(fit(page(cornerMain, mk('r8', [[50, 0], [50, -40]])), cornerMain), [0, 0, 0, 1], 'straight on at a corner leaves the corner');
+  assert.deepEqual(fit(page(cornerMain, mk('r9', [[50, 0], [90, 0]])), cornerMain), [0, 0, 0, 1], 'the other way too');
+  assert.deepEqual(fit(page(cornerMain, mk('r10', [[50, 0], [50, 30]])), cornerMain), [1, 0, 0, 0], 'along its second leg: no tee');
+});
+
+test('a branch ending within 3 pt along the main of a counted corner is that corner', () => {
+  const a = mk('r1', [[0, 0], [100, 0], [100, 100]]);
+  const near = mk('r2', [[97.5, 0], [97.5, -40]]);
+  assert.deepEqual(fit(page(a, near), a), [0, 0, 0, 1], 'one tee (branch) and no elbow');
+  const far = mk('r3', [[94, 0], [94, -40]]);
+  assert.deepEqual(fit(page(a, far), a), [1, 0, 1, 0], 'past 3 pt it is a tee (straight) and the elbow stays');
+  const straightJoint = mk('r4', [[0, 0], [100, 0], [200, 4]]); // a turn under 15 degrees is not a corner
+  assert.deepEqual(fit(page(straightJoint, mk('r5', [[98, 0], [98, -40]])), straightJoint), [0, 0, 1, 0]);
+});
+
+test('a tee placed by hand on a branch end at a junction is not counted; the passing route keeps its own', () => {
+  const a = mk('r1', [[0, 0], [100, 0]]);
+  const b = mk('r2', [[50, 0], [50, 60]], { markers: [{ id: 'm', kind: 'tee', pointId: 'r2p0', t: 0 }] });
+  assert.deepEqual(fit(page(a, b), b), [0, 0, 0, 0]);
+  assert.deepEqual(fit(page(a, b), a), [0, 0, 1, 0]);
+  assert.deepEqual(pageTotals(page(a, b)).teesStraight, 1);
+  const free = mk('r3', [[200, 0], [200, 60]], { markers: [{ id: 'm', kind: 'tee', pointId: 'r3p0', t: 0 }] });
+  assert.deepEqual(fit(page(a, free), free), [0, 0, 1, 0], 'away from a junction an end tee is an ordinary tee');
+});
+
+test('the nearest pass decides where a route crosses itself, a corner first on a tie', () => {
+  // The route loops back and ends on its first segment; a later corner of its own is 0.8 pt away, but the first segment is nearer.
+  const r = mk('r1', [[0, 0], [100, 0], [100, 60], [50, 60], [50, 0.8], [70, 0.8], [70, -30], [50, 0]]);
+  const tees = junctionTees(page(r), r);
+  assert.equal(tees.length, 1);
+  assert.equal(tees[0].pointId, null, 'the nearer pass is the first segment, not the corner');
+  assert.equal(tees[0].kind, 'straight');
+  // Exactly equal: a route that passes through the same point on a straight stretch and on a corner.
+  const cross = mk('r3', [[0, 0], [100, 0], [100, 50], [50, 0], [50, 40]]);
+  const branch = mk('r4', [[50, 0], [50, -40]]);
+  assert.equal(junctionTees(page(cross, branch), cross)[0].pointId, 'r3p3', 'at a tie the corner wins');
+});
+
+test('three or more ends at one place with nothing passing count one tee', () => {
+  const a = mk('r1', [[0, 0], [50, 0]]);
+  const b = mk('r2', [[50, 0], [100, 0]]);
+  const c = mk('r3', [[50, 0], [50, 40]]);
+  const p = page(a, b, c);
+  assert.deepEqual(fit(p, a), [0, 0, 1, 0], 'the two in line are the pipe; the first of them in the list owns the tee');
+  assert.deepEqual(fit(p, b), [0, 0, 0, 0]);
+  assert.deepEqual(fit(p, c), [0, 0, 0, 0]);
+  assert.deepEqual(fit(page(c, b, a), c), [0, 0, 0, 0]);
+  assert.deepEqual(fit(page(c, b, a), b), [0, 0, 1, 0], 'owned by the first of the two in line');
+  // At a corner: the two nearest to in line turn 90 degrees, so a branch.
+  const d = mk('r4', [[0, 0], [50, 0]]);
+  const e = mk('r5', [[50, 0], [50, 50]]);
+  const f = mk('r6', [[50, 0], [90, 30]]);
+  assert.deepEqual(fit(page(d, e, f), d), [0, 0, 0, 1]);
+  assert.equal(pageTotals(page(d, e, f)).teesBranch + pageTotals(page(d, e, f)).teesStraight, 1);
+  // Two ends meeting count nothing; a pipe passing through makes the ends branches of that pipe only.
+  assert.equal(pageTotals(page(a, b)).teesStraight, 0);
+  const through = mk('r7', [[0, 10], [100, 10]]);
+  const x = mk('r8', [[50, 10], [50, 60]]);
+  const y = mk('r9', [[50, 10], [50, -40]]);
+  const z = mk('r10', [[50, 10], [10, 60]]);
+  const t = pageTotals(page(through, x, y, z));
+  assert.deepEqual([t.teesStraight, t.teesBranch], [1, 0]);
+  // A hand tee on an end of the group is not counted twice.
+  const hand = mk('r11', [[0, 0], [50, 0]], { markers: [{ id: 'm', kind: 'tee', pointId: 'r11p1', t: 0 }] });
+  assert.deepEqual(fit(page(hand, b, c), hand), [0, 0, 1, 0]);
+  const handOnOther = mk('r12', [[50, 0], [100, 0]], { markers: [{ id: 'm', kind: 'tee', pointId: 'r12p0', t: 0 }] });
+  assert.equal(pageTotals(page(a, handOnOther, c)).teesStraight, 1);
 });
 
 test('a correction at a corner wins over the automatic tee; none means no elbow and no tee', () => {
@@ -330,10 +434,10 @@ test('split then merge: away from a junction the counts come back; at a junction
   assert.equal(split.teesStraight, 1, 'the junction is on the first part');
   assert.equal(split.count90, 1, 'the corner stays in the first part');
   assert.deepEqual(total([joined.route, b]), original);
-  // Exactly at the junction: the cut makes two ends meeting the branch, so the tee goes.
+  // Exactly at the junction: the cut makes three ends at one place, which count one tee (the two in line are the pipe).
   const at = splitRoute(a, { pointId: 'r1p0', t: 0.6 });
   const cut = total([at.first, at.second, b]);
-  assert.equal(cut.teesStraight, 0, 'a branch that starts on the end of a route is end to end');
+  assert.equal(cut.teesStraight, 1, 'three ends at one place with nothing passing count one tee');
   const again = mergeRoutes(at.first, at.second, { aEnd: 'end', bEnd: 'start', join: 'touch' });
   assert.deepEqual(total([again.route, b]), original);
   assert.deepEqual(p.routes.length, 2);
