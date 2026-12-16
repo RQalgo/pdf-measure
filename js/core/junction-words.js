@@ -42,3 +42,8 @@ export function autoTeeNote(tee) {
   const names = tee.branches.map((b) => b.name);
   return `Counted automatically because ${names.slice(0, -1).join(', ')} and ${names.at(-1)} start or end here.`;
 }
+
+/** The toast for an end that stops just short of another route: "Route 5 stops just short of Route 1, so no tee is counted." */
+export function nearMissNote(route, other) {
+  return `${route.name} stops just short of ${other.name}, so no tee is counted.`;
+}

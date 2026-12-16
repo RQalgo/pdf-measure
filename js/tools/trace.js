@@ -18,6 +18,7 @@ import { routeSummary } from '../core/totals.js';
 import { drawLabel, strokeRoute } from '../view/routes-layer.js';
 import { svg } from '../view/overlay.js';
 import { drawJoinHint } from '../view/snap-hint.js';
+import { reportNearMiss } from '../ui/near-miss.js';
 
 const SNAP_RADIUS_PX = 10; // the same radius the tool manager uses for `e.snap`
 const DUPLICATE_PX = 4; // a press this close (on screen) to the one before, soon after it, is the second half of a double-click
@@ -130,6 +131,7 @@ export function createTraceTool() {
     }
     const note = name && junctionChange(before, store.getDoc(d.docId).pages[d.pageIndex], routeId);
     if (note) ctx.toast.info(note);
+    else if (name) reportNearMiss(ctx, routeId, d.routeId ? [d.side] : ['start', 'end']);
     return name;
   }
 

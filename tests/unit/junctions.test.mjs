@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { routeFittings, junctionTees, junctionKeys, teeKindAt, JUNCTION_TOUCH_PT } from '../../js/core/junctions.js';
+import { routeFittings, junctionTees, junctionKeys, nearMiss, teeKindAt, JUNCTION_TOUCH_PT } from '../../js/core/junctions.js';
 import { addMarker, elbowState, setElbow } from '../../js/core/fittings.js';
-import { junctionChange, autoTeeNote } from '../../js/core/junction-words.js';
+import { junctionChange, autoTeeNote, nearMissNote } from '../../js/core/junction-words.js';
+import { deletionTeeNote } from '../../js/core/elbow-words.js';
 import { routeSummary, pageTotals, projectTotals } from '../../js/core/totals.js';
 import { mergeRoutes, movePoint, splitRoute } from '../../js/core/route-edit.js';
 import { createStore } from '../../js/core/store.js';
@@ -453,4 +454,33 @@ test('with 200 routes on a page a summary of every route stays quick', () => {
   const t1 = performance.now();
   for (const r of p.routes) routeFittings(p, r);
   assert.ok(performance.now() - t1 < 250);
+});
+
+test('an end that stops just short of another route is a near miss, with the sentence to say so', () => {
+  const main = mk('r1', [[0, 0], [100, 0]]);
+  const short = mk('r5', [[50, 4], [50, 60]]);
+  const miss = nearMiss(page(main, short), short, ['start', 'end'], 10);
+  assert.deepEqual([miss.end, miss.other.id, miss.x, miss.y], ['start', 'r1', 50, 0]);
+  assert.equal(nearMissNote(short, miss.other), 'Route 5 stops just short of Route 1, so no tee is counted.');
+  assert.equal(nearMiss(page(main, short), short, ['start'], 3), null, 'further than the radius');
+  assert.equal(nearMiss(page(main, mk('r6', [[50, 0.5], [50, 60]])), mk('r6', [[50, 0.5], [50, 60]]), ['start'], 10), null, 'within 1 pt it touches');
+  assert.equal(nearMiss(page(main, mk('r7', [[104, 0], [150, 0]])), mk('r7', [[104, 0], [150, 0]]), ['start'], 10), null, 'beside the end of a route there is nothing to make a tee of');
+  assert.equal(nearMiss(page(main, short), short, ['end'], 10), null, 'the far end is not near anything');
+});
+
+test('deleting a branch says how many tees the others lose; deleting a route that took none says nothing', () => {
+  const main = mk('r1', [[0, 0], [100, 0], [100, 100]]);
+  const b1 = mk('r2', [[40, 0], [40, 50]]);
+  const b2 = mk('r3', [[100, 0], [150, 0]]);
+  const all = page(main, b1, b2);
+  const without = (id) => page(...all.routes.filter((r) => r.id !== id));
+  assert.equal(deletionTeeNote(all, without('r2')), '1 tee on Route 1 is no longer counted.');
+  const far = mk('r4', [[300, 300], [350, 300]]);
+  assert.equal(deletionTeeNote(page(main, b1, far), page(main, b1)), null);
+  const two = page(main, b1, mk('r5', [[70, 0], [70, -30]]));
+  assert.equal(deletionTeeNote(two, page(main)), '2 tees on Route 1 are no longer counted.');
+  const other = mk('r6', [[0, 200], [100, 200], [100, 300]]);
+  assert.equal(deletionTeeNote(page(main, b1, other, mk('r7', [[50, 200], [50, 250]])), page(other, mk('r7', [[50, 200], [50, 250]]))), null, 'the deleted route held the tees itself');
+  const both = page(main, b1, other, mk('r8', [[50, 200], [50, 250]]));
+  assert.equal(deletionTeeNote(both, page(main, other, mk('r8', [[50, 200], [50, 250]]))), '1 tee on Route 1 is no longer counted.');
 });

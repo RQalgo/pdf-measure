@@ -4,7 +4,7 @@
 
 import { formatMetres, formatPaperMm } from '../core/format.js';
 import { metres, ptToMm } from '../core/scale.js';
-import { elbowTotals, joinElbowNote, splitElbowNote, teeChange, teeTotals } from '../core/elbow-words.js';
+import { deletionTeeNote, elbowTotals, joinElbowNote, splitElbowNote, teeChange, teeTotals } from '../core/elbow-words.js';
 import { mergeRoutes, splitRoute } from '../core/route-edit.js';
 import { toastWithUndo } from './undo-toast.js';
 
@@ -19,6 +19,24 @@ export function closedWords(page, { route, closedBy }) {
   if (!closedBy) return '';
   const words = lengthWords(page, route, Math.abs(closedBy));
   return /^0\.0+ /.test(words) ? '' : `Closing up the small gap ${closedBy > 0 ? 'adds' : 'takes off'} ${words}.`;
+}
+
+/**
+ * Deletes a route of the page on show as one undo step. When that takes tees off other routes (it was a branch, or one of
+ * three ends meeting) a toast says so and offers Undo.
+ * @param {{ store: ReturnType<typeof import('../core/store.js').createStore>,
+ *           tools: ReturnType<typeof import('../tools/manager.js').createToolManager>,
+ *           toast: ReturnType<typeof import('./toast.js').createToast> }} deps
+ * @param {string} routeId
+ */
+export function deleteRoute({ store, tools, toast }, routeId) {
+  const before = store.activePage();
+  store.commit(store.activeDocId, 'Delete route', (doc) => {
+    const p = doc.pages[store.activePageIndex];
+    p.routes = p.routes.filter((r) => r.id !== routeId);
+  });
+  const note = deletionTeeNote(before, store.activePage());
+  if (note) toastWithUndo({ toast, store, tools }, note);
 }
 
 /**

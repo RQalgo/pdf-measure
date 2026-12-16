@@ -15,13 +15,14 @@ import { createId } from '../core/model.js';
 import { insertPoint, markerPosition, movePoint, removePoint } from '../core/route-edit.js';
 import { fittingsShown } from '../view/fittings-layer.js';
 import { drawJoinHint } from '../view/snap-hint.js';
+import { reportNearMiss } from '../ui/near-miss.js';
 import { junctionChange } from '../core/junction-words.js';
 import { activeMarkers, isActiveMarker } from '../core/valves.js';
 import { MEASURE_COLOR } from '../view/measures-layer.js';
 import { svg } from '../view/overlay.js';
 import { drawLabel } from '../view/routes-layer.js';
 import { routeLengthPt } from '../core/totals.js';
-import { lengthWords } from '../ui/route-ops.js';
+import { deleteRoute as removeRoute, lengthWords } from '../ui/route-ops.js';
 
 const SNAP_RADIUS_PX = 10; // the same radius the tool manager uses for `e.snap`
 const CORNER_HIT_PX = 10;
@@ -233,11 +234,7 @@ export function createSelectTool() {
   }
 
   function deleteRoute(routeId) {
-    const { store } = ctx;
-    store.commit(store.activeDocId, 'Delete route', (doc) => {
-      const p = doc.pages[store.activePageIndex];
-      p.routes = p.routes.filter((r) => r.id !== routeId);
-    });
+    removeRoute(ctx, routeId);
   }
 
   function deleteMeasure(measureId) {
@@ -537,6 +534,11 @@ export function createSelectTool() {
       }
       const note = junctionChange(before, page(), done.routeId);
       if (note) ctx.toast.info(note);
+      else if (done.kind === 'corner') {
+        const pts = page().routes.find((r) => r.id === done.routeId)?.points ?? [];
+        const at = pts.findIndex((p) => p.id === done.pointId);
+        if (at === 0 || at === pts.length - 1) reportNearMiss(ctx, done.routeId, [at === 0 ? 'start' : 'end']);
+      }
       setHover(hitTest(e.screen));
     },
 

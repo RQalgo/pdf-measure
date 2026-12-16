@@ -8,6 +8,7 @@ import { PALETTE, PALETTE_NAMES } from '../core/palette.js';
 import { fittingParts, lengthText } from '../core/route-text.js';
 import { routeSummary } from '../core/totals.js';
 import { icon } from './icons.js';
+import { deleteRoute } from './route-ops.js';
 import { createScaleChip } from './scale-menu.js';
 
 const ZOOM_PADDING = 0.15; // of the route's longer side, and never less than 20 points
@@ -15,9 +16,11 @@ const ZOOM_PADDING = 0.15; // of the route's longer side, and never less than 20
 /**
  * @param {{ container: HTMLElement,
  *           store: ReturnType<typeof import('../core/store.js').createStore>,
- *           viewport: ReturnType<typeof import('../view/viewport.js').createViewport> }} deps
+ *           viewport: ReturnType<typeof import('../view/viewport.js').createViewport>,
+ *           tools: ReturnType<typeof import('../tools/manager.js').createToolManager>,
+ *           toast: ReturnType<typeof import('./toast.js').createToast> }} deps
  */
-export function createRoutesPanel({ container, store, viewport }) {
+export function createRoutesPanel({ container, store, viewport, tools, toast }) {
   /** @type {HTMLElement|null} */
   let list = null;
   let editing = false; // a name is being typed; leave the list alone until it is done
@@ -158,10 +161,7 @@ export function createRoutesPanel({ container, store, viewport }) {
     const trash = button('route-action route-delete', `Delete ${route.name}`, 'trash');
     trash.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      store.commit(store.activeDocId, 'Delete route', (doc) => {
-        const p = doc.pages[store.activePageIndex];
-        p.routes = p.routes.filter((r) => r.id !== route.id);
-      });
+      deleteRoute({ store, tools, toast }, route.id);
     });
     // With more than one scale on the page, each route shows which one it uses and can change it.
     const chip = page.scales.length > 1

@@ -109,3 +109,22 @@ export function teePlacedNote(kind) {
 export function teeRemovedNote(kind) {
   return KIND_WORD[kind] ? `Tee (branch) removed. The ${KIND_WORD[kind]} at this corner is counted again.` : null;
 }
+
+/**
+ * What taking a route off a page did to the tees of the others: "1 tee on Route 1 is no longer counted.", or null when no
+ * route lost one. Tees that appear (another route taking over a meeting of three) are not mentioned.
+ * @param {{ routes: import('./model.js').Route[] }} before @param {{ routes: import('./model.js').Route[] }} after the page without the route
+ */
+export function deletionTeeNote(before, after) {
+  const lost = [];
+  for (const r of after.routes) {
+    const was = routeFittings(before, r);
+    const now = routeFittings(after, r);
+    const n = was.teesStraight + was.teesBranch - now.teesStraight - now.teesBranch;
+    if (n > 0) lost.push({ name: r.name, n });
+  }
+  if (!lost.length) return null;
+  const total = lost.reduce((sum, l) => sum + l.n, 0);
+  const tees = `${total} ${total === 1 ? 'tee' : 'tees'}`;
+  return `${tees} on ${lost.length === 1 ? lost[0].name : 'other routes'} ${total === 1 ? 'is' : 'are'} no longer counted.`;
+}

@@ -11,7 +11,7 @@
 // Nothing here is stored.
 
 import { classifyTurn, elbows, STRAIGHT_BELOW_DEG } from './bends.js';
-import { distance, normalizeAngle, projectOnSegment, segmentAngle } from './geometry.js';
+import { distance, normalizeAngle, projectOnPolyline, projectOnSegment, segmentAngle } from './geometry.js';
 import { markerPosition } from './route-edit.js';
 import { activeMarkers } from './valves.js';
 
@@ -358,4 +358,31 @@ export function teeKindAt(route, place) {
   const pointId = markerCorner(route, place);
   const info = pointId ? elbows(route).byPoint.get(pointId) : undefined;
   return info && info.shape !== 'none' ? 'branch' : 'straight';
+}
+
+/**
+ * An end of `route` that stops just short of another route: more than the touch distance from it but within `radiusPt`, so it
+ * looks joined and counts no tee. Ends that already touch another route, that are at a junction, or whose nearest place on the
+ * other route is that route's own end (nothing to make a tee of) are not near misses. The nearest miss is returned.
+ * @param {{ routes: Route[] }} page @param {Route} route @param {('start'|'end')[]} ends the ends to look at @param {number} radiusPt
+ * @returns {{ end: 'start'|'end', other: Route, x: number, y: number, distance: number }|null}
+ */
+export function nearMiss(page, route, ends, radiusPt) {
+  const pts = route.points;
+  let best = null;
+  for (const end of ends) {
+    const p = end === 'start' ? pts[0] : pts.at(-1);
+    if (!p || pts.length < 2) continue;
+    let touching = false;
+    let miss = null;
+    for (const other of page.routes) {
+      if (other === route || other.points.length < 2) continue;
+      const near = projectOnPolyline(p, other.points);
+      if (near.distance <= JUNCTION_TOUCH_PT) touching = true;
+      else if (near.distance <= radiusPt && !(distance(near, other.points[0]) <= JUNCTION_TOUCH_PT || distance(near, other.points.at(-1)) <= JUNCTION_TOUCH_PT)
+        && (!miss || near.distance < miss.distance)) miss = { end, other, x: near.x, y: near.y, distance: near.distance };
+    }
+    if (!touching && miss && (!best || miss.distance < best.distance)) best = miss;
+  }
+  return best;
 }
