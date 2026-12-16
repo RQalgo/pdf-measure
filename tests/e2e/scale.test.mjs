@@ -33,16 +33,18 @@ afterEach(async () => {
 
 const dim = (name, id, pageIndex = 0) => FIXTURES[name].pages[pageIndex].dimensions.find((d) => d.id === id);
 const scales = async () => (await state()).page.scales;
+/** The scale tool has no key or button of its own: the panel's "Measure a dimension" button starts it. */
+const startPick = () => t.page.locator('#panel-scale .sc-measure').click();
 const panel = () => t.page.locator('#panel-scale');
 const dialog = () => t.page.locator('dialog.scale-dialog[open]');
 const toasts = async () => (await state()).toasts;
 const near = (a, b, tolerance, what) => assert.ok(Math.abs(a - b) <= tolerance, `${what}: ${a} is not within ${tolerance} of ${b}`);
 const within = (n, expected, pct, what) => near(n, expected, (expected * pct) / 100, what);
 
-/** Press S, zoom to the dimension and click its two ends. The dialog is open when this returns. */
+/** Start the picking, zoom to the dimension and click its two ends. The dialog is open when this returns. */
 async function pick(d, { shift = false, endOffset = null } = {}) {
   await viewModes.route([d.a, d.b]);
-  await press('s');
+  await startPick();
   await click(d.a);
   await move(d.b);
   const end = endOffset ? { x: d.b.x + endOffset.x, y: d.b.y + endOffset.y } : d.b;
@@ -93,7 +95,7 @@ describe('scale from a known dimension', () => {
       await openFixtures(t, name);
       const d = dim(name, id);
       await viewModes.route([d.a, d.b]);
-      await press('s');
+      await startPick();
       assert.equal((await state()).tool, 'scale');
       await click(d.a);
       await move(d.b);
@@ -217,7 +219,7 @@ describe('scale from a known dimension', () => {
     await openFixtures(t, 'a1-landscape-1-100');
     const d = dim('a1-landscape-1-100', 'three-bays');
     await viewModes.route([d.a, d.b]);
-    await press('s');
+    await startPick();
     const mmPt = 72 / 25.4;
     await click(d.a);
     await click({ x: d.a.x + 5 * mmPt, y: d.a.y });
@@ -250,7 +252,7 @@ describe('scale from a known dimension', () => {
   test('Esc takes back the first point, then leaves the tool', async () => {
     await openFixtures(t, 'a1-landscape-1-100');
     const d = dim('a1-landscape-1-100', 'three-bays');
-    await press('s');
+    await startPick();
     await click(d.a);
     await ev(() => window.__app.overlay.flush());
     assert.equal(await t.page.locator('[data-layer=scale-pick] circle').count(), 1);
@@ -760,11 +762,14 @@ describe('the scale panel', () => {
     assert.equal(await panel().locator('*').count(), 0);
   });
 
-  test('the Set scale tool button is on and S starts it', async () => {
+  test('the top bar has no scale button and S does nothing; the panel button starts picking', async () => {
     await openFixtures(t, 'a1-landscape-1-100');
-    assert.equal(await t.page.locator('.tool[data-tool=scale]').isEnabled(), true);
-    await t.page.locator('.tool[data-tool=scale]').click();
+    assert.equal(await t.page.locator('.tool[data-tool=scale]').count(), 0);
+    await press('s');
+    assert.equal((await state()).tool, 'select');
+    await startPick();
     assert.equal((await state()).tool, 'scale');
+    assert.equal(await t.page.locator('.tool[aria-pressed=true]:not([data-action])').count(), 0, 'no tool button looks active while picking');
     assert.match(await t.page.locator('#status-hint').innerText(), /Click one end of a dimension you know the length of/);
   });
 

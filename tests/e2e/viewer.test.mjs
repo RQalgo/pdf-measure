@@ -366,7 +366,7 @@ describe('panning', () => {
     const v0 = await view();
     await t.page.mouse.move(box.x + 400, box.y + 300);
     await t.page.mouse.down({ button: 'middle' });
-    await t.page.mouse.move(box.x - 200, box.y + 300, { steps: 4 }); // left of the stage, over the tool column
+    await t.page.mouse.move(box.x + 100, box.y - 40, { steps: 4 }); // above the stage, over the tabs
     const mid = await view();
     await t.page.mouse.up({ button: 'middle' });
     assert.ok(mid.tx < v0.tx, 'the drag kept panning outside the stage');

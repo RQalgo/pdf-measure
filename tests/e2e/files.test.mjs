@@ -241,7 +241,7 @@ describe('closing', () => {
     assert.equal(await t.page.locator('#tabs .tabs-empty').isVisible(), true);
     assert.equal(await t.page.locator('.tabs-list-button').isVisible(), false);
     assert.equal(await t.page.locator('#status-page').innerText(), 'No file open');
-    assert.equal(await t.page.locator('.page-group').isVisible(), false);
+    assert.equal(await t.page.locator('#page-control').isVisible(), false);
     assert.equal(await t.page.locator('#btn-zoom-in').isDisabled(), true);
     assert.equal(await t.page.evaluate(() => window.__app.openPdfCount()), 0);
     await shot('start-view');
@@ -259,7 +259,8 @@ describe('pages', () => {
   test('shows Page n of N, steps with the buttons and PageUp/PageDown, and stops at the ends', async () => {
     await openPages();
     assert.equal(await input().inputValue(), '1');
-    assert.match(await t.page.locator('#status-page').innerText(), /Page\s+of 14[\s\S]*A4 portrait/);
+    assert.match(await t.page.locator('#page-control').innerText(), /Page[\s\S]*of 14/);
+    assert.equal(await t.page.locator('#status-page').innerText(), 'A4 portrait');
     assert.equal(await t.page.locator('.page-prev').isDisabled(), true);
     await t.page.locator('.page-next').click();
     assert.equal(await pageIndex(), 1);
@@ -337,7 +338,7 @@ describe('pages', () => {
     await t.page.setInputFiles('#file-input', [await pdfFile('Single.pdf', [A3_LANDSCAPE])]);
     await waitIdle(t);
     assert.equal(await activeName(), 'Single.pdf');
-    assert.equal(await t.page.locator('.page-group').isVisible(), false);
+    assert.equal(await t.page.locator('#page-control').isVisible(), false);
     assert.equal(await t.page.locator('#status-page').innerText(), 'A3 landscape');
     await t.page.keyboard.press('PageDown');
     assert.equal(await pageIndex(), 0, 'nothing to turn to');

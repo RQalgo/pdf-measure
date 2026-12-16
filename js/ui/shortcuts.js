@@ -3,7 +3,7 @@
 // every shortcut registered with the tool manager is listed.
 
 /** The key that chooses each tool. */
-export const TOOL_KEYS = { select: 'v', scale: 's', trace: 't', measure: 'm', fitting: 'f' };
+export const TOOL_KEYS = { select: 'v', trace: 't', measure: 'm', fitting: 'f' };
 /** Keys 1 and 2 in the fitting tool. */
 export const FITTING_KEYS = { tee: '1', valve: '2' };
 /** Split and merge act on the selected route. */
@@ -50,7 +50,6 @@ export const MOUSE = [
  */
 export const KEYS = [
   { keys: upper(TOOL_KEYS.select), what: 'Select and edit', combos: [TOOL_KEYS.select] },
-  { keys: upper(TOOL_KEYS.scale), what: 'Set scale', combos: [TOOL_KEYS.scale] },
   { keys: upper(TOOL_KEYS.trace), what: 'Trace a route', combos: [TOOL_KEYS.trace] },
   { keys: upper(TOOL_KEYS.measure), what: 'Quick measure', combos: [TOOL_KEYS.measure] },
   { keys: upper(TOOL_KEYS.fitting), what: 'Place fittings', combos: [TOOL_KEYS.fitting] },

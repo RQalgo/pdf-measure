@@ -1,4 +1,4 @@
-// Snap interface: a marker at the snap point, the Snap toggle in the tool column, and the status text.
+// Snap interface: a marker at the snap point, the Snap toggle in the top bar, and the status text.
 // The snapping engine itself is snap/index.js; this file only shows it and switches it.
 //
 // The marker follows the pointer while the active tool declares `snaps: true`. Its shape tells the kind:
@@ -41,9 +41,9 @@ function drawShape(g, kind, x, y) {
  *           viewport: ReturnType<typeof import('../view/viewport.js').createViewport>,
  *           overlay: ReturnType<typeof import('../view/overlay.js').createOverlay>,
  *           store: ReturnType<typeof import('../core/store.js').createStore>,
- *           stageEl: HTMLElement, toolColumn: HTMLElement, statusBar: HTMLElement }} deps
+ *           stageEl: HTMLElement, toolContainer: HTMLElement, statusBar: HTMLElement }} deps
  */
-export function createSnapUi({ snap, tools, viewport, overlay, store, stageEl, toolColumn, statusBar }) {
+export function createSnapUi({ snap, tools, viewport, overlay, store, stageEl, toolContainer, statusBar }) {
   let pointer = null; // last pointer position, stage coordinates
   let altHeld = false;
   let hit = null;
@@ -56,7 +56,7 @@ export function createSnapUi({ snap, tools, viewport, overlay, store, stageEl, t
   button.dataset.action = 'snap';
   button.appendChild(icon('snap'));
   button.addEventListener('click', toggle);
-  toolColumn.appendChild(button);
+  toolContainer.appendChild(button);
 
   // ---- status text, placed before the hint at the right of the bar
   const text = document.createElement('span');
@@ -71,8 +71,9 @@ export function createSnapUi({ snap, tools, viewport, overlay, store, stageEl, t
   function refreshControls() {
     const on = snap.enabled;
     button.setAttribute('aria-pressed', String(on));
-    button.setAttribute('aria-label', 'Snap to drawing lines');
-    button.title = `Snap to drawing lines: ${on ? 'on' : 'off'} (${SNAP_KEY.toUpperCase()}). Hold Alt to snap off while you hold it.`;
+    const label = `Snap to drawing lines: ${on ? 'on' : 'off'} (${SNAP_KEY.toUpperCase()})`;
+    button.setAttribute('aria-label', label);
+    button.title = `${label}. Hold Alt to snap off while you hold it.`;
     text.textContent = !store.activeDoc() ? '' : !on ? 'Snap off' : MESSAGES[snap.status];
   }
 

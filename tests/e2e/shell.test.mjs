@@ -37,13 +37,13 @@ describe('the shell', () => {
         return {
           scroll: [document.documentElement.scrollWidth, document.documentElement.scrollHeight],
           inner: [innerWidth, innerHeight],
-          topbar: box('.topbar'), tabs: box('.tabs'), tools: box('#toolcol'), stage: box('#stage'), panel: box('#panel'), status: box('.statusbar'),
+          topbar: box('.topbar'), tabs: box('.tabs'), stage: box('#stage'), panel: box('#panel'), status: box('.statusbar'),
         };
       });
       assert.ok(m.scroll[0] <= m.inner[0] && m.scroll[1] <= m.inner[1], 'the page does not scroll');
       assert.ok(Math.abs(m.panel.w - 300) <= 1, `right panel is about 300 px wide (${m.panel.w})`);
       assert.ok(m.stage.w > 600 && m.stage.h > 450, `the stage gets the rest (${m.stage.w}x${m.stage.h})`);
-      assert.ok(Math.abs(m.stage.x + m.stage.w - m.panel.x) <= 1 && Math.abs(m.tools.x + m.tools.w - m.stage.x) <= 1);
+      assert.ok(Math.abs(m.stage.x + m.stage.w - m.panel.x) <= 1 && m.stage.x === 0, 'the drawing starts at the left edge');
       assert.ok(Math.abs(m.status.y + m.status.h - m.inner[1]) <= 1, 'status bar sits at the bottom');
       assert.ok(m.topbar.h < 50 && m.tabs.y >= m.topbar.h - 1);
     });
@@ -73,16 +73,16 @@ describe('the shell', () => {
   test('buttons for features that are not built yet are disabled, not fake', async () => {
     const state = await t.page.evaluate(() => {
       const q = (sel) => [...document.querySelectorAll(sel)].map((b) => ({ id: b.id || b.dataset.tool, disabled: b.disabled, title: b.title, label: b.getAttribute('aria-label') || b.textContent.trim() }));
-      return { top: q('.topbar button'), tools: q('#toolcol button.tool:not([data-action])') };
+      return { top: q('.topbar button'), tools: q('#topbar-tools button.tool:not([data-action])') };
     });
     const byId = Object.fromEntries(state.top.map((b) => [b.id, b]));
     assert.equal(byId['btn-open'].disabled, false);
     for (const id of ['btn-undo', 'btn-redo']) assert.equal(byId[id].disabled, true, id);
     for (const id of ['btn-save', 'btn-load']) assert.equal(byId[id].disabled, false, id);
-    assert.equal(state.tools.length, 5);
+    assert.deepEqual(state.tools.map((x) => x.id), ['select', 'trace', 'measure', 'fitting']);
     for (const tool of state.tools) {
       assert.ok(tool.label, `${tool.id} has an accessible name`);
-      const built = ['select', 'trace', 'scale', 'measure', 'fitting'].includes(tool.id);
+      const built = ['select', 'trace', 'measure', 'fitting'].includes(tool.id);
       assert.equal(tool.disabled, !built, tool.id);
       if (!built) assert.match(tool.title, /not available yet/);
     }
@@ -104,7 +104,7 @@ describe('the shell', () => {
   });
 
   test('a tool registered later switches its button on, and the button selects it', async () => {
-    // A separate tool column and manager, so the app's own tools are untouched: every real tool is registered by now.
+    // A separate tool container and manager, so the app's own tools are untouched: every real tool is registered by now.
     const result = await t.page.evaluate(async () => {
       const { createToolManager } = await import('./js/tools/manager.js');
       const { createToolbar } = await import('./js/ui/toolbar.js');
@@ -200,8 +200,8 @@ describe('opening files', () => {
     s = await appState(t);
     assert.equal(s.activeDocId, s.documents[1].id);
     assert.ok(Math.abs(s.canvas.width / s.canvas.height - 595.28 / 841.89) < 0.01);
-    assert.equal(await t.page.locator('#status-page .page-input').inputValue(), '1');
-    assert.match(await t.page.locator('#status-page').innerText(), /of 3/);
+    assert.equal(await t.page.locator('#page-control .page-input').inputValue(), '1');
+    assert.match(await t.page.locator('#page-control').innerText(), /of 3/);
     assert.match(await t.page.locator('#status-zoom').innerText(), /^\d+%$/);
     assert.match(await t.page.locator('#status-scale').innerText(), /not set/);
   });

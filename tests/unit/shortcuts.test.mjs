@@ -6,7 +6,7 @@ import { FITTING_KEYS, HELP_KEYS, KEYS, MOUSE, ROUTE_KEYS, SNAP_KEY, STEPS, TOOL
 const listed = new Set(KEYS.flatMap((k) => k.combos));
 const shown = KEYS.map((k) => k.keys.toLowerCase()).join(' ');
 
-test('every tool in the tool column has its key in the help list', () => {
+test('every tool button in the top bar has its key in the help list', () => {
   assert.deepEqual(TOOL_DEFS.map((d) => d.key), TOOL_DEFS.map((d) => TOOL_KEYS[d.id]));
   for (const def of TOOL_DEFS) {
     assert.ok(listed.has(def.key), `${def.id} (${def.key}) is not listed`);
