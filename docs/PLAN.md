@@ -8,22 +8,30 @@ Technical contracts between modules are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 1. Open one or many PDFs, any page size, orientation or page count, and review them one at a time.
 2. Zoom and pan large sheets easily with a mouse.
-3. Set a scale from a known dimension, a ratio such as 1:100, or a mm-to-metres factor. Before or after tracing.
-4. Several scales on one page, each route keeping its own. Scales can be carried to other pages and files.
+3. Set a scale from a known dimension or a ratio such as 1:100. Before or after tracing.
+4. One scale per page. A scale can be reused on other pages and files with one click.
 5. Check a scale against a second known dimension.
 6. Trace a pipe route with live length, then edit it. Undo and redo.
 7. Snap to drawing lines when the PDF has them. Angle lock always available, including on scans.
-8. Count elbows from bends automatically. Tees and valves are placed by the user.
+8. Count elbows from bends automatically, and tees where a branch route starts. Valves and other tees are placed by the user.
 9. Quick two-point measurements, kept out of route totals.
 10. Save everything for all open PDFs to one readable text file and load it back with the same PDFs.
-
 11. Split a route in two, and merge two routes end to end.
-12. Totals for all routes, with fittings, always visible at the bottom of the side panel.
+12. A list of every route in the current file, and totals with fittings for this page and the whole file.
 
 ### Not in this version
 
-- One-click automatic tracing. The line data and route format are designed so it can be added.
-- Risers and drops, pipe sizes, equivalent lengths, routes that span sheets, touch support.
+- Risers and drops, equivalent lengths, routes that span sheets, touch support.
+
+### Planned for later
+
+1. **Pipe sizes along a route.** Read the size labels printed next to the pipe and match them to the traced route, so each
+   part of the route knows its diameter. Needs: text positions from the PDF, matching a label to the nearest parallel pipe,
+   size changes along a route, and text recognition for scans.
+2. **One-click route selection.** Click a pipe once and the app traces the whole route. It must follow the right pipe where
+   lines overlap or cross, through gaps, fittings and symbols, and ask at a branch when the way on isn't clear. The line
+   data read for snapping and the route format are designed for this.
+3. **CSV export.** The Export button copies the table to the clipboard now. Later it downloads a CSV file.
 
 ## Tasks
 
@@ -45,6 +53,16 @@ agent, then squash-merged to `main` and the branch deleted.
 | 10 | Save and load | 4, 5, 8, 9 | Done (#12) |
 | 12 | Merge and split routes, totals at the bottom | 9, 10 | Done (#13) |
 | 11 | Full test on generated and real drawings, fixes, user guide | all | Done (#14) |
+
+### Second round (user feedback, 2026-12-16)
+
+| # | Task | Needs | Status |
+|---|---|---|---|
+| 13 | Layout: left bar removed, tools and page control in the top bar | - | |
+| 14 | Simpler scale: one per page, shorter panel, grouped suggestions | 13 | |
+| 15 | Junctions: automatic tees where a branch starts, two kinds of tee, fitting goes to the selected route, no elbow tags | - | |
+| 16 | Routes of the whole file in one list, totals for page and file, Copy removed, Export | 15 | |
+| 17 | Guide and help updated, full test on generated and real drawings | 13 to 16 | |
 
 ## Decisions
 
@@ -81,6 +99,17 @@ agent, then squash-merged to `main` and the branch deleted.
 | 2026-12-16 | Totals leave out quick measurements. Routes without a scale are named and not added to the length | A total must mean one thing |
 | 2026-12-16 | A tee on a corner replaces the elbow there, unless the user sets one. Nothing is stored, so removing the tee brings the elbow back | A pipe that turns at a tee has a tee, not an elbow as well |
 | 2026-12-16 | Pointing at a piece of the selected route shows that piece's length, and Copy lists every piece. The count of straight runs was dropped | A new user found the count confusing and wanted the lengths |
+| 2026-12-16 | One scale per page replaces several scales per page. Changing it recalculates every length on the page | User: simpler. A sheet with a section at another scale can't have both measured correctly at once |
+| 2026-12-16 | A loaded file that has two scales on a page keeps the active one, and the load report names the routes whose length changes | Lengths must never change silently |
+| 2026-12-16 | The scale factor entry, the scale shortcut, the scale tool button and "use for new pages and files" are removed. Scale is set only from the side panel | User's choice |
+| 2026-12-16 | Reusing a scale is one click on each page. Pages of this file are grouped by scale; scales from other files are in a dropdown | User's choice; each page still gets a look |
+| 2026-12-16 | Two kinds of tee: tee (straight) where the pipe runs straight through, tee (branch) where it turns. The kind follows from the shape of the route and isn't stored | User's choice |
+| 2026-12-16 | Where a route starts or ends on another route that passes through, the passing route counts one tee by itself and the branch counts nothing there. This replaces the elbow at a corner | User's choice |
+| 2026-12-16 | Routes that only meet end to end get no automatic fitting, because none of them passes through. Merge two of them to count it | Follows from the rule above |
+| 2026-12-16 | Tracing snaps to routes already drawn, before drawing lines | Junctions must be exact to be counted |
+| 2026-12-16 | A fitting placed where routes overlap goes to the selected route | User's choice |
+| 2026-12-16 | Elbows are no longer marked on the drawing. Right-click a corner to correct one | User: less clutter |
+| 2026-12-16 | Totals cover this page and the whole file, not all open files. Export lists the whole file with page numbers | User's choice |
 
 ## Changes to the plan
 
@@ -94,6 +123,7 @@ agent, then squash-merged to `main` and the branch deleted.
 | 2026-12-16 | Task 12 added: merge and split routes, totals at the bottom. Built before the final test | User request |
 | 2026-12-16 | Sample file names in code and tests must be plainly invented | A name resembling a real drawing's had been used as an example on a branch. It was replaced before merging |
 | 2026-12-16 | A help dialog was added to the user guide task, and an independent tester tried the finished app as a new user | Found typing problems in the scale dialogs that scripted tests had missed |
+| 2026-12-16 | Second round of changes after the user tried the app: tasks 13 to 17 | User request |
 
 ## Final acceptance
 
