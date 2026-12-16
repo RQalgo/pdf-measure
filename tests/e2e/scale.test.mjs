@@ -879,7 +879,7 @@ describe('an own scale for one route', () => {
     assert.equal(await row(1).locator('.route-scale-chip').count(), 0);
     assert.match((await toasts()).join(' '), /Route 1 now has its own scale, 1:75\./);
     await press('Escape');
-    await t.page.locator('.route-row').nth(0).click();
+    await row(0).locator('.route-name').click();
     assert.equal(await t.page.locator('#panel-details .route-scale-chip').innerText(), '1:75', 'the details show it too');
     await shot('07-route-own-scale');
     await scaleButton(0).click();
@@ -994,7 +994,7 @@ describe('an own scale for one route', () => {
     await scaleButton(0).click();
     await popover().locator('input[data-field=ratio]').fill('75');
     await t.page.keyboard.press('Enter');
-    await t.page.locator('.route-row').nth(0).click();
+    await row(0).locator('.route-name').click();
     await press('m');
     await click({ x: 200, y: 200 });
     await click({ x: 500, y: 200 });
@@ -1060,7 +1060,7 @@ describe('an own scale for one route', () => {
     await scaleButton(0).click();
     await popover().locator('input[data-field=ratio]').fill('75');
     await t.page.keyboard.press('Enter');
-    await row(0).click();
+    await row(0).locator('.route-name').click();
     await press('j');
     assert.equal((await state()).tool, 'merge');
     await move({ x: 600, y: 1000 });

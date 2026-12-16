@@ -173,7 +173,7 @@ export function createScalePanel({ container, store, actions, carry, sections, r
     const key = `${store.activeDocId}:${store.activePageIndex}`;
     if (key !== shownKey) {
       manual = false;
-      Object.assign(draft, { ratio: '', editing: false, confirm: null, key });
+      Object.assign(draft, { ratio: '', editing: false, more: false, files: false, confirm: null, key });
       sections.setOpen(SECTION, !scale);
     } else if (!!scale !== hadScale && !manual) sections.setOpen(SECTION, !scale);
     shownKey = key;
