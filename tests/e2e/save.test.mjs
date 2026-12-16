@@ -153,8 +153,9 @@ describe('saving', () => {
     assert.doesNotMatch(await t.page.title(), /●/);
     assert.match((await toasts()).join('|'), /Saved as the download/);
     assert.match(saved.text, /^PDF MEASURE SAVE FILE/);
-    assert.match(saved.text, /Route "Cold water": 17\.64 m, scale Plan, 1 × 90°, 1 × 45°, 1 tee \(straight\)/);
-    assert.doesNotMatch(saved.text, /valve\n|, 1 valve/, 'valves are not in the summary');
+    assert.match(saved.text, /Route "Cold water": 17\.64 m, own scale 1:100 \(from a dimension on the drawing\), 1 × 90°, 1 × 45°, 1 tee \(straight\)/);
+    assert.doesNotMatch(saved.text, /valve
+|, 1 valve/, 'valves are not in the summary');
     assert.match(saved.text, /"valve"/, 'but they are kept in the data');
 
     // a fresh session: nothing open yet
