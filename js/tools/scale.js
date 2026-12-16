@@ -37,6 +37,8 @@ export function createScaleTool(actions) {
   /** First and second points, in page space. The second stays while the dialog is open so the line stays on screen. */
   let a = null;
   let b = null;
+  /** The file and page the first point was clicked on: what the scale is for, whatever happens to the active page meanwhile. */
+  let target = null;
   let busy = false;
   let cursor = null;
   let preview = null;
@@ -74,6 +76,7 @@ export function createScaleTool(actions) {
   function reset() {
     a = null;
     b = null;
+    target = null;
     busy = false;
     hint();
     refresh();
@@ -82,7 +85,8 @@ export function createScaleTool(actions) {
   // ---------------------------------------------------------------- drawing
 
   function draw(g) {
-    const { viewport } = ctx;
+    const { viewport, store } = ctx;
+    if (target && (target.docId !== store.activeDocId || target.pageIndex !== store.activePageIndex)) return;
     const end = b ?? preview;
     if (a) {
       const p = viewport.toScreen(a);
@@ -145,10 +149,11 @@ export function createScaleTool(actions) {
     }
     b = { x: point.x, y: point.y };
     busy = true;
+    const picked = target;
     refresh();
     let outcome = 'cancel';
     try {
-      outcome = await actions.finishPick({ purpose, a, b });
+      outcome = await actions.finishPick({ purpose, a, b, target: picked });
     } finally {
       busy = false;
     }
@@ -202,7 +207,8 @@ export function createScaleTool(actions) {
       cleanups.push(ctx.viewport.on('change', () => refresh({ requery: true })));
       cleanups.push(ctx.store.on('active', () => {
         cursor = null;
-        reset();
+        // A dialog may be open for a pick on the page that was left: it finishes where it started.
+        if (!busy) reset();
       }));
       hint();
     },
@@ -210,6 +216,7 @@ export function createScaleTool(actions) {
     deactivate() {
       a = null;
       b = null;
+      target = null;
       cursor = null;
       preview = null;
       for (const fn of cleanups) fn();
@@ -230,6 +237,7 @@ export function createScaleTool(actions) {
       const point = resolve(e.screen, cursor.shift, e.snap);
       if (!a) {
         a = { x: point.x, y: point.y };
+        target = { docId: ctx.store.activeDocId, pageIndex: ctx.store.activePageIndex };
         hint();
         refresh();
         return;

@@ -6,7 +6,7 @@
 // `actions`, so each is one undo step.
 
 import { formatCount } from '../core/format.js';
-import { METHOD_TEXT, previewFactor, scaleText, sheetText, usage } from '../core/scale-ops.js';
+import { METHOD_TEXT, factorAsMillimetres, isPlausibleN, previewFactor, scaleText, sheetText, usage } from '../core/scale-ops.js';
 import { ScaleError, parseRatio } from '../core/scale.js';
 import { icon } from './icons.js';
 
@@ -65,6 +65,11 @@ export function createScalePanel({ container, store, actions, carry, refLayer })
     return input;
   }
 
+  /** Shows why a scale looks wrong, with a button for each way to go on. Enter never commits an unlikely scale. */
+  function warn(box, message, choices) {
+    box.replaceChildren(h('p', 'sc-warning', message), h('div', 'sc-warn-actions', '', ...choices.map((c) => textButton('btn', c.label, c.run))));
+  }
+
   function waysBlock(page) {
     const wrap = h('div', 'sc-ways');
 
@@ -83,21 +88,28 @@ export function createScalePanel({ container, store, actions, carry, refLayer })
     const ratioInput = field('ratio', 'sc-input sc-input-ratio', draft.ratio, 'Scale ratio: the number after 1 :', '100');
     const ratioError = h('p', 'sc-error', draft.ratioError);
     ratioError.setAttribute('role', 'alert');
+    const ratioWarn = h('div', 'sc-warn-box');
     ratio.append(
       h('h3', 'sc-way-title', 'Enter a ratio'),
       h('div', 'sc-line', '', h('span', 'sc-static', '1 :'), ratioInput, h('button', 'btn sc-set', 'Set scale')),
       h('p', 'sc-note sc-sheet', `Only right if this sheet is still its original size: ${sheetText(page)}. If it may have been resized, measure a dimension instead.`),
       ratioError,
+      ratioWarn,
     );
     ratio.querySelector('.sc-set').type = 'submit';
     ratio.addEventListener('submit', (ev) => {
       ev.preventDefault();
+      ratioWarn.replaceChildren();
       try {
         const n = parseRatio(draft.ratio);
-        draft.ratio = '';
-        draft.ratioError = '';
-        draft.adding = false;
-        actions.addScale({ n, method: 'ratio' });
+        const commit = () => {
+          draft.ratio = '';
+          draft.ratioError = '';
+          draft.adding = false;
+          actions.addScale({ n, method: 'ratio' });
+        };
+        if (isPlausibleN(n)) commit();
+        else warn(ratioWarn, `${scaleText(n)} is unusual for a building drawing, where scales run from about 1:1 to 1:5000. Check the number.`, [{ label: `Use ${scaleText(n)} anyway`, run: commit }]);
       } catch (err) {
         if (!(err instanceof ScaleError)) throw err;
         draft.ratioError = err.message;
@@ -114,6 +126,7 @@ export function createScalePanel({ container, store, actions, carry, refLayer })
     const result = h('p', 'sc-note sc-factor-result');
     const factorError = h('p', 'sc-error', draft.factorError);
     factorError.setAttribute('role', 'alert');
+    const factorWarn = h('div', 'sc-warn-box');
     const showResult = () => {
       const p = draft.real.trim() ? previewFactor(draft.paper, draft.real) : null;
       result.textContent = p && !p.error ? `This is ${p.text}.` : 'Units: mm on paper, m real. Type a unit to change one, for example 100 mm.';
@@ -125,6 +138,7 @@ export function createScalePanel({ container, store, actions, carry, refLayer })
       h('div', 'sc-line', '', paperInput, h('span', 'sc-static', 'mm on paper ='), realInput, h('span', 'sc-static', 'm real')),
       h('div', 'sc-line sc-line-end', '', result, h('button', 'btn sc-set', 'Set scale')),
       factorError,
+      factorWarn,
     );
     factor.querySelector('.sc-set').type = 'submit';
     factor.addEventListener('submit', (ev) => {
@@ -137,8 +151,19 @@ export function createScalePanel({ container, store, actions, carry, refLayer })
         return;
       }
       draft.factorError = '';
-      draft.adding = false;
-      actions.addScale({ n: p.n, method: 'factor' });
+      factorWarn.replaceChildren();
+      const commit = (n) => () => {
+        draft.adding = false;
+        draft.paper = '1';
+        draft.real = '';
+        actions.addScale({ n, method: 'factor' });
+      };
+      if (p.plausible) return commit(p.n)();
+      const alt = factorAsMillimetres(draft.paper, draft.real);
+      warn(factorWarn, `${p.text} is unusual for a building drawing, where scales run from about 1:1 to 1:5000. The real length was read in metres.`, [
+        ...(alt ? [{ label: `Read ${draft.real.trim()} as millimetres (${alt.text})`, run: commit(alt.n) }] : []),
+        { label: `Use ${p.text} anyway`, run: commit(p.n) },
+      ]);
     });
 
     wrap.append(measure, ratio, factor);

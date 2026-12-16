@@ -162,6 +162,16 @@ export function sheetText(page) {
   return iso ? `${iso}, ${formatSizeMm(page.width, page.height)}` : formatSizeMm(page.width, page.height);
 }
 
+// ------------------------------------------------------------------ what is believable
+
+/** Scales for a building drawing run from 1:1 to about 1:5000. Anything outside is usually a wrong unit, not a drawing. */
+export const PLAUSIBLE_MIN_N = 1;
+export const PLAUSIBLE_MAX_N = 5000;
+export const isPlausibleN = (n) => n >= PLAUSIBLE_MIN_N && n <= PLAUSIBLE_MAX_N;
+
+/** True for text that is only a number, so it has no unit and the default unit decided what it meant. */
+export const isBareNumber = (text) => /^[\d.,\s]+$/.test(String(text).trim()) && /\d/.test(String(text));
+
 // ------------------------------------------------------------------ setting a scale from a factor
 
 /**
@@ -171,11 +181,18 @@ export function sheetText(page) {
 export function previewFactor(paperText, realText) {
   try {
     const n = nFromFactor(parseLength(paperText, 'mm'), parseLength(realText, 'm'));
-    return { n, text: scaleText(n) };
+    return { n, text: scaleText(n), plausible: isPlausibleN(n) };
   } catch (err) {
     if (err instanceof ScaleError) return { error: err.message };
     throw err;
   }
+}
+
+/** For a factor that is not believable: what the real length gives when it is read as millimetres instead of metres. */
+export function factorAsMillimetres(paperText, realText) {
+  if (!isBareNumber(realText)) return null;
+  const p = previewFactor(paperText, `${String(realText).trim()} mm`);
+  return p.error || !p.plausible ? null : p;
 }
 
 // ------------------------------------------------------------------ setting a scale from two points
@@ -197,7 +214,8 @@ export function refuseReason(a, b) {
  * What typed text gives for a reference. `error` is a message to show; otherwise `n` is exact, `text` is "1:99.8",
  * `nearest` is a standard value to suggest (never applied by itself) and `shortReference` asks for a warning.
  * @param {{ x: number, y: number }} a @param {{ x: number, y: number }} b @param {string} lengthText
- * @returns {{ error: string } | { lengthMm: number, n: number, text: string, nearest: number|null, shortReference: boolean }}
+ * `plausible` is false for a scale no building drawing has (below 1:1 or above 1:5000), which is usually a wrong unit.
+ * @returns {{ error: string } | { lengthMm: number, n: number, text: string, nearest: number|null, shortReference: boolean, plausible: boolean }}
  */
 export function previewReference(a, b, lengthText) {
   try {
@@ -209,9 +227,38 @@ export function previewReference(a, b, lengthText) {
       };
     }
     const { text, nearest } = describeScale(n);
-    return { lengthMm, n, text, nearest, shortReference };
+    return { lengthMm, n, text, nearest, shortReference, plausible: isPlausibleN(n) };
   } catch (err) {
     if (err instanceof ScaleError) return { error: err.message };
+    throw err;
+  }
+}
+
+/**
+ * For a typed length that gives an unbelievable scale: the same number read as metres, when that is believable.
+ * @returns {{ typed: string, preview: any } | null}
+ */
+export function metresReading(a, b, text) {
+  if (!isBareNumber(text)) return null;
+  const first = previewReference(a, b, text);
+  if (first.error || first.plausible) return null;
+  const alt = previewReference(a, b, `${String(text).trim()} m`);
+  return alt.error || !alt.plausible ? null : { typed: String(text).trim(), preview: alt };
+}
+
+/**
+ * In a check: a bare number that gave no match as millimetres but matches the scale as metres.
+ * @returns {string|null} the sentence to show
+ */
+export function metresMatch(a, b, text, n, name) {
+  if (!isBareNumber(text)) return null;
+  try {
+    const typed = String(text).trim();
+    if (checkScale(a, b, parseLength(typed, 'mm'), n).status === 'ok') return null;
+    if (checkScale(a, b, parseLength(typed, 'm'), n).status !== 'ok') return null;
+    return `${typed} was read as millimetres. Read as ${typed} m it matches ${name} (${scaleText(n)}). Type ${typed} m to check it that way.`;
+  } catch (err) {
+    if (err instanceof ScaleError) return null;
     throw err;
   }
 }
@@ -223,16 +270,39 @@ export function shortReferenceText(a, b) {
 
 // ------------------------------------------------------------------ checking a scale
 
+/** Ratios of printed to measured length that a resized print gives: half, double, and one ISO step either way. */
+const RESIZE_RATIOS = [0.5, 2, Math.SQRT1_2, Math.SQRT2];
+const RESIZE_RATIO_TOLERANCE = 0.03;
+const SMALL_DIFFERENCE_PCT = 5;
+/** Both ends of a check within this many mm on paper of the ends of the reference mean it is the same dimension. */
+const SAME_DIMENSION_MM = 2;
+
+/** Whether an error looks like a resized sheet: small, or by a factor a printer's "fit to page" gives. */
+export function looksResized(measuredMm, expectedMm) {
+  const ratio = measuredMm / expectedMm;
+  if (Math.abs(ratio - 1) * 100 < SMALL_DIFFERENCE_PCT) return true;
+  return RESIZE_RATIOS.some((r) => Math.abs(ratio / r - 1) <= RESIZE_RATIO_TOLERANCE);
+}
+
 /**
  * The result of a check in plain words.
- * `status` is 'ok', 'off' or 'too-short'. For 'off', `newN` is the scale this dimension would give.
+ * `status` is 'ok', 'off', 'too-short' or 'same-dimension' (the points are the ends of the scale's own reference, which
+ * proves nothing). For 'off', `newN` is the scale this dimension would give, `kind` is 'resized' when the error looks like
+ * a resized sheet and 'other-scale' otherwise (the dimension may be in a part drawn at another scale), and `fits` is
+ * another scale of the page that this dimension does match, if any.
  * `otherWay` is one short line suggesting a check in the other direction, only when the check passed or the page is a
  * scan (a scan can be stretched one way).
  * @param {{ x: number, y: number }} a @param {{ x: number, y: number }} b @param {number} expectedMm @param {number} n
- * @param {{ scan?: boolean }} [o]
+ * @param {{ scan?: boolean, others?: { name: string, n: number }[], ref?: { a: any, b: any } | null }} [o]
  */
-export function describeCheck(a, b, expectedMm, n, { scan = false } = {}) {
+export function describeCheck(a, b, expectedMm, n, { scan = false, others = [], ref = null } = {}) {
   const r = checkScale(a, b, expectedMm, n);
+  if (ref) {
+    const close = (p, q) => ptToMm(Math.hypot(p.x - q.x, p.y - q.y)) <= SAME_DIMENSION_MM;
+    if ((close(a, ref.a) && close(b, ref.b)) || (close(a, ref.b) && close(b, ref.a))) {
+      return { ...r, status: 'same-dimension', text: 'That is the dimension this scale was measured from, so checking against it proves nothing. Pick a different dimension.', otherWay: null, newN: null, kind: null, fits: null };
+    }
+  }
   const head = `Measured ${formatMm(r.measuredMm)}, printed ${formatMm(expectedMm)}.`;
   const dx = Math.abs(b.x - a.x);
   const dy = Math.abs(b.y - a.y);
@@ -240,7 +310,7 @@ export function describeCheck(a, b, expectedMm, n, { scan = false } = {}) {
   const stretch = scan ? 'A scan can be stretched one way.' : 'A copy can be stretched one way.';
   const otherWay = `Also check ${way} dimension. ${stretch}`;
   if (r.status === 'too-short') {
-    return { ...r, text: 'Too short to tell. Pick a longer dimension.', otherWay: null, newN: null };
+    return { ...r, text: 'Too short to tell. Pick a longer dimension.', otherWay: null, newN: null, kind: null, fits: null };
   }
   const abs = Math.abs(r.diffPct);
   if (r.status === 'ok') {
@@ -250,6 +320,8 @@ export function describeCheck(a, b, expectedMm, n, { scan = false } = {}) {
       text: `${head} Difference ${formatMm(Math.abs(r.diffMm))} (${formatPercent(abs, { digits: abs < 1 ? 2 : 1 })}). Looks right.${warn}`,
       otherWay,
       newN: null,
+      kind: null,
+      fits: null,
     };
   }
   let newN = null;
@@ -258,11 +330,19 @@ export function describeCheck(a, b, expectedMm, n, { scan = false } = {}) {
   } catch {
     newN = null;
   }
+  const fits = others.find((o) => checkScale(a, b, expectedMm, o.n).status === 'ok') ?? null;
+  const kind = looksResized(r.measuredMm, expectedMm) ? 'resized' : 'other-scale';
+  const fitsText = fits ? ` It fits ${fits.name} (${scaleText(fits.n)}) on this page.` : '';
+  const text = kind === 'resized'
+    ? `${head} Off by ${formatPercent(abs, { digits: abs >= 10 ? 0 : 1 })}. This sheet may have been resized when printed.${fitsText} Set the scale from this dimension instead?`
+    : `${head} Off by ${formatPercent(abs, { digits: abs >= 10 ? 0 : 1 })}. This dimension may be in a part of the sheet drawn at another scale.${fitsText}`;
   return {
     ...r,
-    text: `${head} Off by ${formatPercent(abs, { digits: abs >= 10 ? 0 : 1 })}. This sheet may have been resized when printed. Set the scale from this dimension instead?`,
+    text,
     otherWay: scan ? otherWay : null,
     newN: newN !== null && newN >= MIN_N && newN <= MAX_N ? newN : null,
+    kind,
+    fits,
   };
 }
 

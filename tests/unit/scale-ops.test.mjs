@@ -354,3 +354,68 @@ test('sheet text names the ISO size and the millimetres', () => {
   assert.equal(sheetText(A1), 'A1, 841 × 594 mm');
   assert.equal(sheetText(createPageData({ width: mm(500), height: mm(300) })), '500 × 300 mm');
 });
+
+// ------------------------------------------------------------------ review fixes
+
+import { factorAsMillimetres, isPlausibleN, looksResized, metresMatch, metresReading } from '../../js/core/scale-ops.js';
+
+test('a failed check says "resized" only when a resized print would give that error', () => {
+  assert.equal(looksResized(8400, 5940), true, 'one ISO step');
+  assert.equal(looksResized(4200, 8400), true, 'half');
+  assert.equal(looksResized(16800, 8400), true, 'double');
+  assert.equal(looksResized(8400, 8100), true, 'a small difference');
+  assert.equal(looksResized(8400, 6000 * 1.0), true);
+  assert.equal(looksResized(8400, 3000), false, 'a section at another scale');
+  const section = describeCheck(A, along(80), 6000, 200);
+  assert.equal(section.status, 'off');
+  assert.equal(section.kind, 'other-scale');
+  assert.match(section.text, /may be in a part of the sheet drawn at another scale/);
+  assert.doesNotMatch(section.text, /resized/);
+  assert.equal(describeCheck(A, along(84), 5940, 100).kind, 'resized');
+});
+
+test('a check names another scale of the page that the dimension fits', () => {
+  const r = describeCheck(A, along(80), 6000, 200, { others: [{ name: 'Scale 2', n: 75 }, { name: 'Scale 3', n: 50 }] });
+  assert.equal(r.fits.name, 'Scale 2');
+  assert.match(r.text, /It fits Scale 2 \(1:75\) on this page\./);
+  assert.equal(describeCheck(A, along(80), 6000, 200, { others: [{ name: 'Scale 3', n: 50 }] }).fits, null);
+});
+
+test('checking against the dimension the scale came from proves nothing', () => {
+  const ref = { a: A, b: along(84) };
+  const same = describeCheck(A, along(84.5), 8400, 100, { ref });
+  assert.equal(same.status, 'same-dimension');
+  assert.match(same.text, /measured from, so checking against it proves nothing/);
+  assert.equal(describeCheck(along(84), A, 8400, 100, { ref }).status, 'same-dimension', 'either way round');
+  assert.equal(describeCheck({ x: A.x, y: A.y + 50 }, { x: A.x + mm(84), y: A.y + 50 }, 8400, 100, { ref }).status, 'ok', 'a parallel dimension is a different one');
+});
+
+test('what is believable for a building drawing', () => {
+  assert.equal(isPlausibleN(100), true);
+  assert.equal(isPlausibleN(5000), true);
+  assert.equal(isPlausibleN(0.1), false);
+  assert.equal(isPlausibleN(20000), false);
+  assert.equal(previewReference(A, along(252), '25.2').plausible, false);
+  assert.equal(previewReference(A, along(252), '25.2').text, '10:1');
+});
+
+test('a bare number that gives an unlikely scale is offered as metres', () => {
+  const alt = metresReading(A, along(252), '25.2');
+  assert.equal(alt.typed, '25.2');
+  assert.equal(alt.preview.text, '1:100');
+  assert.equal(metresReading(A, along(252), '25.2 mm'), null, 'a typed unit is respected');
+  assert.equal(metresReading(A, along(84), '8400'), null, 'a believable reading needs no offer');
+});
+
+test('a factor of 1 mm = 100 is offered as 100 mm', () => {
+  assert.equal(previewFactor('1', '100').plausible, false);
+  assert.equal(factorAsMillimetres('1', '100').text, '1:100');
+  assert.equal(factorAsMillimetres('1', '100 m'), null);
+});
+
+test('a check says when the number is right as metres', () => {
+  assert.match(metresMatch(A, along(252), '25.2', 100, 'Scale 1'), /^25\.2 was read as millimetres\. Read as 25\.2 m it matches Scale 1 \(1:100\)\./);
+  assert.equal(metresMatch(A, along(252), '25200', 100, 'Scale 1'), null, 'already matches as millimetres');
+  assert.equal(metresMatch(A, along(252), '25.2 m', 100, 'Scale 1'), null);
+  assert.equal(metresMatch(A, along(252), '99', 100, 'Scale 1'), null);
+});

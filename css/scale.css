@@ -159,3 +159,10 @@
 /* ---------------------------------------------------------------- status bar */
 .status-unscaled { color: var(--warn); font-weight: 600; }
 .status-unscaled .num { color: var(--warn); }
+
+/* ---------------------------------------------------------------- unlikely scale warning */
+.sc-warn-box:empty { display: none; }
+.sc-warn-box { margin: 6px 0 0; padding: 6px 8px; background: var(--warn-bg); border: 1px solid var(--warn-border); border-radius: 4px; }
+.sc-warn-box .sc-warning { margin: 0 0 6px; }
+.sc-warn-actions { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.sc-warn-actions .btn { height: auto; min-height: 28px; padding: 4px 8px; text-align: left; }
