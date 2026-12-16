@@ -63,7 +63,7 @@ test('change and register events fire', () => {
 test('pointer events reach the active tool with page point, snap hit and modifiers', () => {
   const { tools, viewport, queries, mk, hit } = setup();
   let got;
-  tools.register(mk('a', { pointerMove: (e) => (got = e) }));
+  tools.register(mk('a', { snaps: true, pointerMove: (e) => (got = e) }));
   tools.use('a');
   const screen = { x: 300, y: 200 };
   const original = { shiftKey: true, ctrlKey: false, metaKey: true, altKey: false, button: 1 };
@@ -80,6 +80,20 @@ test('pointer events reach the active tool with page point, snap hit and modifie
   // the snap radius is a fixed number of screen pixels, converted to page points
   assert.ok(Math.abs(queries[0].r * viewport.scale - 10) < 1e-9);
   assert.equal(queries[0].o.enabled, true);
+});
+
+test('snapping is asked for only by tools that declare it, and Alt switches it off', () => {
+  const { tools, queries, mk } = setup();
+  tools.register(mk('plain', { pointerMove() {} }));
+  tools.register(mk('snapper', { snaps: true, pointerMove() {} }));
+  tools.use('plain');
+  tools.pointerMove({ altKey: false }, { x: 10, y: 10 });
+  assert.equal(queries.at(-1).o.enabled, false);
+  tools.use('snapper');
+  tools.pointerMove({ altKey: false }, { x: 10, y: 10 });
+  assert.equal(queries.at(-1).o.enabled, true);
+  tools.pointerMove({ altKey: true }, { x: 10, y: 10 });
+  assert.equal(queries.at(-1).o.enabled, false);
 });
 
 test('missing handlers and no active tool are fine', () => {
