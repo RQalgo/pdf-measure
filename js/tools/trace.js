@@ -248,8 +248,8 @@ export function createTraceTool() {
     const summarise = (points) => routeSummary(page, { points, scaleId, bends: {}, markers: [] });
     const total = summarise([...draft.points, preview]);
     const segment = summarise([last, preview]);
-    // With several scales on the page, say which one the length is read at.
-    const scale = page.scales.length > 1 ? page.scales.find((s) => s.id === scaleId) : null;
+    // A route with its own scale says which one the length is read at.
+    const scale = scaleId !== page.activeScaleId ? page.scales.find((s) => s.id === scaleId) : null;
     const lines = [lengthText(segment, { compact: true }), `Total ${lengthText(total)}${scale ? ` at ${scaleText(scale.n)}` : ''}`];
     const label = drawLabel(g, lines, { color: '#1b1f24' });
     const at = cursor.screen;

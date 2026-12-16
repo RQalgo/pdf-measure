@@ -1,7 +1,8 @@
 // Scale tool: click the two ends of a dimension you know, then say what it is.
 //
-// The same picking is used two ways. 'set' (the default) asks for the real length and makes a scale from it.
-// 'check' (started from the scale panel) asks for the length printed on the drawing and compares it with the active
+// The same picking is used three ways. 'set' (the default) asks for the real length and makes the page scale from it.
+// 'route' does the same for one route (started from the scale button of its row), so the result goes to that route only.
+// 'check' (started from the scale panel) asks for the length printed on the drawing and compares it with the page
 // scale. Shift locks the angle. A live line and the length on paper follow the pointer. Esc takes back the first
 // point, and with none left leaves the tool. Dialogs and commits are in ui/scale-actions.js.
 
@@ -23,6 +24,10 @@ const HINTS = {
     first: 'Click one end of a dimension you know the length of. Hold Shift to lock the angle. Esc leaves the tool.',
     second: 'Click the other end. Hold Shift to lock the angle. Esc takes back the first point.',
   },
+  route: {
+    first: 'Scale for one route: click one end of a dimension you know the length of. Hold Shift to lock the angle. Esc leaves the tool.',
+    second: 'Click the other end. Hold Shift to lock the angle. Esc takes back the first point.',
+  },
   check: {
     first: 'Checking the scale: click one end of a second dimension with a printed length. Esc leaves the tool.',
     second: 'Click the other end of that dimension. Esc takes back the first point.',
@@ -34,6 +39,8 @@ export function createScaleTool(actions) {
   let ctx = null;
   let stageEl = null;
   let purpose = 'set';
+  /** The route a 'route' pick is for. */
+  let routeId = null;
   /** First and second points, in page space. The second stays while the dialog is open so the line stays on screen. */
   let a = null;
   let b = null;
@@ -128,7 +135,7 @@ export function createScaleTool(actions) {
       if (scale) lines.push(`${formatMm(realMm(distance(a, preview), scale.n))} at the current scale`);
     } else if (mm < MIN_REFERENCE_MM) lines.push('Too short to use');
     else if (mm < WARN_REFERENCE_MM) lines.push('Short: a longer one is better');
-    const label = drawLabel(g, lines, { color: purpose === 'set' && mm < MIN_REFERENCE_MM ? '#b42318' : COLOR });
+    const label = drawLabel(g, lines, { color: purpose !== 'check' && mm < MIN_REFERENCE_MM ? '#b42318' : COLOR });
     const at = cursor.screen;
     let cx = at.x + LABEL_OFFSET_PX + label.width / 2;
     let cy = at.y + LABEL_OFFSET_PX + label.height / 2;
@@ -140,7 +147,7 @@ export function createScaleTool(actions) {
   // ---------------------------------------------------------------- finishing
 
   async function second(point) {
-    if (purpose === 'set') {
+    if (purpose !== 'check') {
       const reason = refuseReason(a, point);
       if (reason) {
         ctx.toast.error(reason);
@@ -153,7 +160,7 @@ export function createScaleTool(actions) {
     refresh();
     let outcome = 'cancel';
     try {
-      outcome = await actions.finishPick({ purpose, a, b, target: picked });
+      outcome = await actions.finishPick({ purpose, a, b, target: picked, routeId });
     } finally {
       busy = false;
     }
@@ -169,15 +176,17 @@ export function createScaleTool(actions) {
     cursor: 'crosshair',
     snaps: true,
 
-    /** Starts picking for 'set' or 'check'. Called by the scale panel right after it switches to this tool. */
-    begin(kind) {
-      purpose = kind === 'check' ? 'check' : 'set';
+    /** Starts picking for 'set', 'route' (with that route's id) or 'check'. Called by the panels right after they switch to this tool. */
+    begin(kind, forRoute = null) {
+      purpose = kind === 'check' || kind === 'route' ? kind : 'set';
+      routeId = purpose === 'route' ? forRoute : null;
       reset();
     },
 
     activate(context) {
       ctx = context;
       purpose = 'set';
+      routeId = null;
       a = null;
       b = null;
       busy = false;
