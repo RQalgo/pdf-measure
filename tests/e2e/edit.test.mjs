@@ -33,6 +33,7 @@ const labels = () => ev(() => ({ undo: window.__app.store.undoLabel(), redo: win
 
 async function setup(points = P, extra = {}) {
   await openFixtures(t, 'a1-landscape-1-100');
+  await t.page.evaluate(() => { window.__app.snap.enabled = false; }); // these tests place points exactly; snapping has its own tests
   await setScale(100);
   await viewModes.wide(points);
   const id = await addRoute(points, extra);

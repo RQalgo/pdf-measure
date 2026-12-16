@@ -23,8 +23,10 @@ export async function openLinesReader(pdf, pageIndex, signal) {
   if (signal && signal.aborted) throw abortError();
   const data = await pdf.getData();
   if (signal && signal.aborted) throw abortError();
+  // Its own worker, silent: stopping a parse half way makes PDF.js warn that the task was terminated, which is not news.
   // No font faces: the text is not drawn here, and the viewer already holds the fonts it needs.
-  const task = pdfjs.getDocument({ data, ...PDFJS_ASSETS, disableFontFace: true });
+  const worker = new pdfjs.PDFWorker({ verbosity: pdfjs.VerbosityLevel.ERRORS });
+  const task = pdfjs.getDocument({ data, worker, ...PDFJS_ASSETS, disableFontFace: true });
   let closed = false;
   const close = () => {
     if (closed) return;

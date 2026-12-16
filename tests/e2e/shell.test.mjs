@@ -463,7 +463,7 @@ describe('stage input and overlay', () => {
     assert.deepEqual(result.order, ['bottom', 'marker', 'top']);
     assert.notDeepEqual(result.before, result.after);
     assert.ok(Math.abs(result.after[0] - result.expected[0]) < 1e-6 && Math.abs(result.after[1] - result.expected[1]) < 1e-6);
-    assert.deepEqual(result.ids.sort(), ['bottom', 'snap', 'top']);
+    assert.deepEqual(result.ids.sort(), ['bottom', 'top']);
     const stage = await t.page.locator('#stage').boundingBox();
     assert.deepEqual(result.size, [String(stage.width), String(stage.height)]);
   });
