@@ -74,7 +74,7 @@ export function createScalePanel({ container, store, actions, carry, sections, r
     const risky = s.sizeDiffers;
     const asking = draft.confirm === key;
     const item = h('div', 'sc-sug');
-    const use = textButton(`btn sc-use${asking ? ' sc-use-confirm' : ''}`, asking ? `Confirm ${s.text}` : `Use ${s.text}`, () => {
+    const use = textButton(`btn sc-use${asking ? ' btn-primary' : ''}`, asking ? `Confirm ${s.text}` : `Use ${s.text}`, () => {
       if (risky && !asking) {
         draft.confirm = key;
         render();

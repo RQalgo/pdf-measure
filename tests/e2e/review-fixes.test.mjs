@@ -60,6 +60,7 @@ describe('dialogs opened from a click on the drawing take the keyboard', () => {
   test('check scale: the same, and typing the length gives a verdict', async () => {
     await fresh();
     await setScale(100);
+    await t.page.locator('#h-scale button').click(); // the section folded by itself when the scale was set
     await t.page.locator('#panel-scale').getByRole('button', { name: 'Check', exact: true }).click();
     await click(P[0]);
     await click(P[1]);
