@@ -1,4 +1,4 @@
-// Status bar: page, zoom, scale and a hint line. A page with no scale says so, in a warning colour.
+// Status bar: zoom, scale and a hint line (the page control is in pages.js). A page with no scale says so, in a warning colour.
 // Zoom is shown relative to the printed size on a 96 dpi screen, like most PDF viewers.
 
 import { scaleText } from '../core/scale-ops.js';
@@ -11,14 +11,12 @@ const CSS_PX_PER_POINT = 96 / 72;
  */
 export function createStatus({ store, viewport }) {
   const $ = (id) => document.getElementById(id);
-  const pageEl = $('status-page');
   const zoomEl = $('status-zoom');
   const scaleEl = $('status-scale');
   const hintEl = $('status-hint');
 
   function refresh() {
     const doc = store.activeDoc();
-    pageEl.textContent = doc ? `Page ${store.activePageIndex + 1} of ${doc.pageCount}` : 'No file open';
     zoomEl.textContent = doc ? `${Math.round((viewport.scale / CSS_PX_PER_POINT) * 100)}%` : '–';
     const page = store.activePage();
     const active = page && page.scales.find((s) => s.id === page.activeScaleId);

@@ -172,12 +172,12 @@ describe('opening files', () => {
     assert.match((await toasts()).join(' '), /already open/);
   });
 
-  test('several files become tabs; clicking a tab shows that file; the status bar follows', async () => {
+  test('several files become tabs in name order; clicking a tab shows that file; the status bar follows', async () => {
     await openFixtures(t, 'mixed-sizes', 'a4-rotated-90');
     let s = await appState(t);
-    assert.deepEqual(s.documents.map((d) => d.name), ['mixed-sizes.pdf', 'a4-rotated-90.pdf']);
+    assert.deepEqual(s.documents.map((d) => d.name), ['a4-rotated-90.pdf', 'mixed-sizes.pdf']);
     assert.equal(s.activeDocId, s.documents[0].id, 'the first file is shown');
-    assert.match(await t.page.locator('#status-page').innerText(), /Page 1 of 3/);
+    assert.match(await t.page.locator('#status-page').innerText(), /^A4 landscape$/);
     const tabs = t.page.locator('#tabs [role=tab]');
     assert.equal(await tabs.count(), 2);
     assert.equal(await tabs.nth(0).getAttribute('aria-selected'), 'true');
@@ -185,8 +185,9 @@ describe('opening files', () => {
     await t.page.evaluate(() => window.__app.whenIdle());
     s = await appState(t);
     assert.equal(s.activeDocId, s.documents[1].id);
-    assert.ok(Math.abs(s.canvas.width / s.canvas.height - 841.89 / 595.28) < 0.01);
-    assert.match(await t.page.locator('#status-page').innerText(), /Page 1 of 1/);
+    assert.ok(Math.abs(s.canvas.width / s.canvas.height - 595.28 / 841.89) < 0.01);
+    assert.equal(await t.page.locator('#status-page .page-input').inputValue(), '1');
+    assert.match(await t.page.locator('#status-page').innerText(), /of 3/);
     assert.match(await t.page.locator('#status-zoom').innerText(), /^\d+%$/);
     assert.match(await t.page.locator('#status-scale').innerText(), /not set/);
   });
@@ -249,9 +250,12 @@ describe('files that cannot be opened', () => {
   test('a password-protected PDF', { skip: !FIXTURES['password-protected'] }, async () => {
     let path;
     try { path = fixturePath('password-protected'); } catch { return; }
-    await open({ name: 'locked.pdf', mimeType: 'application/pdf', buffer: await readFile(path) });
-    await waitToast(/password-protected/);
-    assert.match((await toasts())[0], /Remove the password/);
+    await t.page.setInputFiles('#file-input', [{ name: 'locked.pdf', mimeType: 'application/pdf', buffer: await readFile(path) }]);
+    const dialog = t.page.getByRole('dialog');
+    await dialog.waitFor();
+    assert.match(await dialog.innerText(), /locked\.pdf.*password-protected/s);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await waitToast(/needs a password/);
     assert.equal((await appState(t)).documents.length, 0);
   });
 
@@ -485,9 +489,9 @@ describe('showing pages', () => {
     await openFixtures(t, 'a4-rotated-90', 'a0-dense');
     await registerRecorder();
     const tabs = t.page.locator('#tabs [role=tab] .tab-label');
-    await tabs.nth(1).click(); // the dense drawing starts a slow render
+    await tabs.nth(0).click(); // the dense drawing starts a slow render
     await t.page.waitForTimeout(250);
-    await tabs.nth(0).click();
+    await tabs.nth(1).click();
     await clickStage();
     // Whatever arrived must be a point on the A4 page the store says is active.
     const early = await t.page.evaluate(() => window.__events);

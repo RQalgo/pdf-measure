@@ -317,3 +317,68 @@ test('deleting saved measurements and then closing the document still counts as 
   store.removeDocument(doc.id);
   assert.equal(store.dirty, true);
 });
+
+test('undo and redo say which pages they changed', () => {
+  const { store, doc } = setup();
+  store.commit(doc.id, 'Measure on both pages', (d) => {
+    d.pages[1].measures.push(createMeasure({ id: 'm2', a: { x: 0, y: 0 }, b: { x: 3, y: 4 } }));
+  });
+  addMeasure(store, doc.id);
+  const seen = [];
+  store.on('page', (e) => seen.push([e.kind, e.pages]));
+  store.undo();
+  store.undo();
+  store.redo();
+  assert.deepEqual(seen, [['undo', [0]], ['undo', [1]], ['redo', [1]]]);
+});
+
+test('a document opens on the page it was last showing', () => {
+  const { store, doc } = setup();
+  const other = mkDoc('b.pdf', 3, 'b');
+  store.addDocument(other);
+  store.setActive(doc.id, 1);
+  store.setActive(other.id, 2);
+  store.setActive(doc.id);
+  assert.equal(store.activePageIndex, 1);
+  store.setActive(other.id);
+  assert.equal(store.activePageIndex, 2);
+  store.setActive(doc.id, 0);
+  store.setActive(other.id);
+  store.removeDocument(other.id);
+  assert.equal(store.activeDocId, doc.id);
+  assert.equal(store.activePageIndex, 0, 'a neighbour after a close also opens on its remembered page');
+});
+
+test('documents can be moved in the tab order', () => {
+  const { store, doc } = setup();
+  const b = mkDoc('b.pdf', 1, 'b');
+  const c = mkDoc('c.pdf', 1, 'c');
+  store.addDocument(b);
+  store.addDocument(c);
+  const seen = [];
+  store.on('documents', (e) => seen.push(e.type));
+  store.moveDocument(doc.id, 2);
+  assert.deepEqual(store.project.documents.map((d) => d.name), ['b.pdf', 'c.pdf', 'a.pdf']);
+  store.moveDocument(c.id, 0);
+  assert.deepEqual(store.project.documents.map((d) => d.name), ['c.pdf', 'b.pdf', 'a.pdf']);
+  store.moveDocument(c.id, 0);
+  store.moveDocument(c.id, 99);
+  assert.deepEqual(store.project.documents.map((d) => d.name), ['b.pdf', 'a.pdf', 'c.pdf'], 'a place past the end means the end');
+  assert.deepEqual(seen, ['move', 'move', 'move']);
+  assert.equal(store.activeDocId, doc.id, 'moving does not change the active file');
+});
+
+test('each document knows whether it has unsaved changes, and undoing back to the saved state clears it', () => {
+  const { store, doc } = setup();
+  const other = mkDoc('b.pdf', 1, 'b');
+  store.addDocument(other);
+  assert.equal(store.hasUnsavedChanges(doc.id), false);
+  addMeasure(store, doc.id);
+  assert.equal(store.hasUnsavedChanges(doc.id), true);
+  assert.equal(store.hasUnsavedChanges(other.id), false);
+  store.undo();
+  assert.equal(store.hasUnsavedChanges(doc.id), false);
+  addMeasure(store, doc.id);
+  store.markSaved();
+  assert.equal(store.hasUnsavedChanges(doc.id), false);
+});

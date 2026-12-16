@@ -67,3 +67,9 @@ test('a comma that is not a thousands separator is refused with a hint, never gu
   assert.deepEqual(validateFields(f, { n: '8,400' }), { values: { n: 8400 }, errors: {} });
   assert.match(validateFields(f, { n: 'abc' }).errors.n, /^Enter a number/);
 });
+
+test('a password is taken exactly as typed, spaces included', () => {
+  const fields = [{ name: 'password', label: 'Password', type: 'password' }];
+  assert.deepEqual(validateFields(fields, { password: '  two words ' }).values, { password: '  two words ' });
+  assert.match(validateFields(fields, { password: '' }).errors.password, /Enter a value/);
+});

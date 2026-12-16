@@ -2,6 +2,7 @@
 import { after, afterEach, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { appState, launchApp, openFixtures } from './helpers.mjs';
+import { A4, pdfFile } from './files-helpers.mjs';
 
 let t;
 before(async () => {
@@ -600,14 +601,14 @@ describe('closing files and keeping the viewer alive', () => {
 
   test('closing a file frees its pictures, remembered views and pages', async () => {
     await openFixtures(t, 'mixed-sizes', 'a1-landscape-1-100');
-    const [mixed] = await t.page.evaluate(() => window.__app.store.project.documents.map((d) => d.id));
+    const mixed = await t.page.evaluate(() => window.__app.store.project.documents.find((d) => d.name === 'mixed-sizes.pdf').id);
     for (const i of [0, 1, 2]) {
       await t.page.evaluate(([d, i]) => window.__app.store.setActive(d, i), [mixed, i]);
       await t.page.evaluate(() => window.__app.whenIdle());
     }
     const kept = () => t.page.evaluate(() => window.__app.stage.kept);
     assert.ok((await kept()).pictures >= 3 && (await kept()).views >= 3);
-    const other = await t.page.evaluate(() => window.__app.store.project.documents[1].id);
+    const other = await t.page.evaluate(() => window.__app.store.project.documents.find((d) => d.name !== 'mixed-sizes.pdf').id);
     await t.page.evaluate((d) => window.__app.store.setActive(d, 0), other);
     await t.page.evaluate(() => window.__app.whenIdle());
     await t.page.evaluate((d) => window.__app.store.removeDocument(d), mixed);
@@ -619,13 +620,14 @@ describe('closing files and keeping the viewer alive', () => {
   });
 
   test('pages shown a while ago are released from PDF.js memory, the latest three are not', async () => {
-    await openFixtures(t, 'mixed-sizes', 'a1-landscape-1-100', 'a4-rotated-90');
-    const docs = await t.page.evaluate(() => window.__app.store.project.documents.map((d) => d.id));
-    await t.page.evaluate(async (docs) => {
+    await t.page.setInputFiles('#file-input', [await pdfFile('six.pdf', Array(6).fill(A4))]);
+    await t.page.evaluate(() => window.__app.whenIdle());
+    const doc = await t.page.evaluate(() => window.__app.store.activeDocId);
+    await t.page.evaluate(async (doc) => {
       window.__cleaned = [];
       const pages = [];
-      for (const [d, i] of [[docs[0], 0], [docs[0], 1], [docs[0], 2], [docs[1], 0], [docs[2], 0]]) {
-        window.__app.store.setActive(d, i);
+      for (let i = 0; i < 6; i++) {
+        window.__app.store.setActive(doc, i);
         await window.__app.whenIdle();
         const p = await window.__app.pdfPage();
         pages.push(p);
@@ -635,12 +637,24 @@ describe('closing files and keeping the viewer alive', () => {
           p.__spied = true;
         }
       }
-    }, docs);
-    // pages 0 and 1 (of 0..4) fell out of the last three; spies were installed as each page came up, so earlier trims are not seen
-    await t.page.evaluate(async ([d]) => { window.__app.store.setActive(d, 0); await window.__app.whenIdle(); }, [docs[0]]);
+    }, doc);
     const cleaned = await t.page.evaluate(() => window.__cleaned);
+    // spies were installed as each page came up, so only the trims of pages 2 and 3 (after pages 4 and 5 came up) are seen
     assert.ok(cleaned.length >= 1, `cleanup ran for old pages (${JSON.stringify(cleaned)})`);
-    assert.ok(!cleaned.includes(4), 'the page that had just been shown was kept');
+    assert.ok(!cleaned.some((i) => i >= 3), `the last three pages were kept (${JSON.stringify(cleaned)})`);
+  });
+
+  test('leaving a dense file releases its parsed pages at once', async () => {
+    await openFixtures(t, 'a0-dense', 'a1-landscape-1-100');
+    await t.page.evaluate(async () => {
+      window.__cleaned = 0;
+      const p = await window.__app.pdfPage();
+      const clean = p.cleanup.bind(p);
+      p.cleanup = (...a) => { window.__cleaned += 1; return clean(...a); };
+    });
+    await t.page.locator('#tabs .tab-label').nth(1).click();
+    await t.page.evaluate(() => window.__app.whenIdle());
+    await t.page.waitForFunction(() => window.__cleaned > 0);
   });
 
   test('after a failed picture, the next zoom tries again', async () => {

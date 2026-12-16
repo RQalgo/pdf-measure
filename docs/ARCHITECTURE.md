@@ -305,3 +305,28 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
   `tools/route-commit.js`: `commitRoute(store, label, routeId, change)`, one undo step for one route.
 - Review fixes: a second press at the same place within 500 ms is ignored in the fitting tool (double-click); removing a fitting shows a toast with Undo; fittings of a route under 48 px on screen are not drawn
   and take no clicks (`fittingsShown`); an elbow tag takes clicks on its own shape only and yields to a pipe or fitting right at the pointer; tags move aside for route labels (`elbowTagSpots(route, viewport, avoid)`).
+## Added in Task 4
+
+- `ui/names.js` (pure): `naturalCompare`, `displayName`, `shortenName(name, max)` (middle ellipsis), `tabLabels(fileNames, max)`
+  (hides a start the names share, at a word boundary, so the part that differs stays readable) and `pageSizeLabel(width, height)`
+  ("A3 landscape", or millimetres for unusual sheets). `ui/open-summary.js` (pure) words the messages after opening several files.
+- `ui/opener.js`: `createOpener(...)` returns `{ openFiles(files), pending() }`. A batch opens in natural name order, shows
+  "Opening n of N…" in `#status-opening`, asks for a password in a dialog (wrong password: asks again; Cancel skips the file),
+  never stops at a bad file, keeps a typed password in memory only while that file is open (`main.js` hands it to the line reader,
+  which opens its own copy; it is never saved, logged or on `window.__app`), and ends with one toast for failures and one for files that were already open. The active file
+  becomes the first one that opened or that was already open.
+- `loader.openPdf(bytes, name, { password })`; a `PdfOpenError` with code `password` has `wrongPassword`. `hasPdfHeader` is exported.
+  Dialog fields can have `type: 'password'` (not trimmed).
+- `store`: `setActive(docId)` without a page opens the page that document last showed. `moveDocument(docId, toIndex)` (event
+  `documents` with `type: 'move'`). `hasUnsavedChanges(docId)`. The `page` event after `undo()` or `redo()` carries `pages`: the
+  indexes of the pages that changed. `ui/pages.js` shows such a page when it is not the one on screen.
+- `ui/tabs.js`, `ui/pages.js`, `ui/menu.js` (pop-up list used by the tab right-click menu, the list of all files and the list of pages).
+- Shortcuts: `Alt+Left` or `[` previous file, `Alt+Right` or `]` next file, `PageUp`/`PageDown` previous/next page. None wraps.
+- Closing goes through `closeDocuments(ids)` in `main.js`: one question for all files that have unsaved changes or a route in progress.
+- Memory: `pdf/release.js`. When the user moves to another file, a dense last page (20,000 drawing operations or more, or not yet
+  known) is cleaned up with `pdf.cleanup()` and that finishes before the next page is parsed, so two dense pages are never held or
+  parsed at once. A light page is kept, so coming back is quick. A dense A0 sheet holds about 800 MB of parsed drawing. Within one
+  file the stage still keeps the last three pages.
+- Opening a batch switches to its first new file only if the user is still on the file and page they were on when it started and no
+  route or point picking is in progress. Different files always get different tab labels (`tabLabels`). Alt+Left and Alt+Right are
+  cancelled everywhere (browser back), except in text fields on a Mac.

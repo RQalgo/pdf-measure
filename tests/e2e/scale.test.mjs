@@ -757,6 +757,8 @@ describe('a dialog finishes on the page it started on', () => {
     await pick(d);
     await openFixtures(t, 'a3-portrait-single-line');
     assert.equal((await state()).documents.length, 2);
+    assert.equal(await ev(() => window.__app.store.activeDoc().name), 'a1-landscape-1-100.pdf', 'opening files does not pull the person away while they pick a scale');
+    await ev(() => { const { store } = window.__app; store.setActive(store.project.documents[1].id); }); // the other file comes to the front anyway
     await typeLength(String(d.realMm));
     await choose(/^Set scale/);
     const docs = await ev(() => window.__app.store.project.documents.map((x) => ({ name: x.name, scales: x.pages[0].scales.length })));
