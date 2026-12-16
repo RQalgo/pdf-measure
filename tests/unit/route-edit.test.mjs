@@ -447,7 +447,7 @@ describe('choosing the ends to join', () => {
 });
 
 describe('planMerge', () => {
-  const page = { scales: [{ id: 's1', name: 'Scale 1' }, { id: 's2', name: 'Scale 2' }] };
+  const page = { scales: [{ id: 's1', n: 100 }, { id: 's2', n: 75 }], activeScaleId: 's1' };
   const A = route([[0, 0], [100, 0]], { id: 'A', name: 'Route 1', scaleId: 's1' });
   const B = (pts, extra = {}) => ({ ...route(pts, { id: 'B', name: 'Route 2', scaleId: 's1', ...extra }), points: pts.map(([x, y], i) => ({ id: `q${i}`, x, y })) });
   const options = { radiusPt: 10, tolPt: 3 };
@@ -460,10 +460,11 @@ describe('planMerge', () => {
     near(gap.gap, 30);
   });
 
-  test('different scales are refused with both names, and a missing scale says which route has none', () => {
+  test('different scales are refused with both routes and what each uses, and a missing scale says which route has none', () => {
     const two = planMerge(page, A, B([[100, 0], [100, 50]], { scaleId: 's2' }), options);
     assert.equal(two.ok, false);
-    assert.match(two.reason, /^Route 1 uses Scale 1 and Route 2 uses Scale 2, so they can’t be joined into one length/);
+    assert.match(two.reason, /^Route 1 uses the page scale \(1:100\) and Route 2 has its own scale \(1:75\), so they can’t be joined into one length\. Give both the same scale first, with the scale button in the route list\.$/);
+    assert.match(planMerge(page, B([[0, 0], [5, 0]], { scaleId: 's2' }), A, options).reason, /^Route 2 has its own scale \(1:75\) and Route 1 uses the page scale \(1:100\)/);
     const none = planMerge(page, A, B([[100, 0], [100, 50]], { scaleId: null }), options);
     assert.match(none.reason, /^Route 2 has no scale and Route 1 does/);
     const first = planMerge(page, { ...A, scaleId: null }, B([[100, 0], [100, 50]]), options);

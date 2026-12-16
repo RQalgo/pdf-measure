@@ -283,12 +283,13 @@ export function mergeRoutes(a, b, { aEnd = 'end', bEnd = 'start', join = 'touch'
  */
 export function planMerge(page, a, b, { pointer = null, radiusPt, tolPt }) {
   if (a.scaleId !== b.scaleId) {
-    const words = (r) => {
-      const scale = page.scales.find((x) => x.id === r.scaleId);
-      if (!scale) return 'has no scale';
-      return r.scaleId === page.activeScaleId ? `uses the page scale (${scaleText(scale.n)})` : `has its own scale (${scaleText(scale.n)})`;
-    };
-    const reason = `${a.name} ${words(a)} and ${b.name} ${words(b)}, so they can\u2019t be joined into one length. Give both the same scale first, with the scale button in the route list.`;
+    const own = (r) => page.scales.find((x) => x.id === r.scaleId);
+    const words = (r) => (r.scaleId === page.activeScaleId ? `uses the page scale (${scaleText(own(r).n)})` : `has its own scale (${scaleText(own(r).n)})`);
+    const [sa, sb] = [own(a), own(b)];
+    const hint = 'Give both the same scale first, with the scale button in the route list.';
+    const reason = sa && sb
+      ? `${a.name} ${words(a)} and ${b.name} ${words(b)}, so they can\u2019t be joined into one length. ${hint}`
+      : `${sa ? b.name : a.name} has no scale and ${sa ? a.name : b.name} does, so they can\u2019t be joined into one length. ${hint}`;
     return { ok: false, reason, short: 'Different scales: can’t join' };
   }
   const { aEnd, bEnd, gap } = chooseEnds(a, b, pointer, radiusPt);

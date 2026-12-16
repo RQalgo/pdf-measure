@@ -98,11 +98,11 @@ test('measurement names follow the list, and words follow the scale rules', () =
   const p = page([], { measures: [m1, m2] });
   assert.equal(measureName(p, 'a'), 'M1');
   assert.equal(measureName(p, 'b'), 'M2');
-  assert.deepEqual(measureWords(p, m1), { length: '25.40 m', scale: '1:100' });
+  assert.deepEqual(measureWords(p, m1), { length: '25.40 m', scale: null }, 'a measurement at the page scale names no scale');
+  const other = { ...m1, scaleId: 's2' };
+  assert.deepEqual(measureWords(p, other), { length: '12.70 m', scale: '1:50' }, 'one that kept another scale from an older file names it');
   assert.deepEqual(measureWords(p, m2), { length: '25.4 mm, no scale', scale: null });
   assert.deepEqual(measureWords(p, m2, { compact: true }), { length: '25.4 mm', scale: null });
-  const single = page([], { scales: [{ id: 's1', name: 'Scale 1', n: 100 }], measures: [m1] });
-  assert.equal(measureWords(single, m1).scale, null, 'the scale is named only when the page has more than one');
 });
 
 test('the scale is a plain number, never something a spreadsheet reads as a time', () => {
