@@ -9,7 +9,7 @@
 // receives the chosen option's value. The choice is kept while the person keeps typing, as long as that option is still offered.
 // Enter in the field takes `enter` when there is one, and does nothing otherwise, so a suggestion is never taken by accident.
 
-import { afterRelease } from './press.js';
+import { afterRelease, guardOpeningClick } from './press.js';
 
 const el = (tag, attrs = {}, text) => {
   const node = document.createElement(tag);
@@ -108,6 +108,8 @@ export async function openLiveDialog({ title, message, label, hint, placeholder 
     update();
     document.body.appendChild(dialog);
     dialog.showModal();
+    const stopGuard = guardOpeningClick();
+    dialog.addEventListener('close', stopGuard);
     input.focus();
     input.select();
   });

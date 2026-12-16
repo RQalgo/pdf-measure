@@ -172,9 +172,12 @@ export function createFittingTool() {
   }
 
   function removeFitting(route, marker) {
+    const was = marker.kind === 'tee' ? kindUnder(route, marker) : 'none';
     commitRoute(ctx.store, `Remove ${marker.kind}`, route.id, (r) => removeMarker(r, marker.id));
     const after = ctx.store.activePage()?.routes.find((r) => r.id === route.id);
-    const note = marker.kind === 'tee' && after ? teeRemovedNote(kindUnder(after, marker)) : null;
+    // Only when the elbow was not counted before: a corner the user set to 90 was counted all along.
+    const now = after ? kindUnder(after, marker) : 'none';
+    const note = marker.kind === 'tee' && now !== was ? teeRemovedNote(now) : null;
     toastWithUndo(ctx, note ?? `${KINDS[marker.kind].label} removed`, { timeout: note ? 6000 : 4000 });
   }
 

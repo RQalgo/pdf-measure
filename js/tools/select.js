@@ -192,7 +192,12 @@ export function createSelectTool() {
     if (!a || !b) return;
     const page = ctx.store.activePage();
     const label = drawLabel(g, [`${lengthWords(page, route, distance(a, b))} of ${lengthWords(page, route, routeLengthPt(route))}`]);
-    label.moveTo(hoverSeg.screen.x + label.width / 2 + 14, hoverSeg.screen.y - 18);
+    // Beside the pointer, flipped to the left or below when it would leave the stage.
+    const { x, y } = hoverSeg.screen;
+    const right = x + label.width / 2 + 14;
+    const cx = right + label.width / 2 > ctx.viewport.stageWidth ? x - label.width / 2 - 14 : right;
+    const cy = y - 18 - label.height / 2 < 0 ? y + 22 + label.height / 2 : y - 18;
+    label.moveTo(Math.max(label.width / 2 + 2, cx), cy);
   }
 
   function hint() {

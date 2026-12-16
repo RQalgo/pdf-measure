@@ -22,7 +22,7 @@ To reuse a scale on other pages or files, use the offers in the Scale panel, or 
 
 Press T, click along the pipe, and double-click (or press Enter, or right-click) to finish. The length shows as you go. Backspace removes the last corner and Esc cancels. Elbows are counted from the bends; in the Select or Fitting tool, right-click a corner to correct one.
 
-The length printed on a drawing may run between chamber centres, or only to the chamber edge. Click the same points the drawing measures, or your total will differ from it. In the Select tool, hover a segment of the selected route to see its length beside the pointer (for example "12.50 m of 48.00 m"); **Copy** also lists every segment.
+The length printed on a drawing may run between chamber centres, or only to the chamber edge. Click the same points the drawing measures, or your total will differ from it. In the Select tool, hover a segment of the selected route to see its length beside the pointer (for example "12.50 m of 48.00 m"); **Copy** also lists every segment. Each is rounded on its own, and pieces under a fraction of a millimetre on paper are left out, so the segments can differ from the length by a few hundredths of a metre.
 
 To change a route, press V and click it. Drag a corner to move it, drag a **+** between corners to add one, Delete removes the selection, and double-clicking an end carries on tracing. Ctrl+Z and Ctrl+Y undo and redo.
 

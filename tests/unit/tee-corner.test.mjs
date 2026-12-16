@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { elbows, teeCorners } from '../../js/core/bends.js';
 import { addMarker, elbowState, elbowTags, moveMarker, removeMarker, setElbow } from '../../js/core/fittings.js';
 import { elbowTotals, teePlacedNote, teeRemovedNote } from '../../js/core/elbow-words.js';
-import { mergeRoutes, reverseRoute, splitRoute } from '../../js/core/route-edit.js';
+import { mergeRoutes, removePoint, reverseRoute, splitRoute } from '../../js/core/route-edit.js';
 import { routeSummary } from '../../js/core/totals.js';
 import { routeCopyText, routesTableText } from '../../js/core/results.js';
 
@@ -80,4 +80,11 @@ test('the words', () => {
   assert.equal(teePlacedNote('45'), 'Tee placed. The 45° elbow at this corner is no longer counted.');
   assert.equal(teePlacedNote('none'), null);
   assert.equal(teeRemovedNote('90'), 'Tee removed. The 90° elbow at this corner is counted again.');
+});
+
+test('removing the first point keeps a tee stored on the corner next to it (t = 1 on the first segment)', () => {
+  const r = { ...L(), markers: [{ id: 'm0', kind: 'tee', pointId: 'p0', t: 1 }, { id: 'm1', kind: 'valve', pointId: 'p0', t: 0.5 }] };
+  const out = removePoint(r, 'p0');
+  assert.deepEqual(out.markers.map((m) => [m.id, m.pointId, m.t]), [['m0', 'p1', 0]]);
+  assert.equal(out.markers.filter((m) => m.kind === 'tee').length, 1);
 });

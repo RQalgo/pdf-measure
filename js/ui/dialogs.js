@@ -69,7 +69,7 @@ function el(tag, attrs = {}, text) {
   return node;
 }
 
-import { afterRelease } from './press.js';
+import { afterRelease, guardOpeningClick } from './press.js';
 
 let uid = 0;
 
@@ -170,6 +170,8 @@ export function createDialogs() {
         });
         document.body.appendChild(dialog);
         dialog.showModal();
+        const stopGuard = guardOpeningClick();
+        dialog.addEventListener('close', stopGuard);
         const firstInput = fields.length ? controls[focusField && controls[focusField] ? focusField : fields[0].name].input : null;
         if (firstInput) {
           firstInput.focus();
