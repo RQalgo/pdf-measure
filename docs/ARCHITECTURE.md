@@ -439,3 +439,26 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
 - `ui/pages.js` builds the page control in the top bar: "Page", previous, a number box, "of N", next and the page list. It is hidden for a file of one page. PageUp and PageDown are unchanged. The status bar keeps the sheet size ("A1 landscape") in `#status-page`, written by `ui/status.js`.
 - Narrow windows: below 1100 px the app name is hidden, below 1000 px Open, Save and Load show only their icons (they keep titles and aria-labels). The top bar never wraps and clips nothing from 900 px up, including a file of three-digit page count.
 - The fitting tool's switch stays on the stage. `--tool-w` and the `.toolcol` styles were removed; the stage already follows its own size through a `ResizeObserver` in `view/stage.js`.
+
+## Changed in Task 15
+
+- Junctions (`core/junctions.js`). `routeFittings(page, route)` is the one pure function behind every count. It returns `count90, count45, teesStraight, teesBranch`, the tees to draw and a `byPoint` map.
+  Nothing it derives is stored and nothing is cached, so undo, split, merge, reverse and load all follow. If the END of a route lies within `JUNCTION_TOUCH_PT` (1 pt on paper, independent of zoom)
+  of another route that passes through that place (a corner or along a segment, not that route's own end), the passing route gets one automatic tee and the branch gets nothing. At a counted
+  elbow the tee is a "branch" and replaces the elbow; on a straight stretch, or a turn under 15 degrees, it is "straight". Several branches at one place make one tee. A correction at the corner
+  (`route.bends`) wins; `'none'` also suppresses the automatic tee. A hand-placed tee (marker kind stays `'tee'`) follows the same shape rule and counts once with an automatic tee within 1 pt.
+  `junctionTees`, `junctionKeys` and `teeKindAt` are the smaller helpers.
+- `core/bends.js`: `BendInfo.shape` is the corner's kind ignoring tees; `elbows(route, { teePoints })` takes the extra tee corners.
+- `core/totals.js` `routeSummary` uses `routeFittings`; `pageTotals` and `projectTotals` sum it. Lengths still come from `routeSummary`, so routes with their own scale and junctions between scales both work.
+  `results.js`, `route-text.js` and `totals-text.js` print two tee columns and "tee (straight)" / "tee (branch)". With 200 routes of 30 points `pageTotals` takes about 13 ms warm.
+- `core/junction-words.js`: `junctionChange(before, after, routeId)` gives the one short toast when finishing or moving a route adds or removes a junction; `autoTeeNote` is the text shown when the
+  fitting tool clicks an automatic tee. `core/elbow-words.js` has `elbowTotals(page, ids)`, `teeTotals`, `teeChange` and `withRoutes` for the split and merge messages.
+- Drawing (`view/fittings-layer.js`): the 90/45 tags, hover, selection and click-to-cycle are removed, with their CSS and tests. A tee is a small badge on the pipe: outlined for straight, filled for
+  branch, automatic ones smaller and lighter. Automatic tees cannot be dragged or deleted. A correction stays on right-click at a corner (`ui/elbow-menu.js`, which now says "Now: 90° elbow").
+- Fitting tool (`tools/fitting.js`): tees only. The Tee/Valve switch and keys 1 and 2 are gone; the tool id stays `'fitting'` and key F. If the selected route is within reach it gets the fitting,
+  otherwise the nearest does; the ghost takes that route's colour and names it when several are in reach. The same preference applies to removing a fitting and to the right-click menu.
+- Valves (`core/valves.js`): `VALVES_ENABLED = false`. The `'valve'` marker kind stays valid and is saved untouched, but `activeMarkers` hides it from drawing, counting and clicking. The load report
+  says how many hidden valves a file holds (`hiddenValveNote`). Switching them back on is a change in this one module.
+- Route snapping (`snap/routes.js`, option `routes` of `snap.query`, `snap.setRoutes(provider)` in `main.js`): tracing, continuing a route and dragging a corner snap to the ends and corners of other
+  routes first, then anywhere along them. These win over drawing lines, work on scans, obey the Snap toggle and Alt, and never snap a route to itself except closing on its own start. Tools
+  add their options through `snapOptions()`; `view/snap-hint.js` draws "joins Route 1" next to the usual marker.
