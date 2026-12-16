@@ -384,3 +384,159 @@ describe('save and reload', () => {
     assert.deepEqual(after, before);
   });
 });
+
+describe('after the review', () => {
+  test('tracing beside a route that was already traced stays on the pipe under the pointer', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await setScale(100);
+    await ev(() => window.__app.snap.whenReady());
+    // Two walls of one pipe, 2.8 pt apart: trace the upper one, then the lower one with the pointer on it.
+    const wall = await ev(() => {
+      const s = window.__app.snap.segments();
+      const flat = [];
+      for (let i = 0; i < s.length; i += 4) {
+        if (Math.abs(s[i + 1] - s[i + 3]) < 0.01 && Math.abs(s[i + 2] - s[i]) > 300) flat.push({ y: s[i + 1], x1: Math.min(s[i], s[i + 2]), x2: Math.max(s[i], s[i + 2]) });
+      }
+      return flat.find((a) => flat.some((b) => Math.abs(b.y - a.y - 2.84) < 0.05 && Math.abs(b.x1 - a.x1) < 5)) ?? null;
+    });
+    assert.ok(wall, 'the fixture has a pipe wall here');
+    const gap = 2.84;
+    const x = wall.x1 + 120;
+    await ev((r) => window.__app.viewport.fitRect(r), { x: x - 40, y: wall.y - 80, width: 400, height: 160 });
+    await addRoute([{ x, y: wall.y }, { x: x + 200, y: wall.y }]);
+    await trace([{ x: x + 20, y: wall.y + gap }, { x: x + 180, y: wall.y + gap }]);
+    const second = (await routes())[1];
+    for (const p of second.points) assert.ok(Math.abs(p.y - wall.y) > 1, `the second route stayed off Route 1 (y ${p.y} against ${wall.y})`);
+    assert.ok(!(await toasts()).some((m) => /^Tee/.test(m)), 'no junction was made');
+  });
+
+  test('a branch end 6 pt short of the main says so; Join moves it onto the main in one undo step', async () => {
+    const id = await setup();
+    await press('t');
+    const c = await at({ x: 350, y: 206 });
+    await t.page.keyboard.down('Alt');
+    await t.page.mouse.click(c.x, c.y);
+    const e = await at({ x: 350, y: 320 });
+    await t.page.mouse.dblclick(e.x, e.y);
+    await t.page.keyboard.up('Alt');
+    await t.page.waitForTimeout(WAIT);
+    assert.deepEqual(await counts(0), [2, 0, 0, 0]);
+    assert.deepEqual(await toasts(), ['Route 2 stops just short of Route 1, so no tee is counted.']);
+    await t.page.locator('#toasts .toast button', { hasText: 'Join' }).click();
+    await t.page.waitForTimeout(100);
+    const b = (await routes())[1];
+    assert.ok(Math.abs(b.points[0].x - 350) < 1e-3 && Math.abs(b.points[0].y - 200) < 1e-3, 'on the main');
+    assert.deepEqual(await counts(0), [2, 0, 1, 0]);
+    assert.ok((await toasts()).includes('Tee (straight) added to Route 1 where Route 2 starts.'));
+    await press('Control+z');
+    assert.ok(Math.abs((await routes())[1].points[0].y - 206) < 1e-3, 'one undo step puts the end back');
+    assert.deepEqual(await counts(0), [2, 0, 0, 0]);
+    assert.equal(id, (await routes())[0].id);
+  });
+
+  test('moving an end to within 10 px of a route says so; far away says nothing', async () => {
+    await setup();
+    await addRoute([{ x: 350, y: 300 }, { x: 350, y: 380 }], { prefix: 'b' });
+    await press('Escape');
+    await ev(() => window.__app.store.setSelection({ type: 'route', id: window.__app.store.activePage().routes[1].id }));
+    const from = await at({ x: 350, y: 300 });
+    const to = await at({ x: 350, y: 205 });
+    await t.page.mouse.move(from.x, from.y);
+    await t.page.mouse.down();
+    await t.page.keyboard.down('Alt'); // Alt after the press: a press with Alt would delete the corner
+    await t.page.mouse.move(to.x, to.y, { steps: 8 });
+    await t.page.mouse.up();
+    await t.page.keyboard.up('Alt');
+    await t.page.waitForTimeout(WAIT);
+    assert.deepEqual(await toasts(), ['Route 2 stops just short of Route 1, so no tee is counted.']);
+  });
+
+  test('Shift-locked branch aimed 2 px off a corner of the main ends exactly on it: one tee (branch), the hint shows while locked', async () => {
+    await setup();
+    await press('t');
+    const start = await at({ x: 500, y: 110 });
+    await t.page.mouse.click(start.x, start.y);
+    const corner = await at({ x: 500, y: 200 });
+    await t.page.keyboard.down('Shift');
+    await t.page.mouse.move(corner.x + 2, corner.y - 3, { steps: 6 });
+    const hint = await ev(() => { window.__app.overlay.flush(); return [...document.querySelectorAll('[data-layer=trace] .label text')].map((n) => n.textContent); });
+    assert.ok(hint.includes('joins Route 1'), `the hint shows while locked: ${JSON.stringify(hint)}`);
+    await t.page.mouse.dblclick(corner.x + 2, corner.y - 3);
+    await t.page.keyboard.up('Shift');
+    await t.page.waitForTimeout(WAIT);
+    const b = (await routes())[1];
+    assert.deepEqual([b.points[1].x, b.points[1].y], [500, 200], 'exactly on the corner');
+    assert.deepEqual(await counts(0), [1, 0, 0, 1], 'one tee (branch) instead of the elbow, no tee (straight)');
+  });
+
+  test('a tee placed on the selected branch at its junction end is refused: the passing route says it is counted already', async () => {
+    const id = await setup();
+    await trace([{ x: 350, y: 200 }, { x: 350, y: 300 }]);
+    await clearToasts();
+    const branch = (await routes())[1];
+    assert.deepEqual(await sel(), { type: 'route', id: branch.id }, 'the new branch is selected');
+    const before = await ev(async () => (await import('./js/core/totals.js')).pageTotals(window.__app.store.activePage()).teesStraight);
+    await press('f');
+    const c = await at({ x: 350, y: 200 });
+    await t.page.mouse.move(c.x, c.y + 3, { steps: 3 });
+    await t.page.mouse.click(c.x, c.y + 3);
+    await t.page.waitForTimeout(WAIT);
+    assert.deepEqual((await routes()).map((r) => r.markers.length), [0, 0], 'no second tee');
+    assert.deepEqual(await toasts(), ['Counted automatically because Route 2 starts here.']);
+    assert.equal(await ev(async () => (await import('./js/core/totals.js')).pageTotals(window.__app.store.activePage()).teesStraight), before);
+    assert.equal(id, (await routes())[0].id);
+  });
+
+  test('continuing a pipe with a second route that starts a little before the first ends gives no tee on either', async () => {
+    await setup([{ x: 200, y: 200 }, { x: 600, y: 200 }]);
+    await trace([{ x: 560, y: 200 }, { x: 800, y: 200 }]); // snaps to the end 40 pt back? it is 40 pt away: no
+    const rows = await ev(async () => {
+      const { routeFittings } = await import('./js/core/junctions.js');
+      const page = window.__app.store.activePage();
+      return page.routes.map((r) => { const f = routeFittings(page, r); return [f.teesStraight, f.teesBranch]; });
+    });
+    assert.deepEqual(rows, [[0, 0], [0, 0]]);
+  });
+
+  test('deleting a branch says how many tees the main loses, with Undo; deleting the main says nothing', async () => {
+    await setup();
+    await addRoute([{ x: 350, y: 200 }, { x: 350, y: 300 }], { prefix: 'b' });
+    await addRoute([{ x: 420, y: 200 }, { x: 420, y: 300 }], { prefix: 'c' });
+    await clearToasts();
+    assert.deepEqual(await counts(0), [2, 0, 2, 0]);
+    await ev(() => window.__app.store.setSelection({ type: 'route', id: window.__app.store.activePage().routes[1].id }));
+    await press('f');
+    await press('Escape');
+    await press('Delete');
+    assert.deepEqual(await toasts(), ['1 tee on Route 1 is no longer counted.']);
+    assert.deepEqual(await counts(0), [2, 0, 1, 0]);
+    await t.page.locator('#toasts .toast button', { hasText: 'Undo' }).click();
+    assert.deepEqual(await counts(0), [2, 0, 2, 0]);
+    await clearToasts();
+    await ev(() => window.__app.store.setSelection({ type: 'route', id: window.__app.store.activePage().routes[0].id }));
+    await press('Delete');
+    assert.deepEqual(await toasts(), []);
+  });
+
+  test('a main traced as two routes with a branch between them keeps one tee; splitting at the junction keeps it too', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await setScale(100);
+    const main = [{ x: 200, y: 200 }, { x: 600, y: 200 }];
+    await viewModes.wide(main);
+    await addRoute(main);
+    await addRoute([{ x: 400, y: 200 }, { x: 400, y: 300 }], { prefix: 'b' });
+    assert.deepEqual(await counts(0), [0, 0, 1, 0]);
+    await ev(({ id }) => window.__app.store.setSelection({ type: 'route', id }), { id: (await routes())[0].id });
+    await press('x');
+    const c = await at({ x: 400, y: 200 });
+    await t.page.mouse.move(c.x, c.y, { steps: 4 });
+    await t.page.mouse.click(c.x, c.y);
+    await t.page.waitForTimeout(WAIT);
+    const rows = await ev(async () => {
+      const { pageTotals } = await import('./js/core/totals.js');
+      const p = pageTotals(window.__app.store.activePage());
+      return [window.__app.store.activePage().routes.length, p.teesStraight, p.teesBranch];
+    });
+    assert.deepEqual(rows, [3, 1, 0], 'three routes, still one tee (straight)');
+  });
+});
