@@ -1,4 +1,5 @@
-// End-to-end tests for Task 8: elbow tags and corrections, tees and valves, and the counts in the routes panel.
+// End-to-end tests for tees and elbow corrections: placing, removing, the select tool, the right-click menu, and the counts in the routes panel.
+// Junctions between routes are in junctions.test.mjs.
 
 import { after, afterEach, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -35,11 +36,7 @@ const hint = () => t.page.locator('#status-hint').innerText();
 const markers = async (i = 0) => (await routes())[i].markers;
 const DOUBLE_CLICK_WAIT = 560; // past the tool's double-click window
 const useTool = (key) => press(key);
-/** Opens the fitting tool with the tee selected (the tool remembers the last choice). */
-const fitting = async () => {
-  await press('f');
-  await press('1');
-};
+const fitting = () => press('f');
 
 /** Where every marker of a route is on the page, read through the app's own maths. */
 const positions = (i = 0) => ev(async (i) => {
@@ -53,7 +50,7 @@ const drawn = (selector) => ev((selector) => {
   window.__app.overlay.flush();
   return [...document.querySelectorAll(selector)].map((n) => ({ ...n.dataset, text: n.textContent }));
 }, selector);
-const tags = () => drawn('[data-layer=fittings] .elbow-tag');
+const tags = () => drawn('.elbow-tag');
 const symbols = () => drawn('[data-layer=fittings] .marker');
 const ghosts = () => drawn('[data-layer=fitting] .marker[data-state=ghost]');
 const panelText = (routeId) => ev((id) => document.querySelector(`.route-row[data-route-id="${id}"] .route-fittings`).textContent, routeId);
@@ -65,20 +62,21 @@ async function setup(points = P, extra = {}, fixture = 'a1-landscape-1-100') {
   return addRoute(points, extra);
 }
 
-const expectedText = ({ d90, d45 }, tees = 0, valves = 0) => [
-  d90 && `${d90} × 90°`, d45 && `${d45} × 45°`, tees && `${tees} ${tees === 1 ? 'tee' : 'tees'}`, valves && `${valves} ${valves === 1 ? 'valve' : 'valves'}`,
+const expectedText = ({ d90, d45 }, tees = 0) => [
+  d90 && `${d90} × 90°`, d45 && `${d45} × 45°`, tees && `${tees} ${tees === 1 ? 'tee' : 'tees'} (straight)`,
 ].filter(Boolean).join(' ');
 
 describe('placing, removing and undoing', () => {
-  test('F opens the tool with a switch; the ghost follows the route and a click places a tee', async () => {
+  test('F opens the tool; the ghost follows the route and a click places a tee', async () => {
     const id = await setup();
     await fitting();
     assert.equal(await ev(() => window.__app.tools.active.id), 'fitting');
-    assert.equal(await t.page.locator('.fitting-switch button[aria-pressed=true]').getAttribute('data-kind'), 'tee');
+    assert.equal(await t.page.locator('.fitting-switch').count(), 0, 'there is no switch: the tool places tees only');
     assert.match(await hint(), /place a tee/);
     await move({ x: 350, y: 205 }); // 5 pt off the first segment
     const [ghost] = await ghosts();
     assert.equal(ghost.kind, 'tee');
+    assert.equal(ghost.teeKind, 'straight');
     const gs = await ev(() => { const g = document.querySelector('[data-layer=fitting] .marker'); return g.getAttribute('transform'); });
     const want = await at({ x: 350, y: 200 });
     const box = await t.page.locator('#stage').boundingBox();
@@ -92,25 +90,18 @@ describe('placing, removing and undoing', () => {
     assert.deepEqual(await sel(), { type: 'route', id });
     assert.deepEqual(await labels(), { undo: 'Place tee', redo: null });
     assert.equal((await symbols()).length, 1);
-    assert.equal(await panelText(id), '2 \u00d7 90\u00b0 1 tee');
+    assert.equal(await panelText(id), '2 \u00d7 90\u00b0 1 tee (straight)');
   });
 
-  test('the switch and keys 1 and 2 choose tee or valve', async () => {
+  test('keys 1 and 2 do nothing: there is one fitting and no valve', async () => {
     await setup();
     await fitting();
     await press('2');
-    assert.equal(await t.page.locator('.fitting-switch button[aria-pressed=true]').getAttribute('data-kind'), 'valve');
+    await press('1');
     await click({ x: 650, y: 400 });
-    await t.page.locator('.fitting-switch button[data-kind=tee]').click();
-    assert.equal(await ev(() => window.__app.tools.active.kind), 'tee');
-    assert.deepEqual((await markers()).map((m) => m.kind), ['valve'], 'clicking the switch placed nothing');
-    await click({ x: 500, y: 300 });
-    assert.deepEqual((await markers()).map((m) => m.kind), ['valve', 'tee']);
-    await press('2');
-    await move({ x: 900, y: 600 });
-    assert.match(await hint(), /place a valve/);
-    await t.page.locator('.fitting-switch').hover();
-    assert.equal((await markers()).length, 2, 'moving over the switch does not place');
+    assert.deepEqual((await markers()).map((m) => m.kind), ['tee']);
+    await move({ x: 300, y: 205 });
+    assert.match(await hint(), /place a tee/);
   });
 
   test('a click on a corner makes t = 0 on the segment that starts there, and on the ends too', async () => {
@@ -137,7 +128,7 @@ describe('placing, removing and undoing', () => {
     await click({ x: 352, y: 203 });
     assert.deepEqual((await markers()).map((m) => m.kind), ['tee']);
     assert.equal((await labels()).undo, 'Remove tee');
-    assert.equal(await panelText(id), '2 \u00d7 90\u00b0 1 tee');
+    assert.equal(await panelText(id), '2 \u00d7 90\u00b0 1 tee (straight)');
     await press('Control+z');
     assert.equal((await markers()).length, 2);
     await press('Control+y');
@@ -170,7 +161,6 @@ describe('placing, removing and undoing', () => {
     assert.match(await hint(), /no route on this page/);
     await press('Escape');
     assert.equal(await ev(() => window.__app.tools.active.id), 'select');
-    assert.equal(await t.page.locator('.fitting-switch').count(), 0, 'the switch goes with the tool');
   });
 
   test('works at another zoom level and the same place gives the same result', async () => {
@@ -204,39 +194,20 @@ describe('review fixes', () => {
     return viewport.toScreen(markerPosition(route, route.markers[0]));
   }, i);
 
-  test('a double-click places once, removes once, and cycles a tag once', async () => {
-    const id = await setup();
+  test('a double-click places once and removes once', async () => {
+    await setup();
     await fitting();
     const c = await at({ x: 350, y: 200 });
     await t.page.mouse.dblclick(c.x, c.y);
     assert.equal((await markers()).length, 1, 'the second press did not remove what the first placed');
     await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
-    await press('2'); // valve is chosen; a double-click on the tee removes it and puts nothing in its place
     await t.page.mouse.dblclick(c.x, c.y);
-    assert.deepEqual(await markers(), []);
+    assert.deepEqual(await markers(), [], 'a double-click on a tee removes it and puts nothing in its place');
     await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
     await t.page.mouse.click(c.x, c.y);
     await t.page.waitForTimeout(250);
     await t.page.mouse.click(c.x, c.y);
-    assert.deepEqual((await markers()).map((m) => m.kind), ['valve'], 'two clicks 250 ms apart count as one');
-    await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
-    await press('1');
-    await t.page.mouse.dblclick(c.x, c.y);
-    assert.deepEqual(await markers(), [], 'a valve double-clicked with Tee chosen is only removed');
-    // the tag
-    await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
-    await move({ x: 350, y: 200 });
-    const s = await ev(() => {
-      window.__app.overlay.flush();
-      const g = document.querySelector('[data-layer=fittings] .elbow-tag[data-point-id=q1]');
-      const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute('transform'));
-      const r = document.getElementById('stage').getBoundingClientRect();
-      return { x: Number(m[1]) + r.left, y: Number(m[2]) + r.top };
-    });
-    await t.page.mouse.move(s.x, s.y, { steps: 3 });
-    await t.page.mouse.dblclick(s.x, s.y);
-    assert.deepEqual((await routes())[0].bends, { q1: '45' }, 'one step, not two');
-    assert.ok(id);
+    assert.deepEqual((await markers()).map((m) => m.kind), ['tee'], 'two clicks 250 ms apart count as one');
   });
 
   test('removing by click says so and offers Undo', async () => {
@@ -265,32 +236,19 @@ describe('review fixes', () => {
     assert.match(await hint(), /remove this tee/);
   });
 
-  test('a tag only takes clicks on its own shape, and a pipe under the pointer wins', async () => {
+  test('no elbow tags are drawn, for hovered or selected routes either', async () => {
     await setup();
-    await click({ x: 350, y: 200 });
-    await fitting();
     await move({ x: 350, y: 200 });
-    const tag = () => ev(() => {
-      window.__app.overlay.flush();
-      const g = document.querySelector('[data-layer=fittings] .elbow-tag[data-point-id=q1]');
-      const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute('transform'));
-      const { viewport } = window.__app;
-      return { s: { x: Number(m[1]), y: Number(m[2]) }, p: viewport.toPage({ x: Number(m[1]), y: Number(m[2]) }), k: viewport.scale };
-    });
-    const { s, p, k } = await tag();
-    // 11 px beside the tag's centre is outside its shape: nothing is a tag there
-    const box = await t.page.locator('#stage').boundingBox();
-    await t.page.mouse.move(box.x + s.x + 17, box.y + s.y);
-    assert.equal(await t.page.locator('.elbow-tag[data-hot=true]').count(), 0);
-    assert.doesNotMatch(await hint(), /change this elbow/);
-    await t.page.mouse.move(box.x + s.x, box.y + s.y, { steps: 3 });
-    assert.equal(await t.page.locator('.elbow-tag[data-hot=true]').count(), 1, 'the tag is ringed under the pointer');
-    // another route running through the tag: the click belongs to that pipe
-    await addRoute([{ x: p.x - 60 / k, y: p.y }, { x: p.x + 60 / k, y: p.y }], { prefix: 'z', color: '#00a152' });
-    await t.page.mouse.move(box.x + s.x, box.y + s.y + 1, { steps: 2 });
-    await t.page.mouse.click(box.x + s.x, box.y + s.y);
-    assert.deepEqual((await routes())[0].bends, {}, 'the elbow of the first route did not change');
-    assert.equal((await routes())[1].markers.length, 1, 'the tee went on the pipe that was clicked');
+    assert.deepEqual(await tags(), []);
+    await click({ x: 350, y: 200 });
+    await move({ x: 350, y: 205 });
+    assert.deepEqual(await tags(), [], 'selected and hovered');
+    await fitting();
+    await move({ x: 350, y: 205 });
+    assert.deepEqual(await tags(), [], 'in the fitting tool too');
+    assert.equal((await routes())[0].bends && Object.keys((await routes())[0].bends).length, 0, 'hovering or clicking a corner changes nothing');
+    await click(P[1]);
+    assert.deepEqual((await routes())[0].bends, {}, 'a click near a corner is a tee, never a change of elbow');
   });
 
   test('a click that closes the right-click menu only closes it', async () => {
@@ -352,10 +310,10 @@ describe('review fixes', () => {
     await setup();
     await fitting();
     await click({ x: 500, y: 400 }); // the corner before the last one
-    await press('2');
+    await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
     await click({ x: 650, y: 400 }); // on the last segment: goes with that end
     await useTool('v');
-    assert.deepEqual((await markers()).map((m) => [m.kind, m.pointId, Math.round(m.t * 1000) / 1000]), [['tee', 'q2', 0], ['valve', 'q2', 0.5]]);
+    assert.deepEqual((await markers()).map((m) => [m.kind, m.pointId, Math.round(m.t * 1000) / 1000]), [['tee', 'q2', 0], ['tee', 'q2', 0.5]]);
     await click({ x: 450, y: 200 });
     await click(P[3]);
     await press('Delete');
@@ -379,7 +337,7 @@ describe('review fixes', () => {
     await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
     await click({ x: 500, y: 300 }); // where the tee is
     assert.equal((await markers()).length, 1, 'no removal');
-    assert.match(await hint(), /Zoom in to place fittings here/);
+    assert.match(await hint(), /Zoom in to place tees here/);
     await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
     await click({ x: 600, y: 300 });
     assert.equal((await markers()).length, 1, 'no placing');
@@ -389,27 +347,6 @@ describe('review fixes', () => {
     assert.deepEqual((await sel())?.type, 'route', 'the select tool gets the route, not the hidden tee');
   });
 
-  test('elbow tags keep clear of route labels', async () => {
-    // The corner is half way along the route, where the length label goes: the tag has to move aside.
-    const pts = [{ x: 200, y: 300 }, { x: 350, y: 300 }, { x: 350, y: 450 }];
-    await setup(pts);
-    await click({ x: 250, y: 300 });
-    const clash = () => ev(() => {
-      window.__app.overlay.flush();
-      const boxes = (sel) => [...document.querySelectorAll(sel)].map((n) => n.getBoundingClientRect());
-      const labels = boxes('[data-layer=routes] .label rect');
-      const tags = boxes('[data-layer=fittings] .elbow-tag rect');
-      return tags.filter((a) => labels.some((b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)).length;
-    });
-    let seen = 0;
-    for (const zoom of [0.3, 0.45, 0.6, 0.8, 1]) {
-      await viewModes.route(pts);
-      await ev((z) => { const { viewport } = window.__app; viewport.zoomAt({ x: viewport.stageWidth / 2, y: viewport.stageHeight / 2 }, z); }, zoom);
-      seen += (await tags()).length;
-      assert.equal(await clash(), 0, `at zoom ${zoom}`);
-    }
-    assert.ok(seen > 0);
-  });
 });
 
 describe('a rotated page', () => {
@@ -428,11 +365,11 @@ describe('a rotated page', () => {
       await press('Control+z');
     }
     await click({ x: (b.x + c.x) / 2, y: (b.y + c.y) / 2 });
-    await press('2');
+    await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
     await click({ x: b.x, y: b.y });
     const list = await markers();
-    assert.deepEqual(list.map((m) => [m.kind, m.pointId, m.t]), [['tee', 'q1', list[0].t], ['valve', 'q1', 0]]);
-    assert.equal(await panelText(id), '1 \u00d7 90\u00b0 1 tee 1 valve');
+    assert.deepEqual(list.map((m) => [m.kind, m.pointId, m.t]), [['tee', 'q1', list[0].t], ['tee', 'q1', 0]]);
+    assert.equal(await panelText(id), '1 tee (straight) 1 tee (branch)', 'the one on the corner replaces the elbow');
     await press('v');
     await click({ x: (b.x + c.x) / 2, y: (b.y + c.y) / 2 });
     const from = await at({ x: (b.x + c.x) / 2, y: (b.y + c.y) / 2 });
@@ -451,7 +388,7 @@ describe('the select tool', () => {
     const id = await setup();
     await fitting();
     await click({ x: 350, y: 200 });
-    await press('2');
+    await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
     await click({ x: 650, y: 400 });
     await useTool('v');
     return id;
@@ -471,7 +408,7 @@ describe('the select tool', () => {
     await t.page.mouse.down();
     await t.page.mouse.move(to.x, to.y, { steps: 10 });
     assert.equal((await markers())[0].pointId, 'q0', 'nothing is committed while dragging');
-    assert.equal((await labels()).undo, 'Place valve');
+    assert.equal((await labels()).undo, 'Place tee');
     await t.page.mouse.up();
     const moved = (await markers())[0];
     assert.deepEqual([moved.id, moved.pointId], [tee.id, 'q1']);
@@ -481,7 +418,7 @@ describe('the select tool', () => {
     await press('Control+z');
     assert.equal((await markers())[0].pointId, 'q0');
     assert.ok(Math.abs((await markers())[0].t - 0.5) < 1e-6);
-    assert.equal((await labels()).undo, 'Place valve', 'exactly one step');
+    assert.equal((await labels()).undo, 'Place tee', 'exactly one step');
     await press('Control+y');
     assert.equal((await markers())[0].pointId, 'q1');
   });
@@ -507,11 +444,11 @@ describe('the select tool', () => {
     await click({ x: 650, y: 400 });
     await press('Delete');
     assert.deepEqual((await markers()).map((m) => m.kind), ['tee']);
-    assert.equal((await labels()).undo, 'Remove valve');
+    assert.equal((await labels()).undo, 'Remove tee');
     assert.equal(await sel(), null);
-    assert.equal(await panelText(id), '2 \u00d7 90\u00b0 1 tee');
+    assert.equal(await panelText(id), '2 \u00d7 90\u00b0 1 tee (straight)');
     await press('Control+z');
-    assert.equal(await panelText(id), '2 \u00d7 90\u00b0 1 tee 1 valve');
+    assert.equal(await panelText(id), '2 \u00d7 90\u00b0 2 tees (straight)');
   });
 
   test('a fitting in the middle of a segment covers the + handle and wins the click; elsewhere the handle still adds a corner', async () => {
@@ -566,11 +503,11 @@ describe('editing the route keeps fittings on the pipe', () => {
     await click({ x: 350, y: 200 });
     await click({ x: 500, y: 300 });
     await click({ x: 700, y: 400 });
-    await press('2');
+    await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
     await click({ x: 600, y: 400 });
     await useTool('v');
     const before = await positions();
-    assert.deepEqual(before.map((p) => p.kind), ['tee', 'tee', 'tee', 'valve']);
+    assert.deepEqual(before.map((p) => p.kind), ['tee', 'tee', 'tee', 'tee']);
     // Insert a corner on the vertical run, between its middle and its end, then delete it again with Alt+click.
     await ev(async (id) => {
       const { insertPoint } = await import('./js/core/route-edit.js');
@@ -613,29 +550,13 @@ describe('editing the route keeps fittings on the pipe', () => {
   });
 });
 
-describe('elbow tags and corrections', () => {
-  test('tags show only on the selected or hovered route and say 90 or 45', async () => {
-    const points = [{ x: 200, y: 200 }, { x: 500, y: 200 }, { x: 500, y: 400 }, { x: 650, y: 550 }, { x: 900, y: 550 }];
-    await setup(points);
-    const other = await addRoute([{ x: 250, y: 600 }, { x: 250, y: 700 }, { x: 400, y: 700 }], { prefix: 'o', color: '#00a152' });
-    assert.deepEqual(await tags(), []);
-    await move({ x: 350, y: 200 });
-    assert.deepEqual((await tags()).map((x) => x.text), ['90', '45', '45']);
-    await move({ x: 250, y: 650 });
-    assert.deepEqual((await tags()).map((x) => x.text), ['90']);
-    await move({ x: 900, y: 650 });
-    assert.deepEqual(await tags(), []);
-    await click({ x: 350, y: 200 });
-    await move({ x: 900, y: 650 });
-    assert.deepEqual((await tags()).map((x) => x.text), ['90', '45', '45'], 'the selected route keeps its tags');
-    assert.ok(other);
-  });
-
-  test('right-click a corner of the selected route: choose, and the tag, count and panel follow; one undo step each', async () => {
+describe('elbow corrections from the right-click menu', () => {
+  test('right-click a corner: the menu says what it counts as now; choose, and the count and panel follow; one undo step each', async () => {
     const id = await setup();
     await click({ x: 350, y: 200 });
     const corner = await at(P[1]);
     await t.page.mouse.click(corner.x, corner.y, { button: 'right' });
+    assert.equal(await t.page.locator('.elbow-menu-now').innerText(), 'Now: 90° elbow');
     const items = t.page.locator('.elbow-menu .elbow-choice');
     assert.deepEqual(await items.allTextContents(), ['Automatic (90° elbow)', '90° elbow', '45° elbow', 'Not an elbow']);
     assert.equal(await t.page.locator('.elbow-choice[aria-checked=true]').getAttribute('data-choice'), 'auto');
@@ -644,14 +565,15 @@ describe('elbow tags and corrections', () => {
     assert.equal(await t.page.locator('.elbow-menu').count(), 0);
     assert.deepEqual((await routes())[0].bends, { q1: '45' });
     assert.equal(await panelText(id), '1 × 90° 1 × 45°');
-    assert.deepEqual((await tags()).map((x) => [x.text, x.auto]), [['45', 'false'], ['90', 'true']]);
+    assert.deepEqual(await tags(), [], 'nothing is drawn on the corner');
     assert.equal((await labels()).undo, 'Change elbow');
     await t.page.mouse.click(corner.x, corner.y, { button: 'right' });
+    assert.equal(await t.page.locator('.elbow-menu-now').innerText(), 'Now: 45° elbow');
     assert.equal(await t.page.locator('.elbow-choice[aria-checked=true]').getAttribute('data-choice'), '45');
     await t.page.locator('.elbow-choice[data-choice="none"]').click();
     assert.equal(await panelText(id), '1 × 90°');
-    assert.deepEqual((await tags()).map((x) => [x.text, x.auto]), [['×', 'false'], ['90', 'true']]);
     await t.page.mouse.click(corner.x, corner.y, { button: 'right' });
+    assert.equal(await t.page.locator('.elbow-menu-now').innerText(), 'Now: not an elbow');
     await t.page.locator('.elbow-choice[data-choice="auto"]').click();
     assert.deepEqual((await routes())[0].bends, {});
     assert.equal(await panelText(id), '2 × 90°');
@@ -661,6 +583,17 @@ describe('elbow tags and corrections', () => {
     await press('Control+z');
     assert.deepEqual((await routes())[0].bends, {});
     assert.equal((await labels()).undo, 'Add route');
+  });
+
+  test('the same menu opens in the fitting tool', async () => {
+    await setup();
+    await fitting();
+    const corner = await at(P[2]);
+    await t.page.mouse.move(corner.x, corner.y, { steps: 3 });
+    await t.page.mouse.click(corner.x, corner.y, { button: 'right' });
+    assert.equal(await t.page.locator('.elbow-menu-now').innerText(), 'Now: 90° elbow');
+    await press('Escape');
+    assert.equal(await ev(() => window.__app.tools.active.id), 'fitting', 'Esc closed the menu and nothing else');
   });
 
   test('the menu is keyboard friendly and Esc closes it without changing anything', async () => {
@@ -679,7 +612,7 @@ describe('elbow tags and corrections', () => {
     assert.deepEqual((await routes())[0].bends, { q2: '90' });
   });
 
-  test('right-click away from a corner opens nothing; a corner of an unselected route opens once the pointer is on it', async () => {
+  test('right-click away from a corner offers the route menu without elbow choices; a corner of an unselected route opens the full menu', async () => {
     await setup();
     await click({ x: 350, y: 200 });
     const away = await at({ x: 350, y: 300 });
@@ -690,35 +623,9 @@ describe('elbow tags and corrections', () => {
     const corner = await at(P[1]);
     await t.page.evaluate(() => window.__app.routesLayer.setHover(null));
     await t.page.mouse.click(corner.x, corner.y, { button: 'right' });
-    assert.equal(await t.page.locator('.elbow-menu').count(), 1, 'moving onto the corner hovers the route, which shows its tags');
+    assert.equal(await t.page.locator('.elbow-menu').count(), 1, 'a corner of an unselected route opens it too');
     await press('Escape');
     assert.equal(await t.page.locator('.elbow-menu').count(), 0);
-  });
-
-  test('fitting tool: clicking a tag cycles Automatic, 45, not an elbow, Automatic', async () => {
-    const id = await setup();
-    await fitting();
-    await move({ x: 350, y: 200 });
-    const spot = () => ev(() => {
-      window.__app.overlay.flush();
-      const g = [...document.querySelectorAll('[data-layer=fittings] .elbow-tag')].find((n) => n.dataset.pointId === 'q1');
-      const m = /translate\(([\d.]+) ([\d.]+)\)/.exec(g.getAttribute('transform'));
-      const r = document.getElementById('stage').getBoundingClientRect();
-      return { x: Number(m[1]) + r.left, y: Number(m[2]) + r.top };
-    });
-    const seen = [];
-    for (let i = 0; i < 4; i++) {
-      const s = await spot();
-      await t.page.mouse.move(s.x, s.y, { steps: 4 });
-      assert.match(await hint(), /change this elbow/);
-      await t.page.mouse.click(s.x, s.y);
-      await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
-      seen.push(JSON.stringify((await routes())[0].bends));
-    }
-    assert.deepEqual(seen, ['{"q1":"45"}', '{"q1":"none"}', '{}', '{"q1":"45"}']);
-    assert.equal((await markers()).length, 0, 'clicking a tag places nothing');
-    assert.equal((await labels()).undo, 'Change elbow');
-    assert.equal(await panelText(id), '1 × 90° 1 × 45°');
   });
 
   // Three 30 degree turns 2 pt apart make one swept elbow.
@@ -736,15 +643,14 @@ describe('elbow tags and corrections', () => {
     return pts;
   };
 
-  test('a swept bend is one tag and one count, and a correction on any of its corners decides the group', async () => {
+  test('a swept bend is one count, and a correction on any of its corners decides the group', async () => {
     const id = await setup(sweptPoints());
     await viewModes.route(sweptPoints());
     await click({ x: 350, y: 300 });
-    assert.equal((await tags()).length, 1);
     assert.equal(await panelText(id), '1 × 90°');
     await ev(() => window.__app.viewport.zoomAt({ x: 700, y: 350 }, 0.5));
     const pts = (await routes())[0].points;
-    // Right-click the second corner of the group, not the one the tag belongs to.
+    // Right-click the second corner of the group, not the lead one.
     const c = await at(pts[3]);
     await t.page.mouse.click(c.x, c.y, { button: 'right' });
     assert.match(await t.page.locator('.elbow-menu-head').innerText(), /turns 90°/);
@@ -753,7 +659,6 @@ describe('elbow tags and corrections', () => {
     assert.equal(Object.keys(bends).length, 1, 'one correction for the whole group');
     assert.equal(Object.values(bends)[0], '45');
     assert.equal(await panelText(id), '1 × 45°');
-    assert.deepEqual((await tags()).map((x) => [x.text, x.auto]), [['45', 'false']]);
     // Automatic through another corner of the group clears it.
     await t.page.mouse.click((await at(pts[2])).x, (await at(pts[2])).y, { button: 'right' });
     await t.page.locator('.elbow-choice[data-choice="auto"]').click();
@@ -761,18 +666,17 @@ describe('elbow tags and corrections', () => {
     assert.equal(await panelText(id), '1 × 90°');
   });
 
-  test('a corrected elbow looks different from an automatic one', async () => {
-    await setup();
-    await click({ x: 350, y: 200 });
+  test('the tee on a corner replaces its elbow, and the menu says so', async () => {
+    const id = await setup();
+    await fitting();
+    await click(P[1]);
+    assert.equal(await panelText(id), '1 × 90° 1 tee (branch)');
     const corner = await at(P[1]);
+    await press('Escape');
     await t.page.mouse.click(corner.x, corner.y, { button: 'right' });
-    await t.page.locator('.elbow-choice[data-choice="45"]').click();
-    const fills = await ev(() => {
-      window.__app.overlay.flush();
-      return [...document.querySelectorAll('[data-layer=fittings] .elbow-tag rect:not([fill=none])')].map((r) => r.getAttribute('fill'));
-    });
-    assert.equal(fills.length, 2);
-    assert.notEqual(fills[0], fills[1]);
+    assert.equal(await t.page.locator('.elbow-menu-now').innerText(), 'Now: tee (branch), no elbow');
+    await t.page.locator('.elbow-choice[data-choice="90"]').click();
+    assert.equal(await panelText(id), '2 × 90° 1 tee (branch)', 'a correction wins over the tee replacing the elbow');
   });
 });
 
@@ -792,7 +696,7 @@ describe('counts in the routes panel match the fixtures', () => {
       for (const mode of ['fit', 'route']) {
         await viewModes[mode](truth.points);
         await click(truth.points[0]);
-        assert.equal((await tags()).length, truth.elbows.d90 + truth.elbows.d45, `${mode}: one tag for each elbow`);
+        assert.deepEqual(await tags(), [], `${mode}: elbows are not marked`);
         assert.equal(await panelText(id), expectedText(truth.elbows));
       }
     });
@@ -807,9 +711,9 @@ describe('counts in the routes panel match the fixtures', () => {
     await fitting();
     const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
     await click(mid(truth.points[0], truth.points[1]));
-    await press('2');
+    await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
     await click(mid(truth.points[2], truth.points[3]));
-    const base = expectedText(truth.elbows, 1, 1);
+    const base = expectedText(truth.elbows, 2);
     assert.equal(await panelText(id), base);
     const edit = (label, fn, arg) => ev(async ({ id, label, fn, arg }) => {
       const edits = await import('./js/core/route-edit.js');
@@ -837,7 +741,7 @@ describe('counts in the routes panel match the fixtures', () => {
     const text = await panelText(id);
     const shown = [...text.matchAll(/(\d+) \u00d7 (90|45)\u00b0/g)].reduce((sum, m) => sum + Number(m[1]), 0);
     assert.equal(shown, lost, 'the panel agrees with the maths');
-    assert.match(text, /1 tee 1 valve$|1 tee 1 valve/);
+    assert.match(text, /2 tees \(straight\)/);
     // Undo walks back through the same counts.
     await press('Control+z');
     await press('Control+z');
