@@ -446,7 +446,7 @@ describe('route results', () => {
     await openFixtures(t, 'a1-landscape-1-100');
     await setScale(100);
     const id = await addRoute(P, {
-      markers: [{ id: 'm1', kind: 'tee', pointId: 'q0', t: 0.5 }, { id: 'm2', kind: 'valve', pointId: 'q1', t: 0.5 }, { id: 'm3', kind: 'valve', pointId: 'q1', t: 0.8 }],
+      markers: [{ id: 'm1', kind: 'tee', pointId: 'q0', t: 0.5 }, { id: 'm2', kind: 'valve', pointId: 'q1', t: 0.5 }, { id: 'm3', kind: 'tee', pointId: 'q1', t: 0.8 }],
     });
     await ev((id) => window.__app.store.setSelection({ type: 'route', id }), id);
     return id;
@@ -463,7 +463,7 @@ describe('route results', () => {
       return routeSummary(store.activePage(), store.activePage().routes[0]);
     });
     assert.equal(Number(length.replace(/[ ,m]/g, '')), Math.round(fromApp.metres * 100) / 100);
-    assert.deepEqual(await t.page.locator('.rd-count').evaluateAll((cells) => cells.map((c) => c.textContent)), ['190° elbows', '145° elbows', '1Tees', '2Valves']);
+    assert.deepEqual(await t.page.locator('.rd-count').evaluateAll((cells) => cells.map((c) => c.textContent)), ['190° elbows', '145° elbows', '2Tees (straight)', '0Tees (branch)']);
     assert.doesNotMatch(text, /straight run/);
     assert.match(await t.page.locator('.rd-meta').innerText(), /^1:100$/);
     assert.ok(parseFloat(await t.page.locator('.rd-big').evaluate((n) => getComputedStyle(n).fontSize)) >= 24);
@@ -481,7 +481,7 @@ describe('route results', () => {
     assert.equal(by.Length[1], 'm');
     assert.match(by.Length[0], /^\d+\.\d\d$/);
     assert.equal(by.Length[0], (await t.page.locator('.rd-big').innerText()).replace(/[ ,m]/g, ''));
-    assert.deepEqual([by['90° elbows'][0], by['45° elbows'][0], by.Tees[0], by.Valves[0]], ['1', '1', '1', '2']);
+    assert.deepEqual([by['90° elbows'][0], by['45° elbows'][0], by['Tees (straight)'][0], by['Tees (branch)'][0]], ['1', '1', '2', '0']);
     assert.ok(rows.some((r) => r[0] === 'Segment 1' && r[2] === 'm') && !rows.some((r) => r[0] === 'Straight runs'));
     assert.equal(by['Scale 1:N'][0], '100');
   });
@@ -496,13 +496,13 @@ describe('route results', () => {
     });
     await t.page.getByRole('button', { name: 'Copy all routes on this page' }).click();
     const rows = (await readClipboard()).split('\n').map((r) => r.split('\t'));
-    assert.deepEqual(rows[0], ['Route', 'Length (m)', 'Paper length (mm)', '90° elbows', '45° elbows', 'Tees', 'Valves', 'Scale 1:N']);
+    assert.deepEqual(rows[0], ['Route', 'Length (m)', 'Paper length (mm)', '90° elbows', '45° elbows', 'Tees (straight)', 'Tees (branch)', 'Scale 1:N']);
     assert.equal(rows.length, 4, 'a header, two routes and a total');
-    assert.deepEqual(rows[1].slice(0, 1).concat(rows[1].slice(3)), ['Route 1', '1', '1', '1', '2', '100']);
+    assert.deepEqual(rows[1].slice(0, 1).concat(rows[1].slice(3)), ['Route 1', '1', '1', '2', '0', '100']);
     assert.deepEqual(rows[2], ['Drain 2', '', '25.4', '0', '0', '0', '0', 'none, paper mm only']);
     assert.equal(rows[3][0], 'TOTAL, 2 routes');
     assert.equal(rows[3][1], rows[1][1], 'the route without a scale is not in the metres');
-    assert.deepEqual(rows[3].slice(3, 7), ['1', '1', '1', '2'], 'its fittings are counted');
+    assert.deepEqual(rows[3].slice(3, 7), ['1', '1', '2', '0'], 'its fittings are counted');
     assert.match(rows[3][7], /^1 route has no scale and is not in the length/);
   });
 
