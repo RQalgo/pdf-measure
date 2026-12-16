@@ -412,15 +412,17 @@ describe('the Measurements list', () => {
       const { routesTableText } = await import('./js/core/results.js');
       return routesTableText(window.__app.store.activePage());
     });
-    assert.equal(table.split('\n').length, 2);
+    const lines = table.split('\n');
+    assert.equal(lines.length, 3, 'a header, the route and its total');
+    assert.equal(lines[2].split('\t')[1], lines[1].split('\t')[1], 'the total is the route alone: the measurement is not in it');
   });
 
-  test('Undo on the clear toast does nothing when something else has happened since', async () => {
+  test('the clear toast closes itself when something else has happened since, so Undo cannot undo the wrong thing', async () => {
     await openFixtures(t, 'a1-landscape-1-100');
     await addMeasure({ x: 100, y: 100 }, { x: 300, y: 100 });
     await t.page.getByRole('button', { name: 'Clear all' }).click();
     await addMeasure({ x: 100, y: 500 }, { x: 300, y: 500 });
-    await t.page.locator('#toasts .toast-action').click();
+    assert.equal(await t.page.locator('#toasts .toast-action').count(), 0, 'the toast has closed itself');
     assert.equal((await measures()).length, 1, 'the later measurement was not undone');
   });
 });
@@ -494,9 +496,13 @@ describe('route results', () => {
     await t.page.getByRole('button', { name: 'Copy all routes on this page' }).click();
     const rows = (await readClipboard()).split('\n').map((r) => r.split('\t'));
     assert.deepEqual(rows[0], ['Route', 'Length (m)', 'Paper length (mm)', '90° elbows', '45° elbows', 'Tees', 'Valves', 'Scale 1:N']);
-    assert.equal(rows.length, 3);
+    assert.equal(rows.length, 4, 'a header, two routes and a total');
     assert.deepEqual(rows[1].slice(0, 1).concat(rows[1].slice(3)), ['Route 1', '1', '1', '1', '2', '100']);
     assert.deepEqual(rows[2], ['Drain 2', '', '25.4', '0', '0', '0', '0', 'none, paper mm only']);
+    assert.equal(rows[3][0], 'TOTAL, 2 routes');
+    assert.equal(rows[3][1], rows[1][1], 'the route without a scale is not in the metres');
+    assert.deepEqual(rows[3].slice(3, 7), ['1', '1', '1', '2'], 'its fittings are counted');
+    assert.match(rows[3][7], /^1 route has no scale and is not in the length/);
   });
 
   test('a route with no scale shows paper mm and says so', async () => {

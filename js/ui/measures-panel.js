@@ -7,6 +7,7 @@ import { boundingBox } from '../core/geometry.js';
 import { measureName, measureWords } from '../core/measure-text.js';
 import { measureSummary } from '../core/totals.js';
 import { icon } from './icons.js';
+import { toastWithUndo } from './undo-toast.js';
 
 const ZOOM_PADDING = 0.3; // of the longer side, and never less than 20 points
 const CLEAR_LABEL = 'Clear measurements';
@@ -18,7 +19,7 @@ const CLEAR_LABEL = 'Clear measurements';
  *           toast: ReturnType<typeof import('./toast.js').createToast>,
  *           sections?: { open: (bodyId: string) => void } }} deps
  */
-export function createMeasuresPanel({ container, store, viewport, toast, sections }) {
+export function createMeasuresPanel({ container, store, viewport, toast, sections, tools }) {
   /** @type {HTMLElement|null} */
   let list = null;
   let foot = null;
@@ -85,16 +86,7 @@ export function createMeasuresPanel({ container, store, viewport, toast, section
     store.commit(docId, CLEAR_LABEL, (doc) => {
       doc.pages[pageIndex].measures = [];
     });
-    toast.info(`Cleared ${count === 1 ? '1 measurement' : `${count} measurements`}.`, {
-      timeout: 8000,
-      action: {
-        label: 'Undo',
-        // Only while that is still the last thing that happened to this file, so a later edit is never undone by mistake.
-        run: () => {
-          if (store.activeDocId === docId && store.undoLabel() === CLEAR_LABEL) store.undo();
-        },
-      },
-    });
+    toastWithUndo({ toast, store, tools }, `Cleared ${count === 1 ? '1 measurement' : `${count} measurements`}.`);
   }
 
   function markSelected() {

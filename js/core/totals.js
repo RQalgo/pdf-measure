@@ -78,3 +78,24 @@ export function pageTotals(page, options) {
   }
   return totals;
 }
+
+/**
+ * Totals over every route of every open file and page, in the shape of `pageTotals` (plus `pages`, how many pages have a
+ * route). Lengths are summed at full precision, so rounding happens once, when the total is shown. A route with no
+ * scale is not in `metres`, but its fittings are in the counts, and `unscaledRoutes` says how many there are.
+ * @param {import('./model.js').Project} project
+ * @param {{ mergeWithinPt?: number }} [options]
+ */
+export function projectTotals(project, options) {
+  const sum = { routes: 0, unscaledRoutes: 0, metres: null, paperMm: 0, count90: 0, count45: 0, tees: 0, valves: 0, pages: 0 };
+  for (const doc of project.documents) {
+    for (const page of Object.values(doc.pages)) {
+      const t = pageTotals(page, options);
+      if (!t.routes) continue;
+      sum.pages += 1;
+      for (const key of ['routes', 'unscaledRoutes', 'paperMm', 'count90', 'count45', 'tees', 'valves']) sum[key] += t[key];
+      if (t.metres != null) sum.metres = (sum.metres ?? 0) + t.metres;
+    }
+  }
+  return sum;
+}

@@ -9,7 +9,9 @@ import { createToolManager } from './tools/manager.js';
 import { createScaleTool } from './tools/scale.js';
 import { createFittingTool } from './tools/fitting.js';
 import { createMeasureTool } from './tools/measure.js';
+import { createMergeTool } from './tools/merge.js';
 import { createSelectTool } from './tools/select.js';
+import { createSplitTool } from './tools/split.js';
 import { createTraceTool } from './tools/trace.js';
 import { createDialogs } from './ui/dialogs.js';
 import { setupFileOpen } from './ui/file-open.js';
@@ -18,6 +20,8 @@ import { createMeasuresPanel } from './ui/measures-panel.js';
 import { createPanelSections } from './ui/panel-sections.js';
 import { createRouteDetails } from './ui/route-details.js';
 import { createRoutesPanel } from './ui/routes-panel.js';
+import { createRouteOps } from './ui/route-ops.js';
+import { createTotalsPanel } from './ui/totals-panel.js';
 import { createSnapUi } from './ui/snap-ui.js';
 import { createScaleActions } from './ui/scale-actions.js';
 import { createSaveLoad } from './ui/save-load.js';
@@ -197,16 +201,24 @@ tools.register(createSelectTool());
 tools.register(createTraceTool());
 tools.register(createFittingTool());
 tools.register(createMeasureTool());
+const routeOps = createRouteOps({ store, tools, toast });
+tools.register(createSplitTool(routeOps));
+tools.register(createMergeTool(routeOps));
+// Split (X) and merge (J) act on the selected route; while another tool is busy the keys do nothing.
+for (const [key, run] of [['x', () => routeOps.startSplit()], ['j', () => routeOps.startMerge()]]) {
+  tools.addShortcut(key, () => ['select', 'fitting'].includes(tools.active?.id) && run());
+}
 const scaleActions = createScaleActions({ store, toast, dialogs, tools, snap });
 tools.register(createScaleTool(scaleActions));
 tools.use('select');
 const panelSections = createPanelSections($('panel'));
 createRoutesPanel({ container: $('panel-routes'), store, viewport });
-createMeasuresPanel({ container: $('panel-measurements'), store, viewport, toast, sections: panelSections });
-createRouteDetails({ container: $('panel-details'), store, toast });
+createMeasuresPanel({ container: $('panel-measurements'), store, viewport, toast, sections: panelSections, tools });
+createRouteDetails({ container: $('panel-details'), store, toast, ops: routeOps });
+createTotalsPanel({ container: $('panel-totals'), store, toast });
 const carryOver = createCarryOver({ store, toast, actions: scaleActions });
 createScalePanel({ container: $('panel-scale'), store, actions: scaleActions, carry: carryOver, refLayer: scaleRefLayer });
-createElbowMenu({ stageEl: $('stage'), store, viewport, tools, routesLayer });
+createElbowMenu({ stageEl: $('stage'), store, viewport, tools, routesLayer, ops: routeOps });
 createPages({ container: $('status-page'), store, tools, toast, status });
 
 document.addEventListener('keydown', (ev) => tools.keyDown(ev));
@@ -221,6 +233,7 @@ window.__app = {
   topbar,
   saveLoad,
   snapUi,
+  routeOps,
   openFiles,
   /** How many PDF.js documents are still held open. */
   openPdfCount: () => pdfs.size,

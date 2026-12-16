@@ -6,7 +6,8 @@
 import { DEFAULT_NOISE_PT, STRAIGHT_BELOW_DEG, elbows } from './bends.js';
 import { roundHalf } from './format.js';
 import { distance } from './geometry.js';
-import { routeSummary } from './totals.js';
+import { pageTotals, routeSummary } from './totals.js';
+import { unscaledNote } from './totals-text.js';
 
 /** A cell of copied text: no tab or line break may survive, or the cell would split. */
 const clean = (text) => String(text).replace(/[\t\r\n]+/g, ' ').trim();
@@ -91,7 +92,8 @@ export function routeCopyRows(page, route, { fileName, pageNumber } = {}) {
 
 /**
  * Every route on the page as rows with a header. Length (m) is empty for a route with no scale; its paper length is
- * always in its own column. The scale column holds N alone ("Scale 1:N" is the header), or says there is none.
+ * always in its own column. The scale column holds N alone ("Scale 1:N" is the header), or says there is none. The last row is
+ * the total of the page.
  * @param {import('./model.js').PageData} page
  */
 export function routesTableRows(page) {
@@ -103,6 +105,15 @@ export function routesTableRows(page) {
       asText(r.name), r.scaled ? plainMetres(s.metres) : '', plainMm(s.paperMm),
       String(s.count90), String(s.count45), String(s.tees), String(s.valves),
       r.scale ? plainN(r.scale.n) : 'none, paper mm only',
+    ]);
+  }
+  if (page.routes.length) {
+    // The total row says what it is, and says so when a route without a scale is left out of its length.
+    const t = pageTotals(page);
+    rows.push([
+      asText(`TOTAL, ${page.routes.length === 1 ? '1 route' : `${page.routes.length} routes`}`), t.metres != null ? plainMetres(t.metres) : '', plainMm(t.paperMm),
+      String(t.count90), String(t.count45), String(t.tees), String(t.valves),
+      unscaledNote(t) ? asText(unscaledNote(t)) : '',
     ]);
   }
   return rows;

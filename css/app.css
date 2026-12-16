@@ -607,7 +607,7 @@ body.dragging::after {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
 }
 .elbow-menu-head { padding: 4px 8px 6px; font-size: 12px; color: var(--muted); }
-.elbow-choice {
+.elbow-choice, .menu-action {
   position: relative;
   padding: 6px 8px 6px 24px;
   font: inherit;
@@ -618,5 +618,8 @@ body.dragging::after {
   border-radius: 4px;
   cursor: pointer;
 }
-.elbow-choice:hover, .elbow-choice:focus-visible { background: var(--accent-tint); }
+.elbow-choice:hover, .elbow-choice:focus-visible, .menu-action:hover:not(:disabled), .menu-action:focus-visible { background: var(--accent-tint); }
 .elbow-choice[aria-checked="true"]::before { content: "\2713"; position: absolute; left: 8px; color: var(--accent); font-weight: 700; }
+.menu-action { padding-left: 8px; }
+.menu-action:disabled { color: var(--muted); cursor: default; }
+.elbow-menu-sep { height: 1px; margin: 4px 2px; background: var(--border); }

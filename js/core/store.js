@@ -15,6 +15,7 @@ const HISTORY_LIMIT = 200;
 export function createStore() {
   const emitter = createEmitter();
   const project = createProject();
+  let stepCounter = 0; // gives every committed change an id, so a toast can tell whether its change is still the latest
   /** @type {Map<string, { undo: any[], redo: any[], savedPages: any }>} */
   const histories = new Map();
   let activeDocId = null;
@@ -122,12 +123,17 @@ export function createStore() {
       fn(draft);
       if (JSON.stringify(draft.pages) === JSON.stringify(before)) return false;
       const h = histories.get(docId);
-      h.undo.push({ label, before, after: draft.pages });
+      h.undo.push({ id: ++stepCounter, label, before, after: draft.pages });
       if (h.undo.length > HISTORY_LIMIT) h.undo.shift();
       h.redo.length = 0;
       doc.pages = draft.pages;
       pageChanged(docId, 'commit', label);
       return true;
+    },
+
+    /** The id of the latest undoable change of a document, or null. A toast keeps it to know its change is still the latest. */
+    latestStepId(docId) {
+      return histories.get(docId)?.undo.at(-1)?.id ?? null;
     },
 
     undo() {

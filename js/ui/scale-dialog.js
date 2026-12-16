@@ -2,8 +2,11 @@
 // check one. The caller's `evaluate(text)` says what to show and which buttons to offer; the dialog never decides
 // anything itself. Esc and Cancel resolve null.
 //
-//   evaluate(text) -> { tone: 'info'|'ok'|'warn'|'error', lines: string[], actions: [{ label, value, primary? }], enter?: value }
+//   evaluate(text) -> { tone: 'info'|'ok'|'warn'|'error', lines: string[], actions: [{ label, value, primary? }], enter?: value,
+//                       options?: { label: string, items: [{ key, label, value }], selected: key } }
 //
+// `options` is a group of radio buttons (what value to use); `value` of an action or of `enter` may be a function that
+// receives the chosen option's value. The choice is kept while the person keeps typing, as long as that option is still offered.
 // Enter in the field takes `enter` when there is one, and does nothing otherwise, so a suggestion is never taken by accident.
 
 const el = (tag, attrs = {}, text) => {
@@ -42,14 +45,18 @@ export function openLiveDialog({ title, message, label, hint, placeholder = '', 
     const result = el('div', { class: 'scale-result', id: `${id}-result`, role: 'status', 'aria-live': 'polite' });
     form.appendChild(result);
 
+    const optionsEl = el('fieldset', { class: 'scale-options' });
+    form.appendChild(optionsEl);
     const actionsEl = el('div', { class: 'dialog-actions' });
     form.appendChild(actionsEl);
     dialog.appendChild(form);
 
     let answer = null;
     let enterValue;
+    let chosen = null; // the key of the radio button picked
+    let items = [];
     const finish = (v) => {
-      answer = v;
+      answer = typeof v === 'function' ? v(items.find((i) => i.key === chosen)?.value) : v;
       dialog.close();
     };
 
@@ -59,6 +66,23 @@ export function openLiveDialog({ title, message, label, hint, placeholder = '', 
       result.replaceChildren(...r.lines.map((text, i) => el('p', { class: i === 0 ? 'scale-result-main' : 'scale-result-more' }, text)));
       result.hidden = r.lines.length === 0;
       enterValue = r.enter;
+      items = r.options?.items ?? [];
+      if (!items.some((i) => i.key === chosen)) chosen = r.options?.selected ?? null;
+      optionsEl.hidden = !items.length;
+      optionsEl.replaceChildren();
+      if (items.length) {
+        optionsEl.appendChild(el('legend', {}, r.options.label));
+        for (const item of items) {
+          const row = el('label', { class: 'scale-option' });
+          const radio = el('input', { type: 'radio', name: `${id}-value`, value: item.key });
+          radio.checked = item.key === chosen;
+          radio.addEventListener('change', () => {
+            chosen = item.key;
+          });
+          row.append(radio, el('span', {}, item.label));
+          optionsEl.appendChild(row);
+        }
+      }
       const cancel = el('button', { type: 'button', class: 'btn' }, cancelLabel);
       cancel.addEventListener('click', () => finish(null));
       const buttons = r.actions.map((a) => {

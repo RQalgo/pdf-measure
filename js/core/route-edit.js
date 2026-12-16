@@ -6,8 +6,10 @@
 // segments: it keeps its place on the drawing as well as the new shape allows. A marker whose segment disappears
 // with an end corner is dropped. `bends` only keeps entries for points that are still corners in the middle of the route.
 
-import { EPS, pointAt, projectOnSegment } from './geometry.js';
-import { createRoutePt } from './model.js';
+import { elbows } from './bends.js';
+import { EPS, distance, pointAt, polylineLength, projectOnPolyline, projectOnSegment } from './geometry.js';
+import { createId, createRoute, createRoutePt } from './model.js';
+import { nextColor, nextName } from './palette.js';
 
 /** @typedef {import('./model.js').Route} Route */
 /** @typedef {{ x: number, y: number }} Pt */
@@ -106,4 +108,188 @@ export function appendPoint(route, pt, id) {
 /** Adds a corner before the first point. @param {Route} route @param {Pt} pt @param {string} [id] @returns {Route} */
 export function prependPoint(route, pt, id) {
   return pruneBends({ ...route, points: [createRoutePt({ id, x: pt.x, y: pt.y }), ...route.points] });
+}
+
+// ---------------------------------------------------------------- splitting and merging
+
+/** Two route ends this close (page points) are one corner when routes are joined. */
+export const JOIN_TOUCH_PT = 0.5;
+
+/**
+ * Cuts a route in two. `at` is a corner id, or `{ pointId, t }` anywhere on the segment that starts at that corner.
+ * The first part keeps the id, name and colour; the second gets a new id, the next free name and the next colour of
+ * `page` (the page the route is on; by default just the route itself). Both keep the scale. The two lengths add up to
+ * the original, and every fitting stays where it is on the drawing, on exactly one part: one exactly at the cut goes to
+ * the first. The cut becomes an end of both parts, so an elbow there is no longer counted: `lost` says how many of each
+ * kind that cost. A correction made at the cut corner goes with it. Cutting at an end of the route gives null.
+ * @param {Route} route @param {string | { pointId: string, t: number }} at
+ * @param {{ page?: { routes: Route[] }, id?: string }} [options]
+ * @returns {{ first: Route, second: Route, atCorner: boolean, lost: { count90: number, count45: number } } | null}
+ */
+export function splitRoute(route, at, { page, id } = {}) {
+  const pts = route.points;
+  let index = indexOfPoint(route, typeof at === 'string' ? at : at.pointId);
+  let t = typeof at === 'string' ? 0 : Math.min(1, Math.max(0, at.t));
+  if (index < 0) throw new RangeError('No such point on the route');
+  if (index === pts.length - 1) t = 0;
+  else {
+    const len = distance(pts[index], pts[index + 1]);
+    if (t * len <= EPS) t = 0;
+    else if ((1 - t) * len <= EPS) {
+      index += 1;
+      t = 0;
+    }
+  }
+  if (t === 0 && (index === 0 || index === pts.length - 1)) return null;
+  const atCorner = t === 0;
+
+  const cutA = createRoutePt({ ...(atCorner ? pts[index] : pointAt(pts[index], pts[index + 1], t)), id: atCorner ? pts[index].id : undefined });
+  const cutB = createRoutePt({ x: cutA.x, y: cutA.y });
+  const firstPts = atCorner ? pts.slice(0, index + 1) : [...pts.slice(0, index + 1), cutA];
+  const secondPts = [cutB, ...pts.slice(index + 1)];
+
+  const firstMarkers = [];
+  const secondMarkers = [];
+  for (const m of route.markers) {
+    const k = indexOfPoint(route, m.pointId);
+    if (k < 0) continue;
+    if (k < index) firstMarkers.push(m);
+    else if (k > index) secondMarkers.push(m);
+    else if (atCorner) {
+      // On the segment that starts at the cut corner: only a fitting right on the corner goes to the first part.
+      if (m.t === 0) firstMarkers.push({ ...m, pointId: pts[index - 1].id, t: 1 });
+      else secondMarkers.push({ ...m, pointId: cutB.id });
+    } else if (m.t <= t) firstMarkers.push({ ...m, t: Math.min(1, m.t / t) });
+    else secondMarkers.push({ ...m, pointId: cutB.id, t: Math.min(1, (m.t - t) / (1 - t)) });
+  }
+
+  const keep = (points) => {
+    const ids = new Set(points.map((p) => p.id));
+    return Object.fromEntries(Object.entries(route.bends ?? {}).filter(([id]) => ids.has(id)));
+  };
+  const first = pruneBends({ ...route, points: firstPts, bends: keep(firstPts), markers: firstMarkers });
+  const context = page ?? { routes: [route] };
+  const second = pruneBends(createRoute({
+    id: id ?? createId('r'), name: nextName(context), color: nextColor(context), scaleId: route.scaleId,
+    points: secondPts, bends: keep(secondPts), markers: secondMarkers,
+  }));
+  const before = elbows(route);
+  const a = elbows(first);
+  const b = elbows(second);
+  const lost = { count90: before.count90 - a.count90 - b.count90, count45: before.count45 - a.count45 - b.count45 };
+  return { first, second, atCorner, lost };
+}
+
+/** The same route walked the other way: markers are re-expressed on the segment that now starts at their other end. */
+export function reverseRoute(route) {
+  const pts = route.points;
+  const markers = route.markers.flatMap((m) => {
+    const k = indexOfPoint(route, m.pointId);
+    return k < 0 || k >= pts.length - 1 ? [] : [{ ...m, pointId: pts[k + 1].id, t: 1 - m.t }];
+  });
+  return { ...route, points: [...pts].reverse(), markers };
+}
+
+/** The four ways to join two routes end to end, nearest first. @returns {{ aEnd: 'start'|'end', bEnd: 'start'|'end', gap: number }[]} */
+export function endPairs(a, b) {
+  const at = (route, end) => (end === 'start' ? route.points[0] : route.points.at(-1));
+  const pairs = [];
+  for (const aEnd of ['start', 'end']) for (const bEnd of ['start', 'end']) pairs.push({ aEnd, bEnd, gap: distance(at(a, aEnd), at(b, bEnd)) });
+  return pairs.sort((x, y) => x.gap - y.gap);
+}
+
+/**
+ * Which ends to join. If any pair of ends touches, that pair is used (the one nearest the pointer when two touch), so a
+ * click can never lay a piece back over a route it already touches. Otherwise the nearest pair, unless the pointer is near
+ * an end of either route: that end is then joined to the nearest end of the other route. The zone around an end is
+ * `radiusPt` but never more than a third of that route's length, so on a short piece it cannot swallow the whole route.
+ * @param {Route} a @param {Route} b @param {Pt|null} pointer @param {number} radiusPt
+ */
+export function chooseEnds(a, b, pointer, radiusPt) {
+  const pairs = endPairs(a, b);
+  const at = (route, end) => (end === 'start' ? route.points[0] : route.points.at(-1));
+  const touching = pairs.filter((p) => p.gap <= JOIN_TOUCH_PT);
+  if (touching.length) {
+    if (!pointer || touching.length === 1) return touching[0];
+    const near = (p) => distance(pointer, at(a, p.aEnd)) + distance(pointer, at(b, p.bEnd));
+    return touching.reduce((best, p) => (near(p) < near(best) ? p : best));
+  }
+  if (!pointer) return pairs[0];
+  let wanted = null;
+  for (const [route, side] of [[a, 'a'], [b, 'b']]) {
+    const zone = Math.min(radiusPt, polylineLength(route.points) / 3);
+    for (const end of ['start', 'end']) {
+      const d = distance(pointer, at(route, end));
+      if (d <= zone && (!wanted || d < wanted.d)) wanted = { d, side, end };
+    }
+  }
+  return wanted ? pairs.find((p) => p[wanted.side === 'a' ? 'aEnd' : 'bEnd'] === wanted.end) : pairs[0];
+}
+
+/**
+ * True when an end of one route sits on the middle of the other (a branch), not on an end of it. Such routes cannot be one
+ * continuous line.
+ * @param {Route} a @param {Route} b @param {number} tolPt
+ */
+export function meetInMiddle(a, b, tolPt) {
+  const onMiddle = (from, to) => [to.points[0], to.points.at(-1)].some((end) => {
+    const near = projectOnPolyline(end, from.points);
+    return near && near.distance <= tolPt && distance(end, from.points[0]) > tolPt && distance(end, from.points.at(-1)) > tolPt;
+  });
+  return onMiddle(a, b) || onMiddle(b, a);
+}
+
+/**
+ * Joins `b` to `a` end to end, reversing either when that is what it takes. `aEnd` and `bEnd` say which end of each is
+ * joined. Ends within JOIN_TOUCH_PT become one corner. Further apart, `join: 'straight'` adds a straight piece between them
+ * (its length is `added`, in points; `closedBy` is the change in length from closing up ends that were a hair apart) and `join: 'touch'` refuses with a RangeError, so a gap is never bridged by accident.
+ * The result keeps a's id, name, colour and scale; the routes must use the same scale. The corrections of both routes stay
+ * with their corners.
+ * @param {Route} a @param {Route} b
+ * @param {{ aEnd?: 'start'|'end', bEnd?: 'start'|'end', join?: 'touch'|'straight' }} [options]
+ * @returns {{ route: Route, added: number }}
+ */
+export function mergeRoutes(a, b, { aEnd = 'end', bEnd = 'start', join = 'touch' } = {}) {
+  if (a.id === b.id) throw new RangeError('A route cannot be joined to itself');
+  if (a.scaleId !== b.scaleId) throw new RangeError('The routes use different scales');
+  const left = aEnd === 'end' ? a : reverseRoute(a);
+  const right = bEnd === 'start' ? b : reverseRoute(b);
+  const tail = left.points.at(-1);
+  const head = right.points[0];
+  const gap = distance(tail, head);
+  const touching = gap <= JOIN_TOUCH_PT;
+  if (!touching && join !== 'straight') throw new RangeError('The ends are apart; join with a straight piece to bridge them');
+  const points = touching ? [...left.points, ...right.points.slice(1)] : [...left.points, ...right.points];
+  const markers = [...left.markers, ...right.markers.map((m) => (touching && m.pointId === head.id ? { ...m, pointId: tail.id } : m))];
+  const route = pruneBends({ ...left, points, bends: { ...right.bends, ...left.bends }, markers });
+  // Closing up a small gap moves the join a little, which can change the length: `closedBy` is that change (signed, in points).
+  const closedBy = touching ? polylineLength(points) - polylineLength(a.points) - polylineLength(b.points) : 0;
+  return { route, added: touching ? 0 : gap, closedBy: Math.abs(closedBy) < 1e-9 ? 0 : closedBy };
+}
+
+/**
+ * Whether `b` can be joined to `a`, and at which ends, for the merge preview and click. Never guesses: a refusal has a plain
+ * reason. `pointer` (page point) chooses the ends as in `chooseEnds`; `tolPt` is how close an end counts as touching a route.
+ * @param {{ scales: { id: string, name: string }[] }} page @param {Route} a @param {Route} b
+ * @param {{ pointer?: Pt|null, radiusPt: number, tolPt: number }} options
+ * @returns {{ ok: true, aEnd: 'start'|'end', bEnd: 'start'|'end', gap: number, touching: boolean } | { ok: false, reason: string, short: string }}
+ */
+export function planMerge(page, a, b, { pointer = null, radiusPt, tolPt }) {
+  if (a.scaleId !== b.scaleId) {
+    const nameOf = (r) => page.scales.find((s) => s.id === r.scaleId)?.name ?? null;
+    const [na, nb] = [nameOf(a), nameOf(b)];
+    const reason = na && nb
+      ? `${a.name} uses ${na} and ${b.name} uses ${nb}, so they can\u2019t be joined into one length. Give both the same scale first.`
+      : `${na ? b.name : a.name} has no scale and ${na ? a.name : b.name} does, so they can\u2019t be joined into one length. Give both the same scale first.`;
+    return { ok: false, reason, short: 'Different scales: can’t join' };
+  }
+  const { aEnd, bEnd, gap } = chooseEnds(a, b, pointer, radiusPt);
+  const touching = gap <= JOIN_TOUCH_PT;
+  if (!touching && meetInMiddle(a, b, tolPt)) {
+    return {
+      ok: false, short: 'Meet in the middle: can’t join',
+      reason: 'These meet in the middle, so they can’t be one continuous line. The totals already add them together.',
+    };
+  }
+  return { ok: true, aEnd, bEnd, gap, touching };
 }

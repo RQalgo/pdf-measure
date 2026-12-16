@@ -410,3 +410,18 @@ test('markSaved(written) marks only what was written: later edits stay unsaved',
   store.markSaved();
   assert.equal(store.dirty, false);
 });
+
+test('every committed change has an id, and the latest one is findable', async () => {
+  const { createStore } = await import('../../js/core/store.js');
+  const { createDoc } = await import('../../js/core/model.js');
+  const store = createStore();
+  const doc = createDoc({ name: 'a.pdf', byteLength: 1, fingerprint: 'f', pageSizes: [{ width: 100, height: 100 }] });
+  store.addDocument(doc);
+  assert.equal(store.latestStepId(doc.id), null);
+  store.commit(doc.id, 'one', (d) => { d.pages[0].width = 101; });
+  const one = store.latestStepId(doc.id);
+  store.commit(doc.id, 'one', (d) => { d.pages[0].width = 102; });
+  assert.notEqual(store.latestStepId(doc.id), one, 'two changes with the same label are told apart');
+  store.undo();
+  assert.equal(store.latestStepId(doc.id), one);
+});

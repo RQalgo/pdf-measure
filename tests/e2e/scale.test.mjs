@@ -52,7 +52,7 @@ async function pick(d, { shift = false, endOffset = null } = {}) {
   await dialog().waitFor();
 }
 async function typeLength(text) {
-  await dialog().locator('input').fill(text);
+  await dialog().locator('input[type=text]').fill(text);
 }
 const resultText = () => dialog().locator('.scale-result').innerText();
 /** Waits until no dialog is open and what it decided has been committed. */
@@ -106,7 +106,7 @@ describe('scale from a known dimension', () => {
       await dialog().waitFor();
       await typeLength(String(d.realMm));
       assert.match(await resultText(), /^This gives 1:\d+(\.\d)?\./);
-      await choose(/^(Set scale|Use .* as measured)/);
+      await choose(/^Set scale$/);
 
       const s = await scales();
       assert.equal(s.length, 1);
@@ -127,7 +127,7 @@ describe('scale from a known dimension', () => {
     const d = dim('a1-landscape-1-100', 'three-bays');
     await pick(d, { shift: true, endOffset: { x: 0, y: 9 } });
     await typeLength(String(d.realMm));
-    await choose(/^(Set scale|Use .* as measured)/);
+    await choose(/^Set scale$/);
     const [s] = await scales();
     assert.ok(Math.abs(s.ref.b.y - s.ref.a.y) < 1e-6, 'the reference is exactly horizontal');
   });
@@ -138,11 +138,46 @@ describe('scale from a known dimension', () => {
     await pick(d);
     await typeLength(String(d.realMm * 0.998));
     assert.match(await resultText(), /^This gives 1:99\.[6-9]\. Closest standard scale 1:100\./);
+    const radios = dialog().locator('.scale-option');
+    assert.equal(await radios.count(), 2);
+    assert.equal(await radios.nth(0).innerText(), 'Standard 1:100');
+    assert.match(await radios.nth(1).innerText(), /^Exactly as measured 1:99\.[6-9]$/);
+    assert.ok(await radios.nth(1).locator('input').isChecked(), 'what was measured is picked at first');
     // Enter takes what was measured, not the suggestion.
-    await dialog().locator('input').press('Enter');
+    await dialog().locator('input[type=text]').press('Enter');
     await closed();
     const [exact] = await scales();
     assert.ok(Math.abs(exact.n - 100) > 0.05 && Math.abs(exact.n - 100) < 0.5, `N stays as measured (${exact.n})`);
+  });
+
+  test('Enter takes the value that is picked, and the pick survives more typing', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    const d = dim('a1-landscape-1-100', 'three-bays');
+    await pick(d);
+    await typeLength(String(d.realMm * 0.998));
+    await dialog().getByLabel(/^Standard 1:100$/).check();
+    await typeLength(String(d.realMm * 0.997));
+    assert.ok(await dialog().getByLabel(/^Standard 1:100$/).isChecked(), 'the pick stays while the number changes');
+    await dialog().locator('input[type=text]').press('Enter');
+    await closed();
+    assert.equal((await scales())[0].n, 100);
+  });
+
+  test('"Standard" is picked for one value only: when the suggestion changes to another standard, it goes back to what was measured', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    const d = dim('a1-landscape-1-100', 'three-bays');
+    await pick(d);
+    await typeLength(String(d.realMm * 0.998));
+    await dialog().getByLabel(/^Standard 1:100$/).check();
+    await typeLength(String(d.realMm * 1.248));
+    const radios = dialog().locator('.scale-option');
+    assert.match(await radios.nth(0).innerText(), /^Standard 1:125$/);
+    assert.equal(await radios.nth(0).locator('input').isChecked(), false, 'only 1:100 was chosen, not 1:125');
+    assert.equal(await radios.nth(1).locator('input').isChecked(), true);
+    await dialog().locator('input[type=text]').press('Enter');
+    await closed();
+    const [s] = await scales();
+    assert.notEqual(s.n, 125);
   });
 
   test('one click uses the standard value instead, and the reference is kept', async () => {
@@ -150,7 +185,8 @@ describe('scale from a known dimension', () => {
     const d = dim('a1-landscape-1-100', 'three-bays');
     await pick(d);
     await typeLength(String(d.realMm * 0.998));
-    await choose(/Use standard 1:100/);
+    await dialog().getByLabel(/^Standard 1:100$/).check();
+    await choose(/^Set scale$/);
     const [s] = await scales();
     assert.equal(s.n, 100);
     assert.equal(s.method, 'reference');
@@ -199,7 +235,7 @@ describe('scale from a known dimension', () => {
     const d = dim('a1-landscape-1-100', 'three-bays');
     await pick(d);
     await typeLength(String(d.realMm));
-    await choose(/^(Set scale|Use .* as measured)/);
+    await choose(/^Set scale$/);
     await ev(() => window.__app.overlay.flush());
     const line = t.page.locator('[data-layer=scale-ref] g[data-scale-id]');
     assert.equal(await line.count(), 1);
@@ -332,7 +368,7 @@ describe('several scales on one page', () => {
     await dialog().waitFor();
     assert.match(await dialog().locator('.dialog-message').innerText(), /another scale on the page, or a corrected value/);
     await typeLength(String(d.realMm));
-    await choose(/^Add 1:7[45](\.\d)? as another scale/);
+    await choose('Add as another scale');
 
     const s = await scales();
     assert.equal(s.length, 2);
@@ -920,12 +956,12 @@ describe('measuring again to correct a scale', () => {
     await pick(d);
     await typeLength(String(d.realMm));
     const labels = await dialog().locator('.dialog-actions button').allInnerTexts();
-    assert.match(labels[1], /^Add 1:(99\.\d|100|100\.\d) as another scale$/);
-    assert.match(labels[2], /^Replace Scale 1 with 1:(99\.\d|100|100\.\d) \(updates 1 route\)$/);
+    assert.equal(labels[1], 'Add as another scale');
+    assert.equal(labels[2], 'Replace Scale 1 (updates 1 route)');
     assert.equal(await dialog().locator('.btn-primary').count(), 0);
     await dialog().locator('input').press('Enter');
     assert.equal(await dialog().count(), 1);
-    await choose(/^Replace Scale 1/);
+    await choose(/^Replace Scale 1 \(updates 1 route\)$/);
     const s = await scales();
     assert.equal(s.length, 1);
     within(s[0].n, 100, 0.5, 'the corrected scale');
@@ -1012,7 +1048,8 @@ describe('notes follow the value they describe', () => {
     const d = dim('a1-landscape-1-100', 'three-bays');
     await pick(d);
     await typeLength(String(d.realMm * 0.998));
-    await choose(/Use standard 1:100/);
+    await dialog().getByLabel(/^Standard 1:100$/).check();
+    await choose(/^Set scale$/);
     assert.equal(await panel().locator('.sc-carried').count(), 1);
     await panel().getByRole('button', { name: 'Edit Scale 1' }).click();
     await t.page.locator('dialog[open] input[name=n]').fill('125');

@@ -93,3 +93,63 @@ test('page totals add scaled routes and flag the unscaled ones', () => {
   assert.equal(pageTotals({ ...p, routes: [p.routes[2]] }).metres, null, 'nothing has a scale');
   assert.ok(pageTotals({ ...p, routes: [p.routes[0]] }).metres > 0);
 });
+
+import { projectTotals } from '../../js/core/totals.js';
+import { totalCountsText, totalLine, unscaledNote } from '../../js/core/totals-text.js';
+
+const routeOf = (id, scaleId, coords, markers = []) => ({ id, scaleId, bends: {}, points: pts(coords, `${id}p`), markers });
+const NINETY = [[0, 0], [100, 0], [100, 100]];
+const doc = (id, pages) => ({ id, name: `${id}.pdf`, pageCount: Object.keys(pages).length, pages });
+
+test('project totals add every page of every file at full precision and count pages with routes', () => {
+  const p1 = { ...page(), routes: [routeOf('a', 's1', NINETY, [{ id: 'm1', kind: 'tee', pointId: 'ap0', t: 0.5 }]), routeOf('b', 's2', [[0, 0], [100, 0]])] };
+  const p2 = { ...page(), routes: [routeOf('c', 's1', [[0, 0], [10, 0], [10, 10], [20, 10]], [{ id: 'm2', kind: 'valve', pointId: 'cp0', t: 0.5 }])] };
+  const empty = page();
+  const all = projectTotals({ documents: [doc('d1', { 0: p1, 1: empty }), doc('d2', { 0: p2 })] });
+  const parts = [p1, p2].map((x) => pageTotals(x));
+  assert.equal(all.routes, 3);
+  assert.equal(all.pages, 2);
+  near(all.metres, parts[0].metres + parts[1].metres, 1e-12);
+  near(all.paperMm, parts[0].paperMm + parts[1].paperMm, 1e-12);
+  assert.equal(all.count90, 1 + 2);
+  assert.equal(all.tees, 1);
+  assert.equal(all.valves, 1);
+  assert.equal(all.unscaledRoutes, 0);
+});
+
+test('totals are summed before they are rounded', () => {
+  // Three lengths of 0.004 m: each rounds to 0.00, together they are 0.01 m.
+  const mm = (0.004 * 1000) / 100; // paper mm at 1:100
+  const ptLen = (mm * 72) / 25.4;
+  const r = (id) => routeOf(id, 's1', [[0, 0], [ptLen, 0]]);
+  const p = { ...page(), routes: [r('a'), r('b'), r('c')] };
+  near(pageTotals(p).metres, 0.012, 1e-9);
+  assert.equal(totalLine('Total', pageTotals(p)), 'Total: 3 routes, 0.01 m');
+});
+
+test('a route with no scale stays out of the metres but its fittings and paper length are counted, and the note says so', () => {
+  const p = { ...page(), routes: [routeOf('a', 's1', [[0, 0], [100, 0]]), routeOf('u', null, NINETY, [{ id: 'm1', kind: 'tee', pointId: 'up0', t: 0.5 }])] };
+  const t = projectTotals({ documents: [doc('d1', { 0: p })] });
+  assert.equal(t.unscaledRoutes, 1);
+  assert.equal(t.count90, 1);
+  assert.equal(t.tees, 1);
+  near(t.metres, pageTotals(p).metres);
+  assert.match(unscaledNote(t), /^1 route has no scale and is not in the length \(its fittings are counted\)$/);
+  assert.match(unscaledNote({ unscaledRoutes: 3 }), /^3 routes have no scale and are not in the length \(their fittings are counted\)$/);
+  assert.equal(unscaledNote({ unscaledRoutes: 0 }), null);
+});
+
+test('with no scale anywhere there are no metres, and the line says it is paper', () => {
+  const p = { ...page(), scales: [], routes: [routeOf('u', null, [[0, 0], [72, 0]])] };
+  const t = projectTotals({ documents: [doc('d1', { 0: p })] });
+  assert.equal(t.metres, null);
+  assert.equal(totalLine('Total, this page', t), 'Total, this page: 1 route, 25.4 mm on paper, no scale');
+});
+
+test('an empty project has no routes and the counts text keeps zeros', () => {
+  const t = projectTotals({ documents: [] });
+  assert.equal(t.routes, 0);
+  assert.equal(t.metres, null);
+  assert.equal(totalCountsText(t), '0 × 90° elbows, 0 × 45° elbows, 0 tees, 0 valves');
+  assert.equal(totalCountsText({ count90: 1, count45: 1, tees: 1, valves: 1 }), '1 × 90° elbow, 1 × 45° elbow, 1 tee, 1 valve');
+});
