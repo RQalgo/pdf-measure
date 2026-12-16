@@ -41,7 +41,7 @@ export function createScalePanel({ container, store, actions, carry, sections, r
 
   // ---------------------------------------------------------------- ways to set a scale
 
-  function ratioForm(page, { value, label }) {
+  function ratioForm({ value, label }) {
     const form = createRatioForm({
       value,
       onInput: (text) => { draft.ratio = text; },
@@ -62,7 +62,7 @@ export function createScalePanel({ container, store, actions, carry, sections, r
     const wrap = h('div', 'sc-ways');
     wrap.append(
       textButton('btn btn-primary sc-measure', 'Measure a dimension', () => actions.startPick('set')),
-      ratioForm(page, { value: draft.ratio, label: 'Set' }),
+      ratioForm({ value: draft.ratio, label: 'Set' }),
       sheetNote(page),
     );
     return wrap;
@@ -89,6 +89,13 @@ export function createScalePanel({ container, store, actions, carry, sections, r
     return item;
   }
 
+  /** The heading of a fold. What is open is remembered on the click itself, so a redraw in between cannot close it. */
+  function foldHeading(label, flip) {
+    const summary = h('summary', '', label);
+    summary.addEventListener('click', flip);
+    return summary;
+  }
+
   function suggestionsBlock() {
     const { here, others } = carry.suggestions();
     if (!here.length && !others.length) return null;
@@ -97,16 +104,14 @@ export function createScalePanel({ container, store, actions, carry, sections, r
     if (here.length > MAX_LINES) {
       const more = h('details', 'sc-fold');
       more.open = draft.more;
-      more.addEventListener('toggle', () => { draft.more = more.open; });
-      more.append(h('summary', '', 'More'));
+      more.append(foldHeading('More', () => { draft.more = !draft.more; }));
       here.slice(MAX_LINES).forEach((s) => more.appendChild(line(s, `here|${s.n}`)));
       wrap.appendChild(more);
     }
     if (others.length) {
       const files = h('details', 'sc-fold sc-files');
       files.open = draft.files;
-      files.addEventListener('toggle', () => { draft.files = files.open; });
-      files.append(h('summary', '', 'From other files'));
+      files.append(foldHeading('From other files', () => { draft.files = !draft.files; }));
       for (const file of others) {
         const group = h('div', 'sc-file');
         const name = h('p', 'sc-small sc-file-name', file.docName);
@@ -125,7 +130,7 @@ export function createScalePanel({ container, store, actions, carry, sections, r
   function scaleBlock(page, scale) {
     const wrap = h('div', 'sc-set-block');
     if (draft.editing) {
-      const form = ratioForm(page, { value: draft.ratio || nFieldText(scale.n), label: 'Set' });
+      const form = ratioForm({ value: draft.ratio || nFieldText(scale.n), label: 'Set' });
       const cancel = textButton('btn sc-cancel', 'Cancel', () => {
         draft.editing = false;
         draft.ratio = '';

@@ -40,7 +40,7 @@
 /* ---------------------------------------------------------------- panel: scales other pages could lend */
 .sc-suggestions { margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
 .sc-sug { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 8px; min-height: 28px; }
-.sc-use { flex: none; height: 26px; padding: 0 9px; }
+.sc-use { flex: none; height: 26px; min-width: 82px; padding: 0 9px; }
 .sc-use-confirm { color: var(--accent-text); background: var(--accent); border-color: var(--accent); }
 .sc-differs { color: var(--warn); }
 .sc-fold { margin-top: 2px; }
@@ -52,8 +52,8 @@
 .route-scale-btn.has-own { color: var(--accent); }
 .route-scale-chip {
   flex: none;
-  padding: 0 6px;
-  font-size: 11.5px;
+  padding: 0 5px;
+  font-size: 11px;
   font-weight: 600;
   line-height: 18px;
   color: var(--accent);
