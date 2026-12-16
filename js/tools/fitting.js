@@ -12,6 +12,7 @@ import { addMarker, elbowState, nextElbowChoice, placementAt, removeMarker, setE
 import { markerPosition } from '../core/route-edit.js';
 import { drawMarkerSymbol, elbowTagSpots, fittingsShown, labelBoxes } from '../view/fittings-layer.js';
 import { svg } from '../view/overlay.js';
+import { FITTING_KEYS } from '../ui/shortcuts.js';
 import { toastWithUndo } from '../ui/undo-toast.js';
 import { commitRoute } from './route-commit.js';
 
@@ -23,7 +24,7 @@ const TAG_YIELD_PX = 3; // a pipe or fitting this close to the pointer wins over
 const DOUBLE_CLICK_MS = 500; // a second press this soon, at the same place, is the other half of a double-click
 const DOUBLE_CLICK_PX = 4;
 
-const KINDS = { tee: { name: 'tee', label: 'Tee', key: '1' }, valve: { name: 'valve', label: 'Valve', key: '2' } };
+const KINDS = { tee: { name: 'tee', label: 'Tee', key: FITTING_KEYS.tee }, valve: { name: 'valve', label: 'Valve', key: FITTING_KEYS.valve } };
 const ELBOW_NAMES = { auto: 'Automatic', 90: '90°', 45: '45°', none: 'not an elbow' };
 
 const hintFor = (kind) => `Click a route to place a ${kind}. Click a fitting to remove it. 1 Tee, 2 Valve. Esc leaves the tool.`;

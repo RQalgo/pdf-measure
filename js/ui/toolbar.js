@@ -2,14 +2,15 @@
 // registered with the tool manager, so later tasks only call `tools.register(...)`.
 
 import { icon } from './icons.js';
+import { TOOL_KEYS } from './shortcuts.js';
 
 export const TOOL_DEFS = [
-  { id: 'select', label: 'Select and edit', key: 'v', icon: 'select' },
-  { id: 'scale', label: 'Set scale', key: 's', icon: 'scale' },
-  { id: 'trace', label: 'Trace route', key: 't', icon: 'trace' },
-  { id: 'measure', label: 'Quick measure', key: 'm', icon: 'measure' },
-  { id: 'fitting', label: 'Place fitting', key: 'f', icon: 'fitting' },
-];
+  { id: 'select', label: 'Select and edit', icon: 'select' },
+  { id: 'scale', label: 'Set scale', icon: 'scale' },
+  { id: 'trace', label: 'Trace route', icon: 'trace' },
+  { id: 'measure', label: 'Quick measure', icon: 'measure' },
+  { id: 'fitting', label: 'Place fitting', icon: 'fitting' },
+].map((def) => ({ ...def, key: TOOL_KEYS[def.id] }));
 
 /**
  * @param {{ container: HTMLElement, tools: ReturnType<typeof import('../tools/manager.js').createToolManager> }} deps

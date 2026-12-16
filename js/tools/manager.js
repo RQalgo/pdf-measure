@@ -94,6 +94,9 @@ export function createToolManager({ viewport, snap }) {
       shortcuts.set(combo.toLowerCase(), fn);
     },
 
+    /** The names of all registered keyboard shortcuts (so the help can be checked against them). */
+    shortcutCombos: () => [...shortcuts.keys()],
+
     pointerDown: route('pointerDown'),
     pointerMove: route('pointerMove'),
     pointerUp: route('pointerUp'),
