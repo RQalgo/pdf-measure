@@ -163,6 +163,23 @@ describe('scale from a known dimension', () => {
     assert.equal((await scales())[0].n, 100);
   });
 
+  test('"Standard" is picked for one value only: when the suggestion changes to another standard, it goes back to what was measured', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    const d = dim('a1-landscape-1-100', 'three-bays');
+    await pick(d);
+    await typeLength(String(d.realMm * 0.998));
+    await dialog().getByLabel(/^Standard 1:100$/).check();
+    await typeLength(String(d.realMm * 1.248));
+    const radios = dialog().locator('.scale-option');
+    assert.match(await radios.nth(0).innerText(), /^Standard 1:125$/);
+    assert.equal(await radios.nth(0).locator('input').isChecked(), false, 'only 1:100 was chosen, not 1:125');
+    assert.equal(await radios.nth(1).locator('input').isChecked(), true);
+    await dialog().locator('input[type=text]').press('Enter');
+    await closed();
+    const [s] = await scales();
+    assert.notEqual(s.n, 125);
+  });
+
   test('one click uses the standard value instead, and the reference is kept', async () => {
     await openFixtures(t, 'a1-landscape-1-100');
     const d = dim('a1-landscape-1-100', 'three-bays');

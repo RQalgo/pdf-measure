@@ -479,3 +479,49 @@ describe('planMerge', () => {
     assert.equal(planMerge(page, A, B([[100, 0], [100, 80]]), options).ok, true);
   });
 });
+
+describe('review fixes', () => {
+  const mk = (id, pts, prefix) => ({ ...route(pts, { id, scaleId: 's1' }), points: pts.map(([x, y], i) => ({ id: `${prefix}${i}`, x, y })) });
+
+  test('a pair of ends that touches is used whatever the pointer is near, so a short piece is never laid back over its neighbour', () => {
+    const A = mk('A', [[0, 0], [400, 0], [400, 100]], 'a');
+    const B = mk('B', [[400, 100], [520, 100]], 'b'); // 120 long; its far end is 120 away
+    // The pointer is right at B's far end, inside any pick zone, but A's end and B's start touch.
+    const pick = chooseEnds(A, B, { x: 520, y: 100 }, 40);
+    assert.deepEqual([pick.aEnd, pick.bEnd, pick.gap], ['end', 'start', 0]);
+  });
+
+  test('when two pairs touch (a closed loop) the pair nearest the pointer wins', () => {
+    const A = mk('A', [[0, 0], [100, 0], [100, 100]], 'a');
+    const B = mk('B', [[100, 100], [0, 100], [0, 0]], 'b');
+    assert.deepEqual([chooseEnds(A, B, { x: 100, y: 100 }, 20).aEnd, chooseEnds(A, B, { x: 100, y: 100 }, 20).bEnd], ['end', 'start']);
+    assert.deepEqual([chooseEnds(A, B, { x: 0, y: 0 }, 20).aEnd, chooseEnds(A, B, { x: 0, y: 0 }, 20).bEnd], ['start', 'end']);
+  });
+
+  test('with nothing touching, the pick zone around an end is at most a third of that route', () => {
+    const A = mk('A', [[0, 0], [500, 0]], 'a');
+    const B = mk('B', [[560, 0], [590, 0]], 'b'); // 30 long: its zone is 10, not 40
+    // 25 from B's far end, which is outside its zone, so the nearest pair (A end, B start) is kept.
+    const pick = chooseEnds(A, B, { x: 565, y: 0 }, 40);
+    assert.deepEqual([pick.aEnd, pick.bEnd], ['end', 'start']);
+    const near = chooseEnds(A, B, { x: 588, y: 0 }, 40);
+    assert.deepEqual([near.aEnd, near.bEnd], ['end', 'end'], 'inside the zone the end that was pointed at is chosen');
+  });
+
+  test('closing ends a hair apart reports the change in length', () => {
+    const A = mk('A', [[0, 0], [100, 0]], 'a');
+    const B = mk('B', [[100.3, 0.2], [100.3, 60]], 'b');
+    const out = mergeRoutes(A, B);
+    near(out.closedBy, polylineLength(out.route.points) - polylineLength(A.points) - polylineLength(B.points), 1e-12);
+    assert.ok(Math.abs(out.closedBy) > 0.1);
+    assert.equal(mergeRoutes(A, mk('B2', [[100, 0], [100, 60]], 'c')).closedBy, 0);
+  });
+
+  test('a branch is judged by touching within the tolerance given, so pipes 12 pt apart are only a gap', () => {
+    const A = mk('A', [[0, 0], [300, 0]], 'a');
+    const B = mk('B', [[100, 12], [100, 80]], 'b');
+    assert.equal(meetInMiddle(A, B, 1), false);
+    assert.equal(planMerge({ scales: [] }, A, B, { radiusPt: 10, tolPt: 1 }).ok, true);
+    assert.equal(meetInMiddle(A, mk('C', [[100, 0.8], [100, 80]], 'c'), 1), true);
+  });
+});

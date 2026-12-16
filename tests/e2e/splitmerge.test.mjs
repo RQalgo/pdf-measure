@@ -53,6 +53,8 @@ const splitLabel = () => ev(() => {
   window.__app.overlay.flush();
   return [...document.querySelectorAll('[data-layer=split] .label text')].map((n) => n.textContent).join(' | ');
 });
+/** Only the first line of a label: the second says what happens to the elbows. */
+const first = async (read) => (await read()).split(' | ')[0];
 const squash = (text) => text.replace(/\n+/g, '\n');
 const panel = (scope) => t.page.locator(`#panel-totals [data-scope=${scope}]`);
 
@@ -126,7 +128,7 @@ describe('splitting', () => {
     await press('x');
     const near6 = await at({ x: 500, y: 200 });
     await t.page.mouse.move(near6.x + 5, near6.y - 4);
-    assert.equal(await splitLabel(), 'Split at this corner');
+    assert.equal(await first(splitLabel), 'Split at this corner');
     await move({ x: 202, y: 200 });
     assert.equal(await splitLabel(), 'End of route: nothing to split');
     await click({ x: 202, y: 200 });
@@ -176,7 +178,7 @@ describe('merging', () => {
         assert.equal(await tool(), 'merge');
         const jp = bEnd === 'start' ? { x: 650, y: 350 } : { x: 650, y: 350 };
         await move(jp);
-        assert.match(await mergeLabel(), /^Join Route 2 to Route 1$/, 'ends touch, so no added length');
+        assert.match(await mergeLabel(), /^Join Route 2 to Route 1( \| |$)/, 'ends touch, so no added length');
         await click(jp);
         const rs = await routes();
         assert.equal(rs.length, 1);
@@ -188,7 +190,7 @@ describe('merging', () => {
         assert.deepEqual(await sel(), { type: 'route', id: idA });
         assert.equal(await tool(), 'select');
         assert.equal(await undoLabel(), 'Merge routes');
-        assert.match((await toasts()).join(' '), /^Joined Route 2 to Route 1\.Undo$/);
+        assert.match((await toasts()).join(' '), /^Joined Route 2 to Route 1\.( .*)?Undo$/);
         // Every fitting is still where it was drawn.
         const spots = await ev(async () => {
           const { markerPosition } = await import('./js/core/route-edit.js');
@@ -218,7 +220,7 @@ describe('merging', () => {
     assert.equal(await tool(), 'merge');
     await move({ x: 870, y: 400 });
     const metres = (120 * 25.4 / 72 * 100) / 1000;
-    assert.equal(await mergeLabel(), `Join adds ${metres.toFixed(2)} m`);
+    assert.equal(await first(mergeLabel), `Join adds ${metres.toFixed(2)} m`);
     assert.equal(await t.page.locator('[data-layer=merge] path[stroke-dasharray]').count(), 1, 'the straight piece is drawn dashed');
     assert.equal((await routes()).length, 2, 'hovering changes nothing');
     await click({ x: 870, y: 400 });
@@ -226,7 +228,7 @@ describe('merging', () => {
     assert.equal(rs.length, 1);
     near(len(mapped(rs[0])), len(a) + len(b) + 120, 1e-6);
     assert.equal(rs[0].points.length, 6);
-    assert.match((await toasts()).join(' '), new RegExp(`The join adds ${metres.toFixed(2)} m\\.Undo$`));
+    assert.match((await toasts()).join(' '), new RegExp(`The join adds ${metres.toFixed(2)} m\\.( .*)?Undo$`));
     await t.page.locator('.toast-action').click();
     assert.deepEqual((await routes()).map((r) => r.points.length), [3, 3]);
   });
@@ -241,12 +243,12 @@ describe('merging', () => {
     await select({ x: 400, y: 300 });
     await press('j');
     await move({ x: 740, y: 450 }); // on the far part of route 2, near its far end
-    const far = await mergeLabel();
+    const far = await first(mergeLabel);
     assert.equal((await ev(() => window.__app.tools.active.id)), 'merge');
     const gapFar = Math.hypot(760 - 600, 450 - 300) * 25.4 / 72 * 100 / 1000;
     assert.equal(far, `Join adds ${gapFar.toFixed(2)} m`, 'pointing at the far end picks it');
     await move({ x: 640, y: 380 }); // in the middle of the route: the nearest pair
-    assert.equal(await mergeLabel(), `Join adds ${(40 * 25.4 / 72 * 100 / 1000).toFixed(2)} m`);
+    assert.equal(await first(mergeLabel), `Join adds ${(40 * 25.4 / 72 * 100 / 1000).toFixed(2)} m`);
     await press('Escape');
     assert.equal(await tool(), 'select');
     assert.equal((await routes()).length, 2);
@@ -321,7 +323,7 @@ describe('merging', () => {
     assert.equal((await routes()).length, 2);
     await press('j');
     await move({ x: 650, y: 400 });
-    assert.match(await mergeLabel(), /^Join Route 2 to Route 1$/);
+    assert.match(await mergeLabel(), /^Join Route 2 to Route 1/);
     await click({ x: 650, y: 400 });
     const [back] = await routes();
     assert.equal((await routes()).length, 1);
@@ -517,4 +519,143 @@ describe('the panel at 1280 x 720 and 1600 x 950', () => {
       assert.equal(layout.horizontal, false);
     });
   }
+});
+
+describe('review fixes', () => {
+  const clickToastUndo = () => t.page.locator('.toast-action').click();
+  const total = async () => (await lengths()).reduce((a, b) => a + b, 0);
+
+  test('merging a short piece back onto the route it was cut from does not lay it over itself', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await setScale(100);
+    const pts = [{ x: 200, y: 900 }, { x: 600, y: 900 }, { x: 600, y: 1000 }, { x: 720, y: 1000 }];
+    await viewModes.fit();
+    const id = await addRoute(pts, { prefix: 'q' });
+    const whole = await total();
+    await ev(({ id }) => { window.__app.store.setSelection({ type: 'route', id }); window.__app.routeOps.split(id, 'q2'); }, { id });
+    await press('j');
+    await click({ x: 670, y: 1000 }); // inside the far end's pick zone at this zoom, but the touching ends win
+    assert.equal((await routes()).length, 1);
+    near(await total(), whole, 1e-6);
+  });
+
+  test('Undo on a split toast does nothing once something else has happened, and the toast closes', async () => {
+    await setup();
+    await rightClick({ x: 350, y: 200 });
+    await t.page.locator('.menu-action[data-action=split]').click();
+    await ev(() => {
+      const { store } = window.__app;
+      store.commit(store.activeDocId, 'Delete route', (d) => { d.pages[0].routes.pop(); });
+    });
+    assert.equal(await t.page.locator('.toast-action').count(), 0, 'the stale toast has closed');
+    assert.equal((await routes()).length, 1, 'nothing was undone');
+  });
+
+  test('the same guard is on the fitting removal toast and while a route is being traced', async () => {
+    await setup(P, { markers: [{ id: 'k1', kind: 'tee', pointId: 'q0', t: 0.5 }] });
+    await press('f');
+    await press('1');
+    await click({ x: 350, y: 200 }); // removes the tee
+    assert.match((await toasts()).join(' '), /removed/);
+    await ev(() => {
+      const { store } = window.__app;
+      store.commit(store.activeDocId, 'Edit', (d) => { d.pages[0].routes[0].name = 'Changed'; });
+    });
+    assert.equal(await t.page.locator('.toast-action').count(), 0);
+    assert.equal((await routes())[0].markers.length, 0);
+  });
+
+  test('a split on a swept bend names the new counts and never a negative number', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await setScale(100);
+    const pts = [{ x: 400, y: 400 }, { x: 450, y: 400 }, { x: 452, y: 401 }, { x: 453, y: 403 }, { x: 453, y: 440 }];
+    await viewModes.route(pts);
+    const id = await addRoute(pts, { prefix: 'q' });
+    await ev(({ id }) => window.__app.routeOps.split(id, 'q3'), { id });
+    const text = (await toasts()).join(' ');
+    assert.doesNotMatch(text, /-\d/);
+    assert.match(text, /Elbows: 1 × 90° before, .* now\./);
+  });
+
+  test('a merge that makes a corner says so, in the preview and in the toast', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await setScale(100);
+    await viewModes.wide([{ x: 300, y: 300 }, { x: 600, y: 500 }]);
+    await addRoute([{ x: 300, y: 300 }, { x: 600, y: 300 }], { prefix: 'a' });
+    await addRoute([{ x: 600, y: 300 }, { x: 600, y: 500 }], { prefix: 'b' });
+    await select({ x: 400, y: 300 });
+    await press('j');
+    await move({ x: 600, y: 420 });
+    assert.equal(await mergeLabel(), 'Join Route 2 to Route 1 | The join adds a 90° elbow.');
+    await click({ x: 600, y: 420 });
+    assert.match((await toasts()).join(' '), /The join adds a 90° elbow\./);
+  });
+
+  test('the split tool acts only near its route; clicking another route, or choosing one in the panel, makes that the target', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await setScale(100);
+    await viewModes.wide([{ x: 300, y: 300 }, { x: 600, y: 500 }]);
+    const a = await addRoute([{ x: 300, y: 300 }, { x: 600, y: 300 }], { prefix: 'a' });
+    const b = await addRoute([{ x: 300, y: 500 }, { x: 600, y: 500 }], { prefix: 'b' });
+    await select({ x: 450, y: 300 });
+    await press('x');
+    await click({ x: 450, y: 400 }); // nowhere near either route
+    assert.equal((await routes()).length, 2);
+    assert.equal(await tool(), 'split');
+    await click({ x: 450, y: 500 }); // another route: it becomes the target and is selected, nothing is cut
+    assert.equal((await routes()).length, 2);
+    assert.deepEqual(await sel(), { type: 'route', id: b });
+    await move({ x: 450, y: 500 });
+    assert.equal(await splitLabel(), 'Split here');
+    await ev((a) => window.__app.store.setSelection({ type: 'route', id: a }), a); // the panel picks the first one again
+    await move({ x: 450, y: 300 });
+    await click({ x: 450, y: 300 });
+    const rs = await routes();
+    assert.equal(rs.length, 3);
+    assert.equal(rs[0].id, a, 'the route the panel shows is the one that was cut');
+  });
+
+  test('closing up ends a hair apart says how the length changed', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await setScale(200);
+    await viewModes.wide([{ x: 300, y: 300 }, { x: 600, y: 500 }]);
+    await addRoute([{ x: 300, y: 300 }, { x: 600, y: 300 }], { prefix: 'a' });
+    await addRoute([{ x: 600.3, y: 300.2 }, { x: 600.3, y: 500 }], { prefix: 'b' });
+    await select({ x: 400, y: 300 });
+    await press('j');
+    await move({ x: 600, y: 420 });
+    await click({ x: 600, y: 420 });
+    assert.match((await toasts()).join(' '), /Closing up the small gap (adds|takes off) 0\.0\d m\./);
+  });
+
+  test('pipes 12 pt apart are a gap to bridge, not a branch', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await setScale(100);
+    await viewModes.fit();
+    await addRoute([{ x: 300, y: 300 }, { x: 900, y: 300 }], { prefix: 'a' });
+    await addRoute([{ x: 600, y: 312 }, { x: 600, y: 500 }], { prefix: 'b' });
+    await select({ x: 400, y: 300 });
+    await press('j');
+    await move({ x: 600, y: 450 });
+    assert.match(await mergeLabel(), /^Join adds /);
+  });
+
+  test('the total has a tooltip about rounding, and "All open files" shows on a page with no routes', async () => {
+    const pdf = await pdfFile(sheetName(1), [A4, A3_LANDSCAPE]);
+    await t.page.setInputFiles('#file-input', [pdf]);
+    await t.page.waitForFunction(() => window.__app.store.project.documents.length === 1);
+    await ev(() => window.__app.whenIdle());
+    await ev(async () => {
+      const { createRoute, createRoutePt } = await import('./js/core/model.js');
+      const { store } = window.__app;
+      store.commit(store.activeDocId, 'Route', (d) => {
+        d.pages[0].routes.push(createRoute({ name: 'R', color: '#00a152', points: [createRoutePt({ x: 10, y: 10 }), createRoutePt({ x: 82, y: 10 })] }));
+      });
+      store.setActive(store.activeDocId, 1);
+    });
+    assert.match(await t.page.locator('#panel-totals .tt-line').first().getAttribute('title'), /Added up from exact lengths, so it can differ by 0\.01 m from adding the rounded figures\./);
+    assert.equal(await t.page.locator('#panel-totals').isVisible(), true);
+    assert.equal(await panel('page').count(), 0);
+    assert.match(await panel('all').innerText(), /^All open files: 1 route/);
+  });
 });

@@ -206,7 +206,7 @@ export function createScaleActions({ store, toast, dialogs, tools, snap }) {
       const std = p.nearest ? reference(p.lengthMm, p.nearest, true) : null;
       const options = std
         ? { label: 'Value to use', selected: 'exact', items: [
-          { key: 'std', label: `Standard 1:${p.nearest}`, value: std },
+          { key: `std${p.nearest}`, label: `Standard 1:${p.nearest}`, value: std },
           { key: 'exact', label: `Exactly as measured ${label}`, value: exact },
         ] }
         : undefined;

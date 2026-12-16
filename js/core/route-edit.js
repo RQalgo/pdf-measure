@@ -7,7 +7,7 @@
 // with an end corner is dropped. `bends` only keeps entries for points that are still corners in the middle of the route.
 
 import { elbows } from './bends.js';
-import { EPS, distance, pointAt, projectOnPolyline, projectOnSegment } from './geometry.js';
+import { EPS, distance, pointAt, polylineLength, projectOnPolyline, projectOnSegment } from './geometry.js';
 import { createId, createRoute, createRoutePt } from './model.js';
 import { nextColor, nextName } from './palette.js';
 
@@ -199,18 +199,28 @@ export function endPairs(a, b) {
 }
 
 /**
- * Which ends to join. By default the nearest pair. When the pointer is within `radiusPt` of an end of either route, that
- * end is the one wanted, joined to the nearest end of the other route.
+ * Which ends to join. If any pair of ends touches, that pair is used (the one nearest the pointer when two touch), so a
+ * click can never lay a piece back over a route it already touches. Otherwise the nearest pair, unless the pointer is near
+ * an end of either route: that end is then joined to the nearest end of the other route. The zone around an end is
+ * `radiusPt` but never more than a third of that route's length, so on a short piece it cannot swallow the whole route.
  * @param {Route} a @param {Route} b @param {Pt|null} pointer @param {number} radiusPt
  */
 export function chooseEnds(a, b, pointer, radiusPt) {
   const pairs = endPairs(a, b);
+  const at = (route, end) => (end === 'start' ? route.points[0] : route.points.at(-1));
+  const touching = pairs.filter((p) => p.gap <= JOIN_TOUCH_PT);
+  if (touching.length) {
+    if (!pointer || touching.length === 1) return touching[0];
+    const near = (p) => distance(pointer, at(a, p.aEnd)) + distance(pointer, at(b, p.bEnd));
+    return touching.reduce((best, p) => (near(p) < near(best) ? p : best));
+  }
   if (!pointer) return pairs[0];
   let wanted = null;
   for (const [route, side] of [[a, 'a'], [b, 'b']]) {
+    const zone = Math.min(radiusPt, polylineLength(route.points) / 3);
     for (const end of ['start', 'end']) {
-      const d = distance(pointer, end === 'start' ? route.points[0] : route.points.at(-1));
-      if (d <= radiusPt && (!wanted || d < wanted.d)) wanted = { d, side, end };
+      const d = distance(pointer, at(route, end));
+      if (d <= zone && (!wanted || d < wanted.d)) wanted = { d, side, end };
     }
   }
   return wanted ? pairs.find((p) => p[wanted.side === 'a' ? 'aEnd' : 'bEnd'] === wanted.end) : pairs[0];
@@ -232,7 +242,7 @@ export function meetInMiddle(a, b, tolPt) {
 /**
  * Joins `b` to `a` end to end, reversing either when that is what it takes. `aEnd` and `bEnd` say which end of each is
  * joined. Ends within JOIN_TOUCH_PT become one corner. Further apart, `join: 'straight'` adds a straight piece between them
- * (its length is `added`, in points) and `join: 'touch'` refuses with a RangeError, so a gap is never bridged by accident.
+ * (its length is `added`, in points; `closedBy` is the change in length from closing up ends that were a hair apart) and `join: 'touch'` refuses with a RangeError, so a gap is never bridged by accident.
  * The result keeps a's id, name, colour and scale; the routes must use the same scale. The corrections of both routes stay
  * with their corners.
  * @param {Route} a @param {Route} b
@@ -252,7 +262,9 @@ export function mergeRoutes(a, b, { aEnd = 'end', bEnd = 'start', join = 'touch'
   const points = touching ? [...left.points, ...right.points.slice(1)] : [...left.points, ...right.points];
   const markers = [...left.markers, ...right.markers.map((m) => (touching && m.pointId === head.id ? { ...m, pointId: tail.id } : m))];
   const route = pruneBends({ ...left, points, bends: { ...right.bends, ...left.bends }, markers });
-  return { route, added: touching ? 0 : gap };
+  // Closing up a small gap moves the join a little, which can change the length: `closedBy` is that change (signed, in points).
+  const closedBy = touching ? polylineLength(points) - polylineLength(a.points) - polylineLength(b.points) : 0;
+  return { route, added: touching ? 0 : gap, closedBy: Math.abs(closedBy) < 1e-9 ? 0 : closedBy };
 }
 
 /**

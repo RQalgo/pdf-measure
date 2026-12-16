@@ -4,7 +4,9 @@
 
 import { formatMetres, formatPaperMm } from '../core/format.js';
 import { metres, ptToMm } from '../core/scale.js';
+import { elbowTotals, joinElbowNote, splitElbowNote } from '../core/elbow-words.js';
 import { mergeRoutes, splitRoute } from '../core/route-edit.js';
+import { toastWithUndo } from './undo-toast.js';
 
 /** "1.20 m", or paper millimetres when the route has no scale. */
 export function lengthWords(page, route, lengthPt) {
@@ -12,14 +14,11 @@ export function lengthWords(page, route, lengthPt) {
   return scale ? formatMetres(metres(lengthPt, scale.n)) : `${formatPaperMm(ptToMm(lengthPt))} on paper`;
 }
 
-/** What an elbow lost at a cut is called: "The 90° elbow at the cut is no longer counted." or null when none was lost. */
-export function lostWords({ count90, count45 }) {
-  const parts = [];
-  if (count90) parts.push(count90 === 1 ? 'The 90° elbow' : `${count90} 90° elbows`);
-  if (count45) parts.push(count45 === 1 ? `${parts.length ? 'the' : 'The'} 45° elbow` : `${count45} 45° elbows`);
-  if (!parts.length) return null;
-  const plural = count90 + count45 > 1;
-  return `${parts.join(' and ')} at the cut ${plural ? 'are' : 'is'} no longer counted.`;
+/** A sentence when closing up ends that were a hair apart changed the length shown, else ''. */
+export function closedWords(page, { route, closedBy }) {
+  if (!closedBy) return '';
+  const words = lengthWords(page, route, Math.abs(closedBy));
+  return /^0\.0+ /.test(words) ? '' : `Closing up the small gap ${closedBy > 0 ? 'adds' : 'takes off'} ${words}.`;
 }
 
 /**
@@ -30,7 +29,6 @@ export function lostWords({ count90, count45 }) {
 export function createRouteOps({ store, tools, toast }) {
   const page = () => store.activePage();
   const route = (id) => page()?.routes.find((r) => r.id === id) ?? null;
-  const undo = { label: 'Undo', run: () => store.undo() };
 
   /** Leaves the split or merge tool, which have done their job or been cancelled. */
   const leaveTool = () => {
@@ -57,7 +55,8 @@ export function createRouteOps({ store, tools, toast }) {
       });
       store.setSelection({ type: 'route', id: out.first.id });
       leaveTool();
-      toast.info([`Split into ${out.first.name} and ${out.second.name}.`, lostWords(out.lost)].filter(Boolean).join(' '), { timeout: 8000, action: undo });
+      const note = splitElbowNote(elbowTotals([original]), elbowTotals([out.first, out.second]));
+      toastWithUndo({ toast, store, tools }, [`Split into ${out.first.name} and ${out.second.name}.`, note].filter(Boolean).join(' '));
       return true;
     },
 
@@ -85,7 +84,8 @@ export function createRouteOps({ store, tools, toast }) {
       store.setSelection({ type: 'route', id: aId });
       leaveTool();
       const added = merged.added > 0 ? ` The join adds ${lengthWords(page(), merged.route, merged.added)}.` : '';
-      toast.info(`Joined ${b.name} to ${a.name}.${added}`, { timeout: 8000, action: undo });
+      const note = joinElbowNote(elbowTotals([a, b]), elbowTotals([merged.route]));
+      toastWithUndo({ toast, store, tools }, [`Joined ${b.name} to ${a.name}.${added}`, closedWords(page(), merged), note].filter(Boolean).join(' '));
       return true;
     },
 

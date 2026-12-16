@@ -213,7 +213,7 @@ tools.register(createScaleTool(scaleActions));
 tools.use('select');
 const panelSections = createPanelSections($('panel'));
 createRoutesPanel({ container: $('panel-routes'), store, viewport });
-createMeasuresPanel({ container: $('panel-measurements'), store, viewport, toast, sections: panelSections });
+createMeasuresPanel({ container: $('panel-measurements'), store, viewport, toast, sections: panelSections, tools });
 createRouteDetails({ container: $('panel-details'), store, toast, ops: routeOps });
 createTotalsPanel({ container: $('panel-totals'), store, toast });
 const carryOver = createCarryOver({ store, toast, actions: scaleActions });

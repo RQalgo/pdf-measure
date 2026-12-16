@@ -2,13 +2,18 @@
 // Split button (key X) or the route's right-click menu; it works on one route, and Esc leaves it. Within 9 px of a corner
 // the cut is at that corner. The cut itself, the toast and the selection are in ui/route-ops.js.
 
-import { distance } from '../core/geometry.js';
+import { elbowTotals, splitElbowNote } from '../core/elbow-words.js';
 import { placementAt } from '../core/fittings.js';
+import { distance, projectOnPolyline } from '../core/geometry.js';
+import { splitRoute } from '../core/route-edit.js';
 import { svg } from '../view/overlay.js';
 import { drawLabel } from '../view/routes-layer.js';
 
 /** Within this many pixels of a corner a cut is at the corner. */
 export const CORNER_CUT_PX = 9;
+/** The tool only acts this close to the route; further away a click is not a cut. */
+export const REACH_PX = 12;
+const OTHER_ROUTE_PX = 9;
 const COLOR = '#1b1f24';
 const SCISSORS = ['M9 9a3 3 0 1 1-6 0a3 3 0 0 1 6 0z', 'M9 21a3 3 0 1 1-6 0a3 3 0 0 1 6 0z', 'M20 4L8.12 15.88', 'M14.47 14.48L20 20', 'M8.12 8.12L12 12'];
 
@@ -26,7 +31,7 @@ export function cutAt(route, pagePt, scale) {
   // The ends of the route cannot be cut: a corner on one, or the end of the line where the pointer is beyond it.
   const beyond = (near.pointId === pts[0].id && near.t === 0) || (near.pointId === pts.at(-2).id && near.t === 1);
   const isEnd = atCorner ? index === 0 || index === pts.length - 1 : beyond;
-  return { at: atCorner ? corner.id : { pointId: near.pointId, t: near.t }, x: near.x, y: near.y, atCorner, isEnd, pointId: near.pointId };
+  return { at: atCorner ? corner.id : { pointId: near.pointId, t: near.t }, x: near.x, y: near.y, atCorner, isEnd, pointId: near.pointId, distancePx: near.distance * scale };
 }
 
 /** @param {ReturnType<typeof import('../ui/route-ops.js').createRouteOps>} ops */
@@ -59,7 +64,7 @@ export function createSplitTool(ops) {
   function draw(g) {
     const r = route();
     const cut = here();
-    if (!r || !cut) return;
+    if (!r || !cut || cut.distancePx > REACH_PX) return;
     const p = ctx.viewport.toScreen(cut);
     const n = normalAt(r, cut);
     const blocked = cut.isEnd;
@@ -72,7 +77,13 @@ export function createSplitTool(ops) {
     for (const d of SCISSORS) svg('path', { d, stroke: '#ffffff', 'stroke-width': 5 }, s);
     for (const d of SCISSORS) svg('path', { d, stroke: blocked ? '#8a929c' : COLOR, 'stroke-width': 2 }, s);
     const text = cut.isEnd ? 'End of route: nothing to split' : cut.atCorner ? 'Split at this corner' : 'Split here';
-    const label = drawLabel(g, [text], { color: blocked ? '#8a929c' : COLOR });
+    const lines = [text];
+    if (!blocked) {
+      const out = splitRoute(r, cut.at);
+      const note = out && splitElbowNote(elbowTotals([r]), elbowTotals([out.first, out.second]));
+      if (note) lines.push(note);
+    }
+    const label = drawLabel(g, lines, { color: blocked ? '#8a929c' : COLOR });
     label.moveTo(p.x - n.x * 34, p.y - n.y * 34 + (Math.abs(n.y) < 0.3 ? 0 : n.y < 0 ? 8 : -8));
   }
 
@@ -91,6 +102,12 @@ export function createSplitTool(ops) {
       ctx.overlay.addLayer('split', draw, { z: 30 });
       cleanups.push(ctx.store.on('page', () => (route() ? refresh() : leave())));
       cleanups.push(ctx.store.on('active', leave));
+      // The tool works on the route the panel shows: another selection moves it there, and no selection ends it.
+      cleanups.push(ctx.store.on('selection', () => {
+        const id = ops.selectedRouteId();
+        if (!id) leave();
+        else if (id !== routeId) this.begin(id);
+      }));
       const out = () => {
         cursor = null;
         refresh();
@@ -128,7 +145,14 @@ export function createSplitTool(ops) {
       if (e.button !== 0) return;
       cursor = e.screen;
       const cut = here();
-      if (cut) ops.split(routeId, cut.at);
+      if (cut && cut.distancePx <= REACH_PX) {
+        ops.split(routeId, cut.at);
+        return;
+      }
+      // A click on another route makes that one the target (and the selected one); a click on nothing does nothing.
+      const pt = ctx.viewport.toPage(e.screen);
+      const other = ctx.store.activePage()?.routes.find((r) => r.id !== routeId && (projectOnPolyline(pt, r.points)?.distance ?? Infinity) * ctx.viewport.scale <= OTHER_ROUTE_PX);
+      if (other) ctx.store.setSelection({ type: 'route', id: other.id });
     },
 
     key(e) {

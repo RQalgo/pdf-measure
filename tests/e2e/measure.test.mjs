@@ -417,12 +417,12 @@ describe('the Measurements list', () => {
     assert.equal(lines[2].split('\t')[1], lines[1].split('\t')[1], 'the total is the route alone: the measurement is not in it');
   });
 
-  test('Undo on the clear toast does nothing when something else has happened since', async () => {
+  test('the clear toast closes itself when something else has happened since, so Undo cannot undo the wrong thing', async () => {
     await openFixtures(t, 'a1-landscape-1-100');
     await addMeasure({ x: 100, y: 100 }, { x: 300, y: 100 });
     await t.page.getByRole('button', { name: 'Clear all' }).click();
     await addMeasure({ x: 100, y: 500 }, { x: 300, y: 500 });
-    await t.page.locator('#toasts .toast-action').click();
+    assert.equal(await t.page.locator('#toasts .toast-action').count(), 0, 'the toast has closed itself');
     assert.equal((await measures()).length, 1, 'the later measurement was not undone');
   });
 });

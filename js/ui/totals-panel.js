@@ -34,7 +34,8 @@ function counts(t) {
  *           toast: ReturnType<typeof import('./toast.js').createToast> }} deps
  */
 export function createTotalsPanel({ container, store, toast }) {
-  container.title = 'Totals of routes only. Quick measurements are not included.';
+  const TIP = 'Totals of routes only. Quick measurements are not included. Added up from exact lengths, so it can differ by 0.01 m from adding the rounded figures.';
+  container.title = TIP;
   const body = el('div', 'tt-body');
   const copy = el('button', 'btn btn-small rd-copy-all', 'Copy table');
   copy.type = 'button';
@@ -54,7 +55,9 @@ export function createTotalsPanel({ container, store, toast }) {
   function section(label, t, showNote) {
     const wrap = el('div', 'tt-section');
     const head = el('div', 'tt-head');
-    head.append(el('span', 'tt-line', totalLine(label, t)));
+    const line = el('span', 'tt-line', totalLine(label, t));
+    line.title = TIP;
+    head.append(line);
     wrap.append(head, counts(t));
     const note = showNote && unscaledNote(t);
     if (note) wrap.appendChild(el('p', 'tt-warn', note));
@@ -63,20 +66,25 @@ export function createTotalsPanel({ container, store, toast }) {
 
   function render() {
     const page = store.activePage();
-    const pageSum = page ? pageTotals(page) : null;
-    container.hidden = !pageSum?.routes;
-    if (container.hidden) return;
+    const pageSum = page ? pageTotals(page) : { routes: 0, unscaledRoutes: 0 };
     const all = projectTotals(store.project);
-    const sections = [section('Total, this page', pageSum, true)];
-    // The second line only when it says something more: other pages or files have routes too.
+    container.hidden = !all.routes;
+    if (container.hidden) return;
+    const sections = [];
+    if (pageSum.routes) {
+      const own = section('Total, this page', pageSum, true);
+      own.dataset.scope = 'page';
+      sections.push(own);
+    }
+    // The second line when it says something more: other pages or files have routes too (also on a page with none).
     if (all.routes > pageSum.routes) {
       // Its warning only when it is about routes the line above does not already name.
       const other = section('All open files', all, all.unscaledRoutes > pageSum.unscaledRoutes);
       other.dataset.scope = 'all';
       sections.push(other);
     }
-    sections[0].dataset.scope = 'page';
     body.replaceChildren(...sections);
+    copy.disabled = !pageSum.routes;
   }
 
   for (const event of ['page', 'active', 'documents']) store.on(event, render);

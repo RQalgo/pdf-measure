@@ -12,6 +12,7 @@ import { addMarker, elbowState, nextElbowChoice, placementAt, removeMarker, setE
 import { markerPosition } from '../core/route-edit.js';
 import { drawMarkerSymbol, elbowTagSpots, fittingsShown, labelBoxes } from '../view/fittings-layer.js';
 import { svg } from '../view/overlay.js';
+import { toastWithUndo } from '../ui/undo-toast.js';
 import { commitRoute } from './route-commit.js';
 
 const ROUTE_HIT_PX = 14; // how near a route the pointer must be to place on it
@@ -164,7 +165,7 @@ export function createFittingTool() {
   function removeFitting(route, marker) {
     commitRoute(ctx.store, `Remove ${marker.kind}`, route.id, (r) => removeMarker(r, marker.id));
     const name = KINDS[marker.kind].label;
-    ctx.toast.info(`${name} removed`, { action: { label: 'Undo', run: () => ctx.store.undo() } });
+    toastWithUndo(ctx, `${name} removed`, { timeout: 4000 });
   }
 
   return {
