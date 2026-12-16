@@ -34,7 +34,11 @@ afterEach(async () => {
 const dim = (name, id, pageIndex = 0) => FIXTURES[name].pages[pageIndex].dimensions.find((d) => d.id === id);
 const scales = async () => (await state()).page.scales;
 /** The scale tool has no key or button of its own: the panel's "Measure a dimension" button starts it. */
-const startPick = () => t.page.locator('#panel-scale .sc-measure').click();
+async function startPick() {
+  const measure = t.page.locator('#panel-scale .sc-measure');
+  if (!(await measure.isVisible())) await t.page.locator('#panel-scale').getByRole('button', { name: 'Add another scale' }).click(); // a page with a scale hides the ways to set one
+  await measure.click();
+}
 const panel = () => t.page.locator('#panel-scale');
 const dialog = () => t.page.locator('dialog.scale-dialog[open]');
 const toasts = async () => (await state()).toasts;
