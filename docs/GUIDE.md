@@ -32,7 +32,7 @@ Press F, then 1 for a tee or 2 for a valve, and click the route. Click a fitting
 
 ## Split and merge
 
-To cut a route in two, select it, press X (or **Split**) and click where to cut. To join two routes, select one, press J (or **Merge...**) and click the other. They must use the same scale. If their ends do not touch, the app shows the gap and adds a straight piece only if you accept it. Both can be undone.
+To cut a route in two, select it, press X (or **Split**) and click where to cut. To join two routes, select one, press J (or **Merge...**) and click the other. They must use the same scale. If their ends do not touch, the label by the pointer shows how much length a straight joining piece adds. Click to accept it, or press Esc. Both can be undone.
 
 ## Quick measure
 
@@ -52,5 +52,5 @@ The panel at the bottom right shows the total for this page, and for all open fi
 - One route is one continuous line on one sheet. A route cannot carry on to another sheet.
 - Scanned drawings have nothing to snap to. Trace them by hand, with Shift.
 - Very dense drawings can take some seconds to open and to find lines for snapping.
-- Tested in Chrome and Edge (the same engine). Firefox has not been tested.
+- Tested in Chromium, the engine inside Chrome and Edge. Firefox has not been tested.
 - Nothing is uploaded. Files stay on your computer.
