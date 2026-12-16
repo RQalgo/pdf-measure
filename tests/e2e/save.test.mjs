@@ -153,7 +153,9 @@ describe('saving', () => {
     assert.doesNotMatch(await t.page.title(), /●/);
     assert.match((await toasts()).join('|'), /Saved as the download/);
     assert.match(saved.text, /^PDF MEASURE SAVE FILE/);
-    assert.match(saved.text, /Route "Cold water": 17\.64 m, scale Plan, 1 × 90°, 1 × 45°, 1 tee, 1 valve/);
+    assert.match(saved.text, /Route "Cold water": 17\.64 m, scale Plan, 1 × 90°, 1 × 45°, 1 tee \(straight\)/);
+    assert.doesNotMatch(saved.text, /valve\n|, 1 valve/, 'valves are not in the summary');
+    assert.match(saved.text, /"valve"/, 'but they are kept in the data');
 
     // a fresh session: nothing open yet
     await t.page.goto(t.server.url);
@@ -165,6 +167,7 @@ describe('saving', () => {
     assert.match(report, /Open these PDFs/);
     assert.match(report, new RegExp(sheetName(1)));
     assert.match(report, /3 routes, 3 quick measures, 3 pages/);
+    assert.match(report, /2 valves in this file are kept but not shown. Valves are switched off for now\./);
     assert.doesNotMatch(report, /Attached/);
     await shot('load-report-missing');
     await clickDialog('Close');
@@ -177,6 +180,7 @@ describe('saving', () => {
     await t.page.waitForFunction(() => document.querySelector('#status-waiting').hidden);
     const after = await snapshot();
     assert.deepEqual(after, before);
+    assert.equal(await ev(() => window.__app.store.activePage().routes.flatMap((r) => r.markers).filter((m) => m.kind === 'valve').length), 1, 'the valve of this page is still in the data');
     assert.equal(await dirty(), false);
     assert.equal(await ev(() => window.__app.store.canUndo()), false);
     assert.match((await toasts()).join('|'), /were attached/);
