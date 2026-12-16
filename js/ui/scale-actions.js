@@ -56,17 +56,17 @@ export function createScaleActions({ store, toast, tools, snap }) {
   }
 
   /** Sets or changes the page scale and says what it did, with how many routes and measurements follow. */
-  function applyPageScale({ n, method, ref = null, label, target = here(), prefix = '' }) {
+  function applyPageScale({ n, method, ref = null, label, target = here(), from = '' }) {
     const r = commitAt(target, label, (page) => setPageScale(page, { n, method, ref }));
     if (!r) return false;
     const place = where(target);
     const used = usageText(r.affected);
     if (r.first) {
-      say(`${prefix}Scale ${scaleText(n)} set${place || ' for this page'}.${r.affected.total ? ` It applies to the ${used} already ${place ? 'there' : 'on this page'}.` : ''}`, target);
+      say(`Scale ${scaleText(n)} set${place || ' for this page'}${from ? `, from ${from}` : ''}.${r.affected.total ? ` It applies to the ${used} already ${place ? 'there' : 'on this page'}.` : ''}`, target);
     } else if (!r.changed) {
       toast.info(`The scale is already ${scaleText(n)}${place}.`);
     } else {
-      say(`${prefix}Scale is now ${scaleText(n)}${place}${r.before === null ? '' : ` (was ${scaleText(r.before)})`}.${r.affected.total ? ` ${used} updated.` : ''}`, target);
+      say(`Scale is now ${scaleText(n)}${place}${r.before === null ? '' : ` (was ${scaleText(r.before)})`}.${r.affected.total ? ` ${used} updated.` : ''}`, target);
     }
     return true;
   }
@@ -92,7 +92,7 @@ export function createScaleActions({ store, toast, tools, snap }) {
 
     /** A scale lent by another page or file: a copy, so changing it later never changes the page it came from. */
     useScale(n, from) {
-      return applyPageScale({ n, method: 'ratio', label: 'Use scale from another page', prefix: from ? `${from}: ` : '' });
+      return applyPageScale({ n, method: 'ratio', label: 'Use scale from another page', from });
     },
 
     /** A ratio typed in a route's scale popover. */
@@ -168,12 +168,11 @@ export function createScaleActions({ store, toast, tools, snap }) {
       return { options, actions: [{ label: buttonLabel(), value: (value) => value ?? exact, primary: !replacing }] };
     };
 
-    const subject = route ? `${route.name}` : 'the page';
     const answer = await openLiveDialog({
       title: route
         ? `Scale for ${route.name}, from a known dimension`
         : replacing ? 'Change the scale from a known dimension' : 'Set the scale from a known dimension',
-      message: `The two points you picked are ${formatPaperMm(paper)} apart on the sheet (${sheetText(page)}).${route ? ` The result is for ${subject} only.` : ''}`,
+      message: `The two points you picked are ${formatPaperMm(paper)} apart on the sheet (${sheetText(page)}).${route ? ` The result is for ${route.name} only.` : ''}`,
       label: 'Real length between the two points',
       hint: LENGTH_HINT,
       evaluate(text) {

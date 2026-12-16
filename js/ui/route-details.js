@@ -5,7 +5,7 @@
 
 import { routeCopyRows, routeResult } from '../core/results.js';
 import { formatMetres, formatPaperMm } from '../core/format.js';
-import { scaleText } from '../core/scale-ops.js';
+import { ownScaleChip } from './route-scale.js';
 import { copyRows } from './copy.js';
 
 const el = (tag, className, text) => {
@@ -84,11 +84,10 @@ export function createRouteDetails({ container, store, toast, ops }) {
     swatch.style.background = route.color;
     const name = el('span', 'rd-name', route.name);
     name.title = selected ? route.name : `${route.name} (last selected)`;
-    head.append(swatch, name);
-    const scaleWords = r.scale ? (r.scale.name === scaleText(r.scale.n) ? scaleText(r.scale.n) : `${scaleText(r.scale.n)} (${r.scale.name})`) : 'no scale set';
-    const meta = el('div', 'rd-meta', selected ? scaleWords : `${scaleWords} \u00b7 last selected`);
-    meta.title = meta.textContent;
-    wrap.append(head, meta);
+    const chip = ownScaleChip(page, route);
+    head.append(swatch, name, ...(chip ? [chip] : []));
+    wrap.appendChild(head);
+    if (!selected) wrap.appendChild(el('div', 'rd-meta', 'last selected'));
 
     const total = el('div', 'rd-total');
     total.append(el('span', 'rd-big', r.scaled ? formatMetres(s.metres) : formatPaperMm(s.paperMm)));

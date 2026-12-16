@@ -9,7 +9,7 @@ import { fittingParts, lengthText } from '../core/route-text.js';
 import { routeSummary } from '../core/totals.js';
 import { icon } from './icons.js';
 import { deleteRoute } from './route-ops.js';
-import { createScaleChip } from './scale-menu.js';
+import { createRouteScale, ownScaleChip } from './route-scale.js';
 
 const ZOOM_PADDING = 0.15; // of the route's longer side, and never less than 20 points
 
@@ -18,9 +18,11 @@ const ZOOM_PADDING = 0.15; // of the route's longer side, and never less than 20
  *           store: ReturnType<typeof import('../core/store.js').createStore>,
  *           viewport: ReturnType<typeof import('../view/viewport.js').createViewport>,
  *           tools: ReturnType<typeof import('../tools/manager.js').createToolManager>,
- *           toast: ReturnType<typeof import('./toast.js').createToast> }} deps
+ *           toast: ReturnType<typeof import('./toast.js').createToast>,
+ *           actions: ReturnType<typeof import('./scale-actions.js').createScaleActions> }} deps
  */
-export function createRoutesPanel({ container, store, viewport, tools, toast }) {
+export function createRoutesPanel({ container, store, viewport, tools, toast, actions }) {
+  const routeScale = createRouteScale({ actions });
   /** @type {HTMLElement|null} */
   let list = null;
   let editing = false; // a name is being typed; leave the list alone until it is done
@@ -163,11 +165,9 @@ export function createRoutesPanel({ container, store, viewport, tools, toast }) 
       ev.stopPropagation();
       deleteRoute({ store, tools, toast }, route.id);
     });
-    // With more than one scale on the page, each route shows which one it uses and can change it.
-    const chip = page.scales.length > 1
-      ? createScaleChip({ page, route, onPick: (scaleId) => editRoute('Change route scale', route.id, (r) => { r.scaleId = scaleId; }) })
-      : null;
-    main.append(swatch, name, pencil, ...(chip ? [chip] : []), length, trash);
+    // The scale button gives the route a scale of its own; a route that has one shows its ratio.
+    const chip = ownScaleChip(page, route);
+    main.append(swatch, name, pencil, routeScale.button(page, route), ...(chip ? [chip] : []), length, trash);
 
     const fittings = document.createElement('div');
     fittings.className = 'route-fittings';
@@ -221,6 +221,7 @@ export function createRoutesPanel({ container, store, viewport, tools, toast }) 
     }
     stale = false;
     closePopover?.();
+    routeScale.close();
     const page = store.activePage();
     const routes = page ? page.routes : [];
     list?.remove();
