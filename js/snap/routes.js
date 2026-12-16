@@ -82,3 +82,21 @@ export function chooseSnap(pt, radiusPt, routeHit, drawHit, routes, onLine = fal
   const cost = Math.max(d - ROUTE_BONUS * radiusPt, d / 2);
   return cost < distance(pt, drawHit) ? routeHit : drawHit;
 }
+
+/**
+ * The corners and ends of the routes within the radius of a point, for locking a direction onto them.
+ * @param {{ id: string, name: string, points: { x: number, y: number }[] }[]} routes
+ * @param {{ x: number, y: number }} pt @param {number} radiusPt
+ * @param {{ ignoreRoute?: string|null, extraEnds?: { x: number, y: number }[] }} [options]
+ * @returns {{ x: number, y: number, route: { id: string, name: string }|null }[]}
+ */
+export function routeCornersNear(routes, pt, radiusPt, { ignoreRoute = null, extraEnds = [] } = {}) {
+  const out = extraEnds.filter((e) => distance(pt, e) <= radiusPt).map((e) => ({ x: e.x, y: e.y, route: null }));
+  for (const route of routes) {
+    if (route.id === ignoreRoute) continue;
+    for (const p of route.points) {
+      if (Math.abs(p.x - pt.x) <= radiusPt && Math.abs(p.y - pt.y) <= radiusPt && distance(pt, p) <= radiusPt) out.push({ x: p.x, y: p.y, route: { id: route.id, name: route.name } });
+    }
+  }
+  return out;
+}

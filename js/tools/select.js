@@ -274,6 +274,7 @@ export function createSelectTool() {
     return constrain({
       from, prev, cursor: ctx.viewport.toPage(e.screen), hit: e.snap, shift: e.shift,
       query: (pt) => ctx.snap.query(pt, radiusPt, { enabled: true, ...snapOptions() }), radiusPt,
+      corners: (pt) => ctx.snap.routeCorners(pt, radiusPt, { enabled: true, ...snapOptions() }),
     });
   }
 
@@ -393,7 +394,7 @@ export function createSelectTool() {
       const p = ctx.viewport.toScreen(press.target);
       svg('rect', { x: p.x - 8, y: p.y - 8, width: 16, height: 16, fill: 'none', stroke: '#ffffff', 'stroke-width': 4 }, g);
       svg('rect', { x: p.x - 8, y: p.y - 8, width: 16, height: 16, fill: 'none', stroke: '#111827', 'stroke-width': 1.6 }, g);
-      if (!press.target.locked) drawJoinHint(g, p, press.target.snapped, ctx.viewport);
+      drawJoinHint(g, p, press.target.joins, ctx.viewport);
     }
   }
 

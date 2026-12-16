@@ -6,7 +6,7 @@ import { createEmitter } from '../core/emitter.js';
 import { extract as extractLines } from '../pdf/lines.js';
 import { buildIndex } from './grid.js';
 import { createQuery } from './query.js';
-import { chooseSnap, ON_LINE, snapToRoutes } from './routes.js';
+import { chooseSnap, ON_LINE, routeCornersNear, snapToRoutes } from './routes.js';
 
 /**
  * @typedef {{ x: number, y: number, kind: 'end'|'cross'|'mid'|'line',
@@ -225,6 +225,12 @@ export function createSnap({ extract = extractLines } = {}) {
       const drawHit = current && current.status === 'ready' ? current.query(pagePt.x, pagePt.y, radiusPt) : null;
       if (!on || !routeHit || !drawHit) return routeHit ?? drawHit;
       return chooseSnap(pagePt, radiusPt, routeHit, drawHit, on, current.query(pagePt.x, pagePt.y, radiusPt * ON_LINE) !== null);
+    },
+
+    /** The corners and ends of other routes within the radius of a point (same options as `query`'s `routes`); none when snapping is off. */
+    routeCorners(pagePt, radiusPt, { enabled: allowed = true, routes = false } = {}) {
+      if (!allowed || !enabled || !routes || !routesOf) return [];
+      return routeCornersNear(routesOf(), pagePt, radiusPt, routes === true ? {} : routes);
     },
 
     /** Tells the snap where to find the routes of the page on show: `provider()` returns them. */

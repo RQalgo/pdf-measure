@@ -11,11 +11,14 @@ import { EPS, distance, lockAngle, normalizeAngle, segmentAngle } from './geomet
 const STEP_DEG = 45;
 const MIN_CROSSING_SIN = 0.25; // lines closer to parallel than about 15 degrees give no crossing
 const MAX_CROSSING_RADII = 4; // a crossing further than this many snap radii from the hit is not used
+const JOINS_PT = 1; // a locked point this near the hit that names a route lies on that route
+const CORNER_RADII = 0.4; // a locked direction that passes this near (4 px of a 10 px radius) a route corner ends on it
 
 /**
  * @typedef {{ x: number, y: number }} Pt
  * @typedef {{ x: number, y: number, kind: string }} SnapHit
- * @typedef {{ x: number, y: number, locked: boolean, angle: number|null, snapped: SnapHit|null }} Constrained
+ * @typedef {{ x: number, y: number, locked: boolean, angle: number|null, snapped: SnapHit|null, joins: { id: string, name: string }|null }} Constrained
+ *   `joins` is the route the point lies on or ends at, when it was snapped to one (also while locked).
  */
 
 /** Direction (degrees) of the 45 degree step nearest to `angle`, counted from `base`. */
@@ -50,13 +53,17 @@ function crossing(from, u, hit, query, radiusPt) {
 
 /**
  * @param {{ from: Pt|null, prev?: Pt|null, cursor: Pt, hit?: SnapHit|null, shift?: boolean,
- *           query?: ((pt: Pt) => SnapHit|null)|null, radiusPt?: number }} input
+ *           query?: ((pt: Pt) => SnapHit|null)|null, radiusPt?: number,
+ *           corners?: ((pt: Pt) => { x: number, y: number, route: { id: string, name: string }|null }[])|null }} input
  *   `from` is the corner the new one is measured from, `prev` the one before it (for the previous direction),
- *   `query` asks the snap engine about another point, `radiusPt` is its search radius in page points.
+ *   `query` asks the snap engine about another point, `radiusPt` is its search radius in page points, `corners` lists
+ *   the corners and ends of routes near a point (for locking onto them).
  * @returns {Constrained}
  */
-export function constrain({ from, prev = null, cursor, hit = null, shift = false, query = null, radiusPt = 0 }) {
-  const plain = () => (hit ? { x: hit.x, y: hit.y, locked: false, angle: null, snapped: hit } : { x: cursor.x, y: cursor.y, locked: false, angle: null, snapped: null });
+export function constrain({ from, prev = null, cursor, hit = null, shift = false, query = null, radiusPt = 0, corners = null }) {
+  const plain = () => (hit
+    ? { x: hit.x, y: hit.y, locked: false, angle: null, snapped: hit, joins: hit.route ?? null }
+    : { x: cursor.x, y: cursor.y, locked: false, angle: null, snapped: null, joins: null });
   if (!shift || !from || distance(from, cursor) <= EPS) return plain();
 
   const prevAngle = prev && distance(prev, from) > EPS ? segmentAngle(prev, from) : null;
@@ -66,10 +73,20 @@ export function constrain({ from, prev = null, cursor, hit = null, shift = false
   const along = (p) => (p.x - from.x) * u.x + (p.y - from.y) * u.y;
   const at = (s) => ({ x: from.x + u.x * s, y: from.y + u.y * s });
 
-  if (!hit) return { ...lockAngle(from, cursor, STEP_DEG, angle), locked: true, angle, snapped: null };
+  if (corners) {
+    let best = null;
+    for (const c of corners(cursor)) {
+      const s = along(c);
+      const off = Math.abs((c.x - from.x) * u.y - (c.y - from.y) * u.x);
+      if (s > EPS && off <= CORNER_RADII * radiusPt && (!best || off < best.off)) best = { c, off };
+    }
+    if (best) return { x: best.c.x, y: best.c.y, locked: true, angle, snapped: { x: best.c.x, y: best.c.y, kind: 'end', route: best.c.route }, joins: best.c.route };
+  }
+  if (!hit) return { ...lockAngle(from, cursor, STEP_DEG, angle), locked: true, angle, snapped: null, joins: null };
   if ((hit.kind === 'line' || hit.kind === 'mid') && query) {
     const x = crossing(from, u, hit, query, radiusPt);
-    if (x) return { ...x, locked: true, angle, snapped: hit };
+    if (x) return { ...x, locked: true, angle, snapped: hit, joins: hit.route ?? null };
   }
-  return { ...at(along(hit)), locked: true, angle, snapped: hit };
+  const end = at(along(hit));
+  return { ...end, locked: true, angle, snapped: hit, joins: hit.route && distance(end, hit) <= JOINS_PT ? hit.route : null };
 }

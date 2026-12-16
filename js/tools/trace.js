@@ -65,6 +65,7 @@ export function createTraceTool() {
       shift,
       query: (pt) => snap.query(pt, radiusPt, { enabled: true, ...snapOptions() }),
       radiusPt,
+      corners: (pt) => snap.routeCorners(pt, radiusPt, { enabled: true, ...snapOptions() }),
     });
   }
 
@@ -222,7 +223,7 @@ export function createTraceTool() {
       drawReadout(g, page, route);
     }
     drawCursorMarks(g, end);
-    drawJoinHint(g, end, preview.locked ? null : preview.snapped, viewport);
+    drawJoinHint(g, end, preview.joins, viewport);
   }
 
   function drawCursorMarks(g, end) {
