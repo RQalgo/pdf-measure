@@ -17,6 +17,9 @@ Technical contracts between modules are in [ARCHITECTURE.md](ARCHITECTURE.md).
 9. Quick two-point measurements, kept out of route totals.
 10. Save everything for all open PDFs to one readable text file and load it back with the same PDFs.
 
+11. Split a route in two, and merge two routes end to end.
+12. Totals for all routes, with fittings, always visible at the bottom of the side panel.
+
 ### Not in this version
 
 - One-click automatic tracing. The line data and route format are designed so it can be added.
@@ -33,16 +36,29 @@ agent, then squash-merged to `main` and the branch deleted.
 | 1 | App shell, shared data model, PDF.js, generated test drawings, test setup | 0 | Done (#2) |
 | 2 | Drawing viewer: sharp rendering, zoom and pan | 1 | Done (#4) |
 | 3 | Length, scale and bend calculations | 1 | Done (#3) |
-| 4 | Multiple PDFs, tabs and pages | 2 | |
-| 5 | Scale panel, scale check, carry-over between pages and files | 2, 3 | |
+| 4 | Multiple PDFs, tabs and pages | 2 | Done (#9) |
+| 5 | Scale panel, scale check, carry-over between pages and files | 2, 3 | Done (#10) |
 | 6 | Route tracing, editing, undo and redo | 3 | Done (#5) |
-| 7 | Snapping to lines and angle lock | 1 | In review (#6) |
-| 8 | Elbow count, tees and valves | 6 | |
-| 9 | Quick measure and results panel | 5, 6 | |
-| 10 | Save and load | 4, 5, 8, 9 | |
-| 11 | Full test on generated and real drawings, fixes, user guide | all | |
+| 7 | Snapping to lines and angle lock | 1 | Done (#6) |
+| 8 | Elbow count, tees and valves | 6 | Done (#8) |
+| 9 | Quick measure and results panel | 5, 6 | Done (#11) |
+| 10 | Save and load | 4, 5, 8, 9 | Done (#12) |
+| 12 | Merge and split routes, totals at the bottom | 9, 10 | Done (#13) |
+| 11 | Full test on generated and real drawings, fixes, user guide | all | Done (#14) |
 
 ## Decisions
+| 2026-12-16 | Keep a scale picked on one file with that file, even if another file opens meanwhile | Review found it could be saved to the wrong file |
+| 2026-12-16 | A failed scale check never suggests that the sheet was resized unless the numbers support it. It offers adding a second scale, and says how many routes a change would affect | Sheets often mix scales; the first wording led users to replace a correct scale |
+| 2026-12-16 | Unlikely scales (below 1:1 or above 1:5000) need a deliberate extra click | Catches metres typed as millimetres |
+| 2026-12-16 | A typed PDF password is kept in memory only while that file is open, never saved | Needed for line reading |
+| 2026-12-16 | Copied results hold the scale as a plain number and names as text | Spreadsheets turn `1:50` into a time and `=...` into a formula |
+| 2026-12-16 | Measurements of a closed or missing PDF are kept and written to the next save | Saving must never drop work without saying so |
+| 2026-12-16 | If any part of a loaded file isn't taken over, the next save asks where to save | Prevents overwriting the file that was just loaded |
+| 2026-12-16 | A route stays one continuous line. Merging joins ends; a gap adds a straight piece whose length is shown first. Branches can't be merged, and the totals add them up | Keeps lengths explainable |
+| 2026-12-16 | An elbow at a split becomes an end and is no longer counted, and the app says so | An end has no turn to count |
+| 2026-12-16 | Totals leave out quick measurements. Routes without a scale are named and not added to the length | A total must mean one thing |
+| 2026-12-16 | A tee on a corner replaces the elbow there, unless the user sets one. Nothing is stored, so removing the tee brings the elbow back | A pipe that turns at a tee has a tee, not an elbow as well |
+| 2026-12-16 | Pointing at a piece of the selected route shows that piece's length, and Copy lists every piece. The count of straight runs was dropped | A new user found the count confusing and wanted the lengths |
 
 | Date | Decision | Why |
 |---|---|---|
@@ -67,6 +83,9 @@ agent, then squash-merged to `main` and the branch deleted.
 | 2026-12-15 | Fit is `0` or Home, fittings F, scale S, trace T, snap on or off N | One key per function |
 
 ## Changes to the plan
+| 2026-12-16 | Task 12 added: merge and split routes, totals at the bottom. Built before the final test | User request |
+| 2026-12-16 | Sample file names in code and tests must be plainly invented | A name resembling a real drawing's had been used as an example on a branch. It was replaced before merging |
+| 2026-12-16 | A help dialog was added to the user guide task, and an independent tester tried the finished app as a new user | Found typing problems in the scale dialogs that scripted tests had missed |
 
 | Date | Change | Reason |
 |---|---|---|
@@ -85,7 +104,14 @@ Run on the generated set and, outside the repo, on two real drawings:
   along the left side must read within 10 mm, and so must a section on the same sheet at its own scale.
 - Save, reload and compare: every route, scale and count is identical.
 
+### Result, 2026-12-16
+
+Passed. Every printed left-side dimension on Drawing B read within 1 mm and its section scale matched. Drawing A's grid read
+within 1 mm, and the two earlier paper measurements agreed. Save, reload and load gave identical data on both. The complete suite
+has 528 unit tests and 510 browser tests, all passing.
+
 ## Known limits
 
 - After closing a very dense drawing, the browser may take a while to give its memory back.
+- A very dense drawing can use 2 to 3 GB of memory while open. Open only a few of those at a time.
 - Tested in Chromium (Chrome and Edge use the same engine). Firefox has not been tested.
