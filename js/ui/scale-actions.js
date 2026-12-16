@@ -194,29 +194,28 @@ export function createScaleActions({ store, toast, dialogs, tools, snap }) {
     const paper = ptToMm(Math.hypot(b.x - a.x, b.y - a.y));
     const current = page.scales.find((s) => s.id === page.activeScaleId) ?? null;
     // Counted when the buttons are drawn: routes can be added while the dialog is open.
-    const replaceLabel = (what) => {
+    const replaceLabel = () => {
       const used = usage(pageAt(target) ?? page, current.id);
-      return `Replace ${current.name} with ${what}${used.total ? ` (updates ${usageText(used)})` : ''}`;
+      return `Replace ${current.name}${used.total ? ` (updates ${usageText(used)})` : ''}`;
     };
 
+    // Two questions, kept apart: which value (radio buttons, only when a standard one is suggested), and what to do with it
+    // (buttons). The value starts on what was measured, so a standard value is only used when the person picks it.
     const choices = (p, label) => {
       const exact = reference(p.lengthMm, p.n, false);
       const std = p.nearest ? reference(p.lengthMm, p.nearest, true) : null;
-      if (!current) {
-        return std
-          ? [{ label: `Use standard 1:${p.nearest}`, value: { mode: 'add', ...std } }, { label: `Use ${label} as measured`, value: { mode: 'add', ...exact }, primary: true }]
-          : [{ label: `Set scale ${label}`, value: { mode: 'add', ...exact }, primary: true }];
-      }
+      const options = std
+        ? { label: 'Value to use', selected: 'exact', items: [
+          { key: 'std', label: `Standard 1:${p.nearest}`, value: std },
+          { key: 'exact', label: `Exactly as measured ${label}`, value: exact },
+        ] }
+        : undefined;
+      const pick = (mode) => (value) => ({ mode, ...(value ?? exact) });
       // The page has a scale: whether this is another scale or a correction is the person's call, so there is no default.
-      const list = [
-        { label: `Add ${label} as another scale`, value: { mode: 'add', ...exact } },
-        { label: replaceLabel(label), value: { mode: 'replace', ...exact } },
-      ];
-      if (std) {
-        list.push({ label: `Add standard 1:${p.nearest} as another scale`, value: { mode: 'add', ...std } });
-        list.push({ label: replaceLabel(`standard 1:${p.nearest}`), value: { mode: 'replace', ...std } });
-      }
-      return list;
+      const actionList = current
+        ? [{ label: 'Add as another scale', value: pick('add') }, { label: replaceLabel(), value: pick('replace') }]
+        : [{ label: 'Set scale', value: pick('add'), primary: true }];
+      return { options, actions: actionList };
     };
 
     const answer = await openLiveDialog({
@@ -233,15 +232,16 @@ export function createScaleActions({ store, toast, dialogs, tools, snap }) {
           const alt = metresReading(a, b, text);
           const reading = isBareNumber(text) ? `${text.trim()} was read as millimetres, which gives ${p.text}.` : `That length gives ${p.text}.`;
           const lines = [`${reading} That is unusual for a building drawing.${alt ? ` Did you mean ${alt.typed} m (${alt.preview.text})?` : ' Check the length and its unit.'}`];
-          const list = alt ? choices(alt.preview, alt.preview.text).map((c) => ({ ...c, label: `${c.label}, read as ${alt.typed} m`, primary: false })) : [];
+          const alone = alt ? choices({ ...alt.preview, nearest: null }, alt.preview.text).actions : [];
+          const list = alone.map((c) => ({ label: `${c.label} (${alt.preview.text}, read as ${alt.typed} m)`, value: c.value, primary: false }));
           const keep = { label: `Use ${p.text} anyway`, value: { mode: 'add', ...reference(p.lengthMm, p.n, false) } };
           return { tone: 'warn', lines, actions: [...list.slice(0, current ? 2 : 1), keep] };
         }
         const lines = [`This gives ${p.text}.${p.nearest ? ` Closest standard scale 1:${p.nearest}.` : ''}`];
         if (p.shortReference) lines.push(shortReferenceText(a, b));
-        const list = choices(p, p.text);
-        // With no scale yet, Enter takes what was measured. With one, nothing is the default.
-        return { tone: p.shortReference ? 'warn' : 'ok', lines, actions: list, enter: current ? undefined : list.find((c) => c.primary).value };
+        const { options, actions: list } = choices(p, p.text);
+        // With no scale yet, Enter takes the value picked (what was measured, unless the person chose the standard one). With one, nothing is the default.
+        return { tone: p.shortReference ? 'warn' : 'ok', lines, options, actions: list, enter: current ? undefined : list[0].value };
       },
     });
     if (!answer) return 'cancel';

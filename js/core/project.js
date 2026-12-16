@@ -9,8 +9,8 @@ import { createId, createPageData, validateProject } from './model.js';
 import { sha256Pure } from './sha256.js';
 import { fittingParts, lengthText } from './route-text.js';
 import { comparePageSize, formatSizeMm, isoName } from './scale.js';
-import { measureSummary, pageTotals, routeSummary } from './totals.js';
-import { formatMetres, formatPaperMm } from './format.js';
+import { measureSummary, pageTotals, projectTotals, routeSummary } from './totals.js';
+import { totalCountsText, totalLine, unscaledNote } from './totals-text.js';
 
 export const SAVE_FORMAT = 'pdf-measure';
 export const SAVE_VERSION = 1;
@@ -105,6 +105,11 @@ function describeScale(scale) {
   return `"${oneLine(scale.name)}": 1:${n} (${how})`;
 }
 
+/** Lines for a total: the length, then the fitting counts, then a note about routes left out of the length. Quick measurements are never in a total. */
+function totalLines(label, t, indent) {
+  return [`${indent}${totalLine(label, t)}`, `${indent}  ${totalCountsText(t)}`, ...(unscaledNote(t) ? [`${indent}  ${unscaledNote(t)}`] : [])];
+}
+
 function summaryLines(doc, waiting) {
   const lines = [];
   const note = waiting ? '  [this PDF was not open when saved; its measurements are kept]' : '';
@@ -124,12 +129,7 @@ function summaryLines(doc, waiting) {
       const parts = [lengthText(s), ...(scaleName && page.scales.length > 1 ? [`scale ${oneLine(scaleName)}`] : []), ...fittingParts(s)];
       lines.push(`    Route "${oneLine(route.name)}": ${parts.join(', ')}`);
     }
-    if (page.routes.length > 1) {
-      const t = pageTotals(page);
-      const total = t.metres == null ? formatPaperMm(t.paperMm) : formatMetres(t.metres);
-      const fits = fittingParts({ count90: t.count90, count45: t.count45, tees: t.tees, valves: t.valves });
-      lines.push(`    All routes on this page: ${[total + (t.unscaledRoutes ? ` (${t.unscaledRoutes} without a scale not included)` : ''), ...fits].join(', ')}`);
-    }
+    if (page.routes.length) lines.push(...totalLines('Total, this page', pageTotals(page), '    '));
     page.measures.forEach((m, i) => lines.push(`    Quick measure ${i + 1}: ${lengthText(measureSummary(page, m))}`));
   }
   if (!any) lines.push('  No measurements yet.');
@@ -190,6 +190,8 @@ export function serialise(project, meta = {}) {
   for (const d of project.documents) body.push(...summaryLines(d, false), '');
   for (const d of waiting) body.push(...summaryLines(d, true), '');
   if (!docs.length) body.push('No PDFs.', '');
+  const all = projectTotals({ documents: docs });
+  if (all.routes) body.push(...totalLines(`Total, all PDFs in this file (${all.pages} ${all.pages === 1 ? 'page' : 'pages'}; quick measurements are not included)`, all, ''), '');
   return [...head, ...body, `----- PDF MEASURE DATA START, checksum ${checksum(json)} -----`, json, END_LINE, ''].join('\n');
 }
 

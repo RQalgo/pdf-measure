@@ -107,6 +107,18 @@ test('paper measurements and several scales are summarised', () => {
   assert.match(head, /No scale set: lengths are paper millimetres/);
 });
 
+test('the summary has a total per page and one for the whole file, with quick measurements left out', () => {
+  const doc = sample();
+  doc.pages[1].routes.push(createRoute({ name: 'No scale', color: '#000', points: [{ id: 'a', x: 0, y: 0 }, { id: 'b', x: 72, y: 0 }] }));
+  const other = randomDoc(rng(3), 4);
+  other.pages[0].routes = [createRoute({ name: 'Second file', color: '#000', points: [{ id: 'a', x: 0, y: 0 }, { id: 'b', x: 720, y: 0 }], scaleId: null })];
+  const head = serialise(project([doc]), { savedAt: AT, waiting: [other] });
+  assert.match(head, /Total, this page: 1 route, 52\.92 m\n {6}1 × 90° elbow, 0 × 45° elbows, 0 tees, 1 valve/);
+  assert.match(head, /Total, this page: 1 route, 25\.4 mm on paper, no scale/);
+  assert.match(head, /Total, all PDFs in this file \(\d+ pages?; quick measurements are not included\): \d+ routes?, /);
+  assert.match(head, /no scale and (is|are) not in the length/);
+});
+
 test('waiting measurements are written and the header says so', () => {
   const open = sample();
   const held = randomDoc(rng(5), 7);

@@ -92,11 +92,14 @@ test('table of every route: one row each, metres blank when there is no scale', 
   const c = route({ id: 'r3', name: 'No scale', scaleId: null, points: pts([[0, 0], [72, 0]], 'z') });
   const table = rows(routesTableText(page([a, b, c])));
   assert.deepEqual(table[0], ['Route', 'Length (m)', 'Paper length (mm)', '90° elbows', '45° elbows', 'Tees', 'Valves', 'Scale 1:N']);
-  assert.equal(table.length, 4);
+  assert.equal(table.length, 5, 'a header, one row each and a total');
   assert.ok(table.every((r) => r.length === 8), 'a tab or line break in a name does not split a row');
   assert.deepEqual(table[1], ['Route 1', '70.56', '705.6', '2', '0', '0', '0', '100']);
   assert.deepEqual(table[2], ['Branch to riser', '1.76', '35.3', '0', '0', '1', '0', '50']);
   assert.deepEqual(table[3], ['No scale', '', '25.4', '0', '0', '0', '0', 'none, paper mm only']);
+  // The total adds the routes that have a scale and says, in its last cell, that the route without one is left out of the length.
+  assert.deepEqual(table[4], ['TOTAL, 3 routes', '72.32', '766.2', '2', '0', '1', '0', '1 route has no scale and is not in the length (its fittings are counted)']);
+  assert.equal(routesTableRows(page([])).length, 1, 'no total row for a page with no routes');
 });
 
 test('measurement names follow the list, and words follow the scale rules', () => {
@@ -128,7 +131,7 @@ test('names that a spreadsheet would run as a formula get a leading apostrophe i
     assert.deepEqual(routesTableRows(p)[1][0], { text: name });
   }
   const p = page([route({ name: '3/4 riser' }), route({ id: 'r2', name: '0012' })]);
-  assert.deepEqual(rows(routesTableText(p)).slice(1).map((r) => r[0]), ['3/4 riser', '0012'], 'other names are left alone');
+  assert.deepEqual(rows(routesTableText(p)).slice(1, 3).map((r) => r[0]), ['3/4 riser', '0012'], 'other names are left alone');
   assert.equal(rowsToPlain([[{ text: '=x' }, '=1']]), "'=x\t=1", 'only name cells are touched');
   assert.deepEqual(routeCopyRows(page([route()]), route())[1], ['Route', { text: 'Route 1' }, '']);
 });

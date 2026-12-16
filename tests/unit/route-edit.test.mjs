@@ -1,6 +1,11 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendPoint, insertPoint, markerPosition, movePoint, prependPoint, pruneBends, removePoint } from '../../js/core/route-edit.js';
+import { elbows } from '../../js/core/bends.js';
+import { polylineLength } from '../../js/core/geometry.js';
+import {
+  appendPoint, chooseEnds, endPairs, insertPoint, markerPosition, meetInMiddle, mergeRoutes, movePoint, planMerge, prependPoint, pruneBends,
+  removePoint, reverseRoute, splitRoute,
+} from '../../js/core/route-edit.js';
 
 const route = (pts, extra = {}) => ({
   id: 'r1', name: 'Route 1', color: '#000', scaleId: null,
@@ -142,5 +147,335 @@ describe('removePoint and a fitting on the corner next to the end', () => {
     const r = base();
     r.markers = [{ id: 'a', kind: 'tee', pointId: 'p1', t: 0 }, { id: 'b', kind: 'valve', pointId: 'p0', t: 0.5 }];
     assert.deepEqual(removePoint(r, 'p0').markers, [{ id: 'a', kind: 'tee', pointId: 'p1', t: 0 }]);
+  });
+});
+
+// ---------------------------------------------------------------- split and merge
+
+
+const len = (r) => polylineLength(r.points);
+const fittingSpots = (r) => r.markers.map((m) => ({ id: m.id, ...markerPosition(r, m) })).sort((a, b) => a.id.localeCompare(b.id));
+
+/** A small seeded random generator, so a failing case can be rerun. */
+function rng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 2 ** 32;
+  };
+}
+
+function randomRoute(rand, { scaleId = 's1', prefix = 'p', id = 'r1' } = {}) {
+  const n = 2 + Math.floor(rand() * 7);
+  const pts = [];
+  let x = rand() * 500;
+  let y = rand() * 500;
+  for (let i = 0; i < n; i++) {
+    pts.push({ id: `${prefix}${i}`, x, y });
+    const turn = [0, 0.5, 1, 2][Math.floor(rand() * 4)];
+    x += (rand() < 0.5 ? 1 : -1) * (5 + rand() * 120);
+    y += (rand() < 0.5 ? 1 : -1) * (turn ? 5 + rand() * 120 : 0);
+  }
+  const markers = [];
+  const count = Math.floor(rand() * 6);
+  for (let i = 0; i < count; i++) {
+    const k = Math.floor(rand() * (n - 1));
+    const t = [0, 1, rand(), rand()][Math.floor(rand() * 4)];
+    markers.push({ id: `m${i}`, kind: rand() < 0.5 ? 'tee' : 'valve', pointId: `${prefix}${k}`, t });
+  }
+  return { id, name: 'Route 1', color: '#00a152', scaleId, points: pts, bends: {}, markers };
+}
+
+const counts = (r) => {
+  const e = elbows(r);
+  return { c90: e.count90, c45: e.count45, tees: r.markers.filter((m) => m.kind === 'tee').length, valves: r.markers.filter((m) => m.kind === 'valve').length };
+};
+
+describe('splitRoute', () => {
+  const r = () => route([[0, 0], [100, 0], [100, 50], [200, 50]], { scaleId: 's1', markers: [
+    { id: 'm1', kind: 'tee', pointId: 'p0', t: 0.5 },
+    { id: 'm2', kind: 'valve', pointId: 'p1', t: 0 },
+    { id: 'm3', kind: 'tee', pointId: 'p1', t: 0.5 },
+    { id: 'm4', kind: 'valve', pointId: 'p2', t: 1 },
+  ] });
+
+  test('at a corner: lengths add up, the elbow is dropped and the fitting on the corner goes to the first part', () => {
+    const out = splitRoute(r(), 'p1', { page: { routes: [r()] } });
+    assert.equal(out.atCorner, true);
+    assert.deepEqual(out.first.points.map((p) => p.id), ['p0', 'p1']);
+    assert.equal(out.second.points.length, 3);
+    assert.notEqual(out.second.points[0].id, 'p1');
+    nearPt(out.second.points[0], { x: 100, y: 0 });
+    near(len(out.first) + len(out.second), 250);
+    assert.deepEqual(out.first.markers.map((m) => m.id).sort(), ['m1', 'm2']);
+    assert.deepEqual(out.second.markers.map((m) => m.id).sort(), ['m3', 'm4']);
+    assert.deepEqual(out.lost, { count90: 1, count45: 0 }, 'the 90 at the cut is no longer counted');
+    assert.equal(elbows(out.first).count90 + elbows(out.second).count90, 1, 'the other elbow stays');
+    nearPt(markerPosition(out.first, out.first.markers.find((m) => m.id === 'm2')), { x: 100, y: 0 });
+  });
+
+  test('first part keeps id, name, colour and scale; the second gets the next name and colour and the same scale', () => {
+    const base = r();
+    const out = splitRoute(base, 'p2', { page: { routes: [base] } });
+    assert.equal(out.first.id, 'r1');
+    assert.equal(out.first.name, 'Route 1');
+    assert.equal(out.first.color, '#000');
+    assert.notEqual(out.second.id, 'r1');
+    assert.equal(out.second.name, 'Route 2');
+    assert.notEqual(out.second.color, out.first.color);
+    assert.equal(out.second.scaleId, 's1');
+    assert.equal(splitRoute(base, 'p2', { id: 'chosen' }).second.id, 'chosen');
+  });
+
+  test('the name is the next free one on the page, not just the next after this route', () => {
+    const base = r();
+    const page = { routes: [base, { ...base, id: 'x', name: 'Route 7', color: '#00a152' }] };
+    assert.equal(splitRoute(base, 'p1', { page }).second.name, 'Route 8');
+  });
+
+  test('mid segment: a fitting at the cut goes to the first part, the others stay where they were drawn', () => {
+    const base = r();
+    const out = splitRoute(base, { pointId: 'p0', t: 0.5 });
+    assert.equal(out.atCorner, false);
+    assert.deepEqual(out.first.markers.map((m) => m.id), ['m1']);
+    assert.deepEqual(out.second.markers.map((m) => m.id).sort(), ['m2', 'm3', 'm4']);
+    nearPt(markerPosition(out.first, out.first.markers[0]), { x: 50, y: 0 });
+    const spots = [...fittingSpots(out.first), ...fittingSpots(out.second)].sort((a, b) => a.id.localeCompare(b.id));
+    const was = fittingSpots(base);
+    spots.forEach((s, i) => nearPt(s, was[i]));
+    assert.deepEqual(out.lost, { count90: 0, count45: 0 });
+    near(len(out.first), 50);
+    near(len(out.second), 200);
+  });
+
+  test('splitting at an end does nothing', () => {
+    assert.equal(splitRoute(r(), 'p0'), null);
+    assert.equal(splitRoute(r(), 'p3'), null);
+    assert.equal(splitRoute(r(), { pointId: 'p0', t: 0 }), null);
+    assert.equal(splitRoute(r(), { pointId: 'p2', t: 1 }), null);
+    assert.throws(() => splitRoute(r(), 'nope'), RangeError);
+  });
+
+  test('t of 1 is the next corner and t of 0 is this corner', () => {
+    const a = splitRoute(r(), { pointId: 'p0', t: 1 });
+    const b = splitRoute(r(), 'p1');
+    assert.equal(a.atCorner, true);
+    assert.deepEqual(a.first.points.map((p) => p.id), b.first.points.map((p) => p.id));
+  });
+
+  test('corrections stay with their corners', () => {
+    const base = route([[0, 0], [100, 0], [100, 50], [200, 50], [200, 0], [300, 0]], { bends: { p2: 'none', p3: '45' } });
+    const out = splitRoute(base, 'p3');
+    assert.deepEqual(out.first.bends, { p2: 'none' });
+    assert.deepEqual(out.second.bends, {});
+    const out2 = splitRoute(base, { pointId: 'p0', t: 0.3 });
+    assert.deepEqual(out2.second.bends, { p2: 'none', p3: '45' });
+    assert.deepEqual(out2.first.bends, {});
+  });
+
+  test('the input is not changed', () => {
+    const base = r();
+    const copy = structuredClone(base);
+    splitRoute(base, 'p1');
+    splitRoute(base, { pointId: 'p1', t: 0.4 });
+    assert.deepEqual(base, copy);
+  });
+
+  test('random routes: lengths add up exactly and every fitting is on exactly one part, where it was drawn', () => {
+    const rand = rng(12345);
+    for (let run = 0; run < 400; run++) {
+      const base = randomRoute(rand);
+      const k = Math.floor(rand() * (base.points.length - 1));
+      const at = rand() < 0.4 ? base.points[k].id : { pointId: base.points[k].id, t: [0, 1, rand(), rand(), rand()][Math.floor(rand() * 5)] };
+      const out = splitRoute(base, at);
+      if (!out) {
+        const id = typeof at === 'string' ? at : at.pointId;
+        const t = typeof at === 'string' ? 0 : at.t;
+        assert.ok((id === base.points[0].id && t === 0) || (id === base.points.at(-1).id) || (t === 1 && k === base.points.length - 2), `run ${run}: only an end gives null`);
+        continue;
+      }
+      near(len(out.first) + len(out.second), len(base), 1e-9 * Math.max(1, len(base)));
+      assert.equal(out.first.markers.length + out.second.markers.length, base.markers.length, `run ${run}: no fitting lost or doubled`);
+      const was = fittingSpots(base);
+      const now = [...fittingSpots(out.first), ...fittingSpots(out.second)].sort((a, b) => a.id.localeCompare(b.id));
+      now.forEach((s, i) => nearPt(s, was[i], 1e-7));
+      for (const part of [out.first, out.second]) {
+        for (const m of part.markers) {
+          const k2 = part.points.findIndex((p) => p.id === m.pointId);
+          assert.ok(k2 >= 0 && k2 < part.points.length - 1, `run ${run}: a fitting sits on a segment of its own part`);
+          assert.ok(m.t >= 0 && m.t <= 1);
+        }
+      }
+    }
+  });
+
+  test('random routes: split then merge gives back the same length, fittings and elbow counts', () => {
+    const rand = rng(777);
+    for (let run = 0; run < 400; run++) {
+      const base = randomRoute(rand);
+      const k = Math.floor(rand() * (base.points.length - 1));
+      const at = rand() < 0.5 ? base.points[k].id : { pointId: base.points[k].id, t: 0.05 + rand() * 0.9 };
+      const out = splitRoute(base, at);
+      if (!out) continue;
+      const { route: back, added } = mergeRoutes(out.first, out.second);
+      assert.equal(added, 0);
+      near(len(back), len(base), 1e-9 * Math.max(1, len(base)));
+      assert.deepEqual(counts(back), counts(base), `run ${run}`);
+      const was = fittingSpots(base);
+      const now = fittingSpots(back);
+      assert.equal(now.length, was.length);
+      now.forEach((s, i) => nearPt(s, was[i], 1e-7));
+      assert.equal(back.id, base.id);
+    }
+  });
+});
+
+describe('reverseRoute', () => {
+  test('keeps every fitting in the same place', () => {
+    const base = route([[0, 0], [100, 0], [100, 50]], { markers: [
+      { id: 'a', kind: 'tee', pointId: 'p0', t: 0.25 },
+      { id: 'b', kind: 'valve', pointId: 'p1', t: 0.5 },
+      { id: 'c', kind: 'tee', pointId: 'p1', t: 1 },
+      { id: 'd', kind: 'tee', pointId: 'p0', t: 0 },
+    ] });
+    const back = reverseRoute(base);
+    assert.deepEqual(back.points.map((p) => p.id), ['p2', 'p1', 'p0']);
+    const spots = fittingSpots(back);
+    const was = fittingSpots(base);
+    spots.forEach((s, i) => nearPt(s, was[i]));
+    assert.deepEqual(reverseRoute(back).markers.map((m) => [m.id, m.pointId]).sort(), base.markers.map((m) => [m.id, m.pointId]).sort());
+  });
+});
+
+describe('mergeRoutes', () => {
+  const a = () => route([[0, 0], [100, 0], [100, 50]], { id: 'A', name: 'Route 1', color: '#aa0000', scaleId: 's1', markers: [{ id: 'ma', kind: 'tee', pointId: 'p0', t: 0.5 }] });
+  const b = (pts, extra = {}) => ({
+    ...route(pts, { id: 'B', name: 'Route 2', color: '#0000aa', scaleId: 's1', ...extra }),
+    points: pts.map(([x, y], i) => ({ id: `q${i}`, x, y })),
+  });
+  const bm = [{ id: 'mb', kind: 'valve', pointId: 'q0', t: 0.5 }, { id: 'mc', kind: 'tee', pointId: 'q1', t: 0.2 }];
+
+  test('all four end combinations join where the ends touch, and keep every fitting where it was', () => {
+    for (const aEnd of ['start', 'end']) {
+      for (const bEnd of ['start', 'end']) {
+        const A = a();
+        const joinPt = aEnd === 'end' ? [100, 50] : [0, 0];
+        const far = bEnd === 'start' ? [[...joinPt], [joinPt[0] + 80, joinPt[1] + 40], [joinPt[0] + 80, joinPt[1] + 90]] : [[joinPt[0] + 80, joinPt[1] + 90], [joinPt[0] + 80, joinPt[1] + 40], [...joinPt]];
+        const B = b(far, { markers: bm });
+        const out = mergeRoutes(A, B, { aEnd, bEnd });
+        const label = `${aEnd}/${bEnd}`;
+        assert.equal(out.added, 0, label);
+        assert.equal(out.route.id, 'A', label);
+        assert.equal(out.route.name, 'Route 1');
+        assert.equal(out.route.color, '#aa0000');
+        assert.equal(out.route.points.length, 5, `${label}: the touching ends are one corner`);
+        near(len(out.route), len(A) + len(B), 1e-9);
+        assert.equal(out.route.markers.length, 3, label);
+        const was = [...fittingSpots(A), ...fittingSpots(B)].sort((x, y) => x.id.localeCompare(y.id));
+        fittingSpots(out.route).forEach((s, i) => nearPt(s, was[i], 1e-9));
+        for (const m of out.route.markers) {
+          const k = out.route.points.findIndex((p) => p.id === m.pointId);
+          assert.ok(k >= 0 && k < out.route.points.length - 1, label);
+        }
+      }
+    }
+  });
+
+  test('ends a hair apart (under 0.5 pt) become one corner', () => {
+    const out = mergeRoutes(a(), b([[100.3, 50.2], [200, 50]]));
+    assert.equal(out.route.points.length, 4);
+    assert.equal(out.added, 0);
+  });
+
+  test('a gap is refused unless a straight piece is asked for, and then its length is reported and added', () => {
+    const B = b([[130, 90], [200, 90]]);
+    assert.throws(() => mergeRoutes(a(), B), RangeError);
+    const out = mergeRoutes(a(), B, { join: 'straight' });
+    near(out.added, 50);
+    assert.equal(out.route.points.length, 5);
+    near(len(out.route), len(a()) + len(B) + 50);
+  });
+
+  test('refuses different scales and a route joined to itself', () => {
+    assert.throws(() => mergeRoutes(a(), { ...b([[100, 50], [200, 50]]), scaleId: 's2' }), /different scales/);
+    assert.throws(() => mergeRoutes(a(), { ...b([[100, 50], [200, 50]]), scaleId: null }), /different scales/);
+    assert.throws(() => mergeRoutes(a(), a()), /itself/);
+  });
+
+  test('elbow corrections of both routes stay with their corners and the join corner is a real elbow', () => {
+    const A = route([[0, 0], [100, 0], [100, 50]], { id: 'A', scaleId: 's1', bends: { p1: 'none' } });
+    const B = { ...route([[100, 50], [150, 50], [150, 0]], { id: 'B', scaleId: 's1', bends: { p1: '45' } }), points: [[100, 50], [150, 50], [150, 0]].map(([x, y], i) => ({ id: `q${i}`, x, y })), bends: { q1: '45' } };
+    const out = mergeRoutes(A, B);
+    assert.deepEqual(out.route.bends, { q1: '45', p1: 'none' });
+    const e = elbows(out.route);
+    assert.equal(e.count90, 1, 'the join corner (a 90) is counted; the two corrected ones are 0 and a 45');
+    assert.equal(e.count45, 1);
+  });
+});
+
+describe('choosing the ends to join', () => {
+  const A = route([[0, 0], [100, 0]], { id: 'A' });
+  const B = { ...route([[0, 0], [100, 0]], { id: 'B' }), points: [{ id: 'q0', x: 160, y: 0 }, { id: 'q1', x: 300, y: 0 }] };
+
+  test('endPairs is nearest first', () => {
+    const pairs = endPairs(A, B);
+    assert.deepEqual([pairs[0].aEnd, pairs[0].bEnd], ['end', 'start']);
+    near(pairs[0].gap, 60);
+    assert.equal(pairs.length, 4);
+  });
+
+  test('the nearest pair is the default and pointing near an end picks that end', () => {
+    assert.deepEqual(pick(null), ['end', 'start']);
+    assert.deepEqual(pick({ x: 90, y: 3 }), ['end', 'start']);
+    assert.deepEqual(pick({ x: 290, y: 3 }), ['end', 'end']);
+    assert.deepEqual(pick({ x: 4, y: 3 }), ['start', 'start']);
+    assert.deepEqual(pick({ x: 200, y: 40 }), ['end', 'start'], 'far from every end');
+    function pick(pt) {
+      const c = chooseEnds(A, B, pt, 12);
+      return [c.aEnd, c.bEnd];
+    }
+  });
+
+  test('an end touching the middle of the other route is a branch', () => {
+    const T = { ...route([[0, 0], [100, 0]], { id: 'T' }), points: [{ id: 't0', x: 50, y: 0 }, { id: 't1', x: 50, y: 80 }] };
+    assert.equal(meetInMiddle(A, T, 1), true);
+    assert.equal(meetInMiddle(T, A, 1), true);
+    assert.equal(meetInMiddle(A, B, 1), false);
+    const end = { ...route([[0, 0], [100, 0]], { id: 'E' }), points: [{ id: 'e0', x: 100, y: 0 }, { id: 'e1', x: 100, y: 80 }] };
+    assert.equal(meetInMiddle(A, end, 1), false, 'meeting at an end is not a branch');
+  });
+});
+
+describe('planMerge', () => {
+  const page = { scales: [{ id: 's1', name: 'Scale 1' }, { id: 's2', name: 'Scale 2' }] };
+  const A = route([[0, 0], [100, 0]], { id: 'A', name: 'Route 1', scaleId: 's1' });
+  const B = (pts, extra = {}) => ({ ...route(pts, { id: 'B', name: 'Route 2', scaleId: 's1', ...extra }), points: pts.map(([x, y], i) => ({ id: `q${i}`, x, y })) });
+  const options = { radiusPt: 10, tolPt: 3 };
+
+  test('touching ends and a gap are both fine and say which', () => {
+    assert.deepEqual(planMerge(page, A, B([[100, 0], [100, 50]]), options), { ok: true, aEnd: 'end', bEnd: 'start', gap: 0, touching: true });
+    const gap = planMerge(page, A, B([[130, 0], [200, 0]]), options);
+    assert.equal(gap.ok, true);
+    assert.equal(gap.touching, false);
+    near(gap.gap, 30);
+  });
+
+  test('different scales are refused with both names, and a missing scale says which route has none', () => {
+    const two = planMerge(page, A, B([[100, 0], [100, 50]], { scaleId: 's2' }), options);
+    assert.equal(two.ok, false);
+    assert.match(two.reason, /^Route 1 uses Scale 1 and Route 2 uses Scale 2, so they can’t be joined into one length/);
+    const none = planMerge(page, A, B([[100, 0], [100, 50]], { scaleId: null }), options);
+    assert.match(none.reason, /^Route 2 has no scale and Route 1 does/);
+    const first = planMerge(page, { ...A, scaleId: null }, B([[100, 0], [100, 50]]), options);
+    assert.match(first.reason, /^Route 1 has no scale and Route 2 does/);
+    assert.equal(planMerge(page, { ...A, scaleId: null }, B([[100, 0], [100, 50]], { scaleId: null }), options).ok, true, 'two routes with no scale are the same');
+  });
+
+  test('a branch is refused unless the chosen ends touch', () => {
+    const branch = B([[50, 0], [50, 80]]);
+    const out = planMerge(page, A, branch, options);
+    assert.equal(out.ok, false);
+    assert.match(out.reason, /^These meet in the middle, so they can’t be one continuous line\. The totals already add them together\.$/);
+    assert.equal(planMerge(page, A, B([[100, 0], [100, 80]]), options).ok, true);
   });
 });

@@ -388,3 +388,30 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
   taken over, the file handle and name are dropped, so the next Save asks where to save. Save and load share one queue. Open or held PDFs the loaded file does not list are
   listed in the report and keep the project unsaved. Ctrl+S, Ctrl+Shift+S, Ctrl+O and Ctrl+Shift+O are captured on `window`: in a field the field is blurred (committed) first, in a dialog nothing happens, and the
   browser's own action never runs. Saving while a route is being traced says it is left out. PDFs saved with nothing on them are not held.
+
+
+## Added in Task 12
+
+- **Data model unchanged.** A route is still one continuous line; merging and splitting only change which routes exist. Routes that meet in the middle (a branch) are never merged: the totals already add them.
+- `core/route-edit.js` (pure, property-tested): `splitRoute(route, at, { page?, id? })` with `at` a corner id or `{ pointId, t }` gives `{ first, second, atCorner, lost }` or `null` at an end of the route.
+  The first part keeps id, name, colour; the second gets a new id, `nextName(page)` and `nextColor(page)`; both keep `scaleId`. Lengths add up exactly, every fitting stays at its place on the drawing on exactly one part
+  (one exactly at the cut goes to the first), corrections stay with their corners. The cut becomes an end of both parts, so an elbow there is no longer counted (and a correction on that corner goes with it); `lost` is how many 90s and 45s that cost.
+  `reverseRoute(route)` re-expresses markers (`t` becomes `1 - t` on the segment that now starts at the other end). `mergeRoutes(a, b, { aEnd, bEnd, join })` joins `b` onto `a` end to end, reversing either as needed;
+  ends within `JOIN_TOUCH_PT` (0.5 pt) become one corner, otherwise `join: 'straight'` adds a straight piece (reported as `added`, in points) and `join: 'touch'` throws, so a gap is never bridged by accident.
+  The result keeps a's id, name, colour and scale; routes with different `scaleId` throw. `endPairs`, `chooseEnds(a, b, pointer, radiusPt)` (nearest pair, or the end the pointer is near), `meetInMiddle(a, b, tolPt)`
+  and `planMerge(page, a, b, { pointer, radiusPt, tolPt })` (what the merge preview and click use; refusals carry a plain `reason` and a `short` label).
+- `ui/route-ops.js` (`routeOps` on `window.__app`): `split(routeId, at)`, `merge(aId, bId, { aEnd, bEnd })`, `startSplit()`, `startMerge()`, `selectedRouteId()`. Each split or merge is one undo step ("Split route", "Merge routes"),
+  selects the first part or the merged route, and shows a toast with Undo (it names an elbow lost at the cut, or the length a join adds).
+- Tools `split` and `merge` (`tools/split.js`, `tools/merge.js`) have no tool-column button. They are started by the Split and Merge… buttons in the route details, by the keys X and J (only from the select or fitting tool), or from the route menu,
+  work on one route (`begin(routeId)`) and return to select when done or on Esc. Split: scissors and a cut mark follow the pointer along the route; within 9 px of a corner the cut is at the corner; an end shows "End of route: nothing to split" and a click only gives a hint.
+  Merge: hovering another route highlights it and previews the join at the chosen ends (dashed piece and "Join adds 1.20 m" when apart, "Join Route 2 to Route 1" when they touch); the click is the confirmation. Refusals (different scales, one with none, a branch) show a red label and the full reason in a toast.
+- `ui/elbow-menu.js` is now the route menu: right-click anywhere on a route (it becomes the selected one). On a corner the four elbow choices come first, then "Split here" or "Split at this corner" and "Merge…" (`.menu-action`).
+- `core/totals.js`: `projectTotals(project)` (same shape as `pageTotals` plus `pages`; lengths are summed at full precision and rounded only when shown; a route without a scale is in `unscaledRoutes` and the counts but not in `metres`).
+  `core/totals-text.js` holds the wording (`totalLine`, `totalCountsText`, `unscaledNote`, `routesText`).
+- `ui/totals-panel.js` fills `#panel-totals`, pinned at the very bottom of the side panel (under the route details) whenever the page has a route: "Total, this page: 3 routes, 128.45 m", a dense row of 90°, 45°, tees and valves, a warning for routes without a scale, and, when other pages or files
+  also have routes, "All open files: ..." in the same form. Quick measurements are never included (small text and tooltip say so). "Copy all routes on this page" moved here (button "Copy table"). The copied table ends with a `TOTAL, n routes` row.
+  The route details were slimmed (scale and run count moved to the name row) and gained Split and Merge… buttons.
+- Save file summary (`core/project.js`, summary only, never the data block): a `Total, this page` block under every page with routes and a `Total, all PDFs in this file` block at the end (waiting PDFs included).
+- Scale dialog (`ui/scale-dialog.js`): `evaluate` may return `options` (radio buttons: `{ label, selected, items: [{ key, label, value }] }`); an action's `value`, or `enter`, may be a function that receives the chosen option's value, and the choice survives further typing.
+  Setting a scale from a dimension now asks two things: the value (radio buttons "Standard 1:75" / "Exactly as measured 1:75.2", only when a standard value is suggested, starting on what was measured) and what to do (buttons "Add as another scale" and "Replace Scale 1 (updates 2 routes)" beside Cancel,
+  no default and Enter does nothing; with no scale yet one "Set scale" button, which Enter takes). The "read as metres" and "use anyway" safeguards are unchanged.
