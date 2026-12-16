@@ -9,6 +9,8 @@
 // receives the chosen option's value. The choice is kept while the person keeps typing, as long as that option is still offered.
 // Enter in the field takes `enter` when there is one, and does nothing otherwise, so a suggestion is never taken by accident.
 
+import { afterRelease, guardOpeningClick } from './press.js';
+
 const el = (tag, attrs = {}, text) => {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
@@ -24,7 +26,8 @@ let uid = 0;
  *           cancelLabel?: string }} o
  * @returns {Promise<any|null>}
  */
-export function openLiveDialog({ title, message, label, hint, placeholder = '', value = '', evaluate, cancelLabel = 'Cancel' }) {
+export async function openLiveDialog({ title, message, label, hint, placeholder = '', value = '', evaluate, cancelLabel = 'Cancel' }) {
+  await afterRelease();
   return new Promise((resolve) => {
     const id = `sdlg${++uid}`;
     const dialog = el('dialog', { class: 'dialog scale-dialog', 'aria-labelledby': `${id}-title` });
@@ -105,6 +108,8 @@ export function openLiveDialog({ title, message, label, hint, placeholder = '', 
     update();
     document.body.appendChild(dialog);
     dialog.showModal();
+    const stopGuard = guardOpeningClick();
+    dialog.addEventListener('close', stopGuard);
     input.focus();
     input.select();
   });

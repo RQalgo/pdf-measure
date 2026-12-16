@@ -16,6 +16,9 @@ import { insertPoint, markerPosition, movePoint, removePoint } from '../core/rou
 import { fittingsShown } from '../view/fittings-layer.js';
 import { MEASURE_COLOR } from '../view/measures-layer.js';
 import { svg } from '../view/overlay.js';
+import { drawLabel } from '../view/routes-layer.js';
+import { routeLengthPt } from '../core/totals.js';
+import { lengthWords } from '../ui/route-ops.js';
 
 const SNAP_RADIUS_PX = 10; // the same radius the tool manager uses for `e.snap`
 const CORNER_HIT_PX = 10;
@@ -44,6 +47,8 @@ export function createSelectTool() {
   let press = null;
   /** The handle under the pointer: { kind: 'corner'|'mid', routeId, pointId|index } or null. */
   let hoverHandle = null;
+  /** The segment of the selected route under the pointer: { index, screen } or null. Its length is shown beside the pointer. */
+  let hoverSeg = null;
   let cleanups = [];
 
   const page = () => ctx.store.activePage();
@@ -151,7 +156,48 @@ export function createSelectTool() {
       ctx.fittingsLayer.setHoverMarker(handle?.kind === 'marker' ? handle.markerId : null);
       ctx.overlay.invalidate('handles');
     }
+    if (!hit && hoverSeg) {
+      hoverSeg = null;
+      ctx.overlay.invalidate('handles');
+    }
     stageEl.style.cursor = !hit ? 'default' : hit.kind === 'route' || hit.kind === 'measure' ? 'pointer' : 'move';
+  }
+
+  /** Finds the segment of the selected route that `hit` is on (a hit on its line or on a + handle), for the length label. */
+  function updateSegment(hit, screen) {
+    const route = selectedRoute();
+    let index = -1;
+    if (route && hit?.routeId === route.id) {
+      if (hit.kind === 'mid') index = hit.index;
+      else if (hit.kind === 'route') {
+        const pts = route.points.map((p) => ctx.viewport.toScreen(p));
+        let best = Infinity;
+        for (let i = 0; i < pts.length - 1; i++) {
+          const d = distanceToSegment(screen, pts[i], pts[i + 1]);
+          if (d < best) {
+            best = d;
+            index = i;
+          }
+        }
+      }
+    }
+    const before = hoverSeg;
+    hoverSeg = index >= 0 ? { index, screen } : null;
+    if (before || hoverSeg) ctx.overlay.invalidate('handles');
+  }
+
+  function drawSegmentLength(g, route) {
+    const a = route.points[hoverSeg.index];
+    const b = route.points[hoverSeg.index + 1];
+    if (!a || !b) return;
+    const page = ctx.store.activePage();
+    const label = drawLabel(g, [`${lengthWords(page, route, distance(a, b))} of ${lengthWords(page, route, routeLengthPt(route))}`]);
+    // Beside the pointer, flipped to the left or below when it would leave the stage.
+    const { x, y } = hoverSeg.screen;
+    const right = x + label.width / 2 + 14;
+    const cx = right + label.width / 2 > ctx.viewport.stageWidth ? x - label.width / 2 - 14 : right;
+    const cy = y - 18 - label.height / 2 < 0 ? y + 22 + label.height / 2 : y - 18;
+    label.moveTo(Math.max(label.width / 2 + 2, cx), cy);
   }
 
   function hint() {
@@ -311,6 +357,7 @@ export function createSelectTool() {
     const sel = ctx.store.selection;
     const { corners, mids } = handlesOf(shown(route));
     const color = route.color;
+    if (hoverSeg && !press) drawSegmentLength(g, route);
     const hovered = (kind, key) => hoverHandle && hoverHandle.kind === kind && (kind === 'corner' ? hoverHandle.pointId === key : hoverHandle.index === key);
     // A fitting in the middle of a segment covers the + handle there and wins the click, so the handle is left out.
     const spots = (fittingsShown(route, ctx.viewport) ? route.markers : []).map((m) => markerPosition(route, m)).filter(Boolean).map((p) => ctx.viewport.toScreen(p));
@@ -417,7 +464,9 @@ export function createSelectTool() {
 
     pointerMove(e) {
       if (!press) {
-        setHover(hitTest(e.screen));
+        const hit = hitTest(e.screen);
+        setHover(hit);
+        updateSegment(hit, e.screen);
         return;
       }
       if (!press.dragging && distance(press.start, e.screen) < DRAG_START_PX) return;

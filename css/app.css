@@ -29,16 +29,18 @@ body {
   font-variant-numeric: tabular-nums;
   color: var(--text);
   background: var(--bg);
-  overflow: hidden;
 }
+/* Below the app's minimum width the window scrolls sideways; it never scrolls down. */
+html { overflow-x: auto; overflow-y: hidden; }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .app {
   display: grid;
   grid-template-rows: var(--topbar-h) var(--tabs-h) minmax(0, 1fr) var(--status-h);
+  grid-template-columns: minmax(0, 1fr); /* a long hint must never widen the grid and push the side panel out */
   height: 100%;
-  min-width: 1100px;
+  min-width: 900px;
 }
 
 /* ---------------------------------------------------------------- top bar */
@@ -382,7 +384,10 @@ body.dragging::after {
   background: var(--surface);
   border-top: 1px solid var(--border);
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
 }
+.statusbar > :not(.status-hint) { flex: none; }
 .status-item .num { color: var(--text); }
 .status-busy { color: var(--accent); }
 /* page control */
@@ -623,3 +628,18 @@ body.dragging::after {
 .menu-action { padding-left: 8px; }
 .menu-action:disabled { color: var(--muted); cursor: default; }
 .elbow-menu-sep { height: 1px; margin: 4px 2px; background: var(--border); }
+
+/* ---------------------------------------------------------------- help */
+.topbar-end { margin-left: auto; }
+.dialog.help-dialog { width: min(860px, calc(100vw - 32px)); padding: 14px 20px; }
+.help-dialog h2 { margin-bottom: 6px; }
+.help-dialog .dialog-actions { margin-top: 10px; }
+.help-steps { margin: 0 0 10px; padding-left: 20px; }
+.help-steps li { margin: 1px 0; }
+.help-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
+.help-col h3 { margin: 0 0 4px; font-size: 13.5px; }
+.help-list { display: grid; grid-template-columns: max-content 1fr; gap: 1px 10px; margin: 0; font-size: 12.5px; line-height: 1.3; }
+.help-list dt { font-weight: 600; }
+.help-list dd { margin: 0; color: var(--muted); }
+.help-more { margin: 8px 0 0; }
+.help-more a { color: var(--accent); }

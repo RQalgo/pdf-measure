@@ -34,6 +34,7 @@ export function createStatus({ store, viewport }) {
     /** Shows a one-line hint at the right of the bar. Pass '' to clear it. */
     hint(text) {
       hintEl.textContent = text;
+      hintEl.title = text; // the whole hint, for when the bar is too narrow to show it
     },
   };
 }

@@ -66,7 +66,7 @@ export function moveMarker(route, markerId, place) {
  * `auto` is false when a correction decides; `choice` is that correction or 'auto'; `autoKind` is what the geometry
  * alone would give. Null for an end of the route.
  * @param {Route} route @param {string} pointId
- * @returns {{ lead: string, group: string[], angle: number, kind: '90'|'45'|'none', autoKind: '90'|'45'|'none', choice: ElbowChoice }|null}
+ * @returns {{ lead: string, group: string[], angle: number, kind: '90'|'45'|'none', tee: boolean, autoKind: '90'|'45'|'none', choice: ElbowChoice }|null}
  */
 export function elbowState(route, pointId) {
   const { byPoint } = elbows(route);
@@ -74,7 +74,8 @@ export function elbowState(route, pointId) {
   if (!info) return null;
   const lead = byPoint.get(info.lead);
   return {
-    lead: info.lead, group: info.group, angle: info.angle, kind: lead.kind, autoKind: classifyTurn(info.angle),
+    lead: info.lead, group: info.group, angle: info.angle, kind: lead.kind, tee: info.tee,
+    autoKind: info.tee ? 'none' : classifyTurn(info.angle),
     choice: lead.auto ? 'auto' : lead.kind,
   };
 }

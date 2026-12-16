@@ -69,16 +69,19 @@ function el(tag, attrs = {}, text) {
   return node;
 }
 
+import { afterRelease, guardOpeningClick } from './press.js';
+
 let uid = 0;
 
 export function createDialogs() {
   let queue = Promise.resolve();
 
-  function open({ title, message, content = null, wide = false, requireAll = false, fields = [], okLabel = 'OK', cancelLabel = 'Cancel', danger = false, showCancel = true }) {
-    const run = () =>
-      new Promise((resolve) => {
+  function open({ title, message, content = null, wide = false, className = '', focusField = null, requireAll = false, fields = [], okLabel = 'OK', cancelLabel = 'Cancel', danger = false, showCancel = true }) {
+    const run = async () => {
+      await afterRelease();
+      return new Promise((resolve) => {
         const id = `dlg${++uid}`;
-        const dialog = el('dialog', { class: wide ? 'dialog dialog-wide' : 'dialog', 'aria-labelledby': `${id}-title` });
+        const dialog = el('dialog', { class: `${wide ? 'dialog dialog-wide' : 'dialog'}${className ? ` ${className}` : ''}`, 'aria-labelledby': `${id}-title` });
         const form = el('form', { novalidate: '' });
         form.appendChild(el('h2', { id: `${id}-title` }, title));
         if (message) form.appendChild(el('p', { class: 'dialog-message' }, message));
@@ -167,12 +170,15 @@ export function createDialogs() {
         });
         document.body.appendChild(dialog);
         dialog.showModal();
-        const firstInput = fields.length ? controls[fields[0].name].input : null;
+        const stopGuard = guardOpeningClick();
+        dialog.addEventListener('close', stopGuard);
+        const firstInput = fields.length ? controls[focusField && controls[focusField] ? focusField : fields[0].name].input : null;
         if (firstInput) {
           firstInput.focus();
           if (firstInput instanceof HTMLInputElement) firstInput.select();
         } else (danger && cancelBtn ? cancelBtn : okBtn).focus();
       });
+    };
     const next = queue.then(run, run);
     queue = next.catch(() => {});
     return next;

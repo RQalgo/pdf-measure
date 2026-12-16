@@ -1,5 +1,5 @@
 // The results block pinned under the side panel: the selected route's length in big type, its fittings, the scale it
-// uses and its number of straight runs, with a Copy button that puts the same numbers on the clipboard as tab-separated
+// uses, with a Copy button that puts the same numbers on the clipboard as tab-separated
 // text for a spreadsheet. Split and Merge start the tools of the same names on the selected route. The page totals and "Copy all
 // routes on this page" are in the totals block under this one (ui/totals-panel.js).
 
@@ -82,14 +82,13 @@ export function createRouteDetails({ container, store, toast, ops }) {
     const head = el('div', 'rd-head');
     const swatch = el('span', 'rd-swatch');
     swatch.style.background = route.color;
-    head.append(swatch, el('span', 'rd-name', route.name));
-    head.lastChild.title = route.name;
-    if (!selected) head.append(el('span', 'rd-last', 'last selected'));
+    const name = el('span', 'rd-name', route.name);
+    name.title = selected ? route.name : `${route.name} (last selected)`;
+    head.append(swatch, name);
     const scaleWords = r.scale ? (r.scale.name === scaleText(r.scale.n) ? scaleText(r.scale.n) : `${scaleText(r.scale.n)} (${r.scale.name})`) : 'no scale set';
-    const meta = el('span', 'rd-meta', `${r.runs} straight ${r.runs === 1 ? 'run' : 'runs'} \u00b7 ${scaleWords}`);
+    const meta = el('div', 'rd-meta', selected ? scaleWords : `${scaleWords} \u00b7 last selected`);
     meta.title = meta.textContent;
-    head.appendChild(meta);
-    wrap.appendChild(head);
+    wrap.append(head, meta);
 
     const total = el('div', 'rd-total');
     total.append(el('span', 'rd-big', r.scaled ? formatMetres(s.metres) : formatPaperMm(s.paperMm)));

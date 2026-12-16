@@ -29,6 +29,8 @@ import { createScalePanel } from './ui/scale-panel.js';
 import { createElbowMenu } from './ui/elbow-menu.js';
 import { createOpener } from './ui/opener.js';
 import { createPages } from './ui/pages.js';
+import { createHelp } from './ui/help.js';
+import { ROUTE_KEYS } from './ui/shortcuts.js';
 import { createStatus } from './ui/status.js';
 import { createTabs } from './ui/tabs.js';
 import { createToast } from './ui/toast.js';
@@ -95,8 +97,10 @@ let display = Promise.resolve();
 let shownDocId = null; // the document the stage is showing or about to show
 function showActive() {
   const token = ++showToken;
-  snap.setPage(null, 0, null);
   const doc = store.activeDoc();
+  // Until the page is drawn and its lines are read, the status says so rather than that there is nothing to snap to.
+  if (doc) snap.pending();
+  else snap.setPage(null, 0, null);
   if (!doc) {
     stage.showPage(null);
     shownDocId = null;
@@ -122,6 +126,7 @@ function showActive() {
       snap.setPage(doc.id, index, page, { open: (signal) => openLinesReader(pdfs.get(doc.id), index, signal, passwords.get(doc.id)) });
     } catch (err) {
       if (token !== showToken) return;
+      snap.setPage(null, 0, null);
       console.error(err);
       toast.error(`Page ${index + 1} of \u201c${doc.name}\u201d could not be drawn. Try another page or file.`);
     }
@@ -189,6 +194,7 @@ const saveLoad = createSaveLoad({
 topbar.enableAction('save', { run: () => saveLoad.save(), title: 'Save measurements (Ctrl+S)' });
 topbar.enableAction('load', { run: () => saveLoad.chooseSaveFile(), title: 'Load a save file (Ctrl+Shift+O)' });
 createToolbar({ container: $('toolcol'), tools });
+createHelp({ button: $('btn-help'), dialogs, tools });
 createTabs({ container: $('tabs'), store, tools, onClose: closeDocuments });
 
 const snapUi = createSnapUi({
@@ -205,7 +211,7 @@ const routeOps = createRouteOps({ store, tools, toast });
 tools.register(createSplitTool(routeOps));
 tools.register(createMergeTool(routeOps));
 // Split (X) and merge (J) act on the selected route; while another tool is busy the keys do nothing.
-for (const [key, run] of [['x', () => routeOps.startSplit()], ['j', () => routeOps.startMerge()]]) {
+for (const [key, run] of [[ROUTE_KEYS.split, () => routeOps.startSplit()], [ROUTE_KEYS.merge, () => routeOps.startMerge()]]) {
   tools.addShortcut(key, () => ['select', 'fitting'].includes(tools.active?.id) && run());
 }
 const scaleActions = createScaleActions({ store, toast, dialogs, tools, snap });

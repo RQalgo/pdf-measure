@@ -188,6 +188,13 @@ export function createSnap({ extract = extractLines } = {}) {
       setStatus('loading');
     },
 
+    /** A page is about to be shown but its lines are not being read yet: nothing to snap to, and the status says it is loading. */
+    pending() {
+      stopLoading();
+      current = null;
+      setStatus('loading');
+    },
+
     /** Forgets everything held for a document (call when it is closed). */
     release(docId) {
       const prefix = `${docId}\u0000`;

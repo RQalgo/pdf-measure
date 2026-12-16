@@ -499,6 +499,11 @@ describe('the interface', () => {
       store.markSaved();
       window.__order = [];
       const original = snap.setPage.bind(snap);
+      const pending = snap.pending.bind(snap);
+      snap.pending = () => {
+        window.__order.push('cleared');
+        return pending();
+      };
       snap.setPage = (docId, index, page, opts) => {
         const painted = page ? stage.canvas.width > 0 && stage.canvas.getContext('2d').getImageData(0, 0, stage.canvas.width, stage.canvas.height).data.some((v, i) => i % 4 !== 3 && v !== 0) : null;
         window.__order.push(page ? { painted } : 'cleared');

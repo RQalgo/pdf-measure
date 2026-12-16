@@ -69,7 +69,13 @@ export function removePoint(route, pointId) {
   if (pts.length <= 2) throw new RangeError('A route needs at least two points');
   const p = pts[i];
   let markers;
-  if (i === 0) markers = route.markers.filter((m) => m.pointId !== p.id);
+  if (i === 0) {
+    // A fitting stored as t = 1 on the first segment sits on the corner next to the removed end: it stays, now at the start of the new first segment.
+    markers = route.markers.flatMap((m) => {
+      if (m.pointId !== p.id) return [m];
+      return m.t >= 1 - 1e-6 ? [{ ...m, pointId: pts[1].id, t: 0 }] : [];
+    });
+  }
   else if (i === pts.length - 1) {
     // A fitting on the corner before the new end (t = 0) is still on the pipe: it moves to the end of the segment before.
     const before = pts[i - 1];

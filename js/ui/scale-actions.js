@@ -120,6 +120,7 @@ export function createScaleActions({ store, toast, dialogs, tools, snap }) {
         title: `Edit ${scale.name}`,
         message: lines.join(' '),
         okLabel: 'Save',
+        focusField: 'n', // the number is what is usually corrected
         fields: [
           { name: 'name', label: 'Name', type: 'text', value: scale.name },
           {

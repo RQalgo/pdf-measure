@@ -3,10 +3,10 @@
 // Copied text uses a point for decimals and no thousands separators, so Excel reads every number as a number.
 // A route with no scale is copied with its length on paper, labelled as such, and never as metres.
 
-import { DEFAULT_NOISE_PT, STRAIGHT_BELOW_DEG, elbows } from './bends.js';
+import { DEFAULT_NOISE_PT } from './bends.js';
 import { roundHalf } from './format.js';
 import { distance } from './geometry.js';
-import { pageTotals, routeSummary } from './totals.js';
+import { lengthSummary, pageTotals, routeSummary } from './totals.js';
 import { unscaledNote } from './totals-text.js';
 
 /** A cell of copied text: no tab or line break may survive, or the cell would split. */
@@ -39,24 +39,6 @@ export function rowsToPlain(rows) {
 }
 
 /**
- * How many straight runs a route has: the stretches between real turns. A turn counts when it is 15 degrees or more
- * (a swept bend of several small close turns counts once, as in the elbow count). Whatever the user decided an elbow
- * counts as does not change this: a corner marked "not an elbow" still ends a run.
- * @param {{ points: { id: string, x: number, y: number }[] }} route
- * @returns {number}
- */
-export function straightRuns(route) {
-  // Points that are one click count once, as in the elbow count.
-  const distinct = [];
-  for (const p of route.points) if (!distinct.length || distance(distinct.at(-1), p) >= DEFAULT_NOISE_PT) distinct.push(p);
-  if (distinct.length < 2) return 0;
-  const { byPoint } = elbows({ points: route.points, bends: {} });
-  const turning = new Set();
-  for (const info of byPoint.values()) if (info.angle >= STRAIGHT_BELOW_DEG - 1e-9) turning.add(info.lead);
-  return 1 + turning.size;
-}
-
-/**
  * Everything the results block shows for one route.
  * @param {import('./model.js').PageData} page
  * @param {import('./model.js').Route} route
@@ -64,7 +46,7 @@ export function straightRuns(route) {
 export function routeResult(page, route) {
   const summary = routeSummary(page, route);
   const scale = route.scaleId == null ? null : page.scales.find((s) => s.id === route.scaleId) ?? null;
-  return { name: route.name, summary, scale, runs: straightRuns(route), scaled: summary.metres != null };
+  return { name: route.name, summary, scale, scaled: summary.metres != null };
 }
 
 /**
@@ -84,9 +66,16 @@ export function routeCopyRows(page, route, { fileName, pageNumber } = {}) {
     ['45° elbows', String(s.count45), ''],
     ['Tees', String(s.tees), ''],
     ['Valves', String(s.valves), ''],
-    ['Straight runs', String(r.runs), ''],
     ['Scale 1:N', r.scale ? plainN(r.scale.n) : 'none, length is paper mm', ''],
   );
+  // One row per stretch between two clicked points, in route order, so the pieces can be checked against the drawing.
+  let number = 0;
+  route.points.forEach((p, i) => {
+    const next = route.points[i + 1];
+    if (!next || distance(p, next) < DEFAULT_NOISE_PT) return;
+    const seg = lengthSummary(page, route.scaleId, distance(p, next));
+    rows.push([`Segment ${++number}`, r.scaled ? plainMetres(seg.metres) : plainMm(seg.paperMm), r.scaled ? 'm' : 'mm']);
+  });
   return rows;
 }
 

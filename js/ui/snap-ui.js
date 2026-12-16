@@ -7,9 +7,9 @@
 
 import { SNAP_RADIUS_PX } from '../tools/manager.js';
 import { icon } from './icons.js';
+import { SNAP_KEY } from './shortcuts.js';
 import { svg } from '../view/overlay.js';
 
-export const SNAP_KEY = 'n';
 const HALF = 6;
 
 const MESSAGES = {

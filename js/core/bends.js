@@ -2,6 +2,9 @@
 
 import { distance, normalizeAngle, segmentAngle } from './geometry.js';
 
+/** How near t = 0 or 1 a marker counts as being on a corner. */
+const T_EPS = 1e-6;
+
 /** Turns below this many degrees are a straight joint, not an elbow. */
 export const STRAIGHT_BELOW_DEG = 15;
 /** Turns up to and including this are 45 degree elbows; above it they are 90 degree elbows. */
@@ -17,7 +20,7 @@ export const DEFAULT_MERGE_WITHIN_PT = 3;
 
 /**
  * @typedef {'90'|'45'|'none'} BendKind
- * @typedef {{ angle: number, kind: BendKind, auto: boolean, lead: string, group: string[] }} BendInfo
+ * @typedef {{ angle: number, kind: BendKind, auto: boolean, lead: string, group: string[], tee: boolean }} BendInfo
  */
 
 /**
@@ -30,6 +33,25 @@ export function classifyTurn(angle) {
   if (a <= ELBOW_45_MAX_DEG + 1e-9) return '45';
   if (a <= DOUBLING_BACK_ABOVE_DEG + 1e-9) return '90';
   return 'none';
+}
+
+/**
+ * The ids of the points a tee sits on. A marker at t = 0 sits on the point that starts its segment, one at t = 1 on the
+ * point that ends it. Valves are not tees and are ignored.
+ * @param {{ points: { id: string }[], markers?: { kind: string, pointId: string, t: number }[] }} route
+ * @returns {Set<string>}
+ */
+export function teeCorners(route) {
+  const pts = route.points ?? [];
+  const ids = new Set();
+  for (const m of route.markers ?? []) {
+    if (m.kind !== 'tee') continue;
+    const k = pts.findIndex((p) => p.id === m.pointId);
+    if (k < 0) continue;
+    if (m.t <= T_EPS) ids.add(pts[k].id);
+    else if (m.t >= 1 - T_EPS && k + 1 < pts.length) ids.add(pts[k + 1].id);
+  }
+  return ids;
 }
 
 /**
@@ -47,6 +69,9 @@ export function classifyTurn(angle) {
  * 4. User corrections: if any point of a group (including the points of a noise run) has an entry in `route.bends`,
  *    that entry decides the whole group, so correcting what is shown never changes a neighbour. The entry of the
  *    group's lead point is used if it has one, otherwise the first one along the route.
+ * 5. A tee on a corner replaces its elbow: where a route turns at a tee, the tee is the fitting. If any point of a
+ *    group has a tee on it and no correction decides, the group counts no elbow (`tee` is true on every member).
+ *    Valves change nothing. Nothing is stored: removing or moving the tee brings the elbow back.
  *
  * `byPoint` has an entry for every point that is not part of an end. For a group of several points all entries share
  * `group` (the point ids, in route order) and `lead`; the elbow is counted once and `kind` is the group's kind only on
@@ -61,6 +86,7 @@ export function classifyTurn(angle) {
 export function elbows(route, { mergeWithinPt = DEFAULT_MERGE_WITHIN_PT, noisePt = DEFAULT_NOISE_PT } = {}) {
   const pts = route.points ?? [];
   const bends = route.bends ?? {};
+  const tees = teeCorners(route);
   const byPoint = new Map();
   let count90 = 0;
   let count45 = 0;
@@ -104,10 +130,11 @@ export function elbows(route, { mergeWithinPt = DEFAULT_MERGE_WITHIN_PT, noisePt
     // Rules 3 and 4.
     const decidedBy = Object.hasOwn(bends, leadId) ? leadId : ids.find((id) => Object.hasOwn(bends, id));
     const auto = decidedBy === undefined;
-    const kind = auto ? classifyTurn(angle) : bends[decidedBy];
+    const tee = ids.some((id) => tees.has(id));
+    const kind = auto ? (tee ? 'none' : classifyTurn(angle)) : bends[decidedBy];
     if (kind === '90') count90 += 1;
     else if (kind === '45') count45 += 1;
-    for (const id of ids) byPoint.set(id, { angle, kind: id === leadId ? kind : 'none', auto, lead: leadId, group: ids });
+    for (const id of ids) byPoint.set(id, { angle, kind: id === leadId ? kind : 'none', auto, lead: leadId, group: ids, tee });
     i = end + 1;
   }
   return { count90, count45, byPoint };
