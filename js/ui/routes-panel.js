@@ -1,11 +1,11 @@
 // The Routes section of the side panel: one row per route on the active page.
 // A row has a colour swatch (click to change), the name (double-click or pencil to rename), the length and a delete
 // button. Clicking a row selects the route on the drawing; double-clicking it zooms to the route. Each row also has an
-// empty `.route-fittings` block (data-slot="fittings") where the fitting counts go.
+// `.route-fittings` block (data-slot="fittings") with the fitting counts, left empty when there are none.
 
 import { boundingBox } from '../core/geometry.js';
 import { PALETTE, PALETTE_NAMES } from '../core/palette.js';
-import { lengthText } from '../core/route-text.js';
+import { fittingParts, lengthText } from '../core/route-text.js';
 import { routeSummary } from '../core/totals.js';
 import { icon } from './icons.js';
 import { createScaleChip } from './scale-menu.js';
@@ -172,6 +172,14 @@ export function createRoutesPanel({ container, store, viewport }) {
     const fittings = document.createElement('div');
     fittings.className = 'route-fittings';
     fittings.dataset.slot = 'fittings';
+    fittingParts(summary).forEach((text, i) => {
+      if (i) fittings.append(' ');
+      const chip = document.createElement('span');
+      chip.className = 'fit-chip';
+      chip.textContent = text;
+      fittings.appendChild(chip);
+    });
+    if (fittings.firstChild) fittings.title = 'Elbows are counted from the bends. Tees and valves are the ones you placed.';
     li.append(main, fittings);
 
     const select = () => store.setSelection({ type: 'route', id: route.id });

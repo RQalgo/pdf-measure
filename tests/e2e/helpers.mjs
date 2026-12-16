@@ -44,7 +44,11 @@ export async function launchApp({ viewport = { width: 1280, height: 720 }, devic
     if (msg.text().includes('willReadFrequently')) return;
     problems.push(`console ${msg.type()}: ${msg.text()}`);
   });
-  page.on('requestfailed', (req) => problems.push(`request failed: ${req.url()}`));
+  page.on('requestfailed', (req) => {
+    // A cancelled line read drops its own PDF.js worker and any font that worker was still fetching. That is not a fault.
+    if (req.failure()?.errorText === 'net::ERR_ABORTED') return;
+    problems.push(`request failed: ${req.url()}`);
+  });
   page.on('response', (res) => {
     if (res.status() >= 400) problems.push(`HTTP ${res.status()}: ${res.url()}`);
   });

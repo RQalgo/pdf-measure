@@ -189,6 +189,7 @@ export function createRoutesLayer({ store, viewport, overlay }) {
       if (id === hoverId) return;
       hoverId = id;
       overlay.invalidate('routes');
+      overlay.invalidate('fittings'); // elbow tags follow the hovered route
     },
     /** Draws `route` in place of the stored route with the same id, for a drag that is not committed yet. Null ends it. */
     setPreview(route) {
