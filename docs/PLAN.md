@@ -9,11 +9,11 @@ Technical contracts between modules are in [ARCHITECTURE.md](ARCHITECTURE.md).
 1. Open one or many PDFs, any page size, orientation or page count, and review them one at a time.
 2. Zoom and pan large sheets easily with a mouse.
 3. Set a scale from a known dimension or a ratio such as 1:100. Before or after tracing.
-4. One scale per page. A scale can be reused on other pages and files with one click.
+4. One scale per page, reused on other pages and files with one click. A single route can have its own scale.
 5. Check a scale against a second known dimension.
 6. Trace a pipe route with live length, then edit it. Undo and redo.
 7. Snap to drawing lines when the PDF has them. Angle lock always available, including on scans.
-8. Count elbows from bends automatically, and tees where a branch route starts. Valves and other tees are placed by the user.
+8. Count elbows from bends automatically, and tees where a branch route starts. Other tees are placed by the user.
 9. Quick two-point measurements, kept out of route totals.
 10. Save everything for all open PDFs to one readable text file and load it back with the same PDFs.
 11. Split a route in two, and merge two routes end to end.
@@ -21,7 +21,7 @@ Technical contracts between modules are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ### Not in this version
 
-- Risers and drops, equivalent lengths, routes that span sheets, touch support.
+- Valves (switched off for now), risers and drops, equivalent lengths, routes that span sheets, touch support.
 
 ### Planned for later
 
@@ -59,8 +59,8 @@ agent, then squash-merged to `main` and the branch deleted.
 | # | Task | Needs | Status |
 |---|---|---|---|
 | 13 | Layout: left bar removed, tools and page control in the top bar | - | |
-| 14 | Simpler scale: one per page, shorter panel, grouped suggestions | 13 | |
-| 15 | Junctions: automatic tees where a branch starts, two kinds of tee, fitting goes to the selected route, no elbow tags | - | |
+| 14 | Simpler scale: one per page, own scale for a single route, shorter panel, grouped suggestions | 13 | |
+| 15 | Junctions: automatic tees where a branch starts, two kinds of tee, fitting goes to the selected route, no elbow tags, valves switched off | - | |
 | 16 | Routes of the whole file in one list, totals for page and file, Copy removed, Export | 15 | |
 | 17 | Guide and help updated, full test on generated and real drawings | 13 to 16 | |
 
@@ -99,8 +99,10 @@ agent, then squash-merged to `main` and the branch deleted.
 | 2026-12-16 | Totals leave out quick measurements. Routes without a scale are named and not added to the length | A total must mean one thing |
 | 2026-12-16 | A tee on a corner replaces the elbow there, unless the user sets one. Nothing is stored, so removing the tee brings the elbow back | A pipe that turns at a tee has a tee, not an elbow as well |
 | 2026-12-16 | Pointing at a piece of the selected route shows that piece's length, and Copy lists every piece. The count of straight runs was dropped | A new user found the count confusing and wanted the lengths |
-| 2026-12-16 | One scale per page replaces several scales per page. Changing it recalculates every length on the page | User: simpler. A sheet with a section at another scale can't have both measured correctly at once |
-| 2026-12-16 | A loaded file that has two scales on a page keeps the active one, and the load report names the routes whose length changes | Lengths must never change silently |
+| 2026-12-16 | One scale per page replaces the list of scales. Changing it recalculates every length on the page that uses it | User: simpler |
+| 2026-12-16 | A route can be given its own scale, by ratio or by measuring a dimension, from a button beside rename. Quick measurements always use the page scale | User: for sheets with parts at different scales |
+| 2026-12-16 | A loaded file that has two scales on a page keeps every length: the active one becomes the page scale, the others become the own scale of the routes using them | Lengths must never change silently |
+| 2026-12-16 | Valves are switched off for now. Valves in older save files are kept in the file, not shown or counted, and the app says so | User's choice |
 | 2026-12-16 | The scale factor entry, the scale shortcut, the scale tool button and "use for new pages and files" are removed. Scale is set only from the side panel | User's choice |
 | 2026-12-16 | Reusing a scale is one click on each page. Pages of this file are grouped by scale; scales from other files are in a dropdown | User's choice; each page still gets a look |
 | 2026-12-16 | Two kinds of tee: tee (straight) where the pipe runs straight through, tee (branch) where it turns. The kind follows from the shape of the route and isn't stored | User's choice |
@@ -124,6 +126,7 @@ agent, then squash-merged to `main` and the branch deleted.
 | 2026-12-16 | Sample file names in code and tests must be plainly invented | A name resembling a real drawing's had been used as an example on a branch. It was replaced before merging |
 | 2026-12-16 | A help dialog was added to the user guide task, and an independent tester tried the finished app as a new user | Found typing problems in the scale dialogs that scripted tests had missed |
 | 2026-12-16 | Second round of changes after the user tried the app: tasks 13 to 17 | User request |
+| 2026-12-16 | Added to the second round: valves switched off, and an own scale for a single route | User request |
 
 ## Final acceptance
 
