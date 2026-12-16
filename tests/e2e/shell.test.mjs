@@ -105,13 +105,13 @@ describe('the shell', () => {
   test('a tool registered later switches its button on, and the button selects it', async () => {
     await t.page.evaluate(() => {
       window.__calls = [];
-      window.__app.tools.register({ id: 'fitting', activate: () => window.__calls.push('on'), deactivate: () => window.__calls.push('off'), key: (e) => (window.__calls.push(`key:${e.key}`), e.key === 'q') });
+      window.__app.tools.register({ id: 'measure', activate: () => window.__calls.push('on'), deactivate: () => window.__calls.push('off'), key: (e) => (window.__calls.push(`key:${e.key}`), e.key === 'q') });
     });
-    const button = t.page.locator('[data-tool="fitting"]');
+    const button = t.page.locator('[data-tool="measure"]');
     assert.equal(await button.isDisabled(), false);
     await button.click();
     assert.equal(await button.getAttribute('aria-pressed'), 'true');
-    assert.equal((await appState(t)).tool, 'fitting');
+    assert.equal((await appState(t)).tool, 'measure');
     // keys go to the tool; typing in a field does not
     await t.page.keyboard.press('q');
     await t.page.evaluate(() => {
@@ -404,13 +404,13 @@ describe('stage input and overlay', () => {
     await t.page.evaluate(() => {
       window.__events = [];
       window.__app.tools.register({
-        id: 'measure',
+        id: 'click-recorder',
         pointerDown: (e) => window.__events.push(['down', e.page, e.screen, e.button]),
         pointerMove: (e) => window.__events.push(['move', e.page]),
         pointerUp: (e) => window.__events.push(['up', e.page]),
         doubleClick: (e) => window.__events.push(['double', e.page]),
       });
-      window.__app.tools.use('measure');
+      window.__app.tools.use('click-recorder');
     });
     const box = await t.page.locator('#stage').boundingBox();
     const at = { x: box.x + 400, y: box.y + 250 };
