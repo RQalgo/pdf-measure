@@ -32,6 +32,7 @@ export async function openLinesReader(pdf, pageIndex, signal) {
     if (closed) return;
     closed = true;
     task.destroy().catch(() => {});
+    worker.destroy(); // a worker handed to getDocument is not ours to forget: the task does not stop it
   };
   if (signal) signal.addEventListener('abort', close, { once: true });
   try {
