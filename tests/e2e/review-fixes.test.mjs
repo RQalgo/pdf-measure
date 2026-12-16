@@ -130,6 +130,26 @@ describe('a slow or double click on the second point', () => {
   });
 });
 
+describe('one dialog straight after another', () => {
+  test('a quick press at the same place on the second dialog works', async () => {
+    const spot = await t.page.evaluate(async () => {
+      const { dialogs } = window.__app;
+      window.__closed = [];
+      dialogs.alert({ title: 'First', message: 'One' }).then(() => {
+        window.__closed.push(1);
+        dialogs.alert({ title: 'Second', message: 'Two' }).then(() => window.__closed.push(2));
+      });
+      await new Promise((done) => { setTimeout(done, 100); });
+      const box = [...document.querySelectorAll('dialog[open] button')].pop().getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    });
+    await t.page.mouse.click(spot.x, spot.y);
+    await t.page.waitForTimeout(80);
+    await t.page.mouse.click(spot.x, spot.y);
+    await t.page.waitForFunction(() => window.__closed.length === 2, null, { timeout: 2000 });
+  });
+});
+
 describe('the pencil on a scale', () => {
   test('opens with the number selected: typing 100 and Enter corrects the scale', async () => {
     await fresh();
