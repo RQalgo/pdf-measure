@@ -33,6 +33,7 @@ const sel = () => ev(() => window.__app.store.selection);
 const labels = () => ev(() => ({ undo: window.__app.store.undoLabel(), redo: window.__app.store.redoLabel() }));
 const hint = () => t.page.locator('#status-hint').innerText();
 const markers = async (i = 0) => (await routes())[i].markers;
+const DOUBLE_CLICK_WAIT = 560; // past the tool's double-click window
 const useTool = (key) => press(key);
 /** Opens the fitting tool with the tee selected (the tool remembers the last choice). */
 const fitting = async () => {
@@ -185,6 +186,229 @@ describe('placing, removing and undoing', () => {
     const pos = await positions();
     assert.equal(pos.length, 1);
     assert.ok(near(pos[0], { x: 440, y: 200 }, 0.01), JSON.stringify(pos[0]));
+  });
+});
+
+describe('review fixes', () => {
+  const toasts = () => ev(() => [...document.querySelectorAll('#toasts .toast')].map((n) => n.firstChild.textContent));
+  const symbolScreen = (markerId) => ev((id) => {
+    window.__app.overlay.flush();
+    const g = document.querySelector(`[data-layer=fittings] .marker[data-marker-id="${id}"]`);
+    const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute('transform'));
+    return { x: Number(m[1]), y: Number(m[2]) };
+  }, markerId);
+  const trueScreen = (i = 0) => ev(async (i) => {
+    const { markerPosition } = await import('./js/core/route-edit.js');
+    const { store, viewport } = window.__app;
+    const route = store.activePage().routes[i];
+    return viewport.toScreen(markerPosition(route, route.markers[0]));
+  }, i);
+
+  test('a double-click places once, removes once, and cycles a tag once', async () => {
+    const id = await setup();
+    await fitting();
+    const c = await at({ x: 350, y: 200 });
+    await t.page.mouse.dblclick(c.x, c.y);
+    assert.equal((await markers()).length, 1, 'the second press did not remove what the first placed');
+    await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
+    await press('2'); // valve is chosen; a double-click on the tee removes it and puts nothing in its place
+    await t.page.mouse.dblclick(c.x, c.y);
+    assert.deepEqual(await markers(), []);
+    await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
+    await t.page.mouse.click(c.x, c.y);
+    await t.page.waitForTimeout(250);
+    await t.page.mouse.click(c.x, c.y);
+    assert.deepEqual((await markers()).map((m) => m.kind), ['valve'], 'two clicks 250 ms apart count as one');
+    await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
+    await press('1');
+    await t.page.mouse.dblclick(c.x, c.y);
+    assert.deepEqual(await markers(), [], 'a valve double-clicked with Tee chosen is only removed');
+    // the tag
+    await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
+    await move({ x: 350, y: 200 });
+    const s = await ev(() => {
+      window.__app.overlay.flush();
+      const g = document.querySelector('[data-layer=fittings] .elbow-tag[data-point-id=q1]');
+      const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute('transform'));
+      const r = document.getElementById('stage').getBoundingClientRect();
+      return { x: Number(m[1]) + r.left, y: Number(m[2]) + r.top };
+    });
+    await t.page.mouse.move(s.x, s.y, { steps: 3 });
+    await t.page.mouse.dblclick(s.x, s.y);
+    assert.deepEqual((await routes())[0].bends, { q1: '45' }, 'one step, not two');
+    assert.ok(id);
+  });
+
+  test('removing by click says so and offers Undo', async () => {
+    await setup();
+    await fitting();
+    await click({ x: 350, y: 200 });
+    assert.deepEqual(await toasts(), []);
+    await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
+    await click({ x: 350, y: 200 });
+    assert.deepEqual(await toasts(), ['Tee removed']);
+    assert.equal((await markers()).length, 0);
+    await t.page.locator('#toasts .toast-action', { hasText: 'Undo' }).click();
+    assert.equal((await markers()).length, 1);
+  });
+
+  test('zooming under a still pointer refreshes what a click will do', async () => {
+    await setup();
+    await fitting();
+    await click({ x: 350, y: 200 });
+    const tee = await trueScreen();
+    const box = await t.page.locator('#stage').boundingBox();
+    await t.page.mouse.move(box.x + tee.x + 30, box.y + tee.y, { steps: 3 }); // 30 px along the pipe
+    assert.equal((await ghosts()).length, 1);
+    await ev((tee) => window.__app.viewport.zoomAt({ x: tee.x + 30, y: tee.y }, 0.3), tee); // zoomed out about the pointer: the tee is now 9 px from it
+    assert.deepEqual(await ghosts(), []);
+    assert.match(await hint(), /remove this tee/);
+  });
+
+  test('a tag only takes clicks on its own shape, and a pipe under the pointer wins', async () => {
+    await setup();
+    await click({ x: 350, y: 200 });
+    await fitting();
+    await move({ x: 350, y: 200 });
+    const tag = () => ev(() => {
+      window.__app.overlay.flush();
+      const g = document.querySelector('[data-layer=fittings] .elbow-tag[data-point-id=q1]');
+      const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute('transform'));
+      const { viewport } = window.__app;
+      return { s: { x: Number(m[1]), y: Number(m[2]) }, p: viewport.toPage({ x: Number(m[1]), y: Number(m[2]) }), k: viewport.scale };
+    });
+    const { s, p, k } = await tag();
+    // 11 px beside the tag's centre is outside its shape: nothing is a tag there
+    const box = await t.page.locator('#stage').boundingBox();
+    await t.page.mouse.move(box.x + s.x + 17, box.y + s.y);
+    assert.equal(await t.page.locator('.elbow-tag[data-hot=true]').count(), 0);
+    assert.doesNotMatch(await hint(), /change this elbow/);
+    await t.page.mouse.move(box.x + s.x, box.y + s.y, { steps: 3 });
+    assert.equal(await t.page.locator('.elbow-tag[data-hot=true]').count(), 1, 'the tag is ringed under the pointer');
+    // another route running through the tag: the click belongs to that pipe
+    await addRoute([{ x: p.x - 60 / k, y: p.y }, { x: p.x + 60 / k, y: p.y }], { prefix: 'z', color: '#00a152' });
+    await t.page.mouse.move(box.x + s.x, box.y + s.y + 1, { steps: 2 });
+    await t.page.mouse.click(box.x + s.x, box.y + s.y);
+    assert.deepEqual((await routes())[0].bends, {}, 'the elbow of the first route did not change');
+    assert.equal((await routes())[1].markers.length, 1, 'the tee went on the pipe that was clicked');
+  });
+
+  test('a click that closes the right-click menu only closes it', async () => {
+    await setup();
+    await fitting();
+    await click({ x: 350, y: 200 });
+    await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
+    const corner = await at(P[1]);
+    await t.page.mouse.move(corner.x, corner.y, { steps: 3 });
+    await t.page.mouse.click(corner.x, corner.y, { button: 'right' });
+    assert.equal(await t.page.locator('.elbow-menu').count(), 1);
+    await click({ x: 350, y: 200 }); // the menu opens to the right of the corner, so this is clear of it
+    assert.equal(await t.page.locator('.elbow-menu').count(), 0);
+    assert.equal((await markers()).length, 1, 'the tee under that click is still there');
+    assert.equal((await labels()).undo, 'Place tee');
+  });
+
+  test('a fitting is never left drawn away from its place: tool switch and page change during a drag', async () => {
+    const id = await setup();
+    await fitting();
+    await click({ x: 350, y: 200 });
+    await useTool('v');
+    const [tee] = await markers();
+    const from = await at({ x: 350, y: 200 });
+    await t.page.mouse.move(from.x, from.y);
+    await t.page.mouse.down();
+    await t.page.mouse.move(from.x + 90, from.y, { steps: 6 });
+    await press('f');
+    await t.page.mouse.up();
+    const a = await symbolScreen(tee.id);
+    const b = await trueScreen();
+    assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 0.6, `drawn at ${JSON.stringify(a)}, is at ${JSON.stringify(b)}`);
+    assert.ok(id);
+  });
+
+  test('a page change during a drag clears the preview too', async () => {
+    await openFixtures(t, 'mixed-sizes');
+    await setScale(100);
+    await viewModes.wide(P);
+    await addRoute(P);
+    await fitting();
+    await click({ x: 350, y: 200 });
+    await useTool('v');
+    const [tee] = await markers();
+    const from = await at({ x: 350, y: 200 });
+    await t.page.mouse.move(from.x, from.y);
+    await t.page.mouse.down();
+    await t.page.mouse.move(from.x + 90, from.y, { steps: 6 });
+    await ev(() => { const { store } = window.__app; store.setActive(store.activeDocId, 1); });
+    await ev(() => { const { store } = window.__app; store.setActive(store.activeDocId, 0); });
+    await t.page.mouse.up();
+    await viewModes.wide(P);
+    const a = await symbolScreen(tee.id);
+    const b = await trueScreen();
+    assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 0.6, `drawn at ${JSON.stringify(a)}, is at ${JSON.stringify(b)}`);
+  });
+
+  test('deleting the last corner keeps a fitting on the corner before it, and the toast says fittings', async () => {
+    await setup();
+    await fitting();
+    await click({ x: 500, y: 400 }); // the corner before the last one
+    await press('2');
+    await click({ x: 650, y: 400 }); // on the last segment: goes with that end
+    await useTool('v');
+    assert.deepEqual((await markers()).map((m) => [m.kind, m.pointId, Math.round(m.t * 1000) / 1000]), [['tee', 'q2', 0], ['valve', 'q2', 0.5]]);
+    await click({ x: 450, y: 200 });
+    await click(P[3]);
+    await press('Delete');
+    assert.deepEqual((await markers()).map((m) => [m.kind, m.pointId, m.t]), [['tee', 'q1', 1]]);
+    assert.deepEqual(await toasts(), ['A fitting was removed with that end of the route.']);
+  });
+
+  test('fittings of a route that is tiny on screen are hidden and take no clicks; placing says to zoom in', async () => {
+    const small = [{ x: 300, y: 300 }, { x: 700, y: 300 }, { x: 700, y: 310 }];
+    await openFixtures(t, 'a1-landscape-1-100');
+    await setScale(100);
+    await viewModes.route(small);
+    await addRoute(small);
+    await fitting();
+    await click({ x: 500, y: 300 });
+    assert.equal((await markers()).length, 1);
+    await ev(() => { const { viewport } = window.__app; for (let i = 0; i < 6; i++) viewport.zoomAt({ x: 600, y: 300 }, 0.5); });
+    const len = await ev(() => { const { store, viewport } = window.__app; const p = store.activePage().routes[0].points.map((q) => viewport.toScreen(q)); return Math.hypot(p[1].x - p[0].x, p[1].y - p[0].y) + Math.hypot(p[2].x - p[1].x, p[2].y - p[1].y); });
+    assert.ok(len < 48 && len > 22, `route is ${len} px`); // tiny, but the tee is still more than 10 px from every corner
+    assert.deepEqual(await symbols(), []);
+    await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
+    await click({ x: 500, y: 300 }); // where the tee is
+    assert.equal((await markers()).length, 1, 'no removal');
+    assert.match(await hint(), /Zoom in to place fittings here/);
+    await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
+    await click({ x: 600, y: 300 });
+    assert.equal((await markers()).length, 1, 'no placing');
+    assert.deepEqual(await ghosts(), []);
+    await press('v');
+    await click({ x: 500, y: 300 });
+    assert.deepEqual((await sel())?.type, 'route', 'the select tool gets the route, not the hidden tee');
+  });
+
+  test('elbow tags keep clear of route labels', async () => {
+    // The corner is half way along the route, where the length label goes: the tag has to move aside.
+    const pts = [{ x: 200, y: 300 }, { x: 350, y: 300 }, { x: 350, y: 450 }];
+    await setup(pts);
+    await click({ x: 250, y: 300 });
+    const clash = () => ev(() => {
+      window.__app.overlay.flush();
+      const boxes = (sel) => [...document.querySelectorAll(sel)].map((n) => n.getBoundingClientRect());
+      const labels = boxes('[data-layer=routes] .label rect');
+      const tags = boxes('[data-layer=fittings] .elbow-tag rect');
+      return tags.filter((a) => labels.some((b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)).length;
+    });
+    let seen = 0;
+    for (const zoom of [0.3, 0.45, 0.6, 0.8, 1]) {
+      await viewModes.route(pts);
+      await ev((z) => { const { viewport } = window.__app; viewport.zoomAt({ x: viewport.stageWidth / 2, y: viewport.stageHeight / 2 }, z); }, zoom);
+      seen += (await tags()).length;
+      assert.equal(await clash(), 0, `at zoom ${zoom}`);
+    }
+    assert.ok(seen > 0);
   });
 });
 
@@ -488,6 +712,7 @@ describe('elbow tags and corrections', () => {
       await t.page.mouse.move(s.x, s.y, { steps: 4 });
       assert.match(await hint(), /change this elbow/);
       await t.page.mouse.click(s.x, s.y);
+      await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
       seen.push(JSON.stringify((await routes())[0].bends));
     }
     assert.deepEqual(seen, ['{"q1":"45"}', '{"q1":"none"}', '{}', '{"q1":"45"}']);
@@ -544,7 +769,7 @@ describe('elbow tags and corrections', () => {
     await t.page.locator('.elbow-choice[data-choice="45"]').click();
     const fills = await ev(() => {
       window.__app.overlay.flush();
-      return [...document.querySelectorAll('[data-layer=fittings] .elbow-tag rect')].map((r) => r.getAttribute('fill'));
+      return [...document.querySelectorAll('[data-layer=fittings] .elbow-tag rect:not([fill=none])')].map((r) => r.getAttribute('fill'));
     });
     assert.equal(fills.length, 2);
     assert.notEqual(fills[0], fills[1]);

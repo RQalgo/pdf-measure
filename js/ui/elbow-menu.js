@@ -5,7 +5,7 @@
 import { distance } from '../core/geometry.js';
 import { elbowState, setElbow } from '../core/fittings.js';
 import { commitRoute } from '../tools/route-commit.js';
-import { elbowTagSpots } from '../view/fittings-layer.js';
+import { elbowTagSpots, labelBoxes } from '../view/fittings-layer.js';
 
 const CORNER_HIT_PX = 12;
 const MENU_TOOLS = new Set(['select', 'fitting']);
@@ -29,7 +29,7 @@ export function createElbowMenu({ stageEl, store, viewport, tools, routesLayer }
     let best = null;
     for (const route of page?.routes ?? []) {
       if (route.id !== selectedId && route.id !== routesLayer.hoverId) continue;
-      const spots = elbowTagSpots(route, viewport);
+      const spots = elbowTagSpots(route, viewport, labelBoxes(stageEl.querySelector('.overlay')));
       route.points.slice(1, -1).forEach((p, i) => {
         let d = distance(screen, viewport.toScreen(p));
         const state = elbowState(route, p.id);
@@ -80,8 +80,14 @@ export function createElbowMenu({ stageEl, store, viewport, tools, routesLayer }
     menu.style.top = `${Math.max(4, Math.min(clientY, window.innerHeight - rect.height - 4))}px`;
 
     const choices = [...menu.querySelectorAll('.elbow-choice')];
+    // A click elsewhere only closes the menu: on the drawing it must not also place or remove anything.
     const onDown = (ev) => {
-      if (!menu.contains(ev.target)) close();
+      if (menu.contains(ev.target)) return;
+      if (stageEl.contains(ev.target)) {
+        ev.stopPropagation();
+        ev.preventDefault();
+      }
+      close();
     };
     // The menu owns the keyboard while it is open: Delete or a tool shortcut must not reach the tools.
     const onKey = (ev) => {

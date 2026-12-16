@@ -56,7 +56,7 @@ export function insertPoint(route, index, pt, id) {
 /**
  * Removes a corner. A route needs two points, so this throws for a route that has only two.
  * Markers on the two segments around an inner corner are placed on the segment that joins its neighbours, at the
- * nearest spot. Removing an end drops the markers of the segment that goes with it.
+ * nearest spot. Removing an end drops the markers of the segment that goes with it, except one sitting on the corner next to that end, which stays there.
  * @param {Route} route @param {string} pointId
  * @returns {Route}
  */
@@ -68,7 +68,14 @@ export function removePoint(route, pointId) {
   const p = pts[i];
   let markers;
   if (i === 0) markers = route.markers.filter((m) => m.pointId !== p.id);
-  else if (i === pts.length - 1) markers = route.markers.filter((m) => m.pointId !== pts[i - 1].id);
+  else if (i === pts.length - 1) {
+    // A fitting on the corner before the new end (t = 0) is still on the pipe: it moves to the end of the segment before.
+    const before = pts[i - 1];
+    markers = route.markers.flatMap((m) => {
+      if (m.pointId !== before.id) return [m];
+      return m.t === 0 && i >= 2 ? [{ ...m, pointId: pts[i - 2].id, t: 1 }] : [];
+    });
+  }
   else {
     const a = pts[i - 1];
     const c = pts[i + 1];

@@ -2,7 +2,7 @@
 //
 // A ghost of the fitting follows the pointer to the nearest place on a route (a corner is preferred when close).
 // Click places it. Clicking an existing fitting removes it: the ghost turns into a red ring first, so it is clear
-// what a click will do, and Undo brings it back. (Alt+click would be hidden and easy to forget.) With a fitting
+// what a click will do, and a toast with Undo follows. (Alt+click would be hidden and easy to forget.) With a fitting
 // selected in this tool or in the select tool, Delete removes it too. Clicking away from every route only shows a hint.
 // Keys 1 and 2, or the switch at the top of the stage, choose tee or valve. Elbow tags of the route under the pointer
 // can be clicked to cycle what the elbow counts as; right-click on a corner offers the choices.
@@ -10,14 +10,17 @@
 import { distance } from '../core/geometry.js';
 import { addMarker, elbowState, nextElbowChoice, placementAt, removeMarker, setElbow } from '../core/fittings.js';
 import { markerPosition } from '../core/route-edit.js';
-import { drawMarkerSymbol, elbowTagSpots } from '../view/fittings-layer.js';
+import { drawMarkerSymbol, elbowTagSpots, fittingsShown, labelBoxes } from '../view/fittings-layer.js';
 import { svg } from '../view/overlay.js';
 import { commitRoute } from './route-commit.js';
 
 const ROUTE_HIT_PX = 14; // how near a route the pointer must be to place on it
 const CORNER_SNAP_PX = 9; // a corner this near wins over the nearest point on a segment
 const MARKER_HIT_PX = 11;
-const TAG_HIT_PX = 12;
+const TAG_PAD_PX = 2; // a tag is hit on its own shape, a little enlarged
+const TAG_YIELD_PX = 3; // a pipe or fitting this close to the pointer wins over a tag under it
+const DOUBLE_CLICK_MS = 500; // a second press this soon, at the same place, is the other half of a double-click
+const DOUBLE_CLICK_PX = 4;
 
 const KINDS = { tee: { name: 'tee', label: 'Tee', key: '1' }, valve: { name: 'valve', label: 'Valve', key: '2' } };
 const ELBOW_NAMES = { auto: 'Automatic', 90: '90°', 45: '45°', none: 'not an elbow' };
@@ -33,6 +36,8 @@ export function createFittingTool() {
   let pointer = null;
   let switchEl = null;
   let awayHint = false;
+  /** The last accepted press, to ignore the second press of a double-click. */
+  let lastPress = null;
   let cleanups = [];
 
   const page = () => ctx.store.activePage();
@@ -47,36 +52,42 @@ export function createFittingTool() {
   function pick(screen) {
     const current = page();
     if (!current) return { type: 'none' };
-    let best = null;
-    for (const route of taggedRoutes()) {
-      for (const spot of elbowTagSpots(route, ctx.viewport)) {
-        const d = distance(screen, spot);
-        if (d <= TAG_HIT_PX && (!best || d < best.d)) best = { d, hit: { type: 'tag', route, spot } };
-      }
-    }
-    if (best) return best.hit;
+    const { viewport } = ctx;
+    let near = null; // the nearest fitting, else the nearest place on a route
     for (const route of current.routes) {
+      if (!fittingsShown(route, viewport)) continue; // hidden fittings take no clicks
       for (const marker of route.markers) {
         const pos = markerPosition(route, marker);
-        const d = pos ? distance(screen, ctx.viewport.toScreen(pos)) : Infinity;
-        if (d <= MARKER_HIT_PX && (!best || d < best.d)) best = { d, hit: { type: 'marker', route, marker } };
+        const d = pos ? distance(screen, viewport.toScreen(pos)) : Infinity;
+        if (d <= MARKER_HIT_PX && (!near || d < near.d)) near = { d, hit: { type: 'marker', route, marker } };
       }
     }
-    if (best) return best.hit;
-    const pt = ctx.viewport.toPage(screen);
-    const scale = ctx.viewport.scale;
-    current.routes.forEach((route, order) => {
-      const place = placementAt(route, pt, { cornerRadiusPt: CORNER_SNAP_PX / scale });
-      if (!place) return;
-      const d = distance(screen, ctx.viewport.toScreen(place)) - order * 0.001;
-      if (d <= ROUTE_HIT_PX && (!best || d < best.d)) best = { d, hit: { type: 'place', route, place } };
-    });
-    return best ? best.hit : { type: 'none' };
+    if (!near) {
+      const pt = viewport.toPage(screen);
+      current.routes.forEach((route, order) => {
+        const place = placementAt(route, pt, { cornerRadiusPt: CORNER_SNAP_PX / viewport.scale });
+        if (!place) return;
+        const d = distance(screen, viewport.toScreen(place)) - order * 0.001;
+        if (d > ROUTE_HIT_PX || (near && d >= near.d)) return;
+        near = { d, hit: fittingsShown(route, viewport) ? { type: 'place', route, place } : { type: 'small', route } };
+      });
+    }
+    // An elbow tag wins only under the pointer, and not over a pipe or fitting right at the pointer.
+    if (!near || near.d > TAG_YIELD_PX) {
+      const avoid = labelBoxes(ctx.overlay.root);
+      for (const route of taggedRoutes()) {
+        for (const spot of elbowTagSpots(route, viewport, avoid)) {
+          if (Math.abs(screen.x - spot.x) <= spot.w / 2 + TAG_PAD_PX && Math.abs(screen.y - spot.y) <= spot.h / 2 + TAG_PAD_PX) return { type: 'tag', route, spot };
+        }
+      }
+    }
+    return near ? near.hit : { type: 'none' };
   }
 
   function hintText() {
     if (hover.type === 'marker') return `Click to remove this ${hover.marker.kind}.`;
     if (hover.type === 'tag') return 'Click to change this elbow. Right-click to choose.';
+    if (hover.type === 'small') return 'Zoom in to place fittings here.';
     return hintFor(kind);
   }
 
@@ -84,7 +95,8 @@ export function createFittingTool() {
     hover = next;
     ctx.routesLayer.setHover(next.route ? next.route.id : null);
     ctx.fittingsLayer.setHoverMarker(next.type === 'marker' ? next.marker.id : null);
-    stageEl.style.cursor = next.type === 'place' ? 'crosshair' : next.type === 'none' ? 'default' : 'pointer';
+    ctx.fittingsLayer.setHoverTag(next.type === 'tag' ? next.spot.pointId : null);
+    stageEl.style.cursor = next.type === 'place' ? 'crosshair' : next.type === 'none' ? 'default' : next.type === 'small' ? 'not-allowed' : 'pointer';
     if (awayHint && next.type !== 'none') awayHint = false;
     if (!awayHint) ctx.status.hint(hintText());
     ctx.overlay.invalidate('fitting');
@@ -151,6 +163,8 @@ export function createFittingTool() {
 
   function removeFitting(route, marker) {
     commitRoute(ctx.store, `Remove ${marker.kind}`, route.id, (r) => removeMarker(r, marker.id));
+    const name = KINDS[marker.kind].label;
+    ctx.toast.info(`${name} removed`, { action: { label: 'Undo', run: () => ctx.store.undo() } });
   }
 
   return {
@@ -172,11 +186,13 @@ export function createFittingTool() {
       stageEl.addEventListener('pointerleave', leave);
       cleanups.push(() => stageEl.removeEventListener('pointerleave', leave));
       cleanups.push(ctx.store.on('page', refresh));
+      cleanups.push(ctx.viewport.on('change', refresh)); // what is under a still pointer changes when the view does
       cleanups.push(ctx.store.on('active', () => {
         pointer = null;
         refresh();
       }));
       awayHint = false;
+      lastPress = null;
       refresh();
       ctx.status.hint(hintText());
     },
@@ -203,8 +219,12 @@ export function createFittingTool() {
     pointerDown(e) {
       if (e.button !== 0) return;
       pointer = e.screen;
+      const now = e.original.timeStamp;
+      if (lastPress && now - lastPress.time < DOUBLE_CLICK_MS && distance(e.screen, lastPress.screen) < DOUBLE_CLICK_PX) return;
+      lastPress = { screen: e.screen, time: now };
       const hit = pick(e.screen);
       const { store } = ctx;
+      if (hit.type === 'small') return; // the hint is already showing
       if (hit.type === 'none') {
         awayHint = true;
         const any = page()?.routes.length;

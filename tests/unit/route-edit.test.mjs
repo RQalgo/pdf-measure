@@ -128,3 +128,19 @@ describe('pruneBends', () => {
     assert.deepEqual(pruneBends(r).bends, { p1: '90' });
   });
 });
+
+describe('removePoint and a fitting on the corner next to the end', () => {
+  const base = () => route([[0, 0], [10, 0], [10, 10], [20, 10]]);
+  test('removing the last corner moves a t = 0 fitting on the corner before it to the end of the segment before; others go', () => {
+    const r = base();
+    r.markers = [{ id: 'a', kind: 'tee', pointId: 'p2', t: 0 }, { id: 'b', kind: 'valve', pointId: 'p2', t: 0.5 }];
+    const out = removePoint(r, 'p3');
+    assert.deepEqual(out.markers, [{ id: 'a', kind: 'tee', pointId: 'p1', t: 1 }]);
+    nearPt(markerPosition(out, out.markers[0]), { x: 10, y: 10 });
+  });
+  test('removing the first corner keeps a fitting on the corner after it', () => {
+    const r = base();
+    r.markers = [{ id: 'a', kind: 'tee', pointId: 'p1', t: 0 }, { id: 'b', kind: 'valve', pointId: 'p0', t: 0.5 }];
+    assert.deepEqual(removePoint(r, 'p0').markers, [{ id: 'a', kind: 'tee', pointId: 'p1', t: 0 }]);
+  });
+});

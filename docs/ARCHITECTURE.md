@@ -303,3 +303,5 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
   The select tool selects fittings (`store.selection` type `marker`), drags them along their route and removes them with Delete.
   `ui/elbow-menu.js`: right-click on a corner of the selected or hovered route, in the select or fitting tool, chooses what the elbow counts as.
   `tools/route-commit.js`: `commitRoute(store, label, routeId, change)`, one undo step for one route.
+- Review fixes: a second press at the same place within 500 ms is ignored in the fitting tool (double-click); removing a fitting shows a toast with Undo; fittings of a route under 48 px on screen are not drawn
+  and take no clicks (`fittingsShown`); an elbow tag takes clicks on its own shape only and yields to a pipe or fitting right at the pointer; tags move aside for route labels (`elbowTagSpots(route, viewport, avoid)`).

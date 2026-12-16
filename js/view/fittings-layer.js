@@ -7,7 +7,7 @@ import { elbowTags } from '../core/fittings.js';
 import { markerPosition } from '../core/route-edit.js';
 import { svg } from './overlay.js';
 
-const MIN_ROUTE_SCREEN_PX = 48; // route length on screen below which its fittings are hidden
+export const MIN_ROUTE_SCREEN_PX = 48; // route length on screen below which its fittings are hidden
 const TAG_OFFSET_PX = 17; // how far a tag sits from its corner, on the outside of the turn
 const INK = '#1b1f24';
 const ACCENT = '#0b62b5';
@@ -15,6 +15,25 @@ const DANGER = '#b42318';
 
 /** Length of a route on screen. */
 const screenLength = (pts) => pts.reduce((sum, p, i) => sum + (i ? distance(pts[i - 1], p) : 0), 0);
+
+/** Whether the fittings of a route are drawn, and so can be clicked, at this zoom. */
+export function fittingsShown(route, viewport) {
+  return screenLength(route.points.map((p) => viewport.toScreen(p))) >= MIN_ROUTE_SCREEN_PX;
+}
+
+/** The route labels on screen, as boxes relative to the overlay, so elbow tags can keep clear of them. */
+export function labelBoxes(root) {
+  if (!root) return [];
+  const origin = root.getBoundingClientRect();
+  return [...root.querySelectorAll('[data-layer=routes] .label')].map((g) => {
+    const r = g.getBoundingClientRect();
+    return { x: r.left - origin.left, y: r.top - origin.top, w: r.width, h: r.height };
+  });
+}
+
+const tagSize = (kind) => ({ w: kind === 'none' ? 17 : 24, h: 16 });
+const covers = (box, spot, size) => spot.x - size.w / 2 < box.x + box.w && spot.x + size.w / 2 > box.x
+  && spot.y - size.h / 2 < box.y + box.h && spot.y + size.h / 2 > box.y;
 
 /**
  * Draws a tee or a valve centred on a screen point. A tee is a round badge with a T. A valve is a rounded badge with
@@ -58,11 +77,13 @@ function angleAt(route, marker, viewport) {
 }
 
 /**
- * Where the elbow tags of a route are on screen: beside each tagged corner, on the outside of its turn.
+ * Where the elbow tags of a route are on screen: beside each tagged corner, on the outside of its turn. A tag that
+ * would cover a box in `avoid` (a route label) goes to the inside of the turn, to either side, or further out.
  * @param {import('../core/model.js').Route} route @param {{ toScreen: Function }} viewport
- * @returns {{ pointId: string, kind: '90'|'45'|'none', auto: boolean, x: number, y: number, corner: { x: number, y: number } }[]}
+ * @param {{ x: number, y: number, w: number, h: number }[]} [avoid]
+ * @returns {{ pointId: string, kind: '90'|'45'|'none', auto: boolean, x: number, y: number, w: number, h: number, corner: { x: number, y: number } }[]}
  */
-export function elbowTagSpots(route, viewport) {
+export function elbowTagSpots(route, viewport, avoid = []) {
   const spots = [];
   for (const tag of elbowTags(route)) {
     const i = route.points.findIndex((p) => p.id === tag.pointId);
@@ -83,16 +104,22 @@ export function elbowTagSpots(route, viewport) {
       dy = v.x;
     }
     const d = Math.hypot(dx, dy) || 1;
-    spots.push({ ...tag, x: c.x + (dx / d) * TAG_OFFSET_PX, y: c.y + (dy / d) * TAG_OFFSET_PX, corner: c });
+    dx /= d;
+    dy /= d;
+    const size = tagSize(tag.kind);
+    const tries = [[dx, dy, 1], [-dx, -dy, 1], [-dy, dx, 1], [dy, -dx, 1], [dx, dy, 1.8], [-dy, dx, 1.8], [dy, -dx, 1.8]];
+    const at = tries.map(([x, y, k]) => ({ x: c.x + x * TAG_OFFSET_PX * k, y: c.y + y * TAG_OFFSET_PX * k }));
+    const spot = at.find((p) => !avoid.some((box) => covers(box, p, size))) ?? at[0];
+    spots.push({ ...tag, ...size, x: spot.x, y: spot.y, corner: c });
   }
   return spots;
 }
 
-function drawTag(parent, spot, color) {
+function drawTag(parent, spot, color, hot) {
   const text = spot.kind === 'none' ? '×' : spot.kind;
-  const w = spot.kind === 'none' ? 17 : 24;
+  const w = spot.w;
   const g = svg('g', {
-    class: 'elbow-tag', 'data-point-id': spot.pointId, 'data-kind': spot.kind, 'data-auto': String(spot.auto),
+    class: 'elbow-tag', 'data-point-id': spot.pointId, 'data-kind': spot.kind, 'data-auto': String(spot.auto), 'data-hot': String(hot),
     transform: `translate(${spot.x.toFixed(1)} ${spot.y.toFixed(1)})`,
   }, parent);
   // A counted elbow is a light tag. One the user changed is a dark tag with a light edge, so the two never look alike.
@@ -100,6 +127,7 @@ function drawTag(parent, spot, color) {
     x: -w / 2, y: -8, width: w, height: 16, rx: 8,
     fill: spot.auto ? '#ffffff' : INK, 'fill-opacity': 0.95, stroke: spot.auto ? color : '#ffffff', 'stroke-width': spot.auto ? 1.4 : 1.2,
   }, g);
+  if (hot) svg('rect', { x: -w / 2 - 2.5, y: -10.5, width: w + 5, height: 21, rx: 10.5, fill: 'none', stroke: ACCENT, 'stroke-width': 2 }, g);
   const label = svg('text', {
     x: 0, y: 0, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 11, 'font-weight': 700,
     'font-family': 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif', fill: spot.auto ? INK : '#ffffff',
@@ -116,6 +144,7 @@ function drawTag(parent, spot, color) {
 export function createFittingsLayer({ store, viewport, overlay, routesLayer }) {
   let hoverMarkerId = null;
   let preview = null;
+  let hoverTagId = null;
 
   function draw(g) {
     const page = store.activePage();
@@ -125,8 +154,7 @@ export function createFittingsLayer({ store, viewport, overlay, routesLayer }) {
     const selectedMarkerId = sel?.type === 'marker' ? sel.id : null;
     const routes = [...page.routes].sort((a, b) => Number(a.id === selectedRouteId) - Number(b.id === selectedRouteId));
     for (const route of routes) {
-      const long = screenLength(route.points.map((p) => viewport.toScreen(p))) >= MIN_ROUTE_SCREEN_PX;
-      if (!long) continue;
+      if (!fittingsShown(route, viewport)) continue;
       for (const marker of route.markers) {
         const place = preview && preview.markerId === marker.id ? { ...marker, ...preview } : marker;
         const pos = markerPosition(route, place);
@@ -139,9 +167,10 @@ export function createFittingsLayer({ store, viewport, overlay, routesLayer }) {
       }
     }
     const tagged = new Set([selectedRouteId, routesLayer.hoverId]);
+    const avoid = labelBoxes(overlay.root);
     for (const route of page.routes) {
       if (!tagged.has(route.id)) continue;
-      for (const spot of elbowTagSpots(route, viewport)) drawTag(g, spot, route.color);
+      for (const spot of elbowTagSpots(route, viewport, avoid)) drawTag(g, spot, route.color, spot.pointId === hoverTagId);
     }
   }
 
@@ -152,6 +181,12 @@ export function createFittingsLayer({ store, viewport, overlay, routesLayer }) {
     setHoverMarker(id) {
       if (id === hoverMarkerId) return;
       hoverMarkerId = id;
+      overlay.invalidate('fittings');
+    },
+    /** Rings the elbow tag of this corner (or none) while the pointer is over it. */
+    setHoverTag(id) {
+      if (id === hoverTagId) return;
+      hoverTagId = id;
       overlay.invalidate('fittings');
     },
     /** Shows a marker at another place on its route while it is dragged: `{ markerId, pointId, t }`, or null. */

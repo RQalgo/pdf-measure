@@ -11,6 +11,7 @@ import { distance, distanceToSegment } from '../core/geometry.js';
 import { moveMarker, placementAt, removeMarker } from '../core/fittings.js';
 import { createId } from '../core/model.js';
 import { insertPoint, markerPosition, movePoint, removePoint } from '../core/route-edit.js';
+import { fittingsShown } from '../view/fittings-layer.js';
 import { svg } from '../view/overlay.js';
 
 const SNAP_RADIUS_PX = 10; // the same radius the tool manager uses for `e.snap`
@@ -67,6 +68,7 @@ export function createSelectTool() {
   function markerAt(screen) {
     let best = null;
     for (const route of page().routes) {
+      if (!fittingsShown(route, ctx.viewport)) continue; // hidden fittings take no clicks
       for (const marker of route.markers) {
         const pos = markerPosition(route, marker);
         const d = pos ? distance(screen, ctx.viewport.toScreen(pos)) : Infinity;
@@ -151,7 +153,7 @@ export function createSelectTool() {
     const before = route.markers.length;
     editRoute('Delete corner', routeId, (r) => removePoint(r, pointId));
     const lost = before - (page().routes.find((r) => r.id === routeId)?.markers.length ?? before);
-    if (lost > 0) ctx.toast.info(`${lost === 1 ? 'A marker was' : `${lost} markers were`} removed with that end of the route.`);
+    if (lost > 0) ctx.toast.info(`${lost === 1 ? 'A fitting was' : `${lost} fittings were`} removed with that end of the route.`);
     ctx.store.setSelection({ type: 'route', id: routeId });
   }
 
@@ -235,7 +237,7 @@ export function createSelectTool() {
     const color = route.color;
     const hovered = (kind, key) => hoverHandle && hoverHandle.kind === kind && (kind === 'corner' ? hoverHandle.pointId === key : hoverHandle.index === key);
     // A fitting in the middle of a segment covers the + handle there and wins the click, so the handle is left out.
-    const spots = route.markers.map((m) => markerPosition(route, m)).filter(Boolean).map((p) => ctx.viewport.toScreen(p));
+    const spots = (fittingsShown(route, ctx.viewport) ? route.markers : []).map((m) => markerPosition(route, m)).filter(Boolean).map((p) => ctx.viewport.toScreen(p));
     for (const m of mids) {
       if (spots.some((s) => distance(s, m.pt) <= MARKER_HIT_PX)) continue;
       const hot = hovered('mid', m.index) || (press?.kind === 'mid' && press.index === m.index);
@@ -285,6 +287,7 @@ export function createSelectTool() {
         press = null;
         ctx.routesLayer.setPreview(null);
         ctx.routesLayer.setDimmed(false);
+        ctx.fittingsLayer.setMarkerPreview(null);
         setHover(null);
       }));
       hint();
@@ -297,6 +300,7 @@ export function createSelectTool() {
       ctx.routesLayer.setHover(null);
       ctx.routesLayer.setDimmed(false);
       ctx.fittingsLayer.setHoverMarker(null);
+      ctx.fittingsLayer.setMarkerPreview(null);
       for (const fn of cleanups) fn();
       cleanups = [];
       ctx.overlay.removeLayer('handles');
