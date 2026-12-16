@@ -1,6 +1,7 @@
 // How totals read on screen, in the copied table and in the save file's summary: one place for the wording.
 
 import { formatMetres, formatPaperMm } from './format.js';
+import { teesWords } from './route-text.js';
 
 /** "3 routes", "1 route". */
 export const routesText = (n) => `${n} ${n === 1 ? 'route' : 'routes'}`;
@@ -22,8 +23,8 @@ export function totalLine(label, t) {
   return `${label}: ${routesText(t.routes)}, ${totalLengthText(t)}`;
 }
 
-/** "12 × 90° elbows, 3 × 45° elbows, 4 tees, 2 valves" with zeros kept (a total of zero is information). */
+/** "12 × 90° elbows, 3 × 45° elbows, 4 tees (straight), 2 tees (branch)" with zeros kept (a total of zero is information). */
 export function totalCountsText(t) {
   const s = (n) => (n === 1 ? '' : 's');
-  return `${t.count90} × 90° elbow${s(t.count90)}, ${t.count45} × 45° elbow${s(t.count45)}, ${t.tees} ${t.tees === 1 ? 'tee' : 'tees'}, ${t.valves} ${t.valves === 1 ? 'valve' : 'valves'}`;
+  return `${t.count90} × 90° elbow${s(t.count90)}, ${t.count45} × 45° elbow${s(t.count45)}, ${teesWords(t.teesStraight, 'straight')}, ${teesWords(t.teesBranch, 'branch')}`;
 }

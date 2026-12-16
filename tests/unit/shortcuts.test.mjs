@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TOOL_DEFS } from '../../js/ui/toolbar.js';
-import { FITTING_KEYS, HELP_KEYS, KEYS, MOUSE, ROUTE_KEYS, SNAP_KEY, STEPS, TOOL_KEYS } from '../../js/ui/shortcuts.js';
+import { HELP_KEYS, KEYS, MOUSE, ROUTE_KEYS, SNAP_KEY, STEPS, TOOL_KEYS } from '../../js/ui/shortcuts.js';
 
 const listed = new Set(KEYS.flatMap((k) => k.combos));
 const shown = KEYS.map((k) => k.keys.toLowerCase()).join(' ');
@@ -16,7 +16,7 @@ test('every tool button in the top bar has its key in the help list', () => {
 
 test('the other keys the app registers are listed', () => {
   for (const key of [SNAP_KEY, ROUTE_KEYS.split, ROUTE_KEYS.merge, ...HELP_KEYS]) assert.ok(listed.has(key), `${key} is not listed`);
-  assert.ok(shown.includes(`${FITTING_KEYS.tee} / ${FITTING_KEYS.valve}`));
+  assert.ok(!KEYS.some((k) => /valve/i.test(k.what)), 'valves are off for now');
 });
 
 test('the help has five steps and no empty text', () => {

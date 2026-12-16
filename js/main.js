@@ -49,6 +49,7 @@ const $ = (id) => document.getElementById(id);
 const store = createStore();
 const viewport = createViewport();
 const snap = createSnap();
+snap.setRoutes(() => store.activePage()?.routes ?? []);
 const tools = createToolManager({ viewport, snap });
 const toast = createToast($('toasts'));
 const dialogs = createDialogs();
@@ -69,7 +70,7 @@ const stage = createStage({
 const status = createStatus({ store, viewport });
 const routesLayer = createRoutesLayer({ store, viewport, overlay });
 const scaleRefLayer = createScaleRefLayer({ store, viewport, overlay });
-const fittingsLayer = createFittingsLayer({ store, viewport, overlay, routesLayer });
+const fittingsLayer = createFittingsLayer({ store, viewport, overlay });
 const measuresLayer = createMeasuresLayer({ store, viewport, overlay, routesLayer });
 
 /** Open PDF.js documents by store document id. */
@@ -218,7 +219,7 @@ const scaleActions = createScaleActions({ store, toast, dialogs, tools, snap });
 tools.register(createScaleTool(scaleActions));
 tools.use('select');
 const panelSections = createPanelSections($('panel'));
-createRoutesPanel({ container: $('panel-routes'), store, viewport });
+createRoutesPanel({ container: $('panel-routes'), store, viewport, tools, toast });
 createMeasuresPanel({ container: $('panel-measurements'), store, viewport, toast, sections: panelSections, tools });
 createRouteDetails({ container: $('panel-details'), store, toast, ops: routeOps });
 createTotalsPanel({ container: $('panel-totals'), store, toast });

@@ -439,3 +439,39 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
 - `ui/pages.js` builds the page control in the top bar: "Page", previous, a number box, "of N", next and the page list. It is hidden for a file of one page. PageUp and PageDown are unchanged. The status bar keeps the sheet size ("A1 landscape") in `#status-page`, written by `ui/status.js`.
 - Narrow windows: below 1100 px the app name is hidden, below 1000 px Open, Save and Load show only their icons (they keep titles and aria-labels). The top bar never wraps and clips nothing from 900 px up, including a file of three-digit page count.
 - The fitting tool's switch stays on the stage. `--tool-w` and the `.toolcol` styles were removed; the stage already follows its own size through a `ResizeObserver` in `view/stage.js`.
+
+## Changed in Task 15
+
+- Junctions (`core/junctions.js`). `routeFittings(page, route)` is the one pure function behind every count. It returns `count90, count45, teesStraight, teesBranch`, the tees to draw and a `byPoint` map.
+  Nothing it derives is stored and nothing is cached, so undo, split, merge, reverse and load all follow. If the END of a route lies within `JUNCTION_TOUCH_PT` (1 pt on paper, independent of zoom)
+  of another route that passes through that place (a corner or along a segment, not that route's own end), the passing route gets one automatic tee and the branch gets nothing. At a counted
+  elbow the tee is a "branch" and replaces the elbow; on a straight stretch, or a turn under 15 degrees, it is "straight". Several branches at one place make one tee. A correction at the corner
+  (`route.bends`) wins; `'none'` also suppresses the automatic tee. A hand-placed tee (marker kind stays `'tee'`) follows the same shape rule and counts once with an automatic tee within 1 pt.
+  `junctionTees`, `junctionKeys` and `teeKindAt` are the smaller helpers.
+  After review the counting also has these rules. An end that runs along the other pipe (its end segment within 15 degrees of a way the pipe goes on from that place) is no junction. A route that ends
+  on its own middle (not its last two segments' shared corner) has a tee there, and so does a branch at the start point of a closed loop (straight or branch by the turn at the start). Where a route
+  passes a place twice the nearest pass decides, a corner on a tie. A branch end within 3 pt, along the main, of a counted corner is that corner (`JUNCTION_CORNER_PT`). A hand tee on a route's own end that
+  is a junction is not counted (`endIsJunction`), and the fitting tool sends a click there to the passing route's tee (`junctionTeeAtEnd`).
+  Three or more route ends at one place with no pipe passing count exactly one tee: the two ends most nearly in line are the pipe, the tee belongs to whichever of the two comes first in the list, and it is
+  straight when that pair turns less than 15 degrees, else branch. Two ends meeting still count nothing. So cutting a main at a junction keeps its tee, and the split and merge messages (which come from the
+  page totals before and after) say nothing about tees in that case.
+- `core/bends.js`: `BendInfo.shape` is the corner's kind ignoring tees; `elbows(route, { teePoints })` takes the extra tee corners.
+- `core/totals.js` `routeSummary` uses `routeFittings`; `pageTotals` and `projectTotals` sum it. Lengths still come from `routeSummary`, so routes with their own scale and junctions between scales both work.
+  `results.js`, `route-text.js` and `totals-text.js` print two tee columns and "tee (straight)" / "tee (branch)". With 200 routes of 30 points `pageTotals` takes about 13 ms warm.
+- `core/junction-words.js`: `junctionChange(before, after, routeId)` gives the one short toast when finishing or moving a route adds or removes a junction; `autoTeeNote` is the text shown when the
+  fitting tool clicks an automatic tee. `core/elbow-words.js` has `elbowTotals(page, ids)`, `teeTotals`, `teeChange` and `withRoutes` for the split and merge messages.
+- Drawing (`view/fittings-layer.js`): the 90/45 tags, hover, selection and click-to-cycle are removed, with their CSS and tests. A tee is a small badge on the pipe: outlined for straight, filled for
+  branch, automatic ones smaller and lighter. Automatic tees cannot be dragged or deleted. A correction stays on right-click at a corner (`ui/elbow-menu.js`, which now says "Now: 90° elbow").
+- Fitting tool (`tools/fitting.js`): tees only. The Tee/Valve switch and keys 1 and 2 are gone; the tool id stays `'fitting'` and key F. If the selected route is within reach it gets the fitting,
+  otherwise the nearest does; the ghost takes that route's colour and names it when several are in reach. The same preference applies to removing a fitting and to the right-click menu.
+- Valves (`core/valves.js`): `VALVES_ENABLED = false`. The `'valve'` marker kind stays valid and is saved untouched, but `activeMarkers` hides it from drawing, counting and clicking. The load report
+  says how many hidden valves a file holds (`hiddenValveNote`). Switching them back on is a change in this one module.
+- Route snapping (`snap/routes.js`, option `routes` of `snap.query`, `snap.setRoutes(provider)` in `main.js`): tracing, continuing a route and dragging a corner snap to the ends and corners of other
+  routes first, then anywhere along them. These win over drawing lines, work on scans, obey the Snap toggle and Alt, and never snap a route to itself except closing on its own start. Tools
+  add their options through `snapOptions()`; `view/snap-hint.js` draws "joins Route 1" next to the usual marker.
+  `chooseSnap` decides between a route hit and a drawing hit: the nearer wins, the route with a bonus of 2 px of the 10 px radius (never more than half its own distance); a pointer on a drawing line
+  (within half a pixel) keeps the drawing unless the route is as close; a drawing end or crossing that lies on the route that was hit wins over the plain place along it and is placed exactly on the route.
+  With Shift (`core/constrain.js`) a locked direction that passes within about 4 px of a route corner or end ends exactly on it (`snap.routeCorners`), and the result's `joins` names the route, also while locked.
+- Near misses (`nearMiss` in `core/junctions.js`, `ui/near-miss.js`): when finishing, extending or moving an end leaves it more than 1 pt but within 10 px of another route's pipe (not beside that route's own end),
+  a toast says "Route 5 stops just short of Route 1, so no tee is counted." with a Join button that moves the end onto the route as one undo step. Deleting a route (`deleteRoute` in `ui/route-ops.js`, used by the
+  panel and the select tool) says how many tees the others lost, with Undo.

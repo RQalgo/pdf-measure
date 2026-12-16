@@ -8,6 +8,7 @@
 
 import { constrain } from '../core/constrain.js';
 import { distance } from '../core/geometry.js';
+import { junctionChange } from '../core/junction-words.js';
 import { createRoute, createRoutePt } from '../core/model.js';
 import { PALETTE, nextColor, nextName } from '../core/palette.js';
 import { appendPoint, prependPoint } from '../core/route-edit.js';
@@ -16,6 +17,8 @@ import { scaleText } from '../core/scale-ops.js';
 import { routeSummary } from '../core/totals.js';
 import { drawLabel, strokeRoute } from '../view/routes-layer.js';
 import { svg } from '../view/overlay.js';
+import { drawJoinHint } from '../view/snap-hint.js';
+import { reportNearMiss } from '../ui/near-miss.js';
 
 const SNAP_RADIUS_PX = 10; // the same radius the tool manager uses for `e.snap`
 const DUPLICATE_PX = 4; // a press this close (on screen) to the one before, soon after it, is the second half of a double-click
@@ -61,9 +64,15 @@ export function createTraceTool() {
       cursor: viewport.toPage(screen),
       hit,
       shift,
-      query: (pt) => snap.query(pt, radiusPt, { enabled: true }),
+      query: (pt) => snap.query(pt, radiusPt, { enabled: true, ...snapOptions() }),
       radiusPt,
+      corners: (pt) => snap.routeCorners(pt, radiusPt, { enabled: true, ...snapOptions() }),
     });
+  }
+
+  /** Snapping to the routes already on the page, never to the route being drawn, except closing on its own start. */
+  function snapOptions() {
+    return { routes: { ignoreRoute: draft?.routeId ?? null, extraEnds: draft && draft.points.length >= 3 ? [draft.points[0]] : [] } };
   }
 
   function refresh({ requery = false } = {}) {
@@ -71,7 +80,7 @@ export function createTraceTool() {
     else {
       if (requery) {
         const radiusPt = SNAP_RADIUS_PX / ctx.viewport.scale;
-        cursor.hit = ctx.snap.query(ctx.viewport.toPage(cursor.screen), radiusPt, { enabled: true });
+        cursor.hit = ctx.snap.query(ctx.viewport.toPage(cursor.screen), radiusPt, { enabled: true, ...snapOptions() });
       }
       preview = resolve(cursor.screen, cursor.shift, cursor.hit);
     }
@@ -95,6 +104,7 @@ export function createTraceTool() {
     const doc = store.getDoc(d.docId);
     if (!doc) return null;
     const fresh = d.points.slice(d.anchor);
+    const before = doc.pages[d.pageIndex];
     let routeId = d.routeId;
     let name = null;
     store.commit(d.docId, d.routeId ? 'Extend route' : 'Trace route', (draftDoc) => {
@@ -119,6 +129,9 @@ export function createTraceTool() {
     if (name && select && store.activeDocId === d.docId && store.activePageIndex === d.pageIndex) {
       store.setSelection({ type: 'route', id: routeId });
     }
+    const note = name && junctionChange(before, store.getDoc(d.docId).pages[d.pageIndex], routeId);
+    if (note) ctx.toast.info(note);
+    else if (name) reportNearMiss(ctx, routeId, d.routeId ? [d.side] : ['start', 'end']);
     return name;
   }
 
@@ -212,6 +225,7 @@ export function createTraceTool() {
       drawReadout(g, page, route);
     }
     drawCursorMarks(g, end);
+    drawJoinHint(g, end, preview.joins, viewport);
   }
 
   function drawCursorMarks(g, end) {
@@ -252,6 +266,7 @@ export function createTraceTool() {
     id: 'trace',
     cursor: 'crosshair',
     snaps: true,
+    snapOptions,
 
     activate(context) {
       ctx = context;

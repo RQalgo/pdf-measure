@@ -11,15 +11,18 @@ export function lengthText(summary, { compact = false } = {}) {
   return compact ? formatPaperMm(summary.paperMm) : `${formatPaperMm(summary.paperMm)}, no scale`;
 }
 
+/** "1 tee (straight)", "3 tees (straight)", "2 tees (branch)". @param {number} n @param {'straight'|'branch'} kind */
+export const teesWords = (n, kind) => `${n} ${n === 1 ? 'tee' : 'tees'} (${kind})`;
+
 /**
- * The fitting counts of a route as short pieces, zeros left out: ["3 × 90°", "1 × 45°", "2 tees", "1 valve"].
- * @param {{ count90: number, count45: number, tees: number, valves: number }} summary from `routeSummary`
+ * The fitting counts of a route as short pieces, zeros left out: ["3 × 90°", "1 × 45°", "2 tees (straight)", "1 tee (branch)"].
+ * @param {{ count90: number, count45: number, teesStraight: number, teesBranch: number }} summary from `routeSummary`
  */
-export function fittingParts({ count90, count45, tees, valves }) {
+export function fittingParts({ count90, count45, teesStraight, teesBranch }) {
   const parts = [];
   if (count90) parts.push(`${count90} × 90°`);
   if (count45) parts.push(`${count45} × 45°`);
-  if (tees) parts.push(`${tees} ${tees === 1 ? 'tee' : 'tees'}`);
-  if (valves) parts.push(`${valves} ${valves === 1 ? 'valve' : 'valves'}`);
+  if (teesStraight) parts.push(teesWords(teesStraight, 'straight'));
+  if (teesBranch) parts.push(teesWords(teesBranch, 'branch'));
   return parts;
 }

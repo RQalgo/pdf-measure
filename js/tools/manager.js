@@ -48,7 +48,7 @@ export function createToolManager({ viewport, snap }) {
       page,
       screen,
       // Only tools that declare `snaps: true` get a snap hit, and holding Alt switches snapping off for that event.
-      snap: snap.query(page, SNAP_RADIUS_PX / viewport.scale, { enabled: !!(active && active.snaps) && !ev.altKey }),
+      snap: snap.query(page, SNAP_RADIUS_PX / viewport.scale, { enabled: !!(active && active.snaps) && !ev.altKey, ...(active?.snapOptions?.() ?? {}) }),
       shift: !!ev.shiftKey,
       ctrl: !!(ev.ctrlKey || ev.metaKey),
       alt: !!ev.altKey,

@@ -1,18 +1,24 @@
-// Fitting tool: click on a route to place a tee or a valve there.
+// Fitting tool: click on a route to place a tee there.
 //
-// A ghost of the fitting follows the pointer to the nearest place on a route (a corner is preferred when close).
-// Click places it. Clicking an existing fitting removes it: the ghost turns into a red ring first, so it is clear
-// what a click will do, and a toast with Undo follows. (Alt+click would be hidden and easy to forget.) With a fitting
-// selected in this tool or in the select tool, Delete removes it too. Clicking away from every route only shows a hint.
-// Keys 1 and 2, or the switch at the top of the stage, choose tee or valve. Elbow tags of the route under the pointer
-// can be clicked to cycle what the elbow counts as; right-click on a corner offers the choices.
+// A ghost tee follows the pointer to the nearest place on a route (a corner is preferred when close). Where several
+// routes are within reach, the selected one is the target, even when another is nearer or on top; with none of them
+// selected the nearest wins. The ghost has the colour of the target and names it when more than one route is in reach.
+// Click places. Clicking an existing tee removes it: the ghost turns into a red ring first, so it is clear what a click
+// will do, and a toast with Undo follows. A tee that is counted automatically (another route starts on this one) cannot
+// be placed twice, moved or removed: a click says why it is there. The same goes for the end of a route that is at
+// such a junction: the passing route has the tee, so a click on that end says so and places nothing. With a tee selected in this tool or in the select tool,
+// Delete removes it too. Clicking away from every route only shows a hint. Placing a tee does not change the selection,
+// unless nothing was selected. Right-click on a corner offers what its elbow counts as (ui/elbow-menu.js).
 
 import { distance } from '../core/geometry.js';
-import { addMarker, elbowState, nextElbowChoice, placementAt, removeMarker, setElbow } from '../core/fittings.js';
+import { elbowState, addMarker, placementAt, removeMarker } from '../core/fittings.js';
+import { junctionTeeAtEnd, routeFittings, teeKindAt } from '../core/junctions.js';
+import { autoTeeNote } from '../core/junction-words.js';
 import { markerPosition } from '../core/route-edit.js';
-import { drawMarkerSymbol, elbowTagSpots, fittingsShown, labelBoxes } from '../view/fittings-layer.js';
+import { activeMarkers } from '../core/valves.js';
+import { drawLabel } from '../view/routes-layer.js';
+import { drawTeeSymbol, fittingsShown } from '../view/fittings-layer.js';
 import { svg } from '../view/overlay.js';
-import { FITTING_KEYS } from '../ui/shortcuts.js';
 import { teePlacedNote, teeRemovedNote } from '../core/elbow-words.js';
 import { toastWithUndo } from '../ui/undo-toast.js';
 import { commitRoute } from './route-commit.js';
@@ -20,86 +26,97 @@ import { commitRoute } from './route-commit.js';
 const ROUTE_HIT_PX = 14; // how near a route the pointer must be to place on it
 const CORNER_SNAP_PX = 9; // a corner this near wins over the nearest point on a segment
 const MARKER_HIT_PX = 11;
-const TAG_PAD_PX = 2; // a tag is hit on its own shape, a little enlarged
-const TAG_YIELD_PX = 3; // a pipe or fitting this close to the pointer wins over a tag under it
-const DOUBLE_CLICK_MS = 500; // a second press this soon, at the same place, is the other half of a double-click
+const DOUBLE_CLICK_MS = 500; // a second press at the same place, this soon, is the other half of a double-click
 const DOUBLE_CLICK_PX = 4;
 
-const KINDS = { tee: { name: 'tee', label: 'Tee', key: FITTING_KEYS.tee }, valve: { name: 'valve', label: 'Valve', key: FITTING_KEYS.valve } };
-const ELBOW_NAMES = { auto: 'Automatic', 90: '90°', 45: '45°', none: 'not an elbow' };
-
-const hintFor = (kind) => `Click a route to place a ${kind}. Click a fitting to remove it. 1 Tee, 2 Valve. Esc leaves the tool.`;
+const HINT = 'Click a route to place a tee. Click a tee to remove it. Esc leaves the tool.';
 
 export function createFittingTool() {
   let ctx = null;
   let stageEl = null;
-  let kind = 'tee';
-  /** What is under the pointer: { type: 'place'|'marker'|'tag'|'none', route?, place?, marker?, spot? }. */
+  /** What is under the pointer: { type: 'place'|'marker'|'auto'|'small'|'none', route?, place?, marker?, tee?, inReach? }. */
   let hover = { type: 'none' };
   let pointer = null;
-  let switchEl = null;
   let awayHint = false;
   /** The last accepted press, to ignore the second press of a double-click. */
   let lastPress = null;
   let cleanups = [];
 
   const page = () => ctx.store.activePage();
-
-  /** Routes whose elbow tags are on show: the selected one and the hovered one. */
-  function taggedRoutes() {
+  const selectedRouteId = () => {
     const sel = ctx.store.selection;
-    const ids = new Set([sel && sel.type !== 'measure' ? (sel.type === 'route' ? sel.id : sel.routeId) : null, ctx.routesLayer.hoverId]);
-    return (page()?.routes ?? []).filter((r) => ids.has(r.id));
-  }
+    return sel && sel.type !== 'measure' ? (sel.type === 'route' ? sel.id : sel.routeId) : null;
+  };
 
+  /** What a click at this screen point would do. The selected route wins when it is within reach. */
   function pick(screen) {
     const current = page();
     if (!current) return { type: 'none' };
     const { viewport } = ctx;
-    let near = null; // the nearest fitting, else the nearest place on a route
-    for (const route of current.routes) {
-      if (!fittingsShown(route, viewport)) continue; // hidden fittings take no clicks
-      for (const marker of route.markers) {
-        const pos = markerPosition(route, marker);
-        const d = pos ? distance(screen, viewport.toScreen(pos)) : Infinity;
-        if (d <= MARKER_HIT_PX && (!near || d < near.d)) near = { d, hit: { type: 'marker', route, marker } };
-      }
-    }
-    if (!near) {
-      const pt = viewport.toPage(screen);
-      current.routes.forEach((route, order) => {
-        const place = placementAt(route, pt, { cornerRadiusPt: CORNER_SNAP_PX / viewport.scale });
-        if (!place) return;
-        const d = distance(screen, viewport.toScreen(place)) - order * 0.001;
-        if (d > ROUTE_HIT_PX || (near && d >= near.d)) return;
-        near = { d, hit: fittingsShown(route, viewport) ? { type: 'place', route, place } : { type: 'small', route } };
-      });
-    }
-    // An elbow tag wins only under the pointer, and not over a pipe or fitting right at the pointer.
-    if (!near || near.d > TAG_YIELD_PX) {
-      const avoid = labelBoxes(ctx.overlay.root);
-      for (const route of taggedRoutes()) {
-        for (const spot of elbowTagSpots(route, viewport, avoid)) {
-          if (Math.abs(screen.x - spot.x) <= spot.w / 2 + TAG_PAD_PX && Math.abs(screen.y - spot.y) <= spot.h / 2 + TAG_PAD_PX) return { type: 'tag', route, spot };
+    const pt = viewport.toPage(screen);
+    const cornerRadiusPt = CORNER_SNAP_PX / viewport.scale;
+    const selectedId = selectedRouteId();
+    const reach = [];
+    current.routes.forEach((route, order) => {
+      const place = placementAt(route, pt, { cornerRadiusPt });
+      if (!place) return;
+      const d = distance(screen, viewport.toScreen(place)) - order * 0.001;
+      if (d <= ROUTE_HIT_PX) reach.push({ route, place, d });
+    });
+    const nearestMarker = (routes) => {
+      let best = null;
+      for (const route of routes) {
+        if (!fittingsShown(route, viewport)) continue; // hidden fittings take no clicks
+        const counted = new Set(routeFittings(current, route).tees.map((t) => t.markerId));
+        for (const marker of activeMarkers(route).filter((m) => counted.has(m.id))) { // an uncounted tee is not drawn
+          const pos = markerPosition(route, marker);
+          const d = pos ? distance(screen, viewport.toScreen(pos)) : Infinity;
+          if (d <= MARKER_HIT_PX && (!best || d < best.d)) best = { d, type: 'marker', route, marker };
         }
       }
+      return best;
+    };
+    const autoTee = (route) => {
+      if (!fittingsShown(route, viewport)) return null;
+      let best = null;
+      for (const tee of routeFittings(current, route).tees) {
+        const d = tee.auto ? distance(screen, viewport.toScreen(tee)) : Infinity;
+        if (d <= MARKER_HIT_PX && (!best || d < best.d)) best = { d, type: 'auto', route, tee };
+      }
+      return best;
+    };
+    // A tee on a route's own end that is a junction is counted by the passing route: a click there says so instead.
+    const placeOn = (route, place) => {
+      const joined = junctionTeeAtEnd(current, route, place);
+      if (joined) return { type: 'auto', route: joined.route, tee: joined.tee, inReach: reach.length };
+      return { type: fittingsShown(route, viewport) ? 'place' : 'small', route, place, inReach: reach.length };
+    };
+    const target = reach.find((r) => r.route.id === selectedId);
+    let hit;
+    if (target) hit = nearestMarker([target.route]) ?? autoTee(target.route);
+    else hit = nearestMarker(current.routes);
+    if (!hit && !target && reach.length) {
+      const nearest = reach.reduce((a, b) => (b.d < a.d ? b : a));
+      hit = autoTee(nearest.route);
+      if (!hit) return placeOn(nearest.route, nearest.place);
     }
-    return near ? near.hit : { type: 'none' };
+    if (hit) return { ...hit, inReach: reach.length };
+    if (target) return placeOn(target.route, target.place);
+    return { type: 'none' };
   }
 
   function hintText() {
-    if (hover.type === 'marker') return `Click to remove this ${hover.marker.kind}.`;
-    if (hover.type === 'tag') return 'Click to change this elbow. Right-click to choose.';
-    if (hover.type === 'small') return 'Zoom in to place fittings here.';
-    return hintFor(kind);
+    if (hover.type === 'marker') return 'Click to remove this tee.';
+    if (hover.type === 'auto') return autoTeeNote(hover.tee);
+    if (hover.type === 'small') return 'Zoom in to place tees here.';
+    return HINT;
   }
 
   function setHover(next) {
     hover = next;
     ctx.routesLayer.setHover(next.route ? next.route.id : null);
     ctx.fittingsLayer.setHoverMarker(next.type === 'marker' ? next.marker.id : null);
-    ctx.fittingsLayer.setHoverTag(next.type === 'tag' ? next.spot.pointId : null);
-    stageEl.style.cursor = next.type === 'place' ? 'crosshair' : next.type === 'none' ? 'default' : next.type === 'small' ? 'not-allowed' : 'pointer';
+    stageEl.style.cursor = next.type === 'place' ? 'crosshair' : next.type === 'none' ? 'default' : next.type === 'small' || next.type === 'auto' ? 'not-allowed' : 'pointer';
     if (awayHint && next.type !== 'none') awayHint = false;
     if (!awayHint) ctx.status.hint(hintText());
     ctx.overlay.invalidate('fitting');
@@ -115,8 +132,13 @@ export function createFittingTool() {
       const a = viewport.toScreen(hover.route.points[i]);
       const b = viewport.toScreen(hover.route.points[i + 1]);
       const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
-      drawMarkerSymbol(g, kind, hover.route.color, { ...s, angle, state: 'ghost' });
+      drawTeeSymbol(g, hover.route.color, teeKindAt(hover.route, hover.place), { ...s, angle, state: 'ghost' });
       svg('circle', { cx: s.x, cy: s.y, r: 15, fill: 'none', stroke: hover.route.color, 'stroke-width': 1.4, 'stroke-dasharray': '3 3' }, g);
+      if (hover.inReach > 1) {
+        const label = drawLabel(g, [hover.route.name], { color: hover.route.color });
+        const right = s.x + 22 + label.width / 2;
+        label.moveTo(right + label.width / 2 > viewport.stageWidth - 4 ? s.x - 22 - label.width / 2 : right, Math.max(label.height / 2 + 2, s.y - 20));
+      }
     } else if (hover.type === 'marker') {
       const s = viewport.toScreen(markerPosition(hover.route, hover.marker));
       svg('circle', { cx: s.x, cy: s.y, r: 16, fill: 'none', stroke: '#b42318', 'stroke-width': 2.2 }, g);
@@ -124,61 +146,21 @@ export function createFittingTool() {
     }
   }
 
-  function buildSwitch() {
-    switchEl = document.createElement('div');
-    switchEl.className = 'fitting-switch';
-    switchEl.setAttribute('role', 'group');
-    switchEl.setAttribute('aria-label', 'Fitting to place');
-    const buttons = {};
-    for (const def of Object.values(KINDS)) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.dataset.kind = def.name;
-      b.title = `${def.label} (${def.key})`;
-      const glyph = svg('svg', { width: 26, height: 22, viewBox: '-13 -11 26 22', 'aria-hidden': 'true' });
-      drawMarkerSymbol(glyph, def.name, '#1b1f24', { x: 0, y: 0 });
-      const text = document.createElement('span');
-      text.textContent = def.label;
-      const key = document.createElement('kbd');
-      key.textContent = def.key;
-      b.append(glyph, text, key);
-      b.addEventListener('click', () => choose(def.name));
-      buttons[def.name] = b;
-      switchEl.appendChild(b);
-    }
-    // The switch sits on the stage; its pointer events must not reach the tools as clicks on the drawing.
-    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'dblclick']) {
-      switchEl.addEventListener(type, (ev) => ev.stopPropagation());
-    }
-    switchEl.refresh = () => {
-      for (const [name, b] of Object.entries(buttons)) b.setAttribute('aria-pressed', String(name === kind));
-    };
-    switchEl.refresh();
-    stageEl.appendChild(switchEl);
-  }
-
-  function choose(next) {
-    kind = next;
-    switchEl?.refresh();
-    ctx.status.hint(hintText());
-    ctx.overlay.invalidate('fitting');
-  }
-
   /** What the corner under a marker counts as ('none' when the marker is not on a corner). */
   function kindUnder(route, marker) {
     const k = route.points.findIndex((p) => p.id === marker.pointId);
     const id = marker.t >= 1 - 1e-6 ? route.points[k + 1]?.id : marker.t <= 1e-6 ? marker.pointId : null;
-    return (id && elbowState(route, id)?.kind) || 'none';
+    return (id && elbowState(route, id, page())?.kind) || 'none';
   }
 
   function removeFitting(route, marker) {
-    const was = marker.kind === 'tee' ? kindUnder(route, marker) : 'none';
-    commitRoute(ctx.store, `Remove ${marker.kind}`, route.id, (r) => removeMarker(r, marker.id));
+    const was = kindUnder(route, marker);
+    commitRoute(ctx.store, 'Remove tee', route.id, (r) => removeMarker(r, marker.id));
     const after = ctx.store.activePage()?.routes.find((r) => r.id === route.id);
     // Only when the elbow was not counted before: a corner the user set to 90 was counted all along.
     const now = after ? kindUnder(after, marker) : 'none';
-    const note = marker.kind === 'tee' && now !== was ? teeRemovedNote(now) : null;
-    toastWithUndo(ctx, note ?? `${KINDS[marker.kind].label} removed`, { timeout: note ? 6000 : 4000 });
+    const note = now !== was ? teeRemovedNote(now) : null;
+    toastWithUndo(ctx, note ?? 'Tee removed', { timeout: note ? 6000 : 4000 });
   }
 
   return {
@@ -186,13 +168,10 @@ export function createFittingTool() {
     cursor: 'crosshair',
     snaps: false,
 
-    get kind() { return kind; },
-
     activate(context) {
       ctx = context;
       stageEl = ctx.overlay.root.parentElement;
       ctx.overlay.addLayer('fitting', draw, { z: 22 });
-      buildSwitch();
       const leave = () => {
         pointer = null;
         refresh();
@@ -200,6 +179,7 @@ export function createFittingTool() {
       stageEl.addEventListener('pointerleave', leave);
       cleanups.push(() => stageEl.removeEventListener('pointerleave', leave));
       cleanups.push(ctx.store.on('page', refresh));
+      cleanups.push(ctx.store.on('selection', refresh)); // the target of a click follows the selected route
       cleanups.push(ctx.viewport.on('change', refresh)); // what is under a still pointer changes when the view does
       cleanups.push(ctx.store.on('active', () => {
         pointer = null;
@@ -217,8 +197,6 @@ export function createFittingTool() {
       ctx.routesLayer.setHover(null);
       ctx.fittingsLayer.setHoverMarker(null);
       ctx.overlay.removeLayer('fitting');
-      switchEl?.remove();
-      switchEl = null;
       hover = { type: 'none' };
       pointer = null;
       stageEl.style.cursor = '';
@@ -242,17 +220,12 @@ export function createFittingTool() {
       if (hit.type === 'none') {
         awayHint = true;
         const any = page()?.routes.length;
-        ctx.status.hint(any ? `No route here. Click on a route to place a ${kind}.` : 'There is no route on this page yet. Press T to trace one.');
+        ctx.status.hint(any ? 'No route here. Click on a route to place a tee.' : 'There is no route on this page yet. Press T to trace one.');
         setHover(hit);
         return;
       }
-      if (hit.type === 'tag') {
-        const state = elbowState(hit.route, hit.spot.pointId);
-        const next = nextElbowChoice(state);
-        commitRoute(store, 'Change elbow', hit.route.id, (r) => setElbow(r, hit.spot.pointId, next));
-        ctx.status.hint(`Elbow set to ${ELBOW_NAMES[next]}.`);
-        awayHint = true;
-        refresh();
+      if (hit.type === 'auto') {
+        ctx.toast.info(autoTeeNote(hit.tee));
         return;
       }
       if (hit.type === 'marker') {
@@ -260,21 +233,16 @@ export function createFittingTool() {
         refresh();
         return;
       }
-      const before = kind === 'tee' ? kindUnder(hit.route, { ...hit.place }) : 'none';
-      commitRoute(store, `Place ${kind}`, hit.route.id, (r) => addMarker(r, kind, hit.place));
-      const note = kind === 'tee' ? teePlacedNote(before) : null;
+      const before = kindUnder(hit.route, { ...hit.place });
+      commitRoute(store, 'Place tee', hit.route.id, (r) => addMarker(r, 'tee', hit.place));
+      const note = teePlacedNote(before);
       if (note && kindUnder(store.activePage().routes.find((r) => r.id === hit.route.id), hit.place) === 'none') toastWithUndo(ctx, note, { timeout: 6000 });
-      store.setSelection({ type: 'route', id: hit.route.id });
+      if (!store.selection) store.setSelection({ type: 'route', id: hit.route.id });
       refresh();
     },
 
     key(e) {
       if (e.ctrlKey || e.metaKey || e.altKey) return false;
-      const def = Object.values(KINDS).find((k) => k.key === e.key);
-      if (def) {
-        choose(def.name);
-        return true;
-      }
       if (e.key === 'Escape') {
         ctx.tools.use('select');
         return true;

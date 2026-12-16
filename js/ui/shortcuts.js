@@ -4,8 +4,6 @@
 
 /** The key that chooses each tool. */
 export const TOOL_KEYS = { select: 'v', trace: 't', measure: 'm', fitting: 'f' };
-/** Keys 1 and 2 in the fitting tool. */
-export const FITTING_KEYS = { tee: '1', valve: '2' };
 /** Split and merge act on the selected route. */
 export const ROUTE_KEYS = { split: 'x', merge: 'j' };
 export const SNAP_KEY = 'n';
@@ -16,7 +14,7 @@ export const STEPS = [
   ['Open', 'Open one or more PDFs, or drop them on the window.'],
   ['Set the scale', 'Measure a dimension printed on the drawing, or type a ratio such as 1:100.'],
   ['Trace', 'Click along each pipe, then double-click to finish the route.'],
-  ['Add fittings', 'Elbows are counted for you. Place tees and valves yourself.'],
+  ['Add fittings', 'Elbows are counted for you, and so are tees where a route starts on another. Place any other tee yourself.'],
   ['Save', 'Save keeps your work for all open PDFs in one text file.'],
 ];
 
@@ -35,9 +33,9 @@ export const MOUSE = [
   ['Select: drag a corner', 'Move it'],
   ['Select: drag a + between corners', 'Add a corner'],
   ['Select: double-click an end', 'Carry on tracing'],
-  ['Fitting: click a route', 'Place a tee or valve'],
-  ['Fitting: click a fitting', 'Remove it'],
-  ['Fitting: click an elbow tag', 'Change what it counts as'],
+  ['Fitting: click a route', 'Place a tee on it (the selected route first)'],
+  ['Fitting: click a tee', 'Remove it'],
+  ['Right-click a corner', 'Change what it counts as'],
   ['Hold Shift while clicking', 'Lock to 45° steps'],
   ['Hold Alt while clicking', 'Ignore snapping'],
   ['Alt+click a corner (Select)', 'Remove the corner'],
@@ -52,8 +50,7 @@ export const KEYS = [
   { keys: upper(TOOL_KEYS.select), what: 'Select and edit', combos: [TOOL_KEYS.select] },
   { keys: upper(TOOL_KEYS.trace), what: 'Trace a route', combos: [TOOL_KEYS.trace] },
   { keys: upper(TOOL_KEYS.measure), what: 'Quick measure', combos: [TOOL_KEYS.measure] },
-  { keys: upper(TOOL_KEYS.fitting), what: 'Place fittings', combos: [TOOL_KEYS.fitting] },
-  { keys: `${FITTING_KEYS.tee} / ${FITTING_KEYS.valve}`, what: 'Tee / valve (fitting tool)', combos: [] },
+  { keys: upper(TOOL_KEYS.fitting), what: 'Place tees', combos: [TOOL_KEYS.fitting] },
   { keys: upper(ROUTE_KEYS.split), what: 'Split the selected route', combos: [ROUTE_KEYS.split] },
   { keys: upper(ROUTE_KEYS.merge), what: 'Merge another route into it', combos: [ROUTE_KEYS.merge] },
   { keys: upper(SNAP_KEY), what: 'Snapping on or off', combos: [SNAP_KEY] },

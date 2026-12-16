@@ -29,7 +29,7 @@ test('route summary with a scale', () => {
   near(s.lengthPt, 476.2204724, 1e-6);
   near(s.metres, 16.8, 1e-6);
   near(s.paperMm, 168, 1e-6);
-  assert.deepEqual([s.n, s.count90, s.count45, s.tees, s.valves], [100, 1, 0, 2, 1]);
+  assert.deepEqual([s.n, s.count90, s.count45, s.teesStraight, s.teesBranch], [100, 1, 0, 2, 0], 'valves are not counted');
 });
 
 test('route summary uses the route’s own scale and has no metres without one', () => {
@@ -80,12 +80,12 @@ test('page totals add scaled routes and flag the unscaled ones', () => {
   const p = page();
   p.routes = [
     { id: 'a', scaleId: 's1', bends: {}, markers: [{ id: 'm', kind: 'tee', pointId: 'p0', t: 0 }], points: pts([[0, 0], [0, 100], [100, 100]]) },
-    { id: 'b', scaleId: 's2', bends: {}, markers: [{ id: 'n', kind: 'valve', pointId: 'p0', t: 0 }], points: pts([[0, 0], [100, 0], [100, 100], [200, 100]]) },
-    { id: 'c', scaleId: null, bends: {}, markers: [], points: pts([[0, 0], [50, 0]]) },
+    { id: 'b', scaleId: 's2', bends: {}, markers: [{ id: 'n', kind: 'valve', pointId: 'p0', t: 0 }], points: pts([[0, 500], [100, 500], [100, 600], [200, 600]]) },
+    { id: 'c', scaleId: null, bends: {}, markers: [], points: pts([[0, 900], [50, 900]]) },
   ];
   p.measures = [{ id: 'q', scaleId: 's1', a: { x: 0, y: 0 }, b: { x: 1000, y: 0 } }];
   const t = pageTotals(p);
-  assert.deepEqual([t.routes, t.unscaledRoutes, t.count90, t.count45, t.tees, t.valves], [3, 1, 3, 0, 1, 1]);
+  assert.deepEqual([t.routes, t.unscaledRoutes, t.count90, t.count45, t.teesStraight, t.teesBranch], [3, 1, 3, 0, 1, 0]);
   near(t.metres, (200 * 100 + 300 * 50) * 25.4 / 72 / 1000);
   near(t.paperMm, 550 * 25.4 / 72);
   assert.equal(pageTotals({ ...p, routes: [] }).routes, 0);
@@ -102,7 +102,7 @@ const NINETY = [[0, 0], [100, 0], [100, 100]];
 const doc = (id, pages) => ({ id, name: `${id}.pdf`, pageCount: Object.keys(pages).length, pages });
 
 test('project totals add every page of every file at full precision and count pages with routes', () => {
-  const p1 = { ...page(), routes: [routeOf('a', 's1', NINETY, [{ id: 'm1', kind: 'tee', pointId: 'ap0', t: 0.5 }]), routeOf('b', 's2', [[0, 0], [100, 0]])] };
+  const p1 = { ...page(), routes: [routeOf('a', 's1', NINETY, [{ id: 'm1', kind: 'tee', pointId: 'ap0', t: 0.5 }]), routeOf('b', 's2', [[0, 500], [100, 500]])] };
   const p2 = { ...page(), routes: [routeOf('c', 's1', [[0, 0], [10, 0], [10, 10], [20, 10]], [{ id: 'm2', kind: 'valve', pointId: 'cp0', t: 0.5 }])] };
   const empty = page();
   const all = projectTotals({ documents: [doc('d1', { 0: p1, 1: empty }), doc('d2', { 0: p2 })] });
@@ -112,8 +112,8 @@ test('project totals add every page of every file at full precision and count pa
   near(all.metres, parts[0].metres + parts[1].metres, 1e-12);
   near(all.paperMm, parts[0].paperMm + parts[1].paperMm, 1e-12);
   assert.equal(all.count90, 1 + 2);
-  assert.equal(all.tees, 1);
-  assert.equal(all.valves, 1);
+  assert.equal(all.teesStraight, 1);
+  assert.equal(all.teesBranch, 0);
   assert.equal(all.unscaledRoutes, 0);
 });
 
@@ -128,11 +128,11 @@ test('totals are summed before they are rounded', () => {
 });
 
 test('a route with no scale stays out of the metres but its fittings and paper length are counted, and the note says so', () => {
-  const p = { ...page(), routes: [routeOf('a', 's1', [[0, 0], [100, 0]]), routeOf('u', null, NINETY, [{ id: 'm1', kind: 'tee', pointId: 'up0', t: 0.5 }])] };
+  const p = { ...page(), routes: [routeOf('a', 's1', [[0, 500], [100, 500]]), routeOf('u', null, NINETY, [{ id: 'm1', kind: 'tee', pointId: 'up0', t: 0.5 }])] };
   const t = projectTotals({ documents: [doc('d1', { 0: p })] });
   assert.equal(t.unscaledRoutes, 1);
   assert.equal(t.count90, 1);
-  assert.equal(t.tees, 1);
+  assert.equal(t.teesStraight, 1);
   near(t.metres, pageTotals(p).metres);
   assert.match(unscaledNote(t), /^1 route has no scale and is not in the length \(its fittings are counted\)$/);
   assert.match(unscaledNote({ unscaledRoutes: 3 }), /^3 routes have no scale and are not in the length \(their fittings are counted\)$/);
@@ -150,6 +150,6 @@ test('an empty project has no routes and the counts text keeps zeros', () => {
   const t = projectTotals({ documents: [] });
   assert.equal(t.routes, 0);
   assert.equal(t.metres, null);
-  assert.equal(totalCountsText(t), '0 × 90° elbows, 0 × 45° elbows, 0 tees, 0 valves');
-  assert.equal(totalCountsText({ count90: 1, count45: 1, tees: 1, valves: 1 }), '1 × 90° elbow, 1 × 45° elbow, 1 tee, 1 valve');
+  assert.equal(totalCountsText(t), '0 × 90° elbows, 0 × 45° elbows, 0 tees (straight), 0 tees (branch)');
+  assert.equal(totalCountsText({ count90: 1, count45: 1, teesStraight: 1, teesBranch: 2 }), '1 × 90° elbow, 1 × 45° elbow, 1 tee (straight), 2 tees (branch)');
 });

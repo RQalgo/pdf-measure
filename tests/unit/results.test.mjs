@@ -44,8 +44,9 @@ test('copied route: tab separated item, value, unit rows with a header', () => {
   assert.deepEqual(by.Length, ['70.56', 'm']);
   assert.deepEqual(by['90° elbows'], ['2', '']);
   assert.deepEqual(by['45° elbows'], ['0', '']);
-  assert.deepEqual(by.Tees, ['1', '']);
-  assert.deepEqual(by.Valves, ['2', '']);
+  assert.deepEqual(by['Tees (straight)'], ['1', '']);
+  assert.deepEqual(by['Tees (branch)'], ['0', '']);
+  assert.equal(by.Valves, undefined, 'valves are not listed');
   assert.deepEqual(by['Segment 1'], ['35.28', 'm'], 'segment rows follow the summary');
   assert.deepEqual(by['Scale 1:N'], ['100', '']);
   assert.ok(!text.includes(','), 'no thousands separators or decimal commas');
@@ -77,10 +78,10 @@ test('a route whose scale was removed counts as having none', () => {
 
 test('table of every route: one row each, metres blank when there is no scale', () => {
   const a = route();
-  const b = route({ id: 'r2', name: 'Branch\tto\nriser', scaleId: 's2', points: pts([[0, 0], [100, 0]], 'q'), markers: [{ id: 'k', kind: 'tee', pointId: 'q0', t: 0.5 }] });
-  const c = route({ id: 'r3', name: 'No scale', scaleId: null, points: pts([[0, 0], [72, 0]], 'z') });
+  const b = route({ id: 'r2', name: 'Branch\tto\nriser', scaleId: 's2', points: pts([[0, 500], [100, 500]], 'q'), markers: [{ id: 'k', kind: 'tee', pointId: 'q0', t: 0.5 }] });
+  const c = route({ id: 'r3', name: 'No scale', scaleId: null, points: pts([[0, 900], [72, 900]], 'z') });
   const table = rows(routesTableText(page([a, b, c])));
-  assert.deepEqual(table[0], ['Route', 'Length (m)', 'Paper length (mm)', '90° elbows', '45° elbows', 'Tees', 'Valves', 'Scale 1:N']);
+  assert.deepEqual(table[0], ['Route', 'Length (m)', 'Paper length (mm)', '90° elbows', '45° elbows', 'Tees (straight)', 'Tees (branch)', 'Scale 1:N']);
   assert.equal(table.length, 5, 'a header, one row each and a total');
   assert.ok(table.every((r) => r.length === 8), 'a tab or line break in a name does not split a row');
   assert.deepEqual(table[1], ['Route 1', '70.56', '705.6', '2', '0', '0', '0', '100']);

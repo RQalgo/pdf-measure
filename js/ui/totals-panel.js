@@ -16,10 +16,10 @@ const el = (tag, className, text) => {
   return node;
 };
 
-/** A dense row of the four fitting counts: 90° elbows, 45° elbows, tees, valves. */
+/** A dense row of the four fitting counts: 90° elbows, 45° elbows, tees (straight), tees (branch). */
 function counts(t) {
   const row = el('dl', 'tt-counts');
-  for (const [label, value, title] of [['90°', t.count90, '90° elbows'], ['45°', t.count45, '45° elbows'], ['Tees', t.tees, 'Tees'], ['Valves', t.valves, 'Valves']]) {
+  for (const [label, value, title] of [['90°', t.count90, '90° elbows'], ['45°', t.count45, '45° elbows'], ['Tees (straight)', t.teesStraight, 'Tees (straight)'], ['Tees (branch)', t.teesBranch, 'Tees (branch)']]) {
     const cell = el('div', 'tt-count');
     cell.title = `${title}: ${value}`;
     cell.append(el('dt', 'tt-count-label', label), el('dd', 'tt-count-value', String(value)));

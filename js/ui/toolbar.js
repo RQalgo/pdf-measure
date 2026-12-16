@@ -8,7 +8,7 @@ export const TOOL_DEFS = [
   { id: 'select', label: 'Select and edit', icon: 'select' },
   { id: 'trace', label: 'Trace route', icon: 'trace' },
   { id: 'measure', label: 'Quick measure', icon: 'measure' },
-  { id: 'fitting', label: 'Place fitting', icon: 'fitting' },
+  { id: 'fitting', label: 'Place tee', icon: 'fitting' },
 ].map((def) => ({ ...def, key: TOOL_KEYS[def.id] }));
 
 /**

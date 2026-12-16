@@ -1,17 +1,58 @@
 // Plain words for what splitting or joining routes does to the elbow count. Pure.
 
-import { elbows } from './bends.js';
+import { routeFittings } from './junctions.js';
+import { teesWords } from './route-text.js';
 
-/** @param {import('./model.js').Route[]} routes @returns {{ count90: number, count45: number }} */
-export function elbowTotals(routes) {
+/**
+ * The elbows of some routes of a page, counted with the page's other routes taken into account (a route that starts on
+ * one gives it a tee instead of an elbow).
+ * @param {{ routes: import('./model.js').Route[] }} page @param {string[]} ids the routes to count
+ * @returns {{ count90: number, count45: number }}
+ */
+export function elbowTotals(page, ids) {
   let count90 = 0;
   let count45 = 0;
-  for (const r of routes) {
-    const e = elbows(r);
+  for (const r of page.routes) {
+    if (!ids.includes(r.id)) continue;
+    const e = routeFittings(page, r);
     count90 += e.count90;
     count45 += e.count45;
   }
   return { count90, count45 };
+}
+
+/**
+ * The page as it would be with some routes taken out and others put in, for a preview of a split or a join.
+ * @param {{ routes: import('./model.js').Route[] }} page @param {string[]} removeIds @param {import('./model.js').Route[]} add
+ */
+export function withRoutes(page, removeIds, add) {
+  return { ...page, routes: [...page.routes.filter((r) => !removeIds.includes(r.id)), ...add] };
+}
+
+/** The tees of a whole page. @param {{ routes: import('./model.js').Route[] }} page @returns {{ teesStraight: number, teesBranch: number }} */
+export function teeTotals(page) {
+  let teesStraight = 0;
+  let teesBranch = 0;
+  for (const r of page.routes) {
+    const e = routeFittings(page, r);
+    teesStraight += e.teesStraight;
+    teesBranch += e.teesBranch;
+  }
+  return { teesStraight, teesBranch };
+}
+
+/** "none", "1 tee (branch)", "2 tees (straight) and 1 tee (branch)". */
+export function teeCountsWords({ teesStraight, teesBranch }) {
+  const parts = [];
+  if (teesStraight) parts.push(teesWords(teesStraight, 'straight'));
+  if (teesBranch) parts.push(teesWords(teesBranch, 'branch'));
+  return parts.length ? parts.join(' and ') : 'none';
+}
+
+/** What a split or join did to the tees of the page, or null when they are the same: "Tees: 1 tee (branch) before, none now." */
+export function teeChange(before, after) {
+  if (before.teesStraight === after.teesStraight && before.teesBranch === after.teesBranch) return null;
+  return `Tees: ${teeCountsWords(before)} before, ${teeCountsWords(after)} now.`;
 }
 
 const same = (a, b) => a.count90 === b.count90 && a.count45 === b.count45;
@@ -61,10 +102,29 @@ const KIND_WORD = { 90: '90\u00b0 elbow', 45: '45\u00b0 elbow' };
  * @param {'90'|'45'|'none'} kind
  */
 export function teePlacedNote(kind) {
-  return KIND_WORD[kind] ? `Tee placed. The ${KIND_WORD[kind]} at this corner is no longer counted.` : null;
+  return KIND_WORD[kind] ? `Tee (branch) placed. The ${KIND_WORD[kind]} at this corner is no longer counted.` : null;
 }
 
 /** The same for removing a tee: `kind` is what the corner counts now. */
 export function teeRemovedNote(kind) {
-  return KIND_WORD[kind] ? `Tee removed. The ${KIND_WORD[kind]} at this corner is counted again.` : null;
+  return KIND_WORD[kind] ? `Tee (branch) removed. The ${KIND_WORD[kind]} at this corner is counted again.` : null;
+}
+
+/**
+ * What taking a route off a page did to the tees of the others: "1 tee on Route 1 is no longer counted.", or null when no
+ * route lost one. Tees that appear (another route taking over a meeting of three) are not mentioned.
+ * @param {{ routes: import('./model.js').Route[] }} before @param {{ routes: import('./model.js').Route[] }} after the page without the route
+ */
+export function deletionTeeNote(before, after) {
+  const lost = [];
+  for (const r of after.routes) {
+    const was = routeFittings(before, r);
+    const now = routeFittings(after, r);
+    const n = was.teesStraight + was.teesBranch - now.teesStraight - now.teesBranch;
+    if (n > 0) lost.push({ name: r.name, n });
+  }
+  if (!lost.length) return null;
+  const total = lost.reduce((sum, l) => sum + l.n, 0);
+  const tees = `${total} ${total === 1 ? 'tee' : 'tees'}`;
+  return `${tees} on ${lost.length === 1 ? lost[0].name : 'other routes'} ${total === 1 ? 'is' : 'are'} no longer counted.`;
 }

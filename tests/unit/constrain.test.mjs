@@ -93,3 +93,21 @@ describe('route colours and names', () => {
     assert.equal(nextName(page([{ name: 'Route 7' }])), 'Route 8');
   });
 });
+
+test('Shift near a corner of another route: a locked direction passing within 4 px of it ends exactly on it and joins', () => {
+  const main = { id: 'a', name: 'Route 1' };
+  const corner = { x: 500, y: 200, route: main };
+  const corners = () => [corner];
+  // From (500, 400) straight up, the cursor 2 px right of the corner, a hit 5 pt along the main (what the engine would give).
+  const hit = { x: 505, y: 200, kind: 'line', route: main, line: { x1: 500, y1: 200, x2: 800, y2: 200 } };
+  const r = constrain({ from: { x: 500, y: 400 }, cursor: { x: 502, y: 205 }, hit, shift: true, corners, radiusPt: 10, query: () => null });
+  assert.deepEqual([r.x, r.y, r.locked, r.joins], [500, 200, true, main]);
+  // The same corner 6 pt off the locked direction (of a 10 pt radius): left alone, the direction stays locked.
+  const far = constrain({ from: { x: 500, y: 400 }, cursor: { x: 506, y: 205 }, hit: null, shift: true, corners: () => [{ ...corner, x: 506 }], radiusPt: 10 });
+  assert.equal(far.x, 500);
+  assert.equal(far.joins, null);
+  // Without Shift the hit decides, and says what it joins.
+  assert.equal(constrain({ from: { x: 500, y: 400 }, cursor: { x: 502, y: 205 }, hit, corners, radiusPt: 10 }).joins, main);
+  // A corner behind the start is not aimed at.
+  assert.equal(constrain({ from: { x: 500, y: 100 }, cursor: { x: 502, y: 50 }, hit: null, shift: true, corners: () => [{ x: 500, y: 200, route: main }], radiusPt: 10 }).joins, null);
+});

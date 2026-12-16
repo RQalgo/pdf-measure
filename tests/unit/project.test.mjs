@@ -64,7 +64,7 @@ function sample() {
   page.routes.push(createRoute({
     id: 'r1', name: 'Cold water', color: '#0b62b5', scaleId: 's1',
     points: [{ id: 'p1', x: 0, y: 0 }, { id: 'p2', x: 1000, y: 0 }, { id: 'p3', x: 1000, y: 500 }],
-    markers: [createMarker({ id: 'm1', kind: 'valve', pointId: 'p1', t: 0.5 })],
+    markers: [createMarker({ id: 'm1', kind: 'tee', pointId: 'p1', t: 0.5 })],
   }));
   page.measures.push(createMeasure({ id: 'q1', scaleId: 's1', a: { x: 0, y: 0 }, b: { x: 283.46, y: 0 } }));
   return doc;
@@ -93,7 +93,7 @@ test('the file starts with a plain-English summary and says what is read back', 
   assert.match(head, /Saved: 2026-12-16 10:30 UTC/);
   assert.match(head, /XX-12345 Sample Level 2 Sheet 1\.pdf {2}\(2 pages/);
   assert.match(head, /Page 1 \(A1\)/);
-  assert.match(head, /Route "Cold water": 52\.92 m, 1 × 90°, 1 valve/);
+  assert.match(head, /Route "Cold water": 52\.92 m, 1 × 90°, 1 tee \(straight\)/);
   assert.match(head, /Quick measure 1: 10.00 m/);
   assert.match(text, /"format": "pdf-measure",\n {2}"version": 1/);
   assert.ok(text.endsWith('----- PDF MEASURE DATA END -----\n'));
@@ -113,7 +113,7 @@ test('the summary has a total per page and one for the whole file, with quick me
   const other = randomDoc(rng(3), 4);
   other.pages[0].routes = [createRoute({ name: 'Second file', color: '#000', points: [{ id: 'a', x: 0, y: 0 }, { id: 'b', x: 720, y: 0 }], scaleId: null })];
   const head = serialise(project([doc]), { savedAt: AT, waiting: [other] });
-  assert.match(head, /Total, this page: 1 route, 52\.92 m\n {6}1 × 90° elbow, 0 × 45° elbows, 0 tees, 1 valve/);
+  assert.match(head, /Total, this page: 1 route, 52\.92 m\n {6}1 × 90° elbow, 0 × 45° elbows, 1 tee \(straight\), 0 tees \(branch\)/);
   assert.match(head, /Total, this page: 1 route, 25\.4 mm on paper, no scale/);
   assert.match(head, /Total, all PDFs in this file \(\d+ pages?; quick measurements are not included\): \d+ routes?, /);
   assert.match(head, /no scale and (is|are) not in the length/);

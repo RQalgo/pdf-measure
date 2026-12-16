@@ -170,38 +170,31 @@ describe('the pencil on a scale', () => {
 });
 
 describe('a tee on a corner counts no elbow', () => {
-  test('placing one says so and counts it as a tee; removing it brings the elbow back; a valve changes nothing', async () => {
+  test('placing one says so and counts it as a tee; removing it brings the elbow back', async () => {
     await fresh();
     await setScale(100);
     await addRoute(P);
     await press('Escape');
     await t.page.waitForTimeout(100);
-    assert.match(await totals(), /90° 2 .*Tees 0/);
+    assert.match(await totals(), /90° 2 .*Tees \(straight\) 0 Tees \(branch\) 0/);
     await press('f');
-    await press('2');
-    await click(P[1]);
-    assert.match(await totals(), /90° 2 .*Valves 1/, 'a valve leaves the elbows alone');
-    await press('1');
-    await t.page.waitForTimeout(600);
     await click(P[2]);
     await t.page.waitForSelector('.toast');
-    assert.equal(await t.page.locator('.toast').first().innerText().then((s) => s.split('\n')[0]), 'Tee placed. The 90° elbow at this corner is no longer counted.');
-    assert.match(await totals(), /90° 1 .*Tees 1/);
+    assert.equal(await t.page.locator('.toast').first().innerText().then((s) => s.split('\n')[0]), 'Tee (branch) placed. The 90° elbow at this corner is no longer counted.');
+    assert.match(await totals(), /90° 1 .*Tees \(straight\) 0 Tees \(branch\) 1/);
     await t.page.waitForTimeout(600);
     await click(P[2]); // the ghost is a red ring over a fitting: a click removes it
     await t.page.waitForTimeout(100);
-    assert.match(await totals(), /90° 2 .*Tees 0/);
-    assert.match(await t.page.locator('.toast').first().innerText(), /Tee removed\. The 90° elbow at this corner is counted again\./);
+    assert.match(await totals(), /90° 2 .*Tees \(straight\) 0 Tees \(branch\) 0/);
+    assert.match(await t.page.locator('.toast').first().innerText(), /Tee \(branch\) removed\. The 90° elbow at this corner is counted again\./);
     assert.equal((await routes())[0].bends && Object.keys((await routes())[0].bends).length, 0, 'nothing was stored');
   });
 
-  test('the copied route and the elbow tags follow', async () => {
+  test('the copied route follows', async () => {
     await fresh();
     await setScale(100);
     await addRoute(P, { markers: [{ id: 'mt', kind: 'tee', pointId: 'q1', t: 0 }] });
     await press('Escape');
-    const tags = await ev(async () => (await import('./js/core/fittings.js')).elbowTags(window.__app.store.activePage().routes[0]).map((x) => x.pointId));
-    assert.deepEqual(tags, ['q2']);
     const text = await ev(async () => { const { routeCopyText } = await import('./js/core/results.js'); const p = window.__app.store.activePage(); return routeCopyText(p, p.routes[0]); });
     assert.match(text, /90° elbows\t1\t/);
   });
@@ -341,6 +334,6 @@ describe('removing a tee', () => {
     await click(P[1]);
     await t.page.waitForSelector('.toast');
     assert.equal((await t.page.locator('.toast').first().innerText()).split('\n')[0], 'Tee removed');
-    assert.match(await totals(), /90° 2 .*Tees 0/);
+    assert.match(await totals(), /90° 2 .*Tees \(straight\) 0 Tees \(branch\) 0/);
   });
 });

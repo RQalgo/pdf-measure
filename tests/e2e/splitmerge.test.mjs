@@ -383,7 +383,7 @@ describe('totals at the bottom of the panel', () => {
     await addRoute([{ x: 200, y: 600 }, { x: 600, y: 600 }], { prefix: 'b' });
     const lenPt = len(P) + 400;
     const m = (lenPt * 25.4 / 72 * 100) / 1000;
-    assert.match(await text('page'), new RegExp(`^Total, this page: 2 routes, ${m.toFixed(2)} m\\n90°\\n2\\n45°\\n0\\nTees\\n1\\nValves\\n1`));
+    assert.match(await text('page'), new RegExp(`^Total, this page: 2 routes, ${m.toFixed(2)} m\\n90°\\n2\\n45°\\n0\\nTees \\(straight\\)\\n1\\nTees \\(branch\\)\\n0`));
     assert.equal(await panel('all').count(), 0);
     const box = await t.page.evaluate(() => {
       const totals = document.getElementById('panel-totals').getBoundingClientRect();
@@ -442,11 +442,11 @@ describe('totals at the bottom of the panel', () => {
     const page = R(a2.pts, 50);
     const all = R(a1.pts, 100) + page + R(b1.pts, 100);
     assert.equal(squash(await panel('page').innerText()), [
-      `Total, this page: 2 routes, ${page.toFixed(2)} m`, '90°', '1', '45°', '0', 'Tees', '0', 'Valves', '1',
+      `Total, this page: 2 routes, ${page.toFixed(2)} m`, '90°', '1', '45°', '0', 'Tees (straight)', '0', 'Tees (branch)', '0',
       '1 route has no scale and is not in the length (its fittings are counted)',
     ].join('\n'));
     assert.equal(squash(await panel('all').innerText()), [
-      `All open files: 4 routes, ${all.toFixed(2)} m`, '90°', '2', '45°', '0', 'Tees', '2', 'Valves', '2',
+      `All open files: 4 routes, ${all.toFixed(2)} m`, '90°', '2', '45°', '0', 'Tees (straight)', '2', 'Tees (branch)', '0',
     ].join('\n'));
     // Quick measurements are never in the totals, and the block says so.
     assert.match(await t.page.locator('#panel-totals').innerText(), /Routes only, not quick measures/);
@@ -467,7 +467,7 @@ describe('totals at the bottom of the panel', () => {
     }));
     await t.page.screenshot({ path: `${SHOTS}/t12-totals-two-lines-1280x720.png` });
     await t.page.setViewportSize({ width: 1400, height: 800 });
-    assert.ok(layout.totals < 175, `totals block is ${layout.totals}px`);
+    assert.ok(layout.totals < 215, `totals block is ${layout.totals}px`);
     assert.ok(layout.lists >= 150, `${layout.lists}px left for the lists`);
   });
 

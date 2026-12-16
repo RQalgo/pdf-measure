@@ -6,6 +6,7 @@
 // Nothing is ever merged: when measurements would be replaced, the user chooses, per PDF.
 
 import { createId } from '../core/model.js';
+import { hiddenValveCount, hiddenValveNote } from '../core/valves.js';
 import { isTypingTarget } from '../tools/manager.js';
 import {
   LIMITS, SaveFileError, baseName, defaultFileName, hasContent, match, parse, sameMeasurements, serialise,
@@ -314,6 +315,8 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
       if (hasContent(d) && !matched.has(d)) report.extras.push({ name: nameOf(d), detail: `${describeDoc(d)}, open` });
     }
     for (const w of waiting) if (!inFile.has(w.fingerprint)) report.extras.push({ name: nameOf(w), detail: `${describeDoc(w)}, held` });
+    const valveNote = hiddenValveNote(parsed.documents.reduce((n, d) => n + hiddenValveCount(d), 0));
+    if (valveNote) report.warnings.push(valveNote);
     if (notTaken) report.warnings.push('Part of this file was not used, so Save will ask where to save instead of overwriting it.');
     extraDirty = notTaken || report.extras.length > 0 || waiting.some((w) => unsaved.has(w));
     waitingVersion += 1;
