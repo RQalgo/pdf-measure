@@ -179,7 +179,7 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
   `isFitted`. Zoom limits are 0.25 times the fitted scale up to 64 times it, never below 16 and never above 128 CSS
   pixels per point. `zoomAt` and `panBy` return whether anything changed.
 - `tools/manager.js`: `setContext(ctx)`, `has(id)`, `addShortcut('ctrl+z', fn)`, `keyDown(event)`; `on('change')` and
-  `on('register')`. The tool column enables a button when a tool with the matching id (`select`, `scale`, `trace`,
+  `on('register')`. The tool buttons in the top bar are enabled when a tool with the matching id (`select`, `trace`,
   `measure`, `fitting`) is registered, so registering is all a tool has to do.
 - `pdf/loader.js`: `openPdf(bytes, name)` returns `{ pdf, fingerprint, byteLength, pageCount, pageSizes }` or throws
   `PdfOpenError` with `code` `empty`, `not-pdf`, `password` or `damaged` and a message ready to show. `closePdf(pdf)`.
@@ -268,8 +268,8 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
   boxes become centrelines; dashes drawn as separate segments are merged only when clearly one dashed line (4 or more regular pieces, gaps no longer than a dash,
   pieces not joined to other lines); layers hidden by default are skipped.
   Segments of paths PDF.js marked transparent, clips and off-page lines are dropped.
-- Snap UI: `ui/snap-ui.js` draws the marker (square end, X cross, diamond mid, circle line), the Snap button (bottom of the
-  tool column) and the status text. The toggle key is **N** because S is already Set scale.
+- Snap UI: `ui/snap-ui.js` draws the marker (square end, X cross, diamond mid, circle line), the Snap button (in the top bar,
+  after the tool buttons) and the status text. The toggle key is **N**.
 - `tests/bench/snap-bench.mjs file.pdf` prints timings and peak memory.
 
 ## Added in Task 5
@@ -281,7 +281,7 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
   ratio would go stale when N is edited). Changing N turns a measured scale into a typed ratio and drops its `ref`.
 - Setting a scale from a dimension keeps `ref` and method `reference` even when the person picks the standard value (N is then the
   standard one); a carried scale is a copy with method `ratio` and `ref` null.
-- `tools/scale.js` is the scale tool (key S, `snaps: true`). `begin('set' | 'check')` restarts picking; the panel calls it after `tools.use('scale')`.
+- `tools/scale.js` is the scale tool (no key and no button; `snaps: true`). `begin('set' | 'check')` restarts picking; the panel calls it after `tools.use('scale')`.
   The dialogs and commits are in `ui/scale-actions.js`, which every scale change goes through (one undo step each).
 - Carry-over (`ui/carry-over.js`) is applied by itself only for a page of the same size, never seen before, when "Use this scale for new
   pages and files" is on. It is kept in the session, not in the save file. Notes such as "Carried over from ..." are kept the same way.
@@ -430,3 +430,12 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
   takes `focusField` (the scale pencil puts the cursor in the number) and `className`.
 - `snap.pending()`: a page is about to be shown, status `loading` until its lines are read. `main.js` calls it instead of `setPage(null)` when switching pages.
 - Layout: `.app` has a minimum width of 900 px; below it the window (`html`) scrolls sideways.
+
+## Changed in Task 13
+
+- The left tool column is gone; the drawing starts at the left edge of the window. The top bar reads, left to right: app name, Open, Save, Load | Undo, Redo | tool buttons (`#topbar-tools`: Select, Trace, Quick measure, Fitting, then the Snap toggle `#btn-snap`) | page control (`#page-control`) | Help at the far right.
+- `ui/toolbar.js` fills `#topbar-tools`. Each button's `title` and `aria-label` carry the key, for example "Trace route (T)". The tool in use is a filled button (`aria-pressed="true"`); Snap is only tinted while on. There is no arrow-key roving: every button is a normal tab stop.
+- The scale tool is still registered (the scale panel starts it with `actions.startPick`), but it has no button and no key. While picking a scale no tool button looks active. `TOOL_KEYS` and the help list no longer have S.
+- `ui/pages.js` builds the page control in the top bar: "Page", previous, a number box, "of N", next and the page list. It is hidden for a file of one page. PageUp and PageDown are unchanged. The status bar keeps the sheet size ("A1 landscape") in `#status-page`, written by `ui/status.js`.
+- Narrow windows: below 1100 px the app name is hidden, below 1000 px Open, Save and Load show only their icons (they keep titles and aria-labels). The top bar never wraps and clips nothing from 900 px up, including a file of three-digit page count.
+- The fitting tool's switch stays on the stage. `--tool-w` and the `.toolcol` styles were removed; the stage already follows its own size through a `ResizeObserver` in `view/stage.js`.

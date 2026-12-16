@@ -1,5 +1,5 @@
-// Page control in the status bar: "Page 2 of 14", previous and next, a box to type a page number and a list of
-// pages with their sizes. A single-page file shows just its size. Also:
+// Page control in the top bar: previous and next, a box to type a page number, "of 14" and a list of pages with
+// their sizes. A single-page file shows nothing here (the status bar has its size). Also:
 //   - PageUp and PageDown go to the previous and next page
 //   - undo or redo that changes a page that is not on screen shows that page, so the change is seen
 
@@ -29,7 +29,6 @@ export function createPages({ container, store, tools, toast, status }) {
     return b;
   };
 
-  const text = el('span', 'page-text'); // "No file open" or the size of a single page
   const group = el('span', 'page-group');
   group.setAttribute('role', 'group');
   group.setAttribute('aria-label', 'Page');
@@ -44,31 +43,19 @@ export function createPages({ container, store, tools, toast, status }) {
   const total = el('span', 'page-total');
   const list = button('page-list', 'List of pages', '');
   list.setAttribute('aria-haspopup', 'listbox');
-  const size = el('span', 'page-size');
-  group.append(prev, el('span', 'page-word', 'Page'), input, total, next, size, list);
-  container.replaceChildren(text, group);
+  group.append(el('span', 'page-word', 'Page'), prev, input, total, next, list);
+  container.replaceChildren(group);
 
   function refresh() {
     const doc = store.activeDoc();
     const multi = !!doc && doc.pageCount > 1;
-    group.hidden = !multi;
-    text.hidden = multi;
-    if (!doc) {
-      text.textContent = 'No file open';
-      return;
-    }
-    const page = store.activePage();
-    const label = page ? pageSizeLabel(page.width, page.height) : '';
-    if (!multi) {
-      text.textContent = label;
-      return;
-    }
+    container.hidden = !multi;
+    if (!multi) return;
     const index = store.activePageIndex;
     if (document.activeElement !== input) input.value = String(index + 1);
     input.removeAttribute('aria-invalid');
-    input.style.width = `${String(doc.pageCount).length + 1.2}ch`;
+    input.style.width = `${Math.max(2, String(doc.pageCount).length) + 1.6}ch`;
     total.textContent = `of ${doc.pageCount}`;
-    size.textContent = label;
     prev.disabled = index === 0;
     next.disabled = index === doc.pageCount - 1;
     prev.title = 'Previous page (PageUp)';
@@ -93,7 +80,7 @@ export function createPages({ container, store, tools, toast, status }) {
       label: 'Pages',
       role: 'listbox',
       className: 'menu-pages',
-      at: { rect: list.getBoundingClientRect(), up: true },
+      at: { rect: list.getBoundingClientRect() },
       returnFocus: list,
       items: Array.from({ length: doc.pageCount }, (_, i) => ({
         label: `Page ${i + 1} · ${pageSizeLabel(doc.pages[i].width, doc.pages[i].height)}`,

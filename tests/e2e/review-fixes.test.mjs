@@ -35,13 +35,15 @@ const fresh = async (...names) => {
 };
 const P = [{ x: 300, y: 450 }, { x: 300, y: 700 }, { x: 760, y: 700 }, { x: 760, y: 900 }];
 const active = () => ev(() => ({ tag: document.activeElement?.tagName, id: document.activeElement?.id, name: document.activeElement?.name ?? '', value: document.activeElement?.value ?? '', start: document.activeElement?.selectionStart, end: document.activeElement?.selectionEnd, inDialog: !!document.activeElement?.closest('dialog[open]') }));
+/** The scale tool has no key or button of its own: the panel's "Measure a dimension" button starts it. */
+const startPick = () => t.page.locator('#panel-scale .sc-measure').click();
 const dialogOpen = () => t.page.locator('dialog[open]').count();
 const totals = () => t.page.locator('#panel-totals').innerText().then((s) => s.replace(/\s+/g, ' '));
 
 describe('dialogs opened from a click on the drawing take the keyboard', () => {
   test('set scale: the length field has focus after the second click, typing works and Esc closes', async () => {
     await fresh();
-    await press('s');
+    await startPick();
     await click(P[0]);
     await click(P[1]);
     await t.page.waitForSelector('dialog[open] input[type=text]');
@@ -74,7 +76,7 @@ describe('dialogs opened from a click on the drawing take the keyboard', () => {
 describe('a slow or double click on the second point', () => {
   /** Clicks A, then presses twice at `second` with `gap` ms between the presses (a double-click). Returns once the dialog is up. */
   const pick = async (second, gap) => {
-    await press('s');
+    await startPick();
     await click(P[0]);
     const to = second.client ?? await ev((p) => { const s = window.__app.viewport.toScreen(p); return s; }, second).then(async (s) => {
       const box = await t.page.locator('#stage').boundingBox();

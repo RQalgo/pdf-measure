@@ -15,19 +15,19 @@
     <header class="topbar">
       <h1 class="app-name">PDF Measure</h1>
       <div class="group">
-        <button type="button" class="btn" id="btn-open" title="Open PDF files (Ctrl+O)">
+        <button type="button" class="btn" id="btn-open" aria-label="Open PDFs" title="Open PDF files (Ctrl+O)">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-          <span>Open PDFs</span>
+          <span class="btn-text">Open PDFs</span>
         </button>
       </div>
       <div class="group">
-        <button type="button" class="btn" id="btn-save" data-action="save" disabled title="Save measurements (Ctrl+S)">
+        <button type="button" class="btn" id="btn-save" data-action="save" disabled aria-label="Save" title="Save measurements (Ctrl+S)">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3"/><path d="M8 21v-7h8v7"/></svg>
-          <span>Save</span>
+          <span class="btn-text">Save</span>
         </button>
-        <button type="button" class="btn" id="btn-load" data-action="load" disabled title="Load a save file (Ctrl+Shift+O)">
+        <button type="button" class="btn" id="btn-load" data-action="load" disabled aria-label="Load" title="Load a save file (Ctrl+Shift+O)">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="M7 9l5-5 5 5"/><path d="M4 15v5h16v-5"/></svg>
-          <span>Load</span>
+          <span class="btn-text">Load</span>
         </button>
       </div>
       <div class="group">
@@ -38,6 +38,8 @@
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg>
         </button>
       </div>
+      <div class="group group-tools" id="topbar-tools" role="group" aria-label="Tools"></div>
+      <div class="group group-pages" id="page-control" hidden></div>
       <button type="button" class="btn btn-icon topbar-end" id="btn-help" aria-label="Help" title="Help and shortcuts (? or F1)">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7"/><path d="M12 17h.01"/></svg>
       </button>
@@ -46,8 +48,6 @@
     <nav class="tabs" id="tabs" aria-label="Open files"></nav>
 
     <main class="workspace">
-      <div class="toolcol" id="toolcol" role="toolbar" aria-orientation="vertical" aria-label="Tools"></div>
-
       <div class="stage" id="stage" aria-label="Drawing">
         <div class="paper"><canvas id="page-canvas"></canvas></div>
         <div class="progress" id="stage-progress" hidden></div>

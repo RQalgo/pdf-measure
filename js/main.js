@@ -193,12 +193,12 @@ const saveLoad = createSaveLoad({
 });
 topbar.enableAction('save', { run: () => saveLoad.save(), title: 'Save measurements (Ctrl+S)' });
 topbar.enableAction('load', { run: () => saveLoad.chooseSaveFile(), title: 'Load a save file (Ctrl+Shift+O)' });
-createToolbar({ container: $('toolcol'), tools });
+createToolbar({ container: $('topbar-tools'), tools });
 createHelp({ button: $('btn-help'), dialogs, tools });
 createTabs({ container: $('tabs'), store, tools, onClose: closeDocuments });
 
 const snapUi = createSnapUi({
-  snap, tools, viewport, overlay, store, stageEl: $('stage'), toolColumn: $('toolcol'), statusBar: document.querySelector('.statusbar'),
+  snap, tools, viewport, overlay, store, stageEl: $('stage'), toolContainer: $('topbar-tools'), statusBar: document.querySelector('.statusbar'),
 });
 
 const ctx = { store, viewport, overlay, snap, toast, dialogs, status, tools, routesLayer, fittingsLayer, measuresLayer };
@@ -225,7 +225,7 @@ createTotalsPanel({ container: $('panel-totals'), store, toast });
 const carryOver = createCarryOver({ store, toast, actions: scaleActions });
 createScalePanel({ container: $('panel-scale'), store, actions: scaleActions, carry: carryOver, refLayer: scaleRefLayer });
 createElbowMenu({ stageEl: $('stage'), store, viewport, tools, routesLayer, ops: routeOps });
-createPages({ container: $('status-page'), store, tools, toast, status });
+createPages({ container: $('page-control'), store, tools, toast, status });
 
 document.addEventListener('keydown', (ev) => tools.keyDown(ev));
 window.addEventListener('beforeunload', (ev) => {

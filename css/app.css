@@ -15,7 +15,6 @@
   --topbar-h: 44px;
   --tabs-h: 34px;
   --status-h: 28px;
-  --tool-w: 52px;
   --panel-w: 300px;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
@@ -47,14 +46,20 @@ html { overflow-x: auto; overflow-y: hidden; }
 .topbar {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   padding: 0 12px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  overflow: hidden; /* nothing may spill; the widths below are chosen so that nothing needs to be cut */
 }
-.app-name { margin: 0 8px 0 0; font-size: 14px; font-weight: 650; letter-spacing: 0.01em; }
-.group { display: flex; align-items: center; gap: 6px; }
-.group + .group { padding-left: 16px; border-left: 1px solid var(--border); }
+.topbar > * { flex: none; }
+.app-name { margin: 0 4px 0 0; font-size: 14px; font-weight: 650; letter-spacing: 0.01em; }
+.group { display: flex; align-items: center; gap: 4px; }
+.group + .group { padding-left: 12px; border-left: 1px solid var(--border); }
+/* Open, Save and Load lose their words when the window is narrow; the app name goes first. */
+@media (max-width: 1099px) { .app-name { display: none; } }
+@media (max-width: 999px) { .btn-text { display: none; } .group .btn:not(.btn-icon) { width: 30px; padding: 0; justify-content: center; } }
 
 .btn {
   display: inline-flex;
@@ -226,37 +231,18 @@ html { overflow-x: auto; overflow-y: hidden; }
 /* ---------------------------------------------------------------- workspace */
 .workspace {
   display: grid;
-  grid-template-columns: var(--tool-w) minmax(0, 1fr) var(--panel-w);
+  grid-template-columns: minmax(0, 1fr) var(--panel-w);
   min-height: 0;
 }
 
-.toolcol {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 8px 0;
-  background: var(--surface);
-  border-right: 1px solid var(--border);
-}
-.tool {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  padding: 0;
-  color: var(--text);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  cursor: pointer;
-}
+/* tool buttons in the top bar: the tool in use is filled, the Snap switch is only tinted while it is on */
 .tool .icon { width: 20px; height: 20px; }
-.tool:hover:not(:disabled) { background: var(--bg); }
-.tool[aria-pressed="true"] { color: var(--accent); background: var(--accent-tint); border-color: var(--accent); }
-.tool:disabled { color: #9aa1ab; cursor: default; }
-.tool[data-action="snap"] { margin-top: auto; }
+.tool[aria-pressed="true"] { color: var(--accent-text); background: var(--accent); border-color: var(--accent); }
+.tool[aria-pressed="true"]:hover:not(:disabled) { background: #094f93; }
+.tool[data-action="snap"] { position: relative; margin-left: 8px; }
+.tool[data-action="snap"]::before { content: ""; position: absolute; left: -7px; top: 5px; bottom: 5px; border-left: 1px solid var(--border); }
+.tool[data-action="snap"][aria-pressed="true"] { color: var(--accent); background: var(--accent-tint); border-color: var(--accent); }
+.tool[data-action="snap"][aria-pressed="true"]:hover { background: #d3e3f6; }
 
 /* ---------------------------------------------------------------- snap marker */
 .snap-halo { fill: none; stroke: #fff; stroke-width: 4; stroke-linejoin: round; }
@@ -390,20 +376,24 @@ body.dragging::after {
 .statusbar > :not(.status-hint) { flex: none; }
 .status-item .num { color: var(--text); }
 .status-busy { color: var(--accent); }
-/* page control */
-.page-group { display: inline-flex; align-items: center; gap: 4px; }
-.page-text, .page-size { color: var(--text); }
-.page-size { margin: 0 2px 0 4px; }
-.page-word { margin-left: 2px; }
+#status-page { color: var(--text); }
+
+.status-hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+
+/* ---------------------------------------------------------------- page control (top bar) */
+.page-group { display: inline-flex; align-items: center; gap: 2px; }
+.page-word, .page-total { color: var(--muted); }
+.page-word { margin-right: 4px; }
+.page-total { margin: 0 2px 0 4px; }
 .page-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 22px;
-  height: 22px;
+  min-width: 26px;
+  height: 28px;
   padding: 0 4px;
   font: inherit;
-  font-size: 16px;
+  font-size: 17px;
   line-height: 1;
   color: var(--text);
   background: none;
@@ -413,9 +403,11 @@ body.dragging::after {
 }
 .page-btn:hover:not(:disabled) { background: var(--accent-tint); border-color: var(--border-strong); }
 .page-btn:disabled { color: var(--muted); opacity: 0.45; cursor: default; }
-.page-list::after { content: "\25B4"; font-size: 11px; }
+/* the page list looks like the file list button in the tab row */
+.page-list { min-width: 34px; margin-left: 4px; background: var(--surface); border-color: var(--border-strong); }
+.page-list::after { content: "\25BE"; font-size: 12px; color: var(--muted); }
 .page-input {
-  height: 22px;
+  height: 28px;
   padding: 0 4px;
   font: inherit;
   text-align: center;
@@ -425,8 +417,6 @@ body.dragging::after {
   border-radius: 4px;
 }
 .page-input[aria-invalid] { border-color: var(--danger); }
-
-.status-hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; }
 
 /* ---------------------------------------------------------------- toasts */
 .toasts {
@@ -438,7 +428,7 @@ body.dragging::after {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: min(420px, calc(100vw - var(--panel-w) - var(--tool-w) - 90px));
+  width: min(420px, calc(100vw - var(--panel-w) - 90px));
   pointer-events: none;
 }
 .toast {

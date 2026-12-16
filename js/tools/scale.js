@@ -1,6 +1,6 @@
 // Scale tool: click the two ends of a dimension you know, then say what it is.
 //
-// The same picking is used two ways. 'set' (the default, key S) asks for the real length and makes a scale from it.
+// The same picking is used two ways. 'set' (the default) asks for the real length and makes a scale from it.
 // 'check' (started from the scale panel) asks for the length printed on the drawing and compares it with the active
 // scale. Shift locks the angle. A live line and the length on paper follow the pointer. Esc takes back the first
 // point, and with none left leaves the tool. Dialogs and commits are in ui/scale-actions.js.
