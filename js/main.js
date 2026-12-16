@@ -97,8 +97,10 @@ let display = Promise.resolve();
 let shownDocId = null; // the document the stage is showing or about to show
 function showActive() {
   const token = ++showToken;
-  snap.setPage(null, 0, null);
   const doc = store.activeDoc();
+  // Until the page is drawn and its lines are read, the status says so rather than that there is nothing to snap to.
+  if (doc) snap.pending();
+  else snap.setPage(null, 0, null);
   if (!doc) {
     stage.showPage(null);
     shownDocId = null;
@@ -124,6 +126,7 @@ function showActive() {
       snap.setPage(doc.id, index, page, { open: (signal) => openLinesReader(pdfs.get(doc.id), index, signal, passwords.get(doc.id)) });
     } catch (err) {
       if (token !== showToken) return;
+      snap.setPage(null, 0, null);
       console.error(err);
       toast.error(`Page ${index + 1} of \u201c${doc.name}\u201d could not be drawn. Try another page or file.`);
     }

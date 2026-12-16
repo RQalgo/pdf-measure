@@ -452,7 +452,7 @@ describe('route results', () => {
     return id;
   }
 
-  test('the selected route shows its length big, its fittings, runs and scale', async () => {
+  test('the selected route shows its length big, its fittings and scale', async () => {
     await routeWithFittings();
     const text = await details().innerText();
     const length = await t.page.locator('.rd-big').innerText();
@@ -464,8 +464,8 @@ describe('route results', () => {
     });
     assert.equal(Number(length.replace(/[ ,m]/g, '')), Math.round(fromApp.metres * 100) / 100);
     assert.deepEqual(await t.page.locator('.rd-count').evaluateAll((cells) => cells.map((c) => c.textContent)), ['190° elbows', '145° elbows', '1Tees', '2Valves']);
-    assert.match(text, /3 straight runs/);
-    assert.match(text, /3 straight runs · 1:100$/m);
+    assert.doesNotMatch(text, /straight run/);
+    assert.match(await t.page.locator('.rd-meta').innerText(), /^1:100$/);
     assert.ok(parseFloat(await t.page.locator('.rd-big').evaluate((n) => getComputedStyle(n).fontSize)) >= 24);
   });
 
@@ -481,7 +481,8 @@ describe('route results', () => {
     assert.equal(by.Length[1], 'm');
     assert.match(by.Length[0], /^\d+\.\d\d$/);
     assert.equal(by.Length[0], (await t.page.locator('.rd-big').innerText()).replace(/[ ,m]/g, ''));
-    assert.deepEqual([by['90° elbows'][0], by['45° elbows'][0], by.Tees[0], by.Valves[0], by['Straight runs'][0]], ['1', '1', '1', '2', '3']);
+    assert.deepEqual([by['90° elbows'][0], by['45° elbows'][0], by.Tees[0], by.Valves[0]], ['1', '1', '1', '2']);
+    assert.ok(rows.some((r) => r[0] === 'Segment 1' && r[2] === 'm') && !rows.some((r) => r[0] === 'Straight runs'));
     assert.equal(by['Scale 1:N'][0], '100');
   });
 
@@ -572,7 +573,7 @@ describe('route results', () => {
     await addMeasure({ x: 100, y: 800 }, { x: 300, y: 800 });
     await ev(() => window.__app.store.setSelection({ type: 'measure', id: window.__app.store.activePage().measures[0].id }));
     assert.equal(await t.page.locator('.rd-name').innerText(), 'Route 1');
-    assert.equal(await t.page.locator('.rd-last').innerText(), 'last selected');
+    assert.match(await t.page.locator('.rd-meta').innerText(), /last selected/);
     assert.match(await t.page.locator('.rd-big').innerText(), /m$/);
     assert.equal(await t.page.locator('.route-row.selected').count(), 0);
     assert.equal(await ev(() => window.__app.store.selection.type), 'measure');

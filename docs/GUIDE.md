@@ -22,6 +22,8 @@ To reuse a scale on other pages or files, use the offers in the Scale panel, or 
 
 Press T, click along the pipe, and double-click (or press Enter, or right-click) to finish. The length shows as you go. Backspace removes the last corner and Esc cancels. Elbows are counted from the bends; in the Select or Fitting tool, right-click a corner to correct one.
 
+The length printed on a drawing may run between chamber centres, or only to the chamber edge. Click the same points the drawing measures, or your total will differ from it. In the Select tool, hover a segment of the selected route to see its length beside the pointer (for example "12.50 m of 48.00 m"); **Copy** also lists every segment.
+
 To change a route, press V and click it. Drag a corner to move it, drag a **+** between corners to add one, Delete removes the selection, and double-clicking an end carries on tracing. Ctrl+Z and Ctrl+Y undo and redo.
 
 **Snapping:** when the PDF is a drawing made by CAD, the cursor snaps to pipe lines nearby. N turns snapping on or off, and holding Alt switches it off while held. **Shift** locks the direction to 45-degree steps, which works everywhere, including scans.
@@ -29,6 +31,8 @@ To change a route, press V and click it. Drag a corner to move it, drag a **+** 
 ## Fittings
 
 Press F, then 1 for a tee or 2 for a valve, and click the route. Click a fitting to remove it. Elbows are not placed by hand. They are counted for you. Only counts are kept, not extra pipe length.
+
+Where a route turns at a tee, there is a tee and no elbow. A corner with a tee on it counts no elbow automatically, and the app says so when you place the tee. Remove or move the tee and the elbow is counted again. A valve changes nothing. If you have set a correction at that corner yourself, it wins.
 
 ## Split and merge
 
@@ -51,6 +55,7 @@ The panel at the bottom right shows the total for this page, and for all open fi
 - Lengths are plan lengths only. There is no allowance for risers or drops.
 - One route is one continuous line on one sheet. A route cannot carry on to another sheet.
 - Scanned drawings have nothing to snap to. Trace them by hand, with Shift.
-- Very dense drawings can take some seconds to open and to find lines for snapping.
+- Very dense drawings can take some seconds to open and to find lines for snapping, and one can use 2 to 3 GB of memory. Open only a few of those at a time.
+- The window needs to be at least 900 pixels wide; below that it scrolls sideways.
 - Tested in Chromium, the engine inside Chrome and Edge. Firefox has not been tested.
 - Nothing is uploaded. Files stay on your computer.

@@ -53,3 +53,18 @@ export function joinElbowNote(before, after) {
   if (add45) parts.push(part(add45, 45));
   return `The join adds ${parts.join(' and ')}.`;
 }
+
+const KIND_WORD = { 90: '90\u00b0 elbow', 45: '45\u00b0 elbow' };
+
+/**
+ * What placing a tee did to the elbow at its corner, or null when nothing changed. `kind` is what the corner counted before.
+ * @param {'90'|'45'|'none'} kind
+ */
+export function teePlacedNote(kind) {
+  return KIND_WORD[kind] ? `Tee placed. The ${KIND_WORD[kind]} at this corner is no longer counted.` : null;
+}
+
+/** The same for removing a tee: `kind` is what the corner counts now. */
+export function teeRemovedNote(kind) {
+  return KIND_WORD[kind] ? `Tee removed. The ${KIND_WORD[kind]} at this corner is counted again.` : null;
+}

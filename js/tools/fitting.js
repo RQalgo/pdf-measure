@@ -13,6 +13,7 @@ import { markerPosition } from '../core/route-edit.js';
 import { drawMarkerSymbol, elbowTagSpots, fittingsShown, labelBoxes } from '../view/fittings-layer.js';
 import { svg } from '../view/overlay.js';
 import { FITTING_KEYS } from '../ui/shortcuts.js';
+import { teePlacedNote, teeRemovedNote } from '../core/elbow-words.js';
 import { toastWithUndo } from '../ui/undo-toast.js';
 import { commitRoute } from './route-commit.js';
 
@@ -163,10 +164,18 @@ export function createFittingTool() {
     ctx.overlay.invalidate('fitting');
   }
 
+  /** What the corner under a marker counts as ('none' when the marker is not on a corner). */
+  function kindUnder(route, marker) {
+    const k = route.points.findIndex((p) => p.id === marker.pointId);
+    const id = marker.t >= 1 - 1e-6 ? route.points[k + 1]?.id : marker.t <= 1e-6 ? marker.pointId : null;
+    return (id && elbowState(route, id)?.kind) || 'none';
+  }
+
   function removeFitting(route, marker) {
     commitRoute(ctx.store, `Remove ${marker.kind}`, route.id, (r) => removeMarker(r, marker.id));
-    const name = KINDS[marker.kind].label;
-    toastWithUndo(ctx, `${name} removed`, { timeout: 4000 });
+    const after = ctx.store.activePage()?.routes.find((r) => r.id === route.id);
+    const note = marker.kind === 'tee' && after ? teeRemovedNote(kindUnder(after, marker)) : null;
+    toastWithUndo(ctx, note ?? `${KINDS[marker.kind].label} removed`, { timeout: note ? 6000 : 4000 });
   }
 
   return {
@@ -248,7 +257,10 @@ export function createFittingTool() {
         refresh();
         return;
       }
+      const before = kind === 'tee' ? kindUnder(hit.route, { ...hit.place }) : 'none';
       commitRoute(store, `Place ${kind}`, hit.route.id, (r) => addMarker(r, kind, hit.place));
+      const note = kind === 'tee' ? teePlacedNote(before) : null;
+      if (note && kindUnder(store.activePage().routes.find((r) => r.id === hit.route.id), hit.place) === 'none') toastWithUndo(ctx, note, { timeout: 6000 });
       store.setSelection({ type: 'route', id: hit.route.id });
       refresh();
     },

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { measureName, measureWords } from '../../js/core/measure-text.js';
-import { plainMetres, plainMm, routeCopyRows, routeCopyText, routeResult, routesTableRows, routesTableText, rowsToPlain, straightRuns } from '../../js/core/results.js';
+import { plainMetres, plainMm, routeCopyRows, routeCopyText, routeResult, routesTableRows, routesTableText, rowsToPlain } from '../../js/core/results.js';
 
 const pts = (coords, prefix = 'p') => coords.map(([x, y], i) => ({ id: `${prefix}${i}`, x, y }));
 const route = (over = {}) => ({ id: 'r1', name: 'Route 1', color: '#00a152', scaleId: 's1', bends: {}, markers: [], points: pts([[0, 0], [1000, 0], [1000, 500], [1500, 500]]), ...over });
@@ -10,28 +10,17 @@ const page = (routes = [], extra = {}) => ({
 });
 const rows = (text) => text.split('\n').map((line) => line.split('\t'));
 
-test('straight runs: one run between every real turn', () => {
-  assert.equal(straightRuns({ points: pts([[0, 0], [100, 0]]) }), 1);
-  assert.equal(straightRuns(route()), 3);
-  assert.equal(straightRuns({ points: pts([[0, 0], [100, 0], [200, 0], [300, 0]]) }), 1, 'collinear corners are one run');
-  assert.equal(straightRuns({ points: pts([[0, 0], [100, 0], [200, 5], [300, 5]]) }), 1, 'a bend under 15 degrees is not a turn');
-  assert.equal(straightRuns({ points: pts([[0, 0], [100, 0], [200, 100], [300, 100]]) }), 3, 'two 45 degree turns');
-});
-
-test('straight runs: clicks that are one place count once, a swept bend counts once, a correction changes nothing', () => {
-  assert.equal(straightRuns({ points: pts([[0, 0], [100, 0], [100.1, 0.1], [100, 100]]) }), 2);
-  // a quarter circle of small close turns is one bend
-  const arc = [[0, 0], [100, 0]];
-  for (let i = 1; i <= 6; i++) {
-    const a = (i * 15 * Math.PI) / 180;
-    const prev = arc.at(-1);
-    arc.push([prev[0] + 2 * Math.cos(a - Math.PI / 12), prev[1] + 2 * Math.sin(a - Math.PI / 12)]);
-  }
-  arc.push([arc.at(-1)[0], arc.at(-1)[1] + 100]);
-  assert.equal(straightRuns({ points: pts(arc) }), 2);
-  const corrected = route({ bends: { p1: 'none', p2: 'none' } });
-  assert.equal(straightRuns(corrected), 3);
-  assert.equal(straightRuns({ points: [] }), 0);
+test('a single route copies one row per segment after the summary, skipping clicks that are one place', () => {
+  const r = route();
+  const out = rows(routeCopyText(page(), r));
+  const segs = out.filter((row) => /^Segment /.test(row[0]));
+  assert.equal(segs.length, r.points.length - 1);
+  assert.deepEqual(segs.map((row) => row[0]), segs.map((_, i) => `Segment ${i + 1}`));
+  assert.ok(out.indexOf(segs[0]) > out.findIndex((row) => row[0] === 'Scale 1:N'));
+  assert.equal(segs[0][2], 'm');
+  assert.ok(!out.some((row) => /Straight runs/.test(row[0])));
+  const twin = routeCopyRows(page(), { ...r, points: pts([[0, 0], [100, 0], [100.1, 0], [100, 100]]) }).filter((row) => /^Segment/.test(row[0]));
+  assert.equal(twin.length, 2);
 });
 
 test('plain numbers: point, no thousands separator, no negative zero', () => {
@@ -57,7 +46,7 @@ test('copied route: tab separated item, value, unit rows with a header', () => {
   assert.deepEqual(by['45° elbows'], ['0', '']);
   assert.deepEqual(by.Tees, ['1', '']);
   assert.deepEqual(by.Valves, ['2', '']);
-  assert.deepEqual(by['Straight runs'], ['3', '']);
+  assert.deepEqual(by['Segment 1'], ['35.28', 'm'], 'segment rows follow the summary');
   assert.deepEqual(by['Scale 1:N'], ['100', '']);
   assert.ok(!text.includes(','), 'no thousands separators or decimal commas');
   assert.ok(!text.endsWith('\n'));

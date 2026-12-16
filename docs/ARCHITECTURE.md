@@ -415,3 +415,18 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
 - Scale dialog (`ui/scale-dialog.js`): `evaluate` may return `options` (radio buttons: `{ label, selected, items: [{ key, label, value }] }`); an action's `value`, or `enter`, may be a function that receives the chosen option's value, and the choice survives further typing.
   Setting a scale from a dimension now asks two things: the value (radio buttons "Standard 1:75" / "Exactly as measured 1:75.2", only when a standard value is suggested, starting on what was measured) and what to do (buttons "Add as another scale" and "Replace Scale 1 (updates 2 routes)" beside Cancel,
   no default and Enter does nothing; with no scale yet one "Set scale" button, which Enter takes). The "read as metres" and "use anyway" safeguards are unchanged.
+
+## Added in Task 11
+
+- `ui/shortcuts.js`: every key and mouse action the help dialog lists, and the keys the toolbar, fitting tool, snap button and `main.js` register. `ui/help.js` builds the dialog;
+  `tools.shortcutCombos()` lets a test check that every registered shortcut is listed.
+- Tees on corners (`core/bends.js`): `teeCorners(route)` gives the ids of points a tee sits on (a marker at `t = 0` on the point, or `t = 1` on the segment before it; valves are ignored).
+  `elbows()` counts no elbow for a group, automatically, if any of its points has a tee and no correction decides; `BendInfo.tee` says so. Nothing is stored, so removing or moving the tee brings the
+  elbow back, and split, merge, reverse, totals, copied tables, the save summary and elbow tags (`elbowTags`, `elbowState.autoKind`) all follow from `elbows()`. A correction at the corner wins.
+  `elbow-words.js` has the toast sentences `teePlacedNote` and `teeRemovedNote`.
+- Straight runs are gone from `core/results.js`. A route's copy rows end with one `Segment n` row per stretch between clicked points (`lengthSummary` is exported from `core/totals.js`). In the select tool,
+  hovering a segment of the selected route draws "segment of total" beside the pointer (layer `handles`).
+- Dialogs opened by a click on the drawing wait for the press to end (`ui/press.js` `afterRelease()`, used by `dialogs.js` and `scale-dialog.js`), so the rest of the click cannot take the focus. `dialogs.prompt`
+  takes `focusField` (the scale pencil puts the cursor in the number) and `className`.
+- `snap.pending()`: a page is about to be shown, status `loading` until its lines are read. `main.js` calls it instead of `setPage(null)` when switching pages.
+- Layout: `.app` has a minimum width of 900 px; below it the window (`html`) scrolls sideways.
