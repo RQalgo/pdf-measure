@@ -6,9 +6,11 @@
 // replaces the elbow; on a straight stretch, or a turn under 15 degrees, it is a "tee (straight)". A tee placed by
 // hand follows the same shape rule, and counts once where it sits on an automatic junction.
 //
-// Touching means within JUNCTION_TOUCH_PT on paper, whatever the zoom. Routes that only meet end to end, and routes
-// that merely cross, have no junction. A correction at a corner (route.bends) wins over the automatic tee there.
-// Nothing here is stored.
+// Touching means within JUNCTION_TOUCH_PT on paper, whatever the zoom. Routes that only meet end to end (two ends), and
+// routes that merely cross, have no junction. Three or more ends at one place with no pipe passing count one tee, on the
+// first of the two ends most nearly in line. An end that runs along the other pipe, instead of leaving it, makes no tee.
+// A route that ends on its own middle, and a branch at the start of a closed loop, count a tee. A correction at a corner
+// (route.bends) wins over the automatic tee there. Nothing here is stored.
 
 import { classifyTurn, elbows, STRAIGHT_BELOW_DEG } from './bends.js';
 import { distance, normalizeAngle, projectOnPolyline, projectOnSegment, segmentAngle } from './geometry.js';
