@@ -7,6 +7,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/scale.css">
+  <link rel="stylesheet" href="css/results.css">
 </head>
 <body>
   <div class="app">
@@ -65,18 +66,21 @@
       </div>
 
       <aside class="panel" id="panel" aria-label="Measurements and scales">
-        <section class="panel-section" aria-labelledby="h-scale">
-          <h2 id="h-scale">Scale</h2>
-          <div class="panel-body" id="panel-scale" data-empty="No scale set."></div>
-        </section>
-        <section class="panel-section" aria-labelledby="h-routes">
-          <h2 id="h-routes">Routes</h2>
-          <div class="panel-body" id="panel-routes" data-empty="No routes yet. Press T, click along a pipe, then double-click to finish."></div>
-        </section>
-        <section class="panel-section" aria-labelledby="h-measurements">
-          <h2 id="h-measurements">Measurements</h2>
-          <div class="panel-body" id="panel-measurements" data-empty="No measurements yet."></div>
-        </section>
+        <div class="panel-scroll" id="panel-scroll">
+          <section class="panel-section" aria-labelledby="h-scale">
+            <h2 id="h-scale">Scale</h2>
+            <div class="panel-body" id="panel-scale" data-empty="No scale set."></div>
+          </section>
+          <section class="panel-section" aria-labelledby="h-routes">
+            <h2 id="h-routes">Routes</h2>
+            <div class="panel-body" id="panel-routes" data-empty="No routes yet. Press T, click along a pipe, then double-click to finish."></div>
+          </section>
+          <section class="panel-section" aria-labelledby="h-measurements">
+            <h2 id="h-measurements">Measurements</h2>
+            <div class="panel-body" id="panel-measurements" data-empty="No measurements yet. Press M, then click two points."></div>
+          </section>
+        </div>
+        <section class="panel-details" id="panel-details" aria-label="Selected route results" hidden></section>
       </aside>
     </main>
 

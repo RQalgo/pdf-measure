@@ -8,11 +8,15 @@ import { openLinesReader } from './pdf/lines-reader.js';
 import { createToolManager } from './tools/manager.js';
 import { createScaleTool } from './tools/scale.js';
 import { createFittingTool } from './tools/fitting.js';
+import { createMeasureTool } from './tools/measure.js';
 import { createSelectTool } from './tools/select.js';
 import { createTraceTool } from './tools/trace.js';
 import { createDialogs } from './ui/dialogs.js';
 import { setupFileOpen } from './ui/file-open.js';
 import { createCarryOver } from './ui/carry-over.js';
+import { createMeasuresPanel } from './ui/measures-panel.js';
+import { createPanelSections } from './ui/panel-sections.js';
+import { createRouteDetails } from './ui/route-details.js';
 import { createRoutesPanel } from './ui/routes-panel.js';
 import { createSnapUi } from './ui/snap-ui.js';
 import { createScaleActions } from './ui/scale-actions.js';
@@ -26,6 +30,7 @@ import { createToast } from './ui/toast.js';
 import { createToolbar } from './ui/toolbar.js';
 import { createTopbar } from './ui/topbar.js';
 import { createFittingsLayer } from './view/fittings-layer.js';
+import { createMeasuresLayer } from './view/measures-layer.js';
 import { createOverlay } from './view/overlay.js';
 import { createRoutesLayer } from './view/routes-layer.js';
 import { createScaleRefLayer } from './view/scale-ref-layer.js';
@@ -58,6 +63,7 @@ const status = createStatus({ store, viewport });
 const routesLayer = createRoutesLayer({ store, viewport, overlay });
 const scaleRefLayer = createScaleRefLayer({ store, viewport, overlay });
 const fittingsLayer = createFittingsLayer({ store, viewport, overlay, routesLayer });
+const measuresLayer = createMeasuresLayer({ store, viewport, overlay, routesLayer });
 
 /** Open PDF.js documents by store document id. */
 const pdfs = new Map();
@@ -166,15 +172,19 @@ const snapUi = createSnapUi({
   snap, tools, viewport, overlay, store, stageEl: $('stage'), toolColumn: $('toolcol'), statusBar: document.querySelector('.statusbar'),
 });
 
-const ctx = { store, viewport, overlay, snap, toast, dialogs, status, tools, routesLayer, fittingsLayer };
+const ctx = { store, viewport, overlay, snap, toast, dialogs, status, tools, routesLayer, fittingsLayer, measuresLayer };
 tools.setContext(ctx);
 tools.register(createSelectTool());
 tools.register(createTraceTool());
 tools.register(createFittingTool());
+tools.register(createMeasureTool());
 const scaleActions = createScaleActions({ store, toast, dialogs, tools, snap });
 tools.register(createScaleTool(scaleActions));
 tools.use('select');
+const panelSections = createPanelSections($('panel'));
 createRoutesPanel({ container: $('panel-routes'), store, viewport });
+createMeasuresPanel({ container: $('panel-measurements'), store, viewport, toast, sections: panelSections });
+createRouteDetails({ container: $('panel-details'), store, toast });
 const carryOver = createCarryOver({ store, toast, actions: scaleActions });
 createScalePanel({ container: $('panel-scale'), store, actions: scaleActions, carry: carryOver, refLayer: scaleRefLayer });
 createElbowMenu({ stageEl: $('stage'), store, viewport, tools, routesLayer });

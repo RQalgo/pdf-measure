@@ -354,7 +354,7 @@ body.dragging::after {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden;
   background: var(--panel);
   border-left: 1px solid var(--border);
 }
