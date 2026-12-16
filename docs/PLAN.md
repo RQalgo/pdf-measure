@@ -47,18 +47,6 @@ agent, then squash-merged to `main` and the branch deleted.
 | 11 | Full test on generated and real drawings, fixes, user guide | all | Done (#14) |
 
 ## Decisions
-| 2026-12-16 | Keep a scale picked on one file with that file, even if another file opens meanwhile | Review found it could be saved to the wrong file |
-| 2026-12-16 | A failed scale check never suggests that the sheet was resized unless the numbers support it. It offers adding a second scale, and says how many routes a change would affect | Sheets often mix scales; the first wording led users to replace a correct scale |
-| 2026-12-16 | Unlikely scales (below 1:1 or above 1:5000) need a deliberate extra click | Catches metres typed as millimetres |
-| 2026-12-16 | A typed PDF password is kept in memory only while that file is open, never saved | Needed for line reading |
-| 2026-12-16 | Copied results hold the scale as a plain number and names as text | Spreadsheets turn `1:50` into a time and `=...` into a formula |
-| 2026-12-16 | Measurements of a closed or missing PDF are kept and written to the next save | Saving must never drop work without saying so |
-| 2026-12-16 | If any part of a loaded file isn't taken over, the next save asks where to save | Prevents overwriting the file that was just loaded |
-| 2026-12-16 | A route stays one continuous line. Merging joins ends; a gap adds a straight piece whose length is shown first. Branches can't be merged, and the totals add them up | Keeps lengths explainable |
-| 2026-12-16 | An elbow at a split becomes an end and is no longer counted, and the app says so | An end has no turn to count |
-| 2026-12-16 | Totals leave out quick measurements. Routes without a scale are named and not added to the length | A total must mean one thing |
-| 2026-12-16 | A tee on a corner replaces the elbow there, unless the user sets one. Nothing is stored, so removing the tee brings the elbow back | A pipe that turns at a tee has a tee, not an elbow as well |
-| 2026-12-16 | Pointing at a piece of the selected route shows that piece's length, and Copy lists every piece. The count of straight runs was dropped | A new user found the count confusing and wanted the lengths |
 
 | Date | Decision | Why |
 |---|---|---|
@@ -81,11 +69,20 @@ agent, then squash-merged to `main` and the branch deleted.
 | 2026-12-15 | When zoomed in, the viewer skips shapes outside the view, but always runs everything that can affect later shapes | Five times faster on dense sheets; skipping more made stamps and highlighter marks draw wrongly |
 | 2026-12-15 | Snapping never offers a point where nothing is drawn, except the middle of one double-line pipe. When unsure it offers the real line or nothing | A trace snapped to the gap between two pipes would look right and be wrong |
 | 2026-12-15 | Fit is `0` or Home, fittings F, scale S, trace T, snap on or off N | One key per function |
+| 2026-12-16 | Keep a scale picked on one file with that file, even if another file opens meanwhile | Review found it could be saved to the wrong file |
+| 2026-12-16 | A failed scale check never suggests that the sheet was resized unless the numbers support it. It offers adding a second scale, and says how many routes a change would affect | Sheets often mix scales; the first wording led users to replace a correct scale |
+| 2026-12-16 | Unlikely scales (below 1:1 or above 1:5000) need a deliberate extra click | Catches metres typed as millimetres |
+| 2026-12-16 | A typed PDF password is kept in memory only while that file is open, never saved | Needed for line reading |
+| 2026-12-16 | Copied results hold the scale as a plain number and names as text | Spreadsheets turn `1:50` into a time and `=...` into a formula |
+| 2026-12-16 | Measurements of a closed or missing PDF are kept and written to the next save | Saving must never drop work without saying so |
+| 2026-12-16 | If any part of a loaded file isn't taken over, the next save asks where to save | Prevents overwriting the file that was just loaded |
+| 2026-12-16 | A route stays one continuous line. Merging joins ends; a gap adds a straight piece whose length is shown first. Branches can't be merged, and the totals add them up | Keeps lengths explainable |
+| 2026-12-16 | An elbow at a split becomes an end and is no longer counted, and the app says so | An end has no turn to count |
+| 2026-12-16 | Totals leave out quick measurements. Routes without a scale are named and not added to the length | A total must mean one thing |
+| 2026-12-16 | A tee on a corner replaces the elbow there, unless the user sets one. Nothing is stored, so removing the tee brings the elbow back | A pipe that turns at a tee has a tee, not an elbow as well |
+| 2026-12-16 | Pointing at a piece of the selected route shows that piece's length, and Copy lists every piece. The count of straight runs was dropped | A new user found the count confusing and wanted the lengths |
 
 ## Changes to the plan
-| 2026-12-16 | Task 12 added: merge and split routes, totals at the bottom. Built before the final test | User request |
-| 2026-12-16 | Sample file names in code and tests must be plainly invented | A name resembling a real drawing's had been used as an example on a branch. It was replaced before merging |
-| 2026-12-16 | A help dialog was added to the user guide task, and an independent tester tried the finished app as a new user | Found typing problems in the scale dialogs that scripted tests had missed |
 
 | Date | Change | Reason |
 |---|---|---|
@@ -94,6 +91,9 @@ agent, then squash-merged to `main` and the branch deleted.
 | 2026-12-15 | Second real drawing added to the final test | User request |
 | 2026-12-15 | Task 7 started before Task 6 | It depends only on the foundation |
 | 2026-12-15 | Merged branches are not deleted by the build environment, which has no permission to | Needs the GitHub setting "Automatically delete head branches", or deletion by hand |
+| 2026-12-16 | Task 12 added: merge and split routes, totals at the bottom. Built before the final test | User request |
+| 2026-12-16 | Sample file names in code and tests must be plainly invented | A name resembling a real drawing's had been used as an example on a branch. It was replaced before merging |
+| 2026-12-16 | A help dialog was added to the user guide task, and an independent tester tried the finished app as a new user | Found typing problems in the scale dialogs that scripted tests had missed |
 
 ## Final acceptance
 
