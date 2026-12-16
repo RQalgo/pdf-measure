@@ -5,13 +5,14 @@
 // selected the nearest wins. The ghost has the colour of the target and names it when more than one route is in reach.
 // Click places. Clicking an existing tee removes it: the ghost turns into a red ring first, so it is clear what a click
 // will do, and a toast with Undo follows. A tee that is counted automatically (another route starts on this one) cannot
-// be placed twice, moved or removed: a click says why it is there. With a tee selected in this tool or in the select tool,
+// be placed twice, moved or removed: a click says why it is there. The same goes for the end of a route that is at
+// such a junction: the passing route has the tee, so a click on that end says so and places nothing. With a tee selected in this tool or in the select tool,
 // Delete removes it too. Clicking away from every route only shows a hint. Placing a tee does not change the selection,
 // unless nothing was selected. Right-click on a corner offers what its elbow counts as (ui/elbow-menu.js).
 
 import { distance } from '../core/geometry.js';
 import { elbowState, addMarker, placementAt, removeMarker } from '../core/fittings.js';
-import { routeFittings, teeKindAt } from '../core/junctions.js';
+import { junctionTeeAtEnd, routeFittings, teeKindAt } from '../core/junctions.js';
 import { autoTeeNote } from '../core/junction-words.js';
 import { markerPosition } from '../core/route-edit.js';
 import { activeMarkers } from '../core/valves.js';
@@ -66,7 +67,8 @@ export function createFittingTool() {
       let best = null;
       for (const route of routes) {
         if (!fittingsShown(route, viewport)) continue; // hidden fittings take no clicks
-        for (const marker of activeMarkers(route)) {
+        const counted = new Set(routeFittings(current, route).tees.map((t) => t.markerId));
+        for (const marker of activeMarkers(route).filter((m) => counted.has(m.id))) { // an uncounted tee is not drawn
           const pos = markerPosition(route, marker);
           const d = pos ? distance(screen, viewport.toScreen(pos)) : Infinity;
           if (d <= MARKER_HIT_PX && (!best || d < best.d)) best = { d, type: 'marker', route, marker };
@@ -83,6 +85,12 @@ export function createFittingTool() {
       }
       return best;
     };
+    // A tee on a route's own end that is a junction is counted by the passing route: a click there says so instead.
+    const placeOn = (route, place) => {
+      const joined = junctionTeeAtEnd(current, route, place);
+      if (joined) return { type: 'auto', route: joined.route, tee: joined.tee, inReach: reach.length };
+      return { type: fittingsShown(route, viewport) ? 'place' : 'small', route, place, inReach: reach.length };
+    };
     const target = reach.find((r) => r.route.id === selectedId);
     let hit;
     if (target) hit = nearestMarker([target.route]) ?? autoTee(target.route);
@@ -90,10 +98,10 @@ export function createFittingTool() {
     if (!hit && !target && reach.length) {
       const nearest = reach.reduce((a, b) => (b.d < a.d ? b : a));
       hit = autoTee(nearest.route);
-      if (!hit) return { type: fittingsShown(nearest.route, viewport) ? 'place' : 'small', route: nearest.route, place: nearest.place, inReach: reach.length };
+      if (!hit) return placeOn(nearest.route, nearest.place);
     }
     if (hit) return { ...hit, inReach: reach.length };
-    if (target) return { type: fittingsShown(target.route, viewport) ? 'place' : 'small', route: target.route, place: target.place, inReach: reach.length };
+    if (target) return placeOn(target.route, target.place);
     return { type: 'none' };
   }
 

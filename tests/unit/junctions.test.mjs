@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { routeFittings, junctionTees, junctionKeys, nearMiss, teeKindAt, JUNCTION_TOUCH_PT } from '../../js/core/junctions.js';
+import { routeFittings, junctionTees, junctionKeys, junctionTeeAtEnd, nearMiss, teeKindAt, JUNCTION_TOUCH_PT } from '../../js/core/junctions.js';
 import { addMarker, elbowState, setElbow } from '../../js/core/fittings.js';
 import { junctionChange, autoTeeNote, nearMissNote } from '../../js/core/junction-words.js';
 import { deletionTeeNote } from '../../js/core/elbow-words.js';
@@ -483,4 +483,20 @@ test('deleting a branch says how many tees the others lose; deleting a route tha
   assert.equal(deletionTeeNote(page(main, b1, other, mk('r7', [[50, 200], [50, 250]])), page(other, mk('r7', [[50, 200], [50, 250]]))), null, 'the deleted route held the tees itself');
   const both = page(main, b1, other, mk('r8', [[50, 200], [50, 250]]));
   assert.equal(deletionTeeNote(both, page(main, other, mk('r8', [[50, 200], [50, 250]]))), '1 tee on Route 1 is no longer counted.');
+});
+
+test('a click on a branch end at a junction goes to the tee the passing route already has', () => {
+  const a = mk('r1', [[0, 0], [100, 0]]);
+  const b = mk('r2', [[50, 0], [50, 60]]);
+  const hit = junctionTeeAtEnd(page(a, b), b, { x: 50, y: 0 });
+  assert.equal(hit.route.id, 'r1');
+  assert.equal(hit.tee.auto, true);
+  assert.equal(junctionTeeAtEnd(page(a, b), b, { x: 50, y: 60 }), null, 'the far end is free');
+  assert.equal(junctionTeeAtEnd(page(a, b), b, { x: 50, y: 30 }), null, 'not an end');
+  // In a three-way meeting every end goes to the owner's tee.
+  const m1 = mk('r3', [[0, 0], [50, 0]]);
+  const m2 = mk('r4', [[50, 0], [100, 0]]);
+  const leg = mk('r5', [[50, 0], [50, 40]]);
+  assert.equal(junctionTeeAtEnd(page(m1, m2, leg), leg, { x: 50, y: 0 }).route.id, 'r3');
+  assert.equal(junctionTeeAtEnd(page(m1, m2, leg), m2, { x: 50, y: 0 }).route.id, 'r3');
 });

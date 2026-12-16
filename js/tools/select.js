@@ -17,6 +17,7 @@ import { fittingsShown } from '../view/fittings-layer.js';
 import { drawJoinHint } from '../view/snap-hint.js';
 import { reportNearMiss } from '../ui/near-miss.js';
 import { junctionChange } from '../core/junction-words.js';
+import { routeFittings } from '../core/junctions.js';
 import { activeMarkers, isActiveMarker } from '../core/valves.js';
 import { MEASURE_COLOR } from '../view/measures-layer.js';
 import { svg } from '../view/overlay.js';
@@ -89,7 +90,8 @@ export function createSelectTool() {
     let best = null;
     for (const route of page().routes) {
       if (!fittingsShown(route, ctx.viewport)) continue; // hidden fittings take no clicks
-      for (const marker of route.markers.filter(isActiveMarker)) {
+      const counted = new Set(routeFittings(page(), route).tees.map((t) => t.markerId));
+      for (const marker of route.markers.filter((m) => counted.has(m.id))) { // a tee that is not counted is not drawn, so takes no clicks
         const pos = markerPosition(route, marker);
         const d = pos ? distance(screen, ctx.viewport.toScreen(pos)) : Infinity;
         if (d <= MARKER_HIT_PX && (!best || d < best.d)) best = { d, hit: { kind: 'marker', routeId: route.id, markerId: marker.id } };

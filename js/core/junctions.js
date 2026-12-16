@@ -386,3 +386,22 @@ export function nearMiss(page, route, ends, radiusPt) {
   }
   return best;
 }
+
+/**
+ * The automatic tee that counts an end of `route` that is at a junction, and the route that has it: where the end ends on
+ * a pipe passing through, that pipe's tee; in a three-way meeting, the owner's. Null when the end is not at a junction, or
+ * is not at `at`. A tee placed by hand on such an end is not counted, so a click there is sent to this one instead.
+ * @param {{ routes: Route[] }} page @param {Route} route @param {{ x: number, y: number }} at a place on the route
+ * @returns {{ route: Route, tee: TeeInfo }|null}
+ */
+export function junctionTeeAtEnd(page, route, at) {
+  const pts = route.points;
+  const end = distance(at, pts[0]) <= JUNCTION_TOUCH_PT ? 'start' : distance(at, pts.at(-1)) <= JUNCTION_TOUCH_PT ? 'end' : null;
+  if (!end || !endIsJunction(page, route, end)) return null;
+  for (const other of page.routes) {
+    for (const tee of routeFittings(page, other).tees) {
+      if (tee.auto && tee.branches.some((b) => b.routeId === route.id && b.end === end)) return { route: other, tee };
+    }
+  }
+  return null;
+}
