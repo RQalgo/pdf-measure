@@ -1,0 +1,45 @@
+/* Save and load: the unsaved dot, the waiting link in the status bar and the load report. */
+
+#btn-save { position: relative; }
+#btn-save.has-changes::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  background: #d9480f;
+  border: 1px solid var(--surface);
+  border-radius: 50%;
+}
+
+.status-link {
+  font: inherit;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.dialog-wide { width: min(620px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; }
+.report h3 { margin: 12px 0 4px; font-size: 13.5px; }
+.report-hint { margin: 0 0 6px; color: var(--muted); font-size: 12.5px; }
+.report-list { margin: 0; padding: 0; list-style: none; }
+.report-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-top: 1px solid var(--border);
+}
+.report-list li:first-child { border-top: 0; }
+.report-item { display: flex; flex-direction: column; min-width: 0; }
+.report-name { font-weight: 600; overflow-wrap: anywhere; }
+.report-detail { color: var(--muted); font-size: 12.5px; }
+.report-notes { margin-bottom: 4px; }
+.report-notes li { display: list-item; list-style: disc inside; border-top: 0; padding: 1px 0; font-size: 12.5px; color: var(--muted); }
+.report-warning { margin: 0 0 4px; color: var(--danger); }
+.btn-small { flex: none; height: 26px; padding: 0 8px; font-size: 12.5px; }

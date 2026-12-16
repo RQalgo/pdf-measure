@@ -167,3 +167,16 @@ export function samplePage(t, points, { pageIndex = null, scale = 1, radius = 1 
     });
   }, { points, pageIndex, scale, radius });
 }
+
+/**
+ * For afterEach hooks that clear the app by removing documents straight from the store. Closing a file through the interface
+ * keeps its measurements waiting for that file (so a save never erases them); a new test must not inherit them. The page is
+ * reloaded when any are waiting, so `afterReload` redoes any setup the test file made on the page.
+ */
+export async function dropWaiting(t, afterReload = async () => {}) {
+  if (await t.page.evaluate(() => window.__app.saveLoad.waiting().length)) {
+    await t.page.reload();
+    await t.page.waitForFunction(() => window.__app);
+    await afterReload();
+  }
+}

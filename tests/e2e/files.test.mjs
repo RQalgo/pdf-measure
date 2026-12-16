@@ -3,7 +3,7 @@ import { after, afterEach, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { mkdir } from 'node:fs/promises';
-import { FIXTURES, appState, fixturePath, launchApp, openFixtures, waitIdle } from './helpers.mjs';
+import { FIXTURES, appState, dropWaiting, fixturePath, launchApp, openFixtures, waitIdle } from './helpers.mjs';
 import { PASSWORD } from '../fixtures/manifest.mjs';
 import { A3_LANDSCAPE, A4, browserMemory, pdfFile, sheetName } from './files-helpers.mjs';
 
@@ -26,6 +26,7 @@ afterEach(async () => {
     document.querySelectorAll('.menu').forEach((m) => m.remove());
     document.body.classList.remove('dragging');
   });
+  await dropWaiting(t);
   await waitIdle(t);
 });
 
@@ -369,7 +370,7 @@ describe('opening files', () => {
   test('a mixed batch: good files open in name order, bad ones are named in one summary', async () => {
     const files = [
       await pdfFile('b-plan.pdf'),
-      { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') },
+      { name: 'notes.docx', mimeType: 'text/plain', buffer: Buffer.from('hello') },
       await pdfFile('a-plan.pdf'),
       { name: 'empty.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(0) },
       { name: 'broken.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\n1 0 obj\n<< /Broken true >>\nendobj\ngarbage\n'.repeat(5)) },
@@ -381,7 +382,7 @@ describe('opening files', () => {
     assert.equal(await activeName(), 'a-plan.pdf');
     const text = await toastText();
     assert.match(text, /4 files could not be opened/);
-    assert.match(text, /“notes\.txt”: not a PDF file/);
+    assert.match(text, /“notes\.docx”: not a PDF file/);
     assert.match(text, /“report\.docx”: not a PDF file/);
     assert.match(text, /“empty\.pdf”: the file is empty/);
     assert.match(text, /“broken\.pdf”: could not be read/);

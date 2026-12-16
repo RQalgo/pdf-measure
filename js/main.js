@@ -20,6 +20,7 @@ import { createRouteDetails } from './ui/route-details.js';
 import { createRoutesPanel } from './ui/routes-panel.js';
 import { createSnapUi } from './ui/snap-ui.js';
 import { createScaleActions } from './ui/scale-actions.js';
+import { createSaveLoad } from './ui/save-load.js';
 import { createScalePanel } from './ui/scale-panel.js';
 import { createElbowMenu } from './ui/elbow-menu.js';
 import { createOpener } from './ui/opener.js';
@@ -139,7 +140,15 @@ store.on('documents', (e) => {
   releaser.forget(e.docId);
 });
 
-const { openPicker } = setupFileOpen({ input: $('file-input'), onFiles: openFiles });
+/** Files from the picker or a drop: PDFs open as drawings, a .txt file is a save file and loads once the PDFs are open. */
+async function handleFiles(files) {
+  const saves = files.filter((f) => /\.txt$/i.test(f.name));
+  const pdfFiles = files.filter((f) => !saves.includes(f));
+  if (pdfFiles.length) await openFiles(pdfFiles);
+  if (saves.length > 1) toast.info(`Only one save file can be loaded at a time. Loading \u201c${saves[0].name}\u201d.`);
+  if (saves.length) await saveLoad.loadFile(saves[0]);
+}
+const { openPicker } = setupFileOpen({ input: $('file-input'), onFiles: handleFiles });
 $('btn-open-empty').addEventListener('click', openPicker);
 
 /** Closes files after asking once about any that have unsaved work (a route being traced counts). */
@@ -152,19 +161,29 @@ async function closeDocuments(docIds) {
     const ok = await dialogs.confirm({
       title,
       message: unfinished
-        ? 'A route you are tracing is not finished, and it will be lost along with any scales, routes and measurements you have not saved.'
-        : `${lost} scales, routes and measurements will be lost unless you save them first.`,
+        ? 'A route you are tracing is not finished, and it will be lost. Scales, routes and measurements you have not saved are kept for the next save, but will be lost if you leave this page without saving.'
+        : `${lost} scales, routes and measurements are kept for the next save, but will be lost if you leave this page without saving.`,
       okLabel: risky.length === 1 ? 'Close file' : 'Close files',
-      danger: true,
+      danger: unfinished, // only an unfinished route is really lost; the rest is kept for the next save
     });
     if (!ok) return;
   }
   // The file on screen goes last, so closing many does not draw each page that is about to be closed too.
   const order = [...docIds].sort((a, b) => (a === store.activeDocId) - (b === store.activeDocId));
-  for (const id of order) if (store.getDoc(id)) store.removeDocument(id);
+  for (const id of order) {
+    if (!store.getDoc(id)) continue;
+    saveLoad.keepForLater(id); // its measurements stay in the next save file, and come back when the PDF is opened again
+    store.removeDocument(id);
+  }
 }
 
 const topbar = createTopbar({ store, tools, openPicker });
+const saveLoad = createSaveLoad({
+  store, toast, dialogs, tools, openPdfPicker: openPicker,
+  saveButton: $('btn-save'), waitingButton: $('status-waiting'), saveInput: $('save-input'),
+});
+topbar.enableAction('save', { run: () => saveLoad.save(), title: 'Save measurements (Ctrl+S)' });
+topbar.enableAction('load', { run: () => saveLoad.chooseSaveFile(), title: 'Load a save file (Ctrl+Shift+O)' });
 createToolbar({ container: $('toolcol'), tools });
 createTabs({ container: $('tabs'), store, tools, onClose: closeDocuments });
 
@@ -192,7 +211,7 @@ createPages({ container: $('status-page'), store, tools, toast, status });
 
 document.addEventListener('keydown', (ev) => tools.keyDown(ev));
 window.addEventListener('beforeunload', (ev) => {
-  if (store.dirty || tools.hasUnsavedWork()) ev.preventDefault();
+  if (saveLoad.isDirty() || tools.hasUnsavedWork()) ev.preventDefault();
 });
 
 // For tests and debugging in the browser console.
@@ -200,6 +219,7 @@ window.__app = {
   ...ctx,
   stage,
   topbar,
+  saveLoad,
   snapUi,
   openFiles,
   /** How many PDF.js documents are still held open. */

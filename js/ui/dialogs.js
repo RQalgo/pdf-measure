@@ -74,14 +74,15 @@ let uid = 0;
 export function createDialogs() {
   let queue = Promise.resolve();
 
-  function open({ title, message, fields = [], okLabel = 'OK', cancelLabel = 'Cancel', danger = false, showCancel = true }) {
+  function open({ title, message, content = null, wide = false, fields = [], okLabel = 'OK', cancelLabel = 'Cancel', danger = false, showCancel = true }) {
     const run = () =>
       new Promise((resolve) => {
         const id = `dlg${++uid}`;
-        const dialog = el('dialog', { class: 'dialog', 'aria-labelledby': `${id}-title` });
+        const dialog = el('dialog', { class: wide ? 'dialog dialog-wide' : 'dialog', 'aria-labelledby': `${id}-title` });
         const form = el('form', { novalidate: '' });
         form.appendChild(el('h2', { id: `${id}-title` }, title));
         if (message) form.appendChild(el('p', { class: 'dialog-message' }, message));
+        if (content) form.appendChild(content); // a node built by the caller from text only, never from markup
 
         /** @type {Record<string, { input: HTMLInputElement|HTMLSelectElement, error: HTMLElement }>} */
         const controls = {};

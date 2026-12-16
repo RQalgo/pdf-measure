@@ -2,7 +2,7 @@
 
 import { after, afterEach, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appState, launchApp, openFixtures } from './helpers.mjs';
+import { appState, dropWaiting, launchApp, openFixtures } from './helpers.mjs';
 import { driver, fixtureRoute, metresIn } from './route-helpers.mjs';
 
 const t = {};
@@ -22,6 +22,7 @@ afterEach(async () => {
     store.markSaved();
     document.getElementById('toasts').replaceChildren();
   });
+  await dropWaiting(t, () => t.page.evaluate(() => { window.__realSnapQuery = window.__app.snap.query; }));
   await t.page.evaluate(() => window.__app.whenIdle());
 });
 
