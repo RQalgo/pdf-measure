@@ -162,10 +162,10 @@ const RATIO_EXAMPLE = '1:100';
  *   `ambiguous-comma`. Without `groups` any comma is refused.
  * - Anything that is not a finite number is `bad-number`.
  * @param {string} raw
- * @param {{ groups?: boolean, strictDot?: boolean, example?: string, decimalExample?: string }} [o]
+ * @param {{ groups?: boolean, strictDot?: boolean, example?: string, decimalExample?: string, ratio?: boolean }} [o] `ratio` words the dot message for a ratio, where a unit makes no sense
  * @returns {number}
  */
-function parseNumber(raw, { groups = false, strictDot = false, example = LENGTH_EXAMPLE, decimalExample = '8.4 m' } = {}) {
+function parseNumber(raw, { groups = false, strictDot = false, example = LENGTH_EXAMPLE, decimalExample = '8.4 m', ratio = false } = {}) {
   const s = raw.trim();
   if (s === '') throw new ScaleError('empty', 'Type a length first.');
   let body = s;
@@ -185,7 +185,13 @@ function parseNumber(raw, { groups = false, strictDot = false, example = LENGTH_
   }
   if (!/^(\d+(\.\d+)?|\.\d+)$/.test(body)) throw badNumber(raw, example);
   if (strictDot && /\.\d{3}$/.test(body)) {
-    throw new ScaleError('ambiguous-dot', `"${s}" could mean a decimal or thousands. Write ${body.replace(/\.(\d{3})$/, '$1')} for thousands or add a unit such as m for a decimal.`);
+    const thousands = body.replace(/\.(\d{3})$/, '$1');
+    if (ratio) {
+      // A unit makes no sense in a ratio, so offer both readings as plain numbers.
+      const decimal = Number(Number(body).toFixed(2));
+      throw new ScaleError('ambiguous-dot', `"${s}" could be read two ways: ${decimal} or ${Number(thousands)}. Write ${Number(thousands)} for thousands, or ${decimal} for the decimal.`);
+    }
+    throw new ScaleError('ambiguous-dot', `"${s}" could mean a decimal or thousands. Write ${thousands} for thousands or add a unit such as m for a decimal.`);
   }
   const value = Number(body);
   if (!Number.isFinite(value)) throw badNumber(raw, example);
@@ -271,7 +277,7 @@ export function parseRatio(text) {
   if (s === '') throw new ScaleError('empty', 'Type a scale first, for example 1:100.');
   const parts = s.split(/\s*[:/]\s*/);
   if (parts.length > 2 || parts.some((p) => p.trim() === '')) throw new ScaleError('ratio-invalid', 'Write the scale as 1:100.');
-  const options = { groups: true, strictDot: true, example: RATIO_EXAMPLE, decimalExample: '1:141.4' };
+  const options = { groups: true, strictDot: true, example: RATIO_EXAMPLE, decimalExample: '1:141.4', ratio: true };
   const nums = parts.map((p) => parseNumber(p, options));
   if (nums.some((v) => !(v > 0))) throw new ScaleError('ratio-invalid', 'The ratio must be a number above zero, for example 1:100.');
   return nFromRatio(nums.length === 1 ? nums[0] : nums[1] / nums[0]);

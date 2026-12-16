@@ -12,6 +12,7 @@ import { createRoute, createRoutePt } from '../core/model.js';
 import { PALETTE, nextColor, nextName } from '../core/palette.js';
 import { appendPoint, prependPoint } from '../core/route-edit.js';
 import { lengthText } from '../core/route-text.js';
+import { scaleText } from '../core/scale-ops.js';
 import { routeSummary } from '../core/totals.js';
 import { drawLabel, strokeRoute } from '../view/routes-layer.js';
 import { svg } from '../view/overlay.js';
@@ -233,7 +234,9 @@ export function createTraceTool() {
     const summarise = (points) => routeSummary(page, { points, scaleId, bends: {}, markers: [] });
     const total = summarise([...draft.points, preview]);
     const segment = summarise([last, preview]);
-    const lines = [lengthText(segment, { compact: true }), `Total ${lengthText(total)}`];
+    // With several scales on the page, say which one the length is read at.
+    const scale = page.scales.length > 1 ? page.scales.find((s) => s.id === scaleId) : null;
+    const lines = [lengthText(segment, { compact: true }), `Total ${lengthText(total)}${scale ? ` at ${scaleText(scale.n)}` : ''}`];
     const label = drawLabel(g, lines, { color: '#1b1f24' });
     const at = cursor.screen;
     let cx = at.x + LABEL_OFFSET_PX + label.width / 2;
