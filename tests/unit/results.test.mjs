@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { measureName, measureWords } from '../../js/core/measure-text.js';
-import { plainMetres, plainMm, routeCopyText, routeResult, routesTableText, straightRuns } from '../../js/core/results.js';
+import { plainMetres, plainMm, routeCopyRows, routeCopyText, routeResult, routesTableRows, routesTableText, rowsToPlain, straightRuns } from '../../js/core/results.js';
 
 const pts = (coords, prefix = 'p') => coords.map(([x, y], i) => ({ id: `${prefix}${i}`, x, y }));
 const route = (over = {}) => ({ id: 'r1', name: 'Route 1', color: '#00a152', scaleId: 's1', bends: {}, markers: [], points: pts([[0, 0], [1000, 0], [1000, 500], [1500, 500]]), ...over });
@@ -58,7 +58,7 @@ test('copied route: tab separated item, value, unit rows with a header', () => {
   assert.deepEqual(by.Tees, ['1', '']);
   assert.deepEqual(by.Valves, ['2', '']);
   assert.deepEqual(by['Straight runs'], ['3', '']);
-  assert.deepEqual(by.Scale, ['1:100', '']);
+  assert.deepEqual(by['Scale 1:N'], ['100', '']);
   assert.ok(!text.includes(','), 'no thousands separators or decimal commas');
   assert.ok(!text.endsWith('\n'));
 });
@@ -76,7 +76,7 @@ test('a route with no scale is copied as paper mm and labelled', () => {
   const by = Object.fromEntries(table.slice(1).map((r) => [r[0], r.slice(1)]));
   assert.equal(by.Length, undefined);
   assert.deepEqual(by['Length on paper (no scale)'], ['705.6', 'mm']);
-  assert.match(by.Scale[0], /^none/);
+  assert.match(by['Scale 1:N'][0], /^none/);
   assert.equal(routeResult(p, p.routes[0]).scaled, false);
 });
 
@@ -91,11 +91,11 @@ test('table of every route: one row each, metres blank when there is no scale', 
   const b = route({ id: 'r2', name: 'Branch\tto\nriser', scaleId: 's2', points: pts([[0, 0], [100, 0]], 'q'), markers: [{ id: 'k', kind: 'tee', pointId: 'q0', t: 0.5 }] });
   const c = route({ id: 'r3', name: 'No scale', scaleId: null, points: pts([[0, 0], [72, 0]], 'z') });
   const table = rows(routesTableText(page([a, b, c])));
-  assert.deepEqual(table[0], ['Route', 'Length (m)', 'Paper length (mm)', '90° elbows', '45° elbows', 'Tees', 'Valves', 'Scale']);
+  assert.deepEqual(table[0], ['Route', 'Length (m)', 'Paper length (mm)', '90° elbows', '45° elbows', 'Tees', 'Valves', 'Scale 1:N']);
   assert.equal(table.length, 4);
   assert.ok(table.every((r) => r.length === 8), 'a tab or line break in a name does not split a row');
-  assert.deepEqual(table[1], ['Route 1', '70.56', '705.6', '2', '0', '0', '0', '1:100']);
-  assert.deepEqual(table[2], ['Branch to riser', '1.76', '35.3', '0', '0', '1', '0', '1:50']);
+  assert.deepEqual(table[1], ['Route 1', '70.56', '705.6', '2', '0', '0', '0', '100']);
+  assert.deepEqual(table[2], ['Branch to riser', '1.76', '35.3', '0', '0', '1', '0', '50']);
   assert.deepEqual(table[3], ['No scale', '', '25.4', '0', '0', '0', '0', 'none, paper mm only']);
 });
 
@@ -110,4 +110,31 @@ test('measurement names follow the list, and words follow the scale rules', () =
   assert.deepEqual(measureWords(p, m2, { compact: true }), { length: '25.4 mm', scale: null });
   const single = page([], { scales: [{ id: 's1', name: 'Scale 1', n: 100 }], measures: [m1] });
   assert.equal(measureWords(single, m1).scale, null, 'the scale is named only when the page has more than one');
+});
+
+test('the scale is a plain number, never something a spreadsheet reads as a time', () => {
+  const p = page([route({ id: 'x', scaleId: 's1' })], { scales: [{ id: 's1', name: 'Scale 1', n: 37.5 }] });
+  assert.deepEqual(rows(routeCopyText(p, p.routes[0])).find((r) => r[0] === 'Scale 1:N'), ['Scale 1:N', '37.5', '']);
+  assert.doesNotMatch(routesTableText(p), /\d:\d/);
+});
+
+test('names that a spreadsheet would run as a formula get a leading apostrophe in the text format only', () => {
+  for (const name of ['=1+1', '+SUM(A1)', '-B2 drain', '@home']) {
+    const p = page([route({ name })]);
+    assert.equal(rows(routesTableText(p))[1][0], `'${name}`, name);
+    assert.equal(rows(routeCopyText(p, p.routes[0], { fileName: name }))[1][1], `'${name}`);
+    assert.equal(rows(routeCopyText(p, p.routes[0], { fileName: name })).find((r) => r[0] === 'File')[1], `'${name}`);
+    // the structured rows keep the name as it is, marked as text
+    assert.deepEqual(routesTableRows(p)[1][0], { text: name });
+  }
+  const p = page([route({ name: '3/4 riser' }), route({ id: 'r2', name: '0012' })]);
+  assert.deepEqual(rows(routesTableText(p)).slice(1).map((r) => r[0]), ['3/4 riser', '0012'], 'other names are left alone');
+  assert.equal(rowsToPlain([[{ text: '=x' }, '=1']]), "'=x\t=1", 'only name cells are touched');
+  assert.deepEqual(routeCopyRows(page([route()]), route())[1], ['Route', { text: 'Route 1' }, '']);
+});
+
+test('copied metres round the way the screen does at an exact half', () => {
+  assert.equal(plainMetres(1.005), '1.01');
+  assert.equal(plainMetres(2.675), '2.68');
+  assert.equal(plainMm(0.25), '0.3');
 });

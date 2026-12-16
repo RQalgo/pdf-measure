@@ -1,5 +1,7 @@
-// Copies text to the clipboard. When the browser refuses (no permission, an insecure page, a locked-down policy), shows
+// Copies rows to the clipboard. When the browser refuses (no permission, an insecure page, a locked-down policy), shows
 // the text in a dialog instead, selected and ready for Ctrl+C, so the person can still take it away.
+
+import { rowsToPlain } from '../core/results.js';
 
 /**
  * Shows text in a dialog, selected, with a short explanation.
@@ -48,18 +50,58 @@ export function showCopyDialog(text, title) {
 }
 
 /**
- * Puts text on the clipboard and says so; falls back to the dialog when that is refused.
- * @param {string} text what to copy
- * @param {{ toast: { success: Function }, done: string, title: string }} opts `done` is the message after copying
- * @returns {Promise<boolean>} true when the clipboard took it
+ * The rows as a simple HTML table, built from DOM nodes so nothing in a name can become markup. Name and file cells carry
+ * `mso-number-format:"\@"`, which makes Excel keep them as text (a name like 3/4 or 0012 stays as typed).
+ * @param {(string | { text: string })[][]} rows
+ * @returns {string}
  */
-export async function copyText(text, { toast, done, title }) {
+export function rowsToHtml(rows) {
+  const table = document.createElement('table');
+  const body = document.createElement('tbody');
+  table.appendChild(body);
+  for (const row of rows) {
+    const tr = document.createElement('tr');
+    for (const c of row) {
+      const td = document.createElement('td');
+      if (typeof c === 'string') td.textContent = c;
+      else {
+        td.textContent = c.text;
+        td.setAttribute('style', 'mso-number-format:"\\@"');
+      }
+      tr.appendChild(td);
+    }
+    body.appendChild(tr);
+  }
+  return table.outerHTML;
+}
+
+/**
+ * Copies rows as an HTML table and as tab-separated text, so a spreadsheet gets typed cells and a text editor gets text.
+ * Where the browser cannot put both on the clipboard, only the text goes; where it refuses, the dialog shows the text.
+ * @param {(string | { text: string })[][]} rows
+ * @param {{ toast: { success: Function }, done: string, title: string }} opts
+ * @returns {Promise<boolean>}
+ */
+export async function copyRows(rows, { toast, done, title }) {
+  const plain = rowsToPlain(rows);
   try {
-    await navigator.clipboard.writeText(text);
+    if (typeof ClipboardItem === 'function' && navigator.clipboard?.write) {
+      try {
+        await navigator.clipboard.write([new ClipboardItem({
+          'text/html': new Blob([rowsToHtml(rows)], { type: 'text/html' }),
+          'text/plain': new Blob([plain], { type: 'text/plain' }),
+        })]);
+        toast.success(done);
+        return true;
+      } catch {
+        // fall through to plain text
+      }
+    }
+    await navigator.clipboard.writeText(plain);
     toast.success(done);
     return true;
   } catch {
-    await showCopyDialog(text, title);
+    await showCopyDialog(plain, title);
     return false;
   }
 }

@@ -2,10 +2,10 @@
 // uses and its number of straight runs, with a Copy button that puts the same numbers on the clipboard as tab-separated
 // text for a spreadsheet. "Copy all routes on this page" copies a table with one row per route.
 
-import { routeCopyText, routeResult, routesTableText } from '../core/results.js';
+import { routeCopyRows, routeResult, routesTableRows } from '../core/results.js';
 import { formatMetres, formatPaperMm } from '../core/format.js';
 import { scaleText } from '../core/scale-ops.js';
-import { copyText } from './copy.js';
+import { copyRows } from './copy.js';
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -20,39 +20,58 @@ const el = (tag, className, text) => {
  *           toast: ReturnType<typeof import('./toast.js').createToast> }} deps
  */
 export function createRouteDetails({ container, store, toast }) {
-  const selectedRoute = (page) => {
+  /** The route last selected on each page ("docId:pageIndex"), so its numbers stay on screen after a measurement. */
+  const lastRoute = new Map();
+  const pageKey = () => `${store.activeDocId}:${store.activePageIndex}`;
+  const selectedRouteId = () => {
     const sel = store.selection;
     if (!sel || sel.type === 'measure') return null;
-    return page.routes.find((r) => r.id === (sel.type === 'route' ? sel.id : sel.routeId)) ?? null;
+    return sel.type === 'route' ? sel.id : sel.routeId;
   };
-
+  /** The route the block is about: the selected one, else the last one selected on this page if it still exists. */
+  function shown(page) {
+    const id = selectedRouteId();
+    if (id) lastRoute.set(pageKey(), id);
+    const route = page.routes.find((r) => r.id === (id ?? lastRoute.get(pageKey()))) ?? null;
+    return { route, selected: !!id && !!route };
+  }
   const context = () => ({ fileName: store.activeDoc()?.name, pageNumber: store.activePageIndex + 1 });
 
+  // The buttons are made once and stay in place, so a click that lands while the block is being redrawn (for example
+  // right after a name field loses focus) is not lost. They read the current route when clicked.
+  const content = el('div', 'rd-content');
+  const copy = el('button', 'btn btn-primary rd-copy', 'Copy');
+  copy.type = 'button';
+  copy.title = 'Copy these numbers as text that pastes into Excel';
+  const all = el('button', 'btn rd-copy-all', 'Copy all routes on this page');
+  all.type = 'button';
+  all.title = 'Copy a table with one row per route';
+  const actions = el('div', 'rd-actions');
+  actions.append(copy, all);
+  container.append(content, actions);
+
+  copy.addEventListener('click', () => {
+    const page = store.activePage();
+    const route = page && shown(page).route;
+    if (route) copyRows(routeCopyRows(page, route, context()), { toast, done: `Copied ${route.name}.`, title: `Copy ${route.name}` });
+  });
+  all.addEventListener('click', () => {
+    const page = store.activePage();
+    if (!page?.routes.length) return;
+    const count = page.routes.length;
+    copyRows(routesTableRows(page), { toast, done: `Copied ${count === 1 ? '1 route' : `${count} routes`}.`, title: 'Copy all routes' });
+  });
+
   function render() {
-    container.replaceChildren();
     const page = store.activePage();
     container.hidden = !page || !page.routes.length;
     if (container.hidden) return;
-    const route = selectedRoute(page);
-    if (route) container.appendChild(block(page, route));
-    else container.appendChild(el('p', 'rd-hint', 'Select a route to see its length and fittings.'));
-    const actions = el('div', 'rd-actions');
-    if (route) {
-      const copy = el('button', 'btn btn-primary rd-copy', 'Copy');
-      copy.type = 'button';
-      copy.title = 'Copy these numbers as text that pastes into Excel';
-      copy.addEventListener('click', () => copyText(routeCopyText(page, route, context()), { toast, done: `Copied ${route.name}.`, title: `Copy ${route.name}` }));
-      actions.appendChild(copy);
-    }
-    const all = el('button', 'btn rd-copy-all', 'Copy all routes on this page');
-    all.type = 'button';
-    all.title = 'Copy a table with one row per route';
-    all.addEventListener('click', () => copyText(routesTableText(page), { toast, done: `Copied ${page.routes.length === 1 ? '1 route' : `${page.routes.length} routes`}.`, title: 'Copy all routes' }));
-    actions.appendChild(all);
-    container.appendChild(actions);
+    const { route, selected } = shown(page);
+    content.replaceChildren(route ? block(page, route, selected) : el('p', 'rd-hint', 'Select a route to see its length and fittings.'));
+    copy.hidden = !route;
   }
 
-  function block(page, route) {
+  function block(page, route, selected) {
     const r = routeResult(page, route);
     const s = r.summary;
     const wrap = el('div', 'rd');
@@ -61,6 +80,7 @@ export function createRouteDetails({ container, store, toast }) {
     swatch.style.background = route.color;
     head.append(swatch, el('span', 'rd-name', route.name));
     head.lastChild.title = route.name;
+    if (!selected) head.append(el('span', 'rd-last', 'last selected'));
     wrap.appendChild(head);
 
     const total = el('div', 'rd-total');

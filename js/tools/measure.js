@@ -174,6 +174,10 @@ export function createMeasureTool() {
         hint();
         refresh();
       }));
+      // Once undo or redo has gone on into the store, a first point taken back before that is no longer next in line.
+      cleanups.push(ctx.store.on('page', () => {
+        taken = null;
+      }));
       cleanups.push(ctx.store.on('documents', (e) => {
         if (e.type === 'remove' && first && first.docId === e.docId) drop();
       }));
@@ -226,6 +230,15 @@ export function createMeasureTool() {
     },
 
     key(e) {
+      if (!first && (e.key === 'Delete' || e.key === 'Backspace')) {
+        const sel = ctx.store.selection;
+        if (sel?.type !== 'measure') return false;
+        ctx.store.commit(ctx.store.activeDocId, 'Delete measurement', (doc) => {
+          const p = doc.pages[ctx.store.activePageIndex];
+          p.measures = p.measures.filter((m) => m.id !== sel.id);
+        });
+        return true;
+      }
       if (e.key === 'Escape' || (e.key === 'Backspace' && first)) {
         if (first) drop();
         else if (e.key === 'Escape' && ctx.tools.has('select')) ctx.tools.use('select');

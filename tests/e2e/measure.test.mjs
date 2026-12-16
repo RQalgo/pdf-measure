@@ -208,6 +208,33 @@ describe('placing a measurement', () => {
 });
 
 describe('undo and redo', () => {
+  test('undo past a taken first point into the store forgets that point: redo brings back the measurement', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await press('m');
+    await click({ x: 200, y: 200 });
+    await click({ x: 500, y: 200 });
+    await click({ x: 200, y: 400 });
+    await press('Control+z'); // takes the point back
+    await press('Control+z'); // removes the measurement
+    assert.equal((await measures()).length, 0);
+    await press('Control+y');
+    assert.equal((await measures()).length, 1, 'the measurement is back, not the point');
+    assert.equal(await ev(() => window.__app.tools.active.ownsHistory()), false);
+  });
+
+  test('Delete in the measure tool removes the selected measurement, as one undo step', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await press('m');
+    await click({ x: 200, y: 200 });
+    await click({ x: 500, y: 200 });
+    assert.equal((await sel()).type, 'measure');
+    await press('Delete');
+    assert.equal((await measures()).length, 0);
+    assert.equal(await undoLabel(), 'Delete measurement');
+    await press('Control+z');
+    assert.equal((await measures()).length, 1);
+  });
+
   test('while a first point is placed they take it back and put it back; afterwards they act on the measurement', async () => {
     await openFixtures(t, 'a1-landscape-1-100');
     await press('m');
@@ -325,6 +352,16 @@ describe('editing a measurement with the select tool', () => {
     assert.equal((await measures()).length, 2);
   });
 
+  test('a measurement ending exactly on a selected route end: the end still belongs to the route, so tracing can carry on from it', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    const id = await addRoute([{ x: 200, y: 300 }, { x: 600, y: 300 }], { name: 'Under' });
+    await addMeasure({ x: 600, y: 300 }, { x: 800, y: 300 });
+    await ev((id) => window.__app.store.setSelection({ type: 'route', id }), id);
+    await dblclick({ x: 600, y: 300 });
+    assert.equal((await state()).tool, 'trace');
+    assert.equal(await ev(() => window.__app.tools.active.hasUnsavedWork === undefined), false);
+  });
+
   test('a route and a measurement on top of each other: the thin measurement line is the one a click picks', async () => {
     await openFixtures(t, 'a1-landscape-1-100');
     await addRoute([{ x: 200, y: 300 }, { x: 600, y: 300 }], { name: 'Under' });
@@ -393,7 +430,15 @@ describe('the Measurements list', () => {
 describe('route results', () => {
   const P = [{ x: 200, y: 200 }, { x: 600, y: 200 }, { x: 600, y: 500 }, { x: 900, y: 650 }];
   const details = () => t.page.locator('#panel-details');
-  const readClipboard = () => ev(() => navigator.clipboard.readText());
+  // Copying is asynchronous: wait for the "Copied" toast, then read what is on the clipboard.
+  const copied = async () => {
+    await t.page.waitForFunction(() => [...document.querySelectorAll('#toasts .toast')].some((n) => /^Copied/.test(n.textContent)));
+    await ev(() => document.getElementById('toasts').replaceChildren());
+  };
+  const readClipboard = async () => {
+    await copied();
+    return ev(() => navigator.clipboard.readText());
+  };
 
   async function routeWithFittings() {
     await openFixtures(t, 'a1-landscape-1-100');
@@ -435,8 +480,7 @@ describe('route results', () => {
     assert.match(by.Length[0], /^\d+\.\d\d$/);
     assert.equal(by.Length[0], (await t.page.locator('.rd-big').innerText()).replace(/[ ,m]/g, ''));
     assert.deepEqual([by['90° elbows'][0], by['45° elbows'][0], by.Tees[0], by.Valves[0], by['Straight runs'][0]], ['1', '1', '1', '2', '3']);
-    assert.equal(by.Scale[0], '1:100');
-    assert.match((await state()).toasts.join(' '), /Copied Route 1/);
+    assert.equal(by['Scale 1:N'][0], '100');
   });
 
   test('Copy all routes gives a table of the page, and routes with no scale are labelled', async () => {
@@ -449,9 +493,9 @@ describe('route results', () => {
     });
     await t.page.getByRole('button', { name: 'Copy all routes on this page' }).click();
     const rows = (await readClipboard()).split('\n').map((r) => r.split('\t'));
-    assert.deepEqual(rows[0], ['Route', 'Length (m)', 'Paper length (mm)', '90° elbows', '45° elbows', 'Tees', 'Valves', 'Scale']);
+    assert.deepEqual(rows[0], ['Route', 'Length (m)', 'Paper length (mm)', '90° elbows', '45° elbows', 'Tees', 'Valves', 'Scale 1:N']);
     assert.equal(rows.length, 3);
-    assert.deepEqual(rows[1].slice(0, 1).concat(rows[1].slice(3)), ['Route 1', '1', '1', '1', '2', '1:100']);
+    assert.deepEqual(rows[1].slice(0, 1).concat(rows[1].slice(3)), ['Route 1', '1', '1', '1', '2', '100']);
     assert.deepEqual(rows[2], ['Drain 2', '', '25.4', '0', '0', '0', '0', 'none, paper mm only']);
   });
 
@@ -477,6 +521,78 @@ describe('route results', () => {
   test('the block is hidden on a page with no routes', async () => {
     await openFixtures(t, 'a1-landscape-1-100');
     assert.equal(await details().isHidden(), true);
+  });
+
+  test('the clipboard also gets an HTML table that keeps names as text, with nothing in a name turned into markup', async () => {
+    await routeWithFittings();
+    await ev(() => {
+      const { store } = window.__app;
+      store.commit(store.activeDocId, 'Rename', (d) => { d.pages[0].routes[0].name = '=1+1 <b>x</b> & 3/4'; });
+    });
+    await details().getByRole('button', { name: 'Copy', exact: true }).click();
+    await copied();
+    const items = await ev(async () => {
+      const out = {};
+      for (const item of await navigator.clipboard.read()) for (const type of item.types) out[type] = await (await item.getType(type)).text();
+      return out;
+    });
+    assert.match(items['text/plain'], /^Item\tValue\tUnit\nRoute\t'=1\+1 <b>x<\/b> & 3\/4\t\n/);
+    const html = items['text/html'];
+    assert.match(html, /<td style="mso-number-format:&quot;\\@&quot;">=1\+1 &lt;b&gt;x&lt;\/b&gt; &amp; 3\/4<\/td>/);
+    assert.doesNotMatch(html, /<b>/);
+    assert.match(html, /<td>100<\/td>/, 'the scale is a plain number cell');
+    assert.match(html, /<td>(\d+\.\d\d)<\/td>/, 'numbers are left for the spreadsheet to read');
+  });
+
+  test('without ClipboardItem only the text is copied', async () => {
+    await routeWithFittings();
+    await ev(() => { window.__realClipboardItem = window.ClipboardItem; window.ClipboardItem = undefined; });
+    await details().getByRole('button', { name: 'Copy', exact: true }).click();
+    assert.match(await readClipboard(), /^Item\tValue\tUnit\n/);
+    await ev(() => { window.ClipboardItem = window.__realClipboardItem; });
+  });
+
+  test('Copy straight after renaming a route works at the first click and copies the new name', async () => {
+    await routeWithFittings();
+    await ev(() => navigator.clipboard.writeText('old contents'));
+    await t.page.locator('.route-row .route-action').first().click(); // the pencil
+    await t.page.locator('.route-name-input').fill('Renamed riser');
+    await details().getByRole('button', { name: 'Copy', exact: true }).click();
+    assert.match(await readClipboard(), /^Item\tValue\tUnit\nRoute\tRenamed riser\t\n/);
+  });
+
+  test('after a measurement, or with nothing selected, the last selected route stays shown, marked as such, and not highlighted', async () => {
+    const id = await routeWithFittings();
+    await addMeasure({ x: 100, y: 800 }, { x: 300, y: 800 });
+    await ev(() => window.__app.store.setSelection({ type: 'measure', id: window.__app.store.activePage().measures[0].id }));
+    assert.equal(await t.page.locator('.rd-name').innerText(), 'Route 1');
+    assert.equal(await t.page.locator('.rd-last').innerText(), 'last selected');
+    assert.match(await t.page.locator('.rd-big').innerText(), /m$/);
+    assert.equal(await t.page.locator('.route-row.selected').count(), 0);
+    assert.equal(await ev(() => window.__app.store.selection.type), 'measure');
+    await t.page.getByRole('button', { name: 'Copy', exact: true }).click();
+    assert.match(await readClipboard(), /\nRoute\tRoute 1\t\n/);
+    await ev(() => window.__app.store.setSelection(null));
+    assert.equal(await t.page.locator('.rd-name').innerText(), 'Route 1');
+    await ev((id) => window.__app.store.setSelection({ type: 'route', id }), id);
+    assert.equal(await t.page.locator('.rd-last').count(), 0, 'no note while it is selected');
+    // gone when the route is deleted
+    await ev(() => window.__app.store.setSelection(null));
+    await ev(() => { const { store } = window.__app; store.commit(store.activeDocId, 'x', (d) => { d.pages[0].routes = []; }); });
+    assert.equal(await details().isHidden(), true);
+  });
+
+  test('toasts sit over the drawing, clear of the side panel and the zoom buttons', async () => {
+    await routeWithFittings();
+    await details().getByRole('button', { name: 'Copy', exact: true }).click();
+    await t.page.locator('#toasts .toast').first().waitFor();
+    const boxes = await t.page.evaluate(() => {
+      const r = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; };
+      return { toast: r('#toasts .toast'), panel: r('#panel'), zoom: r('#zoom-controls'), stage: r('#stage') };
+    });
+    assert.ok(boxes.toast.r <= boxes.panel.l, 'not over the side panel');
+    assert.ok(boxes.toast.r <= boxes.zoom.l, 'not over the zoom buttons');
+    assert.ok(boxes.toast.l >= boxes.stage.l && boxes.toast.b <= boxes.stage.b, 'inside the drawing area');
   });
 
   test('when the clipboard refuses, a dialog shows the text, selected', async () => {
