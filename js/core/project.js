@@ -338,6 +338,11 @@ export function parse(text) {
     const more = checked.errors.length > 1 ? ` (and ${checked.errors.length - 1} more problems)` : '';
     throw damaged(`${oneLine(checked.errors[0])}${more}.`);
   }
+  const seen = new Set();
+  for (const d of documents) {
+    if (seen.has(d.fingerprint)) throw damaged(`The same PDF (\u201c${oneLine(d.name).slice(0, 60)}\u201d) is listed twice, so it is not clear which measurements belong to it.`);
+    seen.add(d.fingerprint);
+  }
   const checksumOk = checksum(json) === expected;
   const warnings = checksumOk ? [] : ['The file has been changed since PDF Measure saved it, or it is damaged. Its data looks valid, so it was loaded. Check your routes before you rely on them.'];
   return { documents, savedAt: typeof raw.savedAt === 'string' ? raw.savedAt : null, checksumOk, warnings };

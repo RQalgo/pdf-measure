@@ -6,6 +6,7 @@
 // Nothing is ever merged: when measurements would be replaced, the user chooses, per PDF.
 
 import { createId } from '../core/model.js';
+import { isTypingTarget } from '../tools/manager.js';
 import {
   LIMITS, SaveFileError, baseName, defaultFileName, hasContent, match, parse, sameMeasurements, serialise,
 } from '../core/project.js';
@@ -41,7 +42,7 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
   /** Differences from the file that the store cannot see: held measurements forgotten or kept out, a file not yet rewritten. */
   let extraDirty = false;
   let waitingVersion = 0;
-  let busy = false;
+  let saving = false;
   let queue = Promise.resolve();
   const baseTitle = document.title;
 
@@ -117,6 +118,7 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
     section('Attached', report.found);
     section('Open these PDFs', report.waiting, 'Open them with Open PDFs, or drop them on the window. Their measurements attach by themselves. They are kept in the next save either way.');
     section('Not attached', report.skipped);
+    section('Also here, not in this file', report.extras, 'They are added to the file when you save.');
     if (report.warnings.length) {
       root.appendChild(el('h3', '', 'Check this'));
       for (const w of report.warnings) root.appendChild(el('p', 'report-warning', w));
@@ -139,7 +141,7 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
     return {
       title: 'Measurements waiting for PDFs',
       message: 'These PDFs are not open. Their measurements are kept and written to the next save.',
-      found: [], skipped: [], warnings: [], canForget: true,
+      found: [], skipped: [], extras: [], warnings: [], canForget: true,
       waiting: waiting.map((entry) => ({ entry, name: nameOf(entry), detail: describeDoc(entry) })),
     };
   }
@@ -160,7 +162,7 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
       return;
     }
     const ok = await dialogs.confirm({
-      title: `“${nameOf(doc)}” has changed`,
+      title: `“${nameOf(doc)}” looks different`,
       message: CHANGED_TEXT,
       content: notesContent(changeNotes(found)),
       okLabel: 'Attach anyway',
@@ -193,65 +195,76 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
     const doc = store.getDoc(docId);
     if (!doc || !hasContent(doc)) return;
     const entry = holdCopy(doc);
-    waiting = waiting.filter((w) => w.fingerprint !== doc.fingerprint);
-    waiting.push(entry);
     if (store.hasUnsavedChanges(docId)) unsaved.add(entry);
-    waitingVersion += 1;
+    hold(entry);
     refreshUi();
   }
 
   // ------------------------------------------------------------ loading
 
-    async function decide(parsed, source) {
-    const open = store.project.documents;
-    const plan = match(parsed.documents, open).map((e) => ({ ...e, held: null }));
-    const lost = plan.filter((p) => p.kind === 'missing');
-    match(lost.map((p) => p.saved), waiting).forEach((m, i) => { if (m.kind === 'same') lost[i].held = m.open; });
+  /** Puts an entry in the waiting list, replacing any other held for the same PDF (there is at most one per fingerprint). */
+  function hold(entry) {
+    waiting = waiting.filter((w) => w.fingerprint !== entry.fingerprint);
+    waiting.push(entry);
+    waitingVersion += 1;
+  }
 
+  const PLACEHOLDER = 'Choose\u2026';
+  const withPlaceholder = (options) => [{ value: '', label: PLACEHOLDER }, ...options];
+
+  /**
+   * Works out what is already held for each PDF in the file and asks, in one dialog, about every difference. Nothing is merged
+   * and no answer is preselected. Returns the plan with the answers, or null when the user cancelled.
+   */
+  async function decide(parsed, source) {
+    const plan = match(parsed.documents, store.project.documents).map((e) => ({
+      ...e, held: e.kind === 'same' ? null : waiting.find((w) => w.fingerprint === e.saved.fingerprint) ?? null, heldChoice: 'use', choice: 'use',
+    }));
     const fields = [];
     const keyed = [];
+    const ask = (p, kind, field) => {
+      field.name = `f${fields.length}`;
+      field.type = 'select';
+      field.value = '';
+      field.options = withPlaceholder(field.options);
+      fields.push(field);
+      keyed.push([p, kind, field.name]);
+    };
     for (const p of plan) {
       const name = nameOf(p.saved);
-      const has = p.open ? hasContent(p.open) : p.held ? hasContent(p.held) : false;
-      let field = null;
+      if (p.held && !sameMeasurements(p.held, p.saved)) {
+        ask(p, 'held', {
+          label: `${name} (measurements held)`,
+          hint: `Measurements for this PDF are already held here (${contentText(p.held)}), and they differ from the file (${contentText(p.saved)}). They are not merged: one replaces the other.`,
+          options: [{ value: 'use', label: 'Use the file\u2019s version' }, { value: 'keep', label: 'Keep what is held now' }],
+        });
+      }
+      const has = p.open ? hasContent(p.open) : false;
       if (p.kind === 'same' && has && !sameMeasurements(p.open, p.saved)) {
-        field = {
-          label: name, value: 'keep',
+        ask(p, 'open', {
+          label: name,
           hint: `This PDF already has measurements here (${contentText(p.open)}), and they differ from the file (${contentText(p.saved)}). They are not merged: one replaces the other.`,
           options: [{ value: 'keep', label: 'Keep what is open now' }, { value: 'use', label: 'Use the saved measurements' }],
-        };
+        });
       } else if (p.kind === 'changed') {
-        const notes = changeNotes(p);
-        field = {
-          label: name, value: 'skip',
-          hint: [CHANGED_TEXT, ...notes, has ? `It has measurements here already (${contentText(p.open)}); attaching replaces them.` : ''].filter(Boolean).join(' '),
+        ask(p, 'open', {
+          label: `${name} (open PDF)`,
+          hint: [CHANGED_TEXT, ...changeNotes(p), has ? `It has measurements here already (${contentText(p.open)}); attaching replaces them.` : ''].filter(Boolean).join(' '),
           options: has
             ? [{ value: 'skip', label: 'Keep what is open now; keep the saved ones waiting' }, { value: 'use', label: 'Replace with the saved measurements' }]
             : [{ value: 'skip', label: 'Do not attach; keep them waiting' }, { value: 'use', label: 'Attach anyway' }],
-        };
-      } else if (p.kind === 'missing' && p.held && hasContent(p.held) && !sameMeasurements(p.held, p.saved)) {
-        field = {
-          label: name, value: 'keep',
-          hint: `This PDF is not open, but measurements for it are already waiting here (${contentText(p.held)}), and they differ from the file (${contentText(p.saved)}). They are not merged.`,
-          options: [{ value: 'keep', label: 'Keep the waiting measurements' }, { value: 'use', label: 'Use the saved measurements' }],
-        };
-      }
-      if (field) {
-        field.name = `f${fields.length}`;
-        field.type = 'select';
-        fields.push(field);
-        keyed.push([p, field.name]);
+        });
       }
     }
-    if (!fields.length) return plan.map((p) => ({ ...p, choice: 'use' }));
+    if (!fields.length) return plan;
     const answer = await dialogs.prompt({
       title: 'Some PDFs already have measurements',
-      message: `“${source.name}” was saved ${formatWhen(parsed.savedAt) || 'earlier'}. Choose what to do for each PDF below. Nothing is merged, and Cancel leaves everything as it is.`,
-      fields, okLabel: 'Load', wide: true,
+      message: `\u201c${source.name}\u201d was saved ${formatWhen(parsed.savedAt) || 'earlier'}. Choose what to do for each PDF below. Nothing is merged, and Cancel leaves everything as it is.`,
+      fields, okLabel: 'Load', wide: true, requireAll: true,
     });
     if (!answer) return null;
-    const chosen = new Map(keyed.map(([p, key]) => [p, answer[key]]));
-    return plan.map((p) => ({ ...p, choice: chosen.get(p) ?? 'use' }));
+    for (const [p, kind, key] of keyed) p[kind === 'held' ? 'heldChoice' : 'choice'] = answer[key];
+    return plan;
   }
 
   async function loadParsed(parsed, source) {
@@ -260,46 +273,52 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
       toast.info('Load cancelled. Nothing was changed.');
       return;
     }
-    const before = new Set(waiting);
-    const report = { title: 'Save file loaded', message: `“${source.name}”, saved ${formatWhen(parsed.savedAt) || 'earlier'}.`, found: [], waiting: [], skipped: [], warnings: parsed.warnings, canForget: false };
-    let keptSomething = false;
+    const report = {
+      title: 'Save file loaded', message: `\u201c${source.name}\u201d, saved ${formatWhen(parsed.savedAt) || 'earlier'}.`,
+      found: [], waiting: [], skipped: [], extras: [], warnings: [...parsed.warnings], canForget: false,
+    };
+    let notTaken = false;
+    const skip = (name, detail) => { notTaken = true; report.skipped.push({ name, detail }); };
     for (const p of plan) {
       const name = nameOf(p.saved);
-      if (p.open && p.kind === 'same') {
+      const keepHeld = p.held && p.heldChoice === 'keep';
+      const eff = keepHeld ? p.held : p.saved;
+      if (p.kind === 'same') {
         if (p.choice === 'use') {
           attach(p.open, p.saved, { saved: true });
-          report.found.push({ name, detail: `${contentText(p.saved)}${p.renamed ? `, saved as “${baseName(p.saved.name)}”` : ''}` });
-        } else {
-          keptSomething = true;
-          report.skipped.push({ name, detail: 'Kept what was open. The saved measurements are replaced when you save.' });
-        }
-      } else if (p.open) {
+          report.found.push({ name, detail: `${contentText(p.saved)}${p.renamed ? `, saved as \u201c${baseName(p.saved.name)}\u201d` : ''}` });
+        } else skip(name, 'Kept what was open. The saved measurements are replaced when you save.');
+      } else if (p.kind === 'changed') {
+        const info = keepHeld ? match([eff], [p.open])[0] : p;
         if (p.choice === 'use') {
-          attach(p.open, p.saved, { saved: false });
-          report.found.push({ name, detail: `${contentText(p.saved)}. ${CHANGED_TEXT} ${changeNotes(p).join(' ')}`.trim() });
-          if (droppedPages(p).length) waiting.push(p.saved);
+          attach(p.open, eff, { saved: false });
+          report.found.push({ name, detail: `${contentText(eff)}. ${CHANGED_TEXT} ${changeNotes(info).join(' ')}`.trim() });
+          if (droppedPages(info).length) hold(eff);
+          else if (waiting.includes(eff)) release(eff);
+          if (p.held && !keepHeld) release(p.held);
         } else {
-          waiting.push(p.saved);
-          report.skipped.push({ name, detail: 'The drawing has changed, so the saved measurements were not attached. They stay in the next save.' });
+          if (!keepHeld && hasContent(eff)) hold(eff);
+          skip(name, keepHeld ? 'Kept the measurements already held. The saved ones are replaced when you save.' : 'This PDF is not the one that was saved, so the measurements were not attached. They stay in the next save.');
         }
-      } else {
-        if (p.held && p.choice === 'keep') {
-          keptSomething = true;
-          report.skipped.push({ name, detail: 'Kept the measurements already waiting. The saved ones are replaced when you save.' });
-          continue;
-        }
-        if (p.held) waiting = waiting.filter((w) => w !== p.held);
-        waiting.push(p.saved);
+      } else if (keepHeld) {
+        skip(name, 'Kept the measurements already held. The saved ones are replaced when you save.');
+      } else if (hasContent(p.saved)) {
+        hold(p.saved);
         report.waiting.push({ name, detail: describeDoc(p.saved) });
-      }
+      } else if (p.held) release(p.held);
     }
-    // Anything waiting that is not from this file was held from before, and is not in the file on disk.
-    const inFile = new Set(plan.map((p) => p.saved));
-    const leftover = waiting.some((w) => before.has(w) && !inFile.has(w));
-    extraDirty = keptSomething || leftover || waiting.some((w) => unsaved.has(w));
+    // Things here that the file does not list: they are added to it by the next save, so the project differs from the file.
+    const inFile = new Set(parsed.documents.map((d) => d.fingerprint));
+    const matched = new Set(plan.map((p) => p.open).filter(Boolean));
+    for (const d of store.project.documents) {
+      if (hasContent(d) && !matched.has(d)) report.extras.push({ name: nameOf(d), detail: `${describeDoc(d)}, open` });
+    }
+    for (const w of waiting) if (!inFile.has(w.fingerprint)) report.extras.push({ name: nameOf(w), detail: `${describeDoc(w)}, held` });
+    if (notTaken) report.warnings.push('Part of this file was not used, so Save will ask where to save instead of overwriting it.');
+    extraDirty = notTaken || report.extras.length > 0 || waiting.some((w) => unsaved.has(w));
     waitingVersion += 1;
-    handle = source.handle ?? null;
-    fileName = source.name;
+    handle = notTaken ? null : source.handle ?? null;
+    fileName = notTaken ? null : source.name;
     refreshUi();
     await showReport(report);
   }
@@ -357,29 +376,36 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
 
   // ------------------------------------------------------------ saving
 
+  /** Saves one at a time and after any load, so a slow save can never point the target back at an older file. */
+  function save(options = {}) {
+    if (saving) return queue;
+    saving = true;
+    const run = queue.then(() => writeSave(options)).finally(() => { saving = false; });
+    queue = run.catch(() => {});
+    return run;
+  }
+
   /**
    * Writes the save file. Returns whether it was written. A cancelled picker or a failed write changes nothing: the unsaved
    * state stays, and so does the file on disk (the browser swaps a new file in only when it has been written whole).
    */
-  async function save({ saveAs = false } = {}) {
-    if (busy) return false;
+  async function writeSave({ saveAs = false }) {
     const docs = store.project.documents;
-    if (!docs.length && !waiting.length) {
+    if (!docs.length && !waiting.length && !extraDirty) {
       toast.info('Open a PDF first. There is nothing to save yet.');
       return false;
     }
-    busy = true;
     try {
       const written = Object.fromEntries(docs.map((d) => [d.id, d.pages]));
       const included = [...waiting];
       const versionThen = waitingVersion;
       const text = serialise(store.project, { waiting });
-      const suggested = fileName ?? defaultFileName((docs[0] ?? waiting[0]).name);
+      const suggested = fileName ?? defaultFileName((docs[0] ?? waiting[0])?.name);
       let name;
       if (canPickFiles()) {
         let target = saveAs ? null : handle;
         if (target && !(await ensureWritable(target))) {
-          toast.error(`PDF Measure was not allowed to write to “${target.name}”. Your changes are not saved.`, { action: { label: 'Save as…', run: () => save({ saveAs: true }) }, timeout: 15000 });
+          toast.error(`PDF Measure was not allowed to write to \u201c${target.name}\u201d. Your changes are not saved.`, { action: { label: 'Save as\u2026', run: () => save({ saveAs: true }) }, timeout: 15000 });
           return false;
         }
         if (!target) {
@@ -393,7 +419,7 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
           await writeText(target, text);
         } catch (err) {
           console.error(err);
-          toast.error(`Could not save to “${target.name}”. Your changes are still not saved, and the file on disk was not touched.`, { action: { label: 'Save as…', run: () => save({ saveAs: true }) }, timeout: 15000 });
+          toast.error(`Could not save to \u201c${target.name}\u201d. Your changes are still not saved, and the file on disk was not touched.`, { action: { label: 'Save as\u2026', run: () => save({ saveAs: true }) }, timeout: 15000 });
           return false;
         }
         handle = target;
@@ -408,20 +434,33 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
       for (const w of included) unsaved.delete(w);
       extraDirty = waitingVersion !== versionThen;
       refreshUi();
-      toast.success(canPickFiles() ? `Saved “${name}”.` : `Saved as the download “${name}”. Look in your Downloads folder.`);
+      const where = canPickFiles() ? `\u201c${name}\u201d` : `as the download \u201c${name}\u201d. Look in your Downloads folder`;
+      toast.success(tools.hasUnsavedWork()
+        ? `Saved ${where}. The route you are tracing is not included; finish it and save again.`
+        : `Saved ${where}.`);
       return true;
     } catch (err) {
       console.error(err);
       toast.error('The save did not work. Your changes are not saved.');
       return false;
-    } finally {
-      busy = false;
     }
   }
 
-  tools.addShortcut('ctrl+s', () => save());
-  tools.addShortcut('ctrl+shift+s', () => save({ saveAs: true }));
-  tools.addShortcut('ctrl+shift+o', () => chooseSaveFile());
+  /**
+   * Ctrl+S and Ctrl+O belong to the app everywhere, so the browser's own Save page and Open file never appear. In a field the
+   * field is committed first; in a dialog nothing happens.
+   */
+  window.addEventListener('keydown', (ev) => {
+    if (!(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
+    const key = String(ev.key).toLowerCase();
+    if (key !== 's' && key !== 'o') return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (ev.target?.closest?.('dialog[open]')) return;
+    if (isTypingTarget(ev.target)) ev.target.blur();
+    const run = key === 's' ? () => save({ saveAs: ev.shiftKey }) : ev.shiftKey ? chooseSaveFile : openPdfPicker;
+    setTimeout(run, 0);
+  }, true);
   waitingButton.addEventListener('click', () => { queue = queue.then(() => showReport(waitingReport())); });
   refreshUi();
 

@@ -331,3 +331,9 @@ test('match reports page count and page size differences', () => {
   assert.equal(same.pageCountDiffers, false);
   assert.deepEqual(same.sizeDiffers, []);
 });
+
+test('a file that lists the same PDF twice is refused as damaged', () => {
+  const err = failure(withData((d) => { d.documents.push(structuredClone(d.documents[0])); }));
+  assert.equal(err.code, 'damaged');
+  assert.match(err.message, /is listed twice/);
+});

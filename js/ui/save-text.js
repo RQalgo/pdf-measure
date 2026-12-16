@@ -50,7 +50,7 @@ export function changeNotes(entry) {
   return notes;
 }
 
-export const CHANGED_TEXT = 'The drawing has changed since this was saved. Lengths are kept, but check that routes still line up.';
+export const CHANGED_TEXT = 'This PDF has the same name but different content. It may be a newer version of the drawing, or a different drawing. Lengths are kept, but check that routes still line up.';
 
 /** The name shown for a document. */
 export const nameOf = (doc) => baseName(doc.name);

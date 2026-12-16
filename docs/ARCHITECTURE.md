@@ -383,3 +383,8 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
   a changed drawing that is attached stays unsaved, because the file holds the old fingerprint. If the new PDF has fewer pages and measurements would be left without a page, the old entry stays waiting.
   A kept-current choice or older waiting data not in the file leaves the project unsaved. The Save button shows a dot and the page title a bullet while `isDirty()`; `beforeunload` uses it.
 - `store.markSaved(written?)` and `store.replaceDocumentData(id, pages, { saved })` gained the optional arguments described above.
+- Review fixes: at most one waiting entry per fingerprint (`hold`); a file listing one fingerprint twice is refused as damaged; held-versus-file differences are asked about too.
+  The per-PDF choices have no preselected answer and Load stays off until each is answered (`dialogs.prompt({ requireAll })`, select `''` placeholder). When any part of a file is not
+  taken over, the file handle and name are dropped, so the next Save asks where to save. Save and load share one queue. Open or held PDFs the loaded file does not list are
+  listed in the report and keep the project unsaved. Ctrl+S, Ctrl+Shift+S, Ctrl+O and Ctrl+Shift+O are captured on `window`: in a field the field is blurred (committed) first, in a dialog nothing happens, and the
+  browser's own action never runs. Saving while a route is being traced says it is left out. PDFs saved with nothing on them are not held.

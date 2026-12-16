@@ -74,7 +74,7 @@ let uid = 0;
 export function createDialogs() {
   let queue = Promise.resolve();
 
-  function open({ title, message, content = null, wide = false, fields = [], okLabel = 'OK', cancelLabel = 'Cancel', danger = false, showCancel = true }) {
+  function open({ title, message, content = null, wide = false, requireAll = false, fields = [], okLabel = 'OK', cancelLabel = 'Cancel', danger = false, showCancel = true }) {
     const run = () =>
       new Promise((resolve) => {
         const id = `dlg${++uid}`;
@@ -132,6 +132,12 @@ export function createDialogs() {
         actions.appendChild(okBtn);
         form.appendChild(actions);
         dialog.appendChild(form);
+        if (requireAll) {
+          // OK stays off until every field has an answer: used where no answer may be preselected.
+          const update = () => { okBtn.disabled = fields.some((f) => controls[f.name].input.value === ''); };
+          form.addEventListener('change', update);
+          update();
+        }
 
         let result = null;
         const finish = (value) => {

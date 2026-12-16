@@ -396,8 +396,8 @@ describe('loading', () => {
     await t.page.setInputFiles('#file-input', [{ ...alt, name: files.a.name }]);
     await dialog().waitFor();
     const text = await dialogText();
-    assert.match(text, /has changed/);
-    assert.match(text, /The drawing has changed since this was saved\. Lengths are kept, but check that routes still line up\./);
+    assert.match(text, /looks different/);
+    assert.match(text, /It may be a newer version of the drawing, or a different drawing\. Lengths are kept, but check that routes still line up\./);
     assert.match(text, /2 pages now; it had 3 when saved/);
     assert.match(text, /Page 2 is a different size now \(A3 before, A4 now\)/);
     await shot('changed-drawing');
@@ -526,7 +526,9 @@ describe('loading', () => {
     assert.equal(await dirty(), false);
     await loadViaInput(saved.text, saved.name);
     await dialog().waitFor();
-    assert.equal(await dialog().locator('select').inputValue(), 'keep', 'keeping is the default');
+    assert.equal(await dialog().locator('select').inputValue(), '', 'no answer is preselected');
+    assert.equal(await dialog().getByRole('button', { name: 'Load', exact: true }).isDisabled(), true, 'Load waits for an answer');
+    await dialog().locator('select').selectOption('keep');
     await clickDialog('Load');
     await dialog().waitFor();
     assert.match(await dialogText(), /Kept what was open/);
@@ -647,5 +649,270 @@ describe('files that cannot be loaded', () => {
     assert.match(text, /changed since PDF Measure saved it/);
     await shot('load-report-warning');
     await clickDialog('Close');
+  });
+});
+
+// ------------------------------------------------------------------ review fixes
+
+const addRoute = (name, id) => ev(async ({ name, id }) => {
+  const m = await import('./js/core/model.js');
+  const { store } = window.__app;
+  store.commit(store.activeDocId, `Add ${name}`, (d) => d.pages[0].routes.push(m.createRoute({
+    id, name, color: '#000', points: [{ id: `${id}0`, x: 10, y: 10 }, { id: `${id}1`, x: 110, y: 10 }],
+  })));
+}, { name, id });
+const fresh = async () => {
+  await t.page.goto(t.server.url);
+  await t.page.waitForFunction(() => window.__app);
+};
+const routeNames = () => ev(() => window.__app.store.project.documents.flatMap((d) => Object.values(d.pages).flatMap((p) => p.routes.map((r) => r.name))));
+const answer = (i, value) => dialog().locator('select').nth(i).selectOption(value);
+
+describe('review fixes', () => {
+  test('two saves of one PDF held while a revised drawing is open: the newer one wins when asked, and nothing is held twice', async () => {
+    await open(files.a);
+    await addRoute('Mon', 'mon');
+    const mon = await saveDownload();
+    await addRoute('Tue', 'tue');
+    const tue = await saveDownload();
+    await fresh();
+    const revised = { ...(await pdfFile(`${files.a.name} revised`, [A4, A3_LANDSCAPE, A4])), name: files.a.name };
+    await open(revised);
+    await loadViaInput(mon.text, 'mon.pdf-measure.txt');
+    await dialog().waitFor();
+    assert.equal(await dialog().locator('select').count(), 1, 'only the changed drawing is asked about');
+    await answer(0, 'skip');
+    await clickDialog('Load');
+    await dialog().waitFor();
+    await clickDialog('Close');
+
+    await loadViaInput(tue.text, 'tue.pdf-measure.txt');
+    await dialog().waitFor();
+    const text = await dialogText();
+    assert.match(text, /already held here \(1 route\), and they differ from the file \(2 routes\)/);
+    assert.equal(await dialog().locator('select').count(), 2);
+    assert.equal(await dialog().locator('select').first().inputValue(), '');
+    assert.equal(await dialog().getByRole('button', { name: 'Load', exact: true }).isDisabled(), true);
+    await shot('held-conflict');
+    await answer(0, 'use');
+    assert.equal(await dialog().getByRole('button', { name: 'Load', exact: true }).isDisabled(), true, 'one answer is not enough');
+    await answer(1, 'skip');
+    await clickDialog('Load');
+    await dialog().waitFor();
+    await clickDialog('Close');
+    assert.equal(await ev(() => window.__app.saveLoad.waiting().length), 1, 'one waiting entry per PDF');
+
+    // loading the same file again does not make a second entry
+    await loadViaInput(tue.text, 'tue.pdf-measure.txt');
+    await dialog().waitFor();
+    await answer(0, 'skip');
+    await clickDialog('Load');
+    await dialog().waitFor();
+    await clickDialog('Close');
+    assert.equal(await ev(() => window.__app.saveLoad.waiting().length), 1);
+
+    // the original opens later: the newer saved data (Tue) attaches, and a save keeps it
+    await open(files.a);
+    await t.page.waitForFunction(() => window.__app.saveLoad.waiting().length === 0);
+    assert.deepEqual((await routeNames()).sort(), ['Mon', 'Tue']);
+    const out = parse((await saveDownload()).text);
+    assert.equal(out.documents.length, 2);
+  });
+
+  test('keeping what is held stays possible, and a file that lists one PDF twice is refused', async () => {
+    await open(files.a);
+    await addRoute('Mon', 'mon');
+    const mon = await saveDownload();
+    await addRoute('Tue', 'tue');
+    const tue = await saveDownload();
+    await fresh();
+    await loadViaInput(mon.text, 'mon.pdf-measure.txt');
+    await dialog().waitFor();
+    await clickDialog('Close');
+    await loadViaInput(tue.text, 'tue.pdf-measure.txt');
+    await dialog().waitFor();
+    await answer(0, 'keep');
+    await clickDialog('Load');
+    await dialog().waitFor();
+    assert.match(await dialogText(), /Kept the measurements already held/);
+    await clickDialog('Close');
+    await open(files.a);
+    assert.deepEqual(await routeNames(), ['Mon']);
+
+    await fresh();
+    const doubled = tue.text.replace(/("documents": \[\n)([\s\S]*)(\n  \]\n\})/, (all, a, body, c) => `${a}${body},\n${body}${c}`)
+      .replace(/checksum [0-9a-f]{16}/, 'checksum 0000000000000000');
+    await loadViaInput(doubled, 'twice.pdf-measure.txt');
+    await dialog().waitFor();
+    assert.match(await dialogText(), /is listed twice/);
+    await clickDialog('OK');
+  });
+
+  test('accepting nothing from a file drops its handle: the next save asks where to save', async () => {
+    await open(files.a);
+    await addRoute('Old', 'old');
+    const old = await saveDownload();
+    await fresh();
+    await open(files.a);
+    await addRoute('Trial', 'trial');
+    await stubPickers();
+    await ev((text) => {
+      const state = window.__picker;
+      window.showOpenFilePicker = async () => [{
+        name: 'old.pdf-measure.txt', kind: 'file', getFile: async () => new File([text], 'old.pdf-measure.txt'),
+        queryPermission: async () => 'granted', requestPermission: async () => 'granted',
+        createWritable: async () => ({ write: async () => { state.loadedWritten = true; }, close: async () => {}, abort: async () => {} }),
+      }];
+    }, old.text);
+    await t.page.locator('#btn-load').click();
+    await dialog().waitFor();
+    assert.equal(await dialog().locator('select').inputValue(), '');
+    await answer(0, 'keep');
+    await clickDialog('Load');
+    await dialog().waitFor();
+    assert.match(await dialogText(), /Save will ask where to save/);
+    await clickDialog('Close');
+    assert.doesNotMatch(await t.page.title(), /old\.pdf-measure/);
+    assert.equal(await dirty(), true);
+    await t.page.keyboard.press('Control+s');
+    await t.page.waitForFunction(() => window.__picker.saveCalls === 1);
+    await t.page.waitForFunction(() => window.__picker.writes.length === 1);
+    assert.equal((await picker()).loadedWritten, undefined, 'the loaded file was not overwritten');
+  });
+
+  test('a save that ends after a load does not point Save back at the old file', async () => {
+    await open(files.b);
+    await addRoute('B route', 'br');
+    const textB = await saveDownload();
+    await fresh();
+    await open(files.a);
+    await addRoute('A route', 'ar');
+    await stubPickers();
+    await ev(() => {
+      const state = window.__picker;
+      const original = window.showSaveFilePicker;
+      window.showSaveFilePicker = async (o) => {
+        const h = await original(o);
+        const create = h.createWritable;
+        h.createWritable = async () => {
+          const w = await create();
+          const close = w.close;
+          w.close = async () => { state.inClose = true; await state.gate; await close(); };
+          return w;
+        };
+        return h;
+      };
+      state.gate = new Promise((r) => { state.release = r; });
+    });
+    await t.page.locator('#btn-save').click();
+    await t.page.waitForFunction(() => window.__picker.inClose);
+    await loadViaInput(textB.text, 'second.pdf-measure.txt');
+    await t.page.waitForTimeout(300);
+    assert.equal(await dialog().count(), 0, 'the load waits for the save');
+    await ev(() => window.__picker.release());
+    await dialog().waitFor();
+    await clickDialog('Close');
+    await t.page.waitForFunction(() => document.title.startsWith('second.pdf-measure.txt') || document.title.includes('second.pdf-measure.txt'));
+    await ev(() => { window.__picker.gate = Promise.resolve(); });
+    await t.page.keyboard.press('Control+s');
+    await t.page.waitForFunction(() => window.__picker.saveCalls === 2);
+  });
+
+  test('loading another save while other PDFs are open counts as a difference and lists them', async () => {
+    await open(files.b);
+    await addRoute('B route', 'br');
+    const textB = await saveDownload();
+    await fresh();
+    await open(files.a);
+    await addRoute('A route', 'ar');
+    await saveDownload();
+    assert.equal(await dirty(), false);
+    await loadViaInput(textB.text, 'job2.pdf-measure.txt');
+    await dialog().waitFor();
+    const text = await dialogText();
+    assert.match(text, /Also here, not in this file/);
+    assert.match(text, new RegExp(sheetName(1)));
+    assert.match(text, /added to the file when you save/);
+    await shot('load-extras');
+    await clickDialog('Close');
+    assert.equal(await dirty(), true);
+    assert.match(await t.page.title(), /^● /);
+  });
+
+  test('saving while a route is being traced says what is left out', async () => {
+    await open(files.a);
+    await t.page.keyboard.press('t');
+    const box = await t.page.locator('#stage').boundingBox();
+    await t.page.mouse.click(box.x + 300, box.y + 250);
+    await t.page.mouse.click(box.x + 420, box.y + 250);
+    await saveDownload();
+    assert.match((await toasts()).join('|'), /The route you are tracing is not included; finish it and save again/);
+  });
+
+  test('Ctrl+S and Ctrl+O are always the app\'s: in a field they commit and act, in a dialog nothing happens', async () => {
+    await open(files.a);
+    await noPickers();
+    const prevented = (selector, key, shift = false) => ev(({ selector, key, shift }) => {
+      const e = new KeyboardEvent('keydown', { key, ctrlKey: true, shiftKey: shift, bubbles: true, cancelable: true });
+      document.querySelector(selector).dispatchEvent(e);
+      return e.defaultPrevented;
+    }, { selector, key, shift });
+    // a field: Ctrl+S saves (a download), and the browser's own Save page never opens
+    const field = t.page.locator('#panel-scale input[type=text], #panel-scale input:not([type])').first();
+    await field.focus();
+    await field.fill('5');
+    const [download] = await Promise.all([t.page.waitForEvent('download'), t.page.keyboard.press('Control+s')]);
+    assert.match(download.suggestedFilename(), /measurements\.pdf-measure\.txt$/);
+    assert.equal(await prevented('#panel-scale input', 's'), true);
+    assert.equal(await prevented('#panel-scale input', 'o'), true);
+    const [chooser] = await Promise.all([t.page.waitForEvent('filechooser'), (async () => { await field.focus(); await t.page.keyboard.press('Control+o'); })()]);
+    await chooser.setFiles([]);
+
+    // a dialog: nothing happens, and the browser's own page does not open
+    await ev(() => { window.__d = window.__app.dialogs.confirm({ title: 'Test dialog', message: 'x' }); });
+    await dialog().waitFor();
+    let downloaded = false;
+    t.page.once('download', () => { downloaded = true; });
+    assert.equal(await prevented('dialog[open] button', 's'), true);
+    assert.equal(await prevented('dialog[open] button', 'o'), true);
+    await t.page.keyboard.press('Control+s');
+    await t.page.waitForTimeout(400);
+    assert.equal(downloaded, false);
+    assert.equal(await dialog().count(), 1);
+    await clickDialog('Cancel');
+  });
+
+  test('PDFs saved with nothing on them are not listed as waiting', async () => {
+    await open(files.a, files.b);
+    await addRoute('Only here', 'only');
+    const text = await saveDownload();
+    await fresh();
+    await loadViaInput(text.text, text.name);
+    await dialog().waitFor();
+    const report = await dialogText();
+    assert.match(report, /Open these PDFs/);
+    assert.equal((report.match(/\.pdf\n/g) ?? []).length, 1);
+    await clickDialog('Close');
+    assert.equal(await t.page.locator('#status-waiting').innerText(), 'Waiting for 1 PDF');
+  });
+
+  test('forgetting the last waiting entry leaves something to save, and saving clears the dot', async () => {
+    await open(files.a);
+    await addRoute('Gone', 'gone');
+    const text = await saveDownload();
+    await fresh();
+    await loadViaInput(text.text, text.name);
+    await dialog().waitFor();
+    await clickDialog('Close');
+    await t.page.locator('#status-waiting').click();
+    await dialog().waitFor();
+    await dialog().getByRole('button', { name: 'Forget' }).click();
+    await dialog().getByRole('button', { name: 'Click again to forget' }).click();
+    await clickDialog('Close');
+    assert.equal(await dirty(), true);
+    const out = await saveDownload();
+    assert.equal(parse(out.text).documents.length, 0);
+    assert.doesNotMatch((await toasts()).join('|'), /nothing to save/);
+    assert.equal(await dirty(), false);
   });
 });
