@@ -64,8 +64,8 @@ export function routeCopyRows(page, route, { fileName, pageNumber } = {}) {
   rows.push(
     ['90° elbows', String(s.count90), ''],
     ['45° elbows', String(s.count45), ''],
-    ['Tees', String(s.tees), ''],
-    ['Valves', String(s.valves), ''],
+    ['Tees (straight)', String(s.teesStraight), ''],
+    ['Tees (branch)', String(s.teesBranch), ''],
     ['Scale 1:N', r.scale ? plainN(r.scale.n) : 'none, length is paper mm', ''],
   );
   // One row per stretch between two clicked points, in route order, so the pieces can be checked against the drawing.
@@ -86,13 +86,13 @@ export function routeCopyRows(page, route, { fileName, pageNumber } = {}) {
  * @param {import('./model.js').PageData} page
  */
 export function routesTableRows(page) {
-  const rows = [['Route', 'Length (m)', 'Paper length (mm)', '90° elbows', '45° elbows', 'Tees', 'Valves', 'Scale 1:N']];
+  const rows = [['Route', 'Length (m)', 'Paper length (mm)', '90° elbows', '45° elbows', 'Tees (straight)', 'Tees (branch)', 'Scale 1:N']];
   for (const route of page.routes) {
     const r = routeResult(page, route);
     const s = r.summary;
     rows.push([
       asText(r.name), r.scaled ? plainMetres(s.metres) : '', plainMm(s.paperMm),
-      String(s.count90), String(s.count45), String(s.tees), String(s.valves),
+      String(s.count90), String(s.count45), String(s.teesStraight), String(s.teesBranch),
       r.scale ? plainN(r.scale.n) : 'none, paper mm only',
     ]);
   }
@@ -101,7 +101,7 @@ export function routesTableRows(page) {
     const t = pageTotals(page);
     rows.push([
       asText(`TOTAL, ${page.routes.length === 1 ? '1 route' : `${page.routes.length} routes`}`), t.metres != null ? plainMetres(t.metres) : '', plainMm(t.paperMm),
-      String(t.count90), String(t.count45), String(t.tees), String(t.valves),
+      String(t.count90), String(t.count45), String(t.teesStraight), String(t.teesBranch),
       unscaledNote(t) ? asText(unscaledNote(t)) : '',
     ]);
   }

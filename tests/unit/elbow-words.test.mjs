@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { countsWords, elbowChange, elbowTotals, joinElbowNote, splitElbowNote } from '../../js/core/elbow-words.js';
+import { countsWords, elbowChange, elbowTotals as totalsOf, joinElbowNote, splitElbowNote, teeChange, teeCountsWords, teeTotals } from '../../js/core/elbow-words.js';
 import { mergeRoutes, splitRoute } from '../../js/core/route-edit.js';
+
+/** The elbows of some routes, each alone on a page. */
+const elbowTotals = (routes) => totalsOf({ routes }, routes.map((r) => r.id));
 
 const mk = (id, pts, prefix = id) => ({ id, name: id, color: '#000', scaleId: null, bends: {}, markers: [], points: pts.map(([x, y], i) => ({ id: `${prefix}${i}`, x, y })) });
 
@@ -36,4 +39,14 @@ test('a join that makes a corner says so', () => {
   assert.equal(joinElbowNote(elbowTotals([a, c]), elbowTotals([diagonal.route])), 'The join adds 2 × 45° elbows.');
   const straight = mergeRoutes(a, mk('d', [[100, 0], [200, 0]]));
   assert.equal(joinElbowNote(elbowTotals([a, mk('d', [[100, 0], [200, 0]])]), elbowTotals([straight.route])), null);
+});
+
+test('tee words: before and after, in the two kinds', () => {
+  assert.equal(teeCountsWords({ teesStraight: 0, teesBranch: 0 }), 'none');
+  assert.equal(teeCountsWords({ teesStraight: 2, teesBranch: 1 }), '2 tees (straight) and 1 tee (branch)');
+  assert.equal(teeChange({ teesStraight: 1, teesBranch: 0 }, { teesStraight: 1, teesBranch: 0 }), null);
+  assert.equal(teeChange({ teesStraight: 1, teesBranch: 0 }, { teesStraight: 0, teesBranch: 0 }), 'Tees: 1 tee (straight) before, none now.');
+  const a = { id: 'a', name: 'Route 1', scaleId: null, bends: {}, markers: [], points: [{ id: 'p0', x: 0, y: 0 }, { id: 'p1', x: 100, y: 0 }] };
+  const b = { id: 'b', name: 'Route 2', scaleId: null, bends: {}, markers: [], points: [{ id: 'q0', x: 50, y: 0 }, { id: 'q1', x: 50, y: 50 }] };
+  assert.deepEqual(teeTotals({ routes: [a, b] }), { teesStraight: 1, teesBranch: 0 });
 });

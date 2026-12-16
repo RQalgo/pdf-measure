@@ -6,6 +6,7 @@ import { createEmitter } from '../core/emitter.js';
 import { extract as extractLines } from '../pdf/lines.js';
 import { buildIndex } from './grid.js';
 import { createQuery } from './query.js';
+import { snapToRoutes } from './routes.js';
 
 /**
  * @typedef {{ x: number, y: number, kind: 'end'|'cross'|'mid'|'line',
@@ -75,6 +76,8 @@ export function createSnap({ extract = extractLines } = {}) {
   const cache = new Map();
   let enabled = true;
   let status = 'none';
+  /** Gives the routes of the page that is shown, for snapping to them. @type {(() => { id: string, name: string, points: { x: number, y: number }[] }[])|null} */
+  let routesOf = null;
   /** @type {{ key: string|null, status: string, query: Function|null, segments: Float32Array, done: Promise<void> }} */
   let current = null;
   let controller = null;
@@ -210,12 +213,24 @@ export function createSnap({ extract = extractLines } = {}) {
      * The best snap point within the radius, or null.
      * @param {{ x: number, y: number }} pagePt
      * @param {number} radiusPt search radius in page points
-     * @param {{ enabled?: boolean }} [opts] pass `enabled: false` to switch snapping off for this call
+     * @param {{ enabled?: boolean, routes?: boolean|{ ignoreRoute?: string|null, extraEnds?: { x: number, y: number }[] } }} [opts]
+     *   pass `enabled: false` to switch snapping off for this call. `routes` also snaps to the routes already on the page
+     *   (see snap/routes.js), and those win over drawing lines; they work on scans too. Off unless asked for.
      * @returns {SnapHit | null}
      */
-    query(pagePt, radiusPt, { enabled: allowed = true } = {}) {
-      if (!allowed || !enabled || !current || current.status !== 'ready') return null;
+    query(pagePt, radiusPt, { enabled: allowed = true, routes = false } = {}) {
+      if (!allowed || !enabled) return null;
+      if (routes && routesOf) {
+        const hit = snapToRoutes(routesOf(), pagePt, radiusPt, routes === true ? {} : routes);
+        if (hit) return hit;
+      }
+      if (!current || current.status !== 'ready') return null;
       return current.query(pagePt.x, pagePt.y, radiusPt);
+    },
+
+    /** Tells the snap where to find the routes of the page on show: `provider()` returns them. */
+    setRoutes(provider) {
+      routesOf = provider;
     },
 
     /** All line segments of the current page (x1, y1, x2, y2 each, page space); empty until they are read. */

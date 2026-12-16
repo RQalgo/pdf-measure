@@ -4,7 +4,7 @@
 
 import { formatMetres, formatPaperMm } from '../core/format.js';
 import { metres, ptToMm } from '../core/scale.js';
-import { elbowTotals, joinElbowNote, splitElbowNote } from '../core/elbow-words.js';
+import { elbowTotals, joinElbowNote, splitElbowNote, teeChange, teeTotals } from '../core/elbow-words.js';
 import { mergeRoutes, splitRoute } from '../core/route-edit.js';
 import { toastWithUndo } from './undo-toast.js';
 
@@ -49,14 +49,16 @@ export function createRouteOps({ store, tools, toast }) {
         toast.info('That is the end of the route, so there is nothing to split. Click further along it.');
         return false;
       }
+      const before = current;
       store.commit(store.activeDocId, 'Split route', (doc) => {
         const routes = doc.pages[store.activePageIndex].routes;
         routes.splice(routes.findIndex((r) => r.id === routeId), 1, out.first, out.second);
       });
       store.setSelection({ type: 'route', id: out.first.id });
       leaveTool();
-      const note = splitElbowNote(elbowTotals([original]), elbowTotals([out.first, out.second]));
-      toastWithUndo({ toast, store, tools }, [`Split into ${out.first.name} and ${out.second.name}.`, note].filter(Boolean).join(' '));
+      const after = page();
+      const note = splitElbowNote(elbowTotals(before, [routeId]), elbowTotals(after, [out.first.id, out.second.id]));
+      toastWithUndo({ toast, store, tools }, [`Split into ${out.first.name} and ${out.second.name}.`, note, teeChange(teeTotals(before), teeTotals(after))].filter(Boolean).join(' '));
       return true;
     },
 
@@ -77,6 +79,7 @@ export function createRouteOps({ store, tools, toast }) {
         toast.error(err.message);
         return false;
       }
+      const before = page();
       store.commit(store.activeDocId, 'Merge routes', (doc) => {
         const p = doc.pages[store.activePageIndex];
         p.routes = p.routes.flatMap((r) => (r.id === aId ? [merged.route] : r.id === bId ? [] : [r]));
@@ -84,8 +87,9 @@ export function createRouteOps({ store, tools, toast }) {
       store.setSelection({ type: 'route', id: aId });
       leaveTool();
       const added = merged.added > 0 ? ` The join adds ${lengthWords(page(), merged.route, merged.added)}.` : '';
-      const note = joinElbowNote(elbowTotals([a, b]), elbowTotals([merged.route]));
-      toastWithUndo({ toast, store, tools }, [`Joined ${b.name} to ${a.name}.${added}`, closedWords(page(), merged), note].filter(Boolean).join(' '));
+      const after = page();
+      const note = joinElbowNote(elbowTotals(before, [aId, bId]), elbowTotals(after, [aId]));
+      toastWithUndo({ toast, store, tools }, [`Joined ${b.name} to ${a.name}.${added}`, closedWords(after, merged), note, teeChange(teeTotals(before), teeTotals(after))].filter(Boolean).join(' '));
       return true;
     },
 

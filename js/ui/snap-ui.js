@@ -79,7 +79,7 @@ export function createSnapUi({ snap, tools, viewport, overlay, store, stageEl, t
 
   function requery() {
     const wanted = pointer && !altHeld && tools.active && tools.active.snaps === true;
-    hit = wanted ? snap.query(viewport.toPage(pointer), SNAP_RADIUS_PX / viewport.scale, { enabled: true }) : null;
+    hit = wanted ? snap.query(viewport.toPage(pointer), SNAP_RADIUS_PX / viewport.scale, { enabled: true, ...(tools.active.snapOptions?.() ?? {}) }) : null;
     overlay.invalidate('snap');
   }
 

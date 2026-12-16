@@ -1,7 +1,8 @@
-// Pure logic for fittings: where a tee or valve goes on a route, and corrections to counted elbows.
+// Pure logic for fittings: where a tee goes on a route, and corrections to counted elbows.
 // Every function returns a new route and leaves its input alone, so they work on a store draft or a live preview.
 
 import { classifyTurn, elbows } from './bends.js';
+import { routeFittings } from './junctions.js';
 import { distance, EPS, pointAt, projectOnPolyline } from './geometry.js';
 import { createMarker } from './model.js';
 
@@ -9,9 +10,6 @@ import { createMarker } from './model.js';
 /** @typedef {{ x: number, y: number }} Pt */
 /** @typedef {{ pointId: string, t: number, x: number, y: number, distance: number }} Placement */
 /** @typedef {'auto'|'90'|'45'|'none'} ElbowChoice */
-
-/** The choices for an elbow, in the order the cycle goes through them. */
-export const ELBOW_CHOICES = ['auto', '90', '45', 'none'];
 
 /**
  * The nearest place on the route to `pt`, as a marker position. A place on a corner always reads as t = 0 on the
@@ -46,7 +44,7 @@ export function placementAt(route, pt, { cornerRadiusPt = 0 } = {}) {
   return { pointId: pts[index].id, t, x: at.x, y: at.y, distance: dist };
 }
 
-/** Adds a tee or a valve. @param {Route} route @param {'tee'|'valve'} kind @param {{ pointId: string, t: number }} place @param {string} [id] */
+/** Adds a marker (the fitting tool places tees). @param {Route} route @param {'tee'|'valve'} kind @param {{ pointId: string, t: number }} place @param {string} [id] */
 export function addMarker(route, kind, place, id) {
   return { ...route, markers: [...route.markers, createMarker({ id, kind, pointId: place.pointId, t: place.t })] };
 }
@@ -64,17 +62,19 @@ export function moveMarker(route, markerId, place) {
 /**
  * What is counted at a corner. A swept bend is one elbow: every point of its group answers with the group's lead.
  * `auto` is false when a correction decides; `choice` is that correction or 'auto'; `autoKind` is what the geometry
- * alone would give. Null for an end of the route.
- * @param {Route} route @param {string} pointId
- * @returns {{ lead: string, group: string[], angle: number, kind: '90'|'45'|'none', tee: boolean, autoKind: '90'|'45'|'none', choice: ElbowChoice }|null}
+ * alone would give, 'none' where a tee replaces the elbow. `tee` is the kind of tee at the corner, 'straight' or 'branch',
+ * or null: a tee placed by hand or, when `page` is given, one that another route starting here gives. Null for an end of the route.
+ * @param {Route} route @param {string} pointId @param {{ routes: Route[] }} [page] the page, so junctions are taken into account
+ * @returns {{ lead: string, group: string[], angle: number, kind: '90'|'45'|'none', tee: 'straight'|'branch'|null, autoKind: '90'|'45'|'none', choice: ElbowChoice }|null}
  */
-export function elbowState(route, pointId) {
-  const { byPoint } = elbows(route);
+export function elbowState(route, pointId, page = { routes: [] }) {
+  const { byPoint, tees } = routeFittings(page, route);
   const info = byPoint.get(pointId);
   if (!info) return null;
   const lead = byPoint.get(info.lead);
   return {
-    lead: info.lead, group: info.group, angle: info.angle, kind: lead.kind, tee: info.tee,
+    lead: info.lead, group: info.group, angle: info.angle, kind: lead.kind,
+    tee: tees.find((t) => t.pointId && info.group.includes(t.pointId))?.kind ?? null,
     autoKind: info.tee ? 'none' : classifyTurn(info.angle),
     choice: lead.auto ? 'auto' : lead.kind,
   };
@@ -92,32 +92,4 @@ export function setElbow(route, pointId, choice) {
   for (const id of state.group) delete bends[id];
   if (choice !== 'auto') bends[state.lead] = choice;
   return { ...route, bends };
-}
-
-/**
- * The next choice when cycling: Automatic, 90, 45, Not an elbow, and round again. A choice that would count the
- * same as Automatic does is skipped, so every click changes the count.
- * @param {{ choice: ElbowChoice, autoKind: string }} state
- * @returns {ElbowChoice}
- */
-export function nextElbowChoice(state) {
-  const start = ELBOW_CHOICES.indexOf(state.choice);
-  for (let step = 1; step <= ELBOW_CHOICES.length; step++) {
-    const next = ELBOW_CHOICES[(start + step) % ELBOW_CHOICES.length];
-    if (next !== state.autoKind) return next;
-  }
-  return 'auto';
-}
-
-/**
- * The elbows to tag on a route: every counted one, and every corner the user has corrected to "not an elbow".
- * @param {Route} route
- * @returns {{ pointId: string, kind: '90'|'45'|'none', auto: boolean }[]}
- */
-export function elbowTags(route) {
-  const tags = [];
-  for (const [id, info] of elbows(route).byPoint) {
-    if (id === info.lead && (info.kind !== 'none' || !info.auto)) tags.push({ pointId: id, kind: info.kind, auto: info.auto });
-  }
-  return tags;
 }

@@ -2,7 +2,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { elbows } from '../../js/core/bends.js';
 import {
-  addMarker, elbowState, elbowTags, moveMarker, nextElbowChoice, placementAt, removeMarker, setElbow,
+  addMarker, elbowState, moveMarker, placementAt, removeMarker, setElbow,
 } from '../../js/core/fittings.js';
 import { markerPosition, insertPoint, removePoint } from '../../js/core/route-edit.js';
 import { fittingParts } from '../../js/core/route-text.js';
@@ -90,20 +90,21 @@ describe('markers', () => {
 });
 
 describe('elbow corrections', () => {
-  test('automatic corners have no choice stored and no tag for a straight joint', () => {
+  test('automatic corners have no choice stored, and an end has no state', () => {
     const r = route([[0, 0], [100, 0], [200, 5], [300, 5]]);
     assert.equal(elbowState(r, 'p1').choice, 'auto');
-    assert.deepEqual(elbowTags(r).map((t) => [t.pointId, t.kind, t.auto]), []);
+    assert.equal(elbowState(r, 'p1').kind, 'none');
     assert.equal(elbowState(r, 'p0'), null);
     assert.equal(elbowState(r, 'p3'), null);
   });
 
-  test('tags: counted elbows are automatic, corrected ones are not, and "not an elbow" shows once corrected', () => {
+  test('corrections decide what a corner counts as, and "not an elbow" is a correction', () => {
     let r = L();
-    assert.deepEqual(elbowTags(r).map((t) => [t.pointId, t.kind, t.auto]), [['p1', '90', true], ['p2', '90', true]]);
+    assert.deepEqual([elbowState(r, 'p1').kind, elbowState(r, 'p1').choice], ['90', 'auto']);
     r = setElbow(r, 'p1', '45');
     r = setElbow(r, 'p2', 'none');
-    assert.deepEqual(elbowTags(r).map((t) => [t.pointId, t.kind, t.auto]), [['p1', '45', false], ['p2', 'none', false]]);
+    assert.deepEqual([elbowState(r, 'p1').kind, elbowState(r, 'p1').choice], ['45', '45']);
+    assert.deepEqual([elbowState(r, 'p2').kind, elbowState(r, 'p2').choice], ['none', 'none']);
     const e = elbows(r);
     assert.deepEqual([e.count90, e.count45], [0, 1]);
   });
@@ -137,7 +138,6 @@ describe('elbow corrections', () => {
     const s = elbowState(r, 'p2');
     assert.equal(s.group.length, 3);
     assert.equal(s.autoKind, '90');
-    assert.equal(elbowTags(r).length, 1);
     assert.equal(elbowState(r, 'p1').lead, s.lead);
   });
 
@@ -156,24 +156,6 @@ describe('elbow corrections', () => {
     assert.equal(elbows(r).count90, 1);
   });
 
-  test('cycling goes Automatic, then each other choice, skipping one that counts the same as Automatic', () => {
-    const cycle = (r, id) => {
-      const seen = [];
-      for (let i = 0; i < 4; i++) {
-        const next = nextElbowChoice(elbowState(r, id));
-        seen.push(next);
-        r = setElbow(r, id, next);
-      }
-      return seen;
-    };
-    assert.deepEqual(cycle(L(), 'p1'), ['45', 'none', 'auto', '45']); // automatic is 90, so 90 is skipped
-    const gentle = route([[0, 0], [100, 0], [200, 5], [300, 5]]); // automatic is none
-    assert.deepEqual(cycle(gentle, 'p1'), ['90', '45', 'auto', '90']);
-    const fortyFive = route([[0, 0], [100, 0], [200, 100], [300, 100]]);
-    assert.equal(elbowState(fortyFive, 'p1').autoKind, '45');
-    assert.deepEqual(cycle(fortyFive, 'p1'), ['90', 'none', 'auto', '90']);
-  });
-
   test('a correction on a corner that is removed goes with it', () => {
     let r = setElbow(L(), 'p1', '45');
     r = removePoint(r, 'p1');
@@ -183,8 +165,8 @@ describe('elbow corrections', () => {
 
 describe('fittingParts', () => {
   test('lists non-zero counts only, with plural forms', () => {
-    assert.deepEqual(fittingParts({ count90: 3, count45: 1, tees: 2, valves: 1 }), ['3 × 90°', '1 × 45°', '2 tees', '1 valve']);
-    assert.deepEqual(fittingParts({ count90: 0, count45: 0, tees: 1, valves: 3 }), ['1 tee', '3 valves']);
-    assert.deepEqual(fittingParts({ count90: 0, count45: 0, tees: 0, valves: 0 }), []);
+    assert.deepEqual(fittingParts({ count90: 3, count45: 1, teesStraight: 2, teesBranch: 1 }), ['3 × 90°', '1 × 45°', '2 tees (straight)', '1 tee (branch)']);
+    assert.deepEqual(fittingParts({ count90: 0, count45: 0, teesStraight: 1, teesBranch: 3 }), ['1 tee (straight)', '3 tees (branch)']);
+    assert.deepEqual(fittingParts({ count90: 0, count45: 0, teesStraight: 0, teesBranch: 0 }), []);
   });
 });

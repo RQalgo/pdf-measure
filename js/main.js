@@ -49,6 +49,7 @@ const $ = (id) => document.getElementById(id);
 const store = createStore();
 const viewport = createViewport();
 const snap = createSnap();
+snap.setRoutes(() => store.activePage()?.routes ?? []);
 const tools = createToolManager({ viewport, snap });
 const toast = createToast($('toasts'));
 const dialogs = createDialogs();
@@ -69,7 +70,7 @@ const stage = createStage({
 const status = createStatus({ store, viewport });
 const routesLayer = createRoutesLayer({ store, viewport, overlay });
 const scaleRefLayer = createScaleRefLayer({ store, viewport, overlay });
-const fittingsLayer = createFittingsLayer({ store, viewport, overlay, routesLayer });
+const fittingsLayer = createFittingsLayer({ store, viewport, overlay });
 const measuresLayer = createMeasuresLayer({ store, viewport, overlay, routesLayer });
 
 /** Open PDF.js documents by store document id. */

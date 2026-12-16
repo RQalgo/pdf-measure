@@ -179,7 +179,7 @@ export function createRoutesPanel({ container, store, viewport }) {
       chip.textContent = text;
       fittings.appendChild(chip);
     });
-    if (fittings.firstChild) fittings.title = 'Elbows are counted from the bends. Tees and valves are the ones you placed.';
+    if (fittings.firstChild) fittings.title = 'Elbows are counted from the bends. Tees are counted where a route starts on another, and where you placed them.';
     li.append(main, fittings);
 
     const select = () => store.setSelection({ type: 'route', id: route.id });

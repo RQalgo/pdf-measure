@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { elbows, teeCorners } from '../../js/core/bends.js';
-import { addMarker, elbowState, elbowTags, moveMarker, removeMarker, setElbow } from '../../js/core/fittings.js';
+import { addMarker, elbowState, moveMarker, removeMarker, setElbow } from '../../js/core/fittings.js';
 import { elbowTotals, teePlacedNote, teeRemovedNote } from '../../js/core/elbow-words.js';
 import { mergeRoutes, removePoint, reverseRoute, splitRoute } from '../../js/core/route-edit.js';
 import { routeSummary } from '../../js/core/totals.js';
@@ -50,23 +50,24 @@ test('a tee on any point of a swept bend counts for the whole group', () => {
   for (const id of ['p1', 'p2', 'p3']) assert.deepEqual(counts(tee(plain, id)), [0, 0], id);
 });
 
-test('state, tags, totals, copied tables follow the rule', () => {
+test('state, totals, copied tables follow the rule', () => {
   const r = tee(L(), 'p1');
   assert.equal(elbowState(r, 'p1').kind, 'none');
   assert.equal(elbowState(r, 'p1').autoKind, 'none');
-  assert.equal(elbowState(r, 'p1').tee, true);
-  assert.deepEqual(elbowTags(r).map((t) => t.pointId), ['p2']);
+  assert.equal(elbowState(r, 'p1').tee, 'branch');
   const page = { scales: [{ id: 's1', n: 100 }], routes: [r] };
   assert.equal(routeSummary(page, r).count90, 1);
-  assert.equal(routeSummary(page, r).tees, 1);
+  assert.equal(routeSummary(page, r).teesBranch, 1);
+  assert.equal(routeSummary(page, r).teesStraight, 0);
   assert.match(routeCopyText(page, r), /90° elbows\t1\t/);
-  assert.match(routesTableText(page), /Route 1\t[\d.]+\t[\d.]+\t1\t0\t1\t0\t100/);
+  assert.match(routeCopyText(page, r), /Tees \(branch\)\t1\t/);
+  assert.match(routesTableText(page), /Route 1\t[\d.]+\t[\d.]+\t1\t0\t0\t1\t100/);
 });
 
 test('split and merge follow the rule, and the notes say so', () => {
   const r = tee(L(), 'p1');
   const { first, second } = splitRoute(r, 'p2');
-  assert.deepEqual(elbowTotals([first, second]), { count90: 0, count45: 0 });
+  assert.deepEqual(elbowTotals({ routes: [first, second] }, [first.id, second.id]), { count90: 0, count45: 0 });
   const a = mk([[0, 0], [100, 0]], { id: 'a' });
   const b = tee(mk([[100, 0], [100, 100], [200, 100]], { id: 'b' }), 'p0');
   b.points = b.points.map((p) => ({ ...p, id: `b${p.id}` }));
@@ -76,10 +77,10 @@ test('split and merge follow the rule, and the notes say so', () => {
 });
 
 test('the words', () => {
-  assert.equal(teePlacedNote('90'), 'Tee placed. The 90° elbow at this corner is no longer counted.');
-  assert.equal(teePlacedNote('45'), 'Tee placed. The 45° elbow at this corner is no longer counted.');
+  assert.equal(teePlacedNote('90'), 'Tee (branch) placed. The 90° elbow at this corner is no longer counted.');
+  assert.equal(teePlacedNote('45'), 'Tee (branch) placed. The 45° elbow at this corner is no longer counted.');
   assert.equal(teePlacedNote('none'), null);
-  assert.equal(teeRemovedNote('90'), 'Tee removed. The 90° elbow at this corner is counted again.');
+  assert.equal(teeRemovedNote('90'), 'Tee (branch) removed. The 90° elbow at this corner is counted again.');
 });
 
 test('removing the first point keeps a tee stored on the corner next to it (t = 1 on the first segment)', () => {

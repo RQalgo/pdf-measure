@@ -1,5 +1,5 @@
-// Right-click on a route. On a corner of the selected (or hovered) route the menu first offers what its elbow counts as:
-// Automatic, 90, 45 or Not an elbow. Anywhere on a route it also offers Split here (Split at this corner within 9 px of
+// Right-click on a route. On a corner the menu first says what it counts as now ("Now: 90° elbow") and offers what its
+// elbow counts as: Automatic, 90, 45 or Not an elbow. With the selected route within reach of the pointer, the menu is about it. Anywhere on a route it also offers Split here (Split at this corner within 9 px of
 // one) and Merge. The menu follows the colour menu of the routes panel: it owns the keyboard while it is open, closes on
 // Esc or a click elsewhere, and a choice is one undo step.
 
@@ -7,12 +7,18 @@ import { distance, projectOnPolyline } from '../core/geometry.js';
 import { elbowState, setElbow } from '../core/fittings.js';
 import { commitRoute } from '../tools/route-commit.js';
 import { cutAt } from '../tools/split.js';
-import { elbowTagSpots, labelBoxes } from '../view/fittings-layer.js';
 
 const CORNER_HIT_PX = 12;
 const ROUTE_HIT_PX = 9;
 const MENU_TOOLS = new Set(['select', 'fitting']);
-const KIND_TEXT = { 90: '90° elbow', 45: '45° elbow', none: 'not an elbow' };
+
+/** What a corner counts as, in words: "90° elbow", "not an elbow", "tee (branch), no elbow". */
+function countsAs({ kind, tee }) {
+  const elbow = kind === 'none' ? null : `${kind}° elbow`;
+  const t = tee ? `tee (${tee})` : null;
+  if (elbow && t) return `${elbow} and ${t}`;
+  return elbow ?? (t ? `${t}, no elbow` : 'not an elbow');
+}
 
 /**
  * @param {{ stageEl: HTMLElement,
@@ -25,27 +31,23 @@ const KIND_TEXT = { 90: '90° elbow', 45: '45° elbow', none: 'not an elbow' };
 export function createElbowMenu({ stageEl, store, viewport, tools, routesLayer, ops }) {
   let close = null;
 
-  /** The corner under a screen point on the selected or hovered route, or null. */
+  /** The corner under a screen point, or null. A corner of the selected route wins when it is within reach. */
   function cornerAt(screen) {
     const page = store.activePage();
-    const sel = store.selection;
-    const selectedId = sel && sel.type !== 'measure' ? (sel.type === 'route' ? sel.id : sel.routeId) : null;
+    const selectedId = ops.selectedRouteId();
     let best = null;
     for (const route of page?.routes ?? []) {
-      if (route.id !== selectedId && route.id !== routesLayer.hoverId) continue;
-      const spots = elbowTagSpots(route, viewport, labelBoxes(stageEl.querySelector('.overlay')));
       route.points.slice(1, -1).forEach((p, i) => {
-        let d = distance(screen, viewport.toScreen(p));
-        const state = elbowState(route, p.id);
-        const tag = state && spots.find((s) => s.pointId === state.lead);
-        if (tag) d = Math.min(d, distance(screen, tag));
-        if (state && d <= CORNER_HIT_PX && (!best || d < best.d)) best = { d, route, pointId: route.points[i + 1].id };
+        const d = distance(screen, viewport.toScreen(p));
+        if (d > CORNER_HIT_PX || !elbowState(route, p.id)) return;
+        const score = d - (route.id === selectedId ? CORNER_HIT_PX : 0);
+        if (!best || score < best.score) best = { score, route, pointId: route.points[i + 1].id };
       });
     }
     return best;
   }
 
-  /** The route line under a screen point, the selected route winning a close call. */
+  /** The route line under a screen point, the selected route winning when it is within reach. */
   function routeAt(screen) {
     const page = store.activePage();
     const selectedId = ops.selectedRouteId();
@@ -53,7 +55,7 @@ export function createElbowMenu({ stageEl, store, viewport, tools, routesLayer, 
     for (const route of page?.routes ?? []) {
       const near = projectOnPolyline(viewport.toPage(screen), route.points);
       const d = near ? near.distance * viewport.scale : Infinity;
-      const score = d - (route.id === selectedId ? 1.5 : 0);
+      const score = d - (route.id === selectedId ? ROUTE_HIT_PX : 0);
       if (d <= ROUTE_HIT_PX && (!best || score < best.score)) best = { score, route };
     }
     return best?.route ?? null;
@@ -80,10 +82,18 @@ export function createElbowMenu({ stageEl, store, viewport, tools, routesLayer, 
     menu.appendChild(head);
     let state = null;
     if (elbow) {
-      state = elbowState(route, elbow.pointId);
+      const page = store.activePage();
+      state = elbowState(route, elbow.pointId, page);
+      // What Automatic would give: with the correction taken away, and the page's other routes in place.
+      const plain = setElbow(route, elbow.pointId, 'auto');
+      const auto = elbowState(plain, elbow.pointId, { routes: page.routes.map((r) => (r.id === route.id ? plain : r)) });
       head.textContent = `This corner turns ${Math.round(state.angle)}°`;
+      const now = document.createElement('div');
+      now.className = 'elbow-menu-now';
+      now.textContent = `Now: ${countsAs(state)}`;
+      menu.appendChild(now);
       const options = [
-        ['auto', `Automatic (${KIND_TEXT[state.autoKind]})`],
+        ['auto', `Automatic (${countsAs(auto)})`],
         ['90', '90° elbow'],
         ['45', '45° elbow'],
         ['none', 'Not an elbow'],

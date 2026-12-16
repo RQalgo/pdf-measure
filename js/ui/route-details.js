@@ -96,7 +96,7 @@ export function createRouteDetails({ container, store, toast, ops }) {
     wrap.appendChild(total);
 
     const counts = el('dl', 'rd-counts');
-    for (const [label, value] of [['90° elbows', s.count90], ['45° elbows', s.count45], ['Tees', s.tees], ['Valves', s.valves]]) {
+    for (const [label, value] of [['90° elbows', s.count90], ['45° elbows', s.count45], ['Tees (straight)', s.teesStraight], ['Tees (branch)', s.teesBranch]]) {
       const cell = el('div', 'rd-count');
       cell.append(el('dd', 'rd-count-value', String(value)), el('dt', 'rd-count-label', label));
       counts.appendChild(cell);

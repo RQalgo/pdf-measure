@@ -83,7 +83,7 @@
 .panel-totals[hidden] { display: none; }
 .tt-section + .tt-section { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--border); }
 .tt-line { font-weight: 650; font-variant-numeric: tabular-nums; }
-.tt-counts { display: flex; gap: 12px; margin: 1px 0 0; font-size: 12.5px; color: var(--muted); }
+.tt-counts { display: flex; flex-wrap: wrap; gap: 1px 12px; margin: 1px 0 0; font-size: 12.5px; color: var(--muted); }
 .tt-count { display: flex; gap: 4px; }
 .tt-count dt, .tt-count dd { margin: 0; }
 .tt-count-value { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }

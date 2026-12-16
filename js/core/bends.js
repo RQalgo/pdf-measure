@@ -20,7 +20,7 @@ export const DEFAULT_MERGE_WITHIN_PT = 3;
 
 /**
  * @typedef {'90'|'45'|'none'} BendKind
- * @typedef {{ angle: number, kind: BendKind, auto: boolean, lead: string, group: string[], tee: boolean }} BendInfo
+ * @typedef {{ angle: number, kind: BendKind, shape: BendKind, auto: boolean, lead: string, group: string[], tee: boolean }} BendInfo
  */
 
 /**
@@ -36,8 +36,8 @@ export function classifyTurn(angle) {
 }
 
 /**
- * The ids of the points a tee sits on. A marker at t = 0 sits on the point that starts its segment, one at t = 1 on the
- * point that ends it. Valves are not tees and are ignored.
+ * The ids of the points a hand-placed tee sits on. A marker at t = 0 sits on the point that starts its segment, one at
+ * t = 1 on the point that ends it. Valves are not tees and are ignored.
  * @param {{ points: { id: string }[], markers?: { kind: string, pointId: string, t: number }[] }} route
  * @returns {Set<string>}
  */
@@ -71,22 +71,25 @@ export function teeCorners(route) {
  *    group's lead point is used if it has one, otherwise the first one along the route.
  * 5. A tee on a corner replaces its elbow: where a route turns at a tee, the tee is the fitting. If any point of a
  *    group has a tee on it and no correction decides, the group counts no elbow (`tee` is true on every member).
- *    Valves change nothing. Nothing is stored: removing or moving the tee brings the elbow back.
+ *    Valves change nothing. Nothing is stored: removing or moving the tee brings the elbow back. `teePoints` names
+ *    more points that count as having a tee (the automatic tees of junctions, see junctions.js).
  *
  * `byPoint` has an entry for every point that is not part of an end. For a group of several points all entries share
  * `group` (the point ids, in route order) and `lead`; the elbow is counted once and `kind` is the group's kind only on
  * the lead point (the corner with the largest turn); the other points say 'none'. To draw each counted elbow once, draw
  * the entries where the key equals `lead` and `kind` is not 'none'. `angle` is the group's total turn in degrees (0 to 180)
- * on every member. `auto` is false when a correction decided it.
+ * on every member. `auto` is false when a correction decided it. `shape` is what the corner is by its turn and any
+ * correction alone, ignoring tees: '90' or '45' make it a corner, 'none' a straight joint.
  *
  * @param {{ points: { id: string, x: number, y: number }[], bends?: Record<string, BendKind> }} route
- * @param {{ mergeWithinPt?: number, noisePt?: number }} [options]
+ * @param {{ mergeWithinPt?: number, noisePt?: number, teePoints?: Set<string> }} [options]
  * @returns {{ count90: number, count45: number, byPoint: Map<string, BendInfo> }}
  */
-export function elbows(route, { mergeWithinPt = DEFAULT_MERGE_WITHIN_PT, noisePt = DEFAULT_NOISE_PT } = {}) {
+export function elbows(route, { mergeWithinPt = DEFAULT_MERGE_WITHIN_PT, noisePt = DEFAULT_NOISE_PT, teePoints = null } = {}) {
   const pts = route.points ?? [];
   const bends = route.bends ?? {};
   const tees = teeCorners(route);
+  if (teePoints) for (const id of teePoints) tees.add(id);
   const byPoint = new Map();
   let count90 = 0;
   let count45 = 0;
@@ -131,10 +134,11 @@ export function elbows(route, { mergeWithinPt = DEFAULT_MERGE_WITHIN_PT, noisePt
     const decidedBy = Object.hasOwn(bends, leadId) ? leadId : ids.find((id) => Object.hasOwn(bends, id));
     const auto = decidedBy === undefined;
     const tee = ids.some((id) => tees.has(id));
-    const kind = auto ? (tee ? 'none' : classifyTurn(angle)) : bends[decidedBy];
+    const shape = auto ? classifyTurn(angle) : bends[decidedBy];
+    const kind = auto && tee ? 'none' : shape;
     if (kind === '90') count90 += 1;
     else if (kind === '45') count45 += 1;
-    for (const id of ids) byPoint.set(id, { angle, kind: id === leadId ? kind : 'none', auto, lead: leadId, group: ids, tee });
+    for (const id of ids) byPoint.set(id, { angle, kind: id === leadId ? kind : 'none', shape, auto, lead: leadId, group: ids, tee });
     i = end + 1;
   }
   return { count90, count45, byPoint };

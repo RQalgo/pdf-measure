@@ -3,7 +3,7 @@
 // A selected route shows a handle on every corner and a smaller one in the middle of every segment.
 // Drag a corner to move it, drag a middle handle to add a corner there, Delete or Alt+click removes a corner,
 // Delete on a selected route removes the route, double-click an end to carry on tracing from it.
-// A tee or valve can be selected, dragged along its route and removed with Delete.
+// A tee can be selected, dragged along its route and removed with Delete.
 // A quick measurement is selected by clicking it; drag either end to move it (snapping and Shift work as in trace) and
 // Delete removes it.
 // A drag is previewed live and committed once, as one undo step. Shift locks the angle and snapping works like in trace.
@@ -14,6 +14,9 @@ import { moveMarker, placementAt, removeMarker } from '../core/fittings.js';
 import { createId } from '../core/model.js';
 import { insertPoint, markerPosition, movePoint, removePoint } from '../core/route-edit.js';
 import { fittingsShown } from '../view/fittings-layer.js';
+import { drawJoinHint } from '../view/snap-hint.js';
+import { junctionChange } from '../core/junction-words.js';
+import { activeMarkers, isActiveMarker } from '../core/valves.js';
 import { MEASURE_COLOR } from '../view/measures-layer.js';
 import { svg } from '../view/overlay.js';
 import { drawLabel } from '../view/routes-layer.js';
@@ -85,7 +88,7 @@ export function createSelectTool() {
     let best = null;
     for (const route of page().routes) {
       if (!fittingsShown(route, ctx.viewport)) continue; // hidden fittings take no clicks
-      for (const marker of route.markers) {
+      for (const marker of route.markers.filter(isActiveMarker)) {
         const pos = markerPosition(route, marker);
         const d = pos ? distance(screen, ctx.viewport.toScreen(pos)) : Infinity;
         if (d <= MARKER_HIT_PX && (!best || d < best.d)) best = { d, hit: { kind: 'marker', routeId: route.id, markerId: marker.id } };
@@ -222,9 +225,9 @@ export function createSelectTool() {
       ctx.toast.info('A route needs at least two points. To remove it, select the route and press Delete.');
       return;
     }
-    const before = route.markers.length;
+    const before = activeMarkers(route).length;
     editRoute('Delete corner', routeId, (r) => removePoint(r, pointId));
-    const lost = before - (page().routes.find((r) => r.id === routeId)?.markers.length ?? before);
+    const lost = before - (page().routes.find((r) => r.id === routeId)?.markers.filter(isActiveMarker).length ?? before);
     if (lost > 0) ctx.toast.info(`${lost === 1 ? 'A fitting was' : `${lost} fittings were`} removed with that end of the route.`);
     ctx.store.setSelection({ type: 'route', id: routeId });
   }
@@ -270,8 +273,13 @@ export function createSelectTool() {
     const radiusPt = SNAP_RADIUS_PX / ctx.viewport.scale;
     return constrain({
       from, prev, cursor: ctx.viewport.toPage(e.screen), hit: e.snap, shift: e.shift,
-      query: (pt) => ctx.snap.query(pt, radiusPt, { enabled: true }), radiusPt,
+      query: (pt) => ctx.snap.query(pt, radiusPt, { enabled: true, ...snapOptions() }), radiusPt,
     });
+  }
+
+  /** While a corner is dragged (or a new one pulled out of a + handle) it snaps to the other routes on the page, never to its own. */
+  function snapOptions() {
+    return press && (press.kind === 'corner' || press.kind === 'mid') ? { routes: { ignoreRoute: press.routeId } } : {};
   }
 
   /** Moves the end of a measurement to the pointer. Returns false (and ends the drag) when the measurement has gone. */
@@ -360,7 +368,7 @@ export function createSelectTool() {
     if (hoverSeg && !press) drawSegmentLength(g, route);
     const hovered = (kind, key) => hoverHandle && hoverHandle.kind === kind && (kind === 'corner' ? hoverHandle.pointId === key : hoverHandle.index === key);
     // A fitting in the middle of a segment covers the + handle there and wins the click, so the handle is left out.
-    const spots = (fittingsShown(route, ctx.viewport) ? route.markers : []).map((m) => markerPosition(route, m)).filter(Boolean).map((p) => ctx.viewport.toScreen(p));
+    const spots = (fittingsShown(route, ctx.viewport) ? activeMarkers(route) : []).map((m) => markerPosition(route, m)).filter(Boolean).map((p) => ctx.viewport.toScreen(p));
     for (const m of mids) {
       if (spots.some((s) => distance(s, m.pt) <= MARKER_HIT_PX)) continue;
       const hot = hovered('mid', m.index) || (press?.kind === 'mid' && press.index === m.index);
@@ -385,6 +393,7 @@ export function createSelectTool() {
       const p = ctx.viewport.toScreen(press.target);
       svg('rect', { x: p.x - 8, y: p.y - 8, width: 16, height: 16, fill: 'none', stroke: '#ffffff', 'stroke-width': 4 }, g);
       svg('rect', { x: p.x - 8, y: p.y - 8, width: 16, height: 16, fill: 'none', stroke: '#111827', 'stroke-width': 1.6 }, g);
+      if (!press.target.locked) drawJoinHint(g, p, press.target.snapped, ctx.viewport);
     }
   }
 
@@ -394,6 +403,7 @@ export function createSelectTool() {
     id: 'select',
     cursor: 'default',
     snaps: true,
+    snapOptions,
 
     activate(context) {
       ctx = context;
@@ -516,6 +526,7 @@ export function createSelectTool() {
         return;
       }
       const target = { x: done.target.x, y: done.target.y };
+      const before = page();
       if (done.kind === 'corner') {
         editRoute('Move corner', done.routeId, (r) => movePoint(r, done.pointId, target));
         store.setSelection({ type: 'point', id: done.pointId, routeId: done.routeId });
@@ -523,6 +534,8 @@ export function createSelectTool() {
         editRoute('Insert corner', done.routeId, (r) => insertPoint(r, done.index, target, done.newId));
         store.setSelection({ type: 'point', id: done.newId, routeId: done.routeId });
       }
+      const note = junctionChange(before, page(), done.routeId);
+      if (note) ctx.toast.info(note);
       setHover(hitTest(e.screen));
     },
 
