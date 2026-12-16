@@ -330,3 +330,24 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
 - Opening a batch switches to its first new file only if the user is still on the file and page they were on when it started and no
   route or point picking is in progress. Different files always get different tab labels (`tabLabels`). Alt+Left and Alt+Right are
   cancelled everywhere (browser back), except in text fields on a Mac.
+
+## Added in Task 9
+
+- `tools/measure.js` (`measure`, key M, `snaps: true`): click two points; the second click stores a `Measure` with the page's `activeScaleId`
+  (null shows paper mm), selects it and stays ready. Shift locks the angle. The pointer label shows the length, and the scale when the page has more
+  than one. A double-click is judged by the raw pointer position and time (as in trace), so it never makes a zero-length or a second measure. Esc takes
+  back the first point, then leaves the tool. While a first point is placed the tool owns undo and redo (`ownsHistory`).
+- `core/measure-text.js`: `measureName(page, id)` gives "M1", "M2" from the **position in `page.measures`**, so the names are not stored and deleting
+  one renumbers the later ones; the list and the drawing use the same function. `measureWords(page, measure)` gives the length text and the scale name.
+- `view/measures-layer.js` (`ctx.measuresLayer`: `setHover`, `setPreview`, `setDimmed`): dark slate dimension line with a white edge, a small tick across
+  each end and a label "M1 · 12.34 m". Labels keep clear of route labels and of each other (`placeLabelAlong`, now exported from `routes-layer.js`), are
+  hidden on a measurement under 40 px unless selected or hovered, and fade while a route or measurement is drawn or dragged.
+- Select tool: a measurement is selected by clicking its line (it wins over a route band underneath), either end can be dragged (snap and Shift), Delete removes it.
+  Each is one undo step ("Move measurement end", "Delete measurement").
+- `core/results.js` (pure): `routeResult`, `straightRuns` (stretches between turns of 15 degrees or more; a swept bend counts once; elbow corrections do not
+  change it), `routeCopyText(page, route, { fileName, pageNumber })` (header `Item`, `Value`, `Unit`) and `routesTableText(page)` (route, length m, paper mm, 90, 45,
+  tees, valves, scale). Numbers are plain: point, no thousands separator. A route with no scale is copied as paper mm, labelled, with the metres cell empty in the table.
+- Panel: `index.html` wraps the three sections in `#panel-scroll` and adds `#panel-details`, pinned under it, so the selected route's results are always on screen.
+  `ui/panel-sections.js` makes section headings collapse buttons (headings are sticky); `ui/measures-panel.js` fills `#panel-measurements`; `ui/route-details.js`
+  fills `#panel-details`; `ui/copy.js` copies with `navigator.clipboard` and falls back to a dialog with the text selected when the browser refuses.
+  Styles are in `css/results.css`.

@@ -81,7 +81,7 @@ describe('the shell', () => {
     assert.equal(state.tools.length, 5);
     for (const tool of state.tools) {
       assert.ok(tool.label, `${tool.id} has an accessible name`);
-      const built = ['select', 'trace', 'scale', 'fitting'].includes(tool.id);
+      const built = ['select', 'trace', 'scale', 'measure', 'fitting'].includes(tool.id);
       assert.equal(tool.disabled, !built, tool.id);
       if (!built) assert.match(tool.title, /not available yet/);
     }
@@ -103,26 +103,39 @@ describe('the shell', () => {
   });
 
   test('a tool registered later switches its button on, and the button selects it', async () => {
-    await t.page.evaluate(() => {
-      window.__calls = [];
-      window.__app.tools.register({ id: 'measure', activate: () => window.__calls.push('on'), deactivate: () => window.__calls.push('off'), key: (e) => (window.__calls.push(`key:${e.key}`), e.key === 'q') });
-    });
-    const button = t.page.locator('[data-tool="measure"]');
-    assert.equal(await button.isDisabled(), false);
-    await button.click();
-    assert.equal(await button.getAttribute('aria-pressed'), 'true');
-    assert.equal((await appState(t)).tool, 'measure');
-    // keys go to the tool; typing in a field does not
-    await t.page.keyboard.press('q');
-    await t.page.evaluate(() => {
+    // A separate tool column and manager, so the app's own tools are untouched: every real tool is registered by now.
+    const result = await t.page.evaluate(async () => {
+      const { createToolManager } = await import('./js/tools/manager.js');
+      const { createToolbar } = await import('./js/ui/toolbar.js');
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const tools = createToolManager({ viewport: window.__app.viewport, snap: window.__app.snap });
+      createToolbar({ container, tools });
+      const button = container.querySelector('[data-tool="measure"]');
+      const before = { disabled: button.disabled, title: button.title, others: [...container.querySelectorAll('button')].every((b) => b.disabled) };
+      const calls = [];
+      tools.register({ id: 'measure', activate: () => calls.push('on'), deactivate: () => calls.push('off'), key: (e) => (calls.push(`key:${e.key}`), e.key === 'q') });
+      const after = { disabled: button.disabled, title: button.title, otherStillOff: container.querySelector('[data-tool="trace"]').disabled };
+      button.click();
+      const pressed = button.getAttribute('aria-pressed');
+      const active = tools.active?.id;
+      // keys go to the tool; typing in a field does not
       const input = document.createElement('input');
-      input.id = 'scratch';
-      document.body.appendChild(input);
-      input.focus();
+      container.appendChild(input);
+      const keys = { pressed: tools.keyDown({ key: 'q', target: document.body, preventDefault() {} }), typed: tools.keyDown({ key: 'q', target: input, preventDefault() {} }) };
+      container.remove();
+      return { before, after, pressed, active, keys, calls };
     });
-    await t.page.keyboard.type('qz');
-    assert.deepEqual(await t.page.evaluate(() => window.__calls), ['on', 'key:q']);
-    await t.page.evaluate(() => document.getElementById('scratch').remove());
+    assert.equal(result.before.disabled, true);
+    assert.match(result.before.title, /not available yet/);
+    assert.equal(result.before.others, true);
+    assert.equal(result.after.disabled, false);
+    assert.doesNotMatch(result.after.title, /not available yet/);
+    assert.equal(result.after.otherStillOff, true);
+    assert.equal(result.pressed, 'true');
+    assert.equal(result.active, 'measure');
+    assert.deepEqual(result.keys, { pressed: true, typed: false });
+    assert.deepEqual(result.calls, ['on', 'key:q']);
   });
 });
 

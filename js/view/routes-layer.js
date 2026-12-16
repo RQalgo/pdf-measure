@@ -103,6 +103,46 @@ const shortName = (name) => (name.length > MAX_NAME_CHARS ? `${name.slice(0, MAX
 const overlaps = (a, b) => a.x < b.x + b.w + LABEL_GAP_PX && b.x < a.x + a.w + LABEL_GAP_PX && a.y < b.y + b.h + LABEL_GAP_PX && b.y < a.y + a.h + LABEL_GAP_PX;
 
 /**
+ * Puts a label beside a screen polyline where it overlaps nothing in `placed` and stays inside the stage, trying spots
+ * along the line and both sides of it. The chosen box is added to `placed`. Returns false when there is no free spot and
+ * `force` is not set; with `force` it takes the first spot anyway.
+ * @param {{ width: number, height: number, moveTo: Function }} label from `drawLabel`
+ * @param {{ x: number, y: number }[]} pts @param {{ x: number, y: number, w: number, h: number }[]} placed
+ * @param {{ width: number, height: number }} stage @param {{ force?: boolean }} [opts]
+ */
+export function placeLabelAlong(label, pts, placed, stage, { force = false } = {}) {
+  const box = (cx, cy) => ({ x: cx - label.width / 2, y: cy - label.height / 2, w: label.width, h: label.height });
+  let first = null;
+  for (const fraction of LABEL_SPOTS) {
+    const at = pointAlong(pts, fraction);
+    for (const side of [1, -1]) {
+      // Beside the pipe rather than on it: along the normal (upwards, or to the right for a vertical run).
+      let nx = -at.dy;
+      let ny = at.dx;
+      if (ny > 1e-6 || (Math.abs(ny) <= 1e-6 && nx < 0)) {
+        nx = -nx;
+        ny = -ny;
+      }
+      const reach = Math.abs(nx) * (label.width / 2) + Math.abs(ny) * (label.height / 2) + 9;
+      const cx = at.x + side * nx * reach;
+      const cy = at.y + side * ny * reach;
+      const b = box(cx, cy);
+      const inside = b.x >= 0 && b.y >= 0 && b.x + b.w <= stage.width && b.y + b.h <= stage.height;
+      if (!first) first = { cx, cy, b };
+      if (inside && !placed.some((p) => overlaps(b, p))) {
+        label.moveTo(cx, cy);
+        placed.push(b);
+        return true;
+      }
+    }
+  }
+  if (!force) return false;
+  label.moveTo(first.cx, first.cy);
+  placed.push(first.b);
+  return true;
+}
+
+/**
  * @param {{ store: ReturnType<typeof import('../core/store.js').createStore>,
  *           viewport: ReturnType<typeof import('./viewport.js').createViewport>,
  *           overlay: ReturnType<typeof import('./overlay.js').createOverlay> }} deps
@@ -112,38 +152,8 @@ export function createRoutesLayer({ store, viewport, overlay }) {
   let preview = null;
   let dimmed = false;
 
-  /** Puts one label beside the route where it overlaps nothing already placed. Returns false when there is no free spot. */
   function placeLabel(label, pts, placed, { force }) {
-    const box = (cx, cy) => ({ x: cx - label.width / 2, y: cy - label.height / 2, w: label.width, h: label.height });
-    const stage = { x: 0, y: 0, w: viewport.stageWidth, h: viewport.stageHeight };
-    let first = null;
-    for (const fraction of LABEL_SPOTS) {
-      const at = pointAlong(pts, fraction);
-      for (const side of [1, -1]) {
-        // Beside the pipe rather than on it: along the normal (upwards, or to the right for a vertical run).
-        let nx = -at.dy;
-        let ny = at.dx;
-        if (ny > 1e-6 || (Math.abs(ny) <= 1e-6 && nx < 0)) {
-          nx = -nx;
-          ny = -ny;
-        }
-        const reach = Math.abs(nx) * (label.width / 2) + Math.abs(ny) * (label.height / 2) + 9;
-        const cx = at.x + side * nx * reach;
-        const cy = at.y + side * ny * reach;
-        const b = box(cx, cy);
-        const inside = b.x >= 0 && b.y >= 0 && b.x + b.w <= stage.w && b.y + b.h <= stage.h;
-        if (!first) first = { cx, cy, b };
-        if (inside && !placed.some((p) => overlaps(b, p))) {
-          label.moveTo(cx, cy);
-          placed.push(b);
-          return true;
-        }
-      }
-    }
-    if (!force) return false;
-    label.moveTo(first.cx, first.cy);
-    placed.push(first.b);
-    return true;
+    return placeLabelAlong(label, pts, placed, { width: viewport.stageWidth, height: viewport.stageHeight }, { force });
   }
 
   function draw(g) {
@@ -184,23 +194,27 @@ export function createRoutesLayer({ store, viewport, overlay }) {
 
   return {
     get hoverId() { return hoverId; },
+    get dimmed() { return dimmed; },
     /** Highlights a route as the pointer moves over it. */
     setHover(id) {
       if (id === hoverId) return;
       hoverId = id;
       overlay.invalidate('routes');
       overlay.invalidate('fittings'); // elbow tags follow the hovered route
+      overlay.invalidate('measures'); // measurement labels keep clear of route labels
     },
     /** Draws `route` in place of the stored route with the same id, for a drag that is not committed yet. Null ends it. */
     setPreview(route) {
       preview = route;
       overlay.invalidate('routes');
+      overlay.invalidate('measures');
     },
     /** Fades every label except the one on the previewed route, while a route is being traced or a corner dragged. */
     setDimmed(on) {
       if (on === dimmed) return;
       dimmed = on;
       overlay.invalidate('routes');
+      overlay.invalidate('measures');
     },
   };
 }

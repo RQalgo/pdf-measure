@@ -4,6 +4,8 @@
 // Drag a corner to move it, drag a middle handle to add a corner there, Delete or Alt+click removes a corner,
 // Delete on a selected route removes the route, double-click an end to carry on tracing from it.
 // A tee or valve can be selected, dragged along its route and removed with Delete.
+// A quick measurement is selected by clicking it; drag either end to move it (snapping and Shift work as in trace) and
+// Delete removes it.
 // A drag is previewed live and committed once, as one undo step. Shift locks the angle and snapping works like in trace.
 
 import { constrain } from '../core/constrain.js';
@@ -12,12 +14,14 @@ import { moveMarker, placementAt, removeMarker } from '../core/fittings.js';
 import { createId } from '../core/model.js';
 import { insertPoint, markerPosition, movePoint, removePoint } from '../core/route-edit.js';
 import { fittingsShown } from '../view/fittings-layer.js';
+import { MEASURE_COLOR } from '../view/measures-layer.js';
 import { svg } from '../view/overlay.js';
 
 const SNAP_RADIUS_PX = 10; // the same radius the tool manager uses for `e.snap`
 const CORNER_HIT_PX = 10;
 const MID_HIT_PX = 9;
 const ROUTE_HIT_PX = 8;
+const MEASURE_HIT_PX = 7;
 const MARKER_HIT_PX = 10;
 const CENTRE_FIRST_PX = 6; // inside this, a corner handle wins over a fitting on the same corner
 const CORNER_SNAP_PX = 8; // while dragging a fitting, a corner this close takes it
@@ -29,6 +33,7 @@ const HINTS = {
   route: 'Drag a corner to move it, or drag a + to add one. Delete removes the route. Double-click an end to carry on tracing.',
   point: 'Drag to move the corner. Delete removes it. Alt+click on any corner removes it. Double-click an end to carry on tracing.',
   marker: 'Drag to slide it along the route. Delete removes it.',
+  measure: 'Drag an end to move it. Delete removes the measurement.',
   drag: 'Release to place it. Hold Shift to lock the angle. Esc cancels.',
 };
 
@@ -42,6 +47,12 @@ export function createSelectTool() {
   let cleanups = [];
 
   const page = () => ctx.store.activePage();
+  const selectedMeasure = () => {
+    const sel = ctx.store.selection;
+    return sel?.type === 'measure' ? page()?.measures.find((m) => m.id === sel.id) ?? null : null;
+  };
+  /** The measurement as it should look right now: the drag preview when there is one. */
+  const shownMeasure = (m) => (press?.measure && press.measure.id === m.id ? press.measure : m);
   const selectedRoute = () => {
     const sel = ctx.store.selection;
     if (!sel || sel.type === 'measure') return null;
@@ -103,6 +114,13 @@ export function createSelectTool() {
     }
     const marker = markerAt(screen);
     if (marker) return marker;
+    const chosen = selectedMeasure();
+    if (chosen) {
+      const m = shownMeasure(chosen);
+      for (const end of ['a', 'b']) {
+        if (distance(screen, ctx.viewport.toScreen(m[end])) <= CORNER_HIT_PX) return { kind: 'measure-end', measureId: m.id, end };
+      }
+    }
     // The nearest route line wins; the selected route gets a small edge, and so do routes drawn later (on top).
     let nearest = null;
     current.routes.forEach((route, order) => {
@@ -111,26 +129,34 @@ export function createSelectTool() {
       for (let i = 0; i < pts.length - 1; i++) d = Math.min(d, distanceToSegment(screen, pts[i], pts[i + 1]));
       if (d > ROUTE_HIT_PX) return;
       const score = d - (route.id === selected?.id ? 1.5 : 0) - order * 0.001;
-      if (!nearest || score < nearest.score) nearest = { score, routeId: route.id };
+      if (!nearest || score < nearest.score) nearest = { score, distance: d, routeId: route.id };
     });
+    // A measurement is a thin line the user aimed at on purpose, so on a tie it wins over a route band.
+    let line = null;
+    for (const m of current.measures) {
+      const d = distanceToSegment(screen, ctx.viewport.toScreen(m.a), ctx.viewport.toScreen(m.b));
+      if (d <= MEASURE_HIT_PX && (!line || d < line.d)) line = { d, measureId: m.id };
+    }
+    if (line && (!nearest || line.d <= nearest.distance)) return { kind: 'measure', measureId: line.measureId };
     return nearest ? { kind: 'route', routeId: nearest.routeId } : null;
   }
 
   function setHover(hit) {
-    ctx.routesLayer.setHover(hit ? hit.routeId : null);
-    const handle = hit && hit.kind !== 'route' ? hit : null;
-    const same = (a, b) => (!a && !b) || (a && b && a.kind === b.kind && a.pointId === b.pointId && a.index === b.index && a.markerId === b.markerId);
+    ctx.routesLayer.setHover(hit?.routeId ?? null);
+    ctx.measuresLayer.setHover(hit?.measureId ?? null);
+    const handle = hit && hit.kind !== 'route' && hit.kind !== 'measure' ? hit : null;
+    const same = (a, b) => (!a && !b) || (a && b && a.kind === b.kind && a.pointId === b.pointId && a.index === b.index && a.markerId === b.markerId && a.end === b.end);
     if (!same(handle, hoverHandle)) {
       hoverHandle = handle;
       ctx.fittingsLayer.setHoverMarker(handle?.kind === 'marker' ? handle.markerId : null);
       ctx.overlay.invalidate('handles');
     }
-    stageEl.style.cursor = !hit ? 'default' : hit.kind === 'route' ? 'pointer' : 'move';
+    stageEl.style.cursor = !hit ? 'default' : hit.kind === 'route' || hit.kind === 'measure' ? 'pointer' : 'move';
   }
 
   function hint() {
     const sel = ctx.store.selection;
-    ctx.status.hint(press?.dragging ? HINTS.drag : sel?.type === 'point' ? HINTS.point : sel?.type === 'marker' ? HINTS.marker : sel?.type === 'route' ? HINTS.route : HINTS.none);
+    ctx.status.hint(press?.dragging ? HINTS.drag : sel?.type === 'measure' ? HINTS.measure : sel?.type === 'point' ? HINTS.point : sel?.type === 'marker' ? HINTS.marker : sel?.type === 'route' ? HINTS.route : HINTS.none);
   }
 
   /** Changes one route of the active page as a single undo step. */
@@ -165,6 +191,14 @@ export function createSelectTool() {
     });
   }
 
+  function deleteMeasure(measureId) {
+    const { store } = ctx;
+    store.commit(store.activeDocId, 'Delete measurement', (doc) => {
+      const p = doc.pages[store.activePageIndex];
+      p.measures = p.measures.filter((m) => m.id !== measureId);
+    });
+  }
+
   function endOf(route, pointId) {
     if (route.points[0].id === pointId) return 'start';
     if (route.points.at(-1).id === pointId) return 'end';
@@ -194,8 +228,28 @@ export function createSelectTool() {
     });
   }
 
+  /** Moves the end of a measurement to the pointer. Returns false (and ends the drag) when the measurement has gone. */
+  function updateMeasureDrag(e) {
+    const measure = page()?.measures.find((m) => m.id === press.measureId);
+    if (!measure) {
+      endPress();
+      return false;
+    }
+    const radiusPt = SNAP_RADIUS_PX / ctx.viewport.scale;
+    const target = constrain({
+      from: measure[press.end === 'a' ? 'b' : 'a'], prev: null, cursor: ctx.viewport.toPage(e.screen), hit: e.snap, shift: e.shift,
+      query: (pt) => ctx.snap.query(pt, radiusPt, { enabled: true }), radiusPt,
+    });
+    press.target = target;
+    press.measure = { ...measure, [press.end]: { x: target.x, y: target.y } };
+    ctx.measuresLayer.setPreview(press.measure);
+    ctx.overlay.invalidate('handles');
+    return true;
+  }
+
   /** Moves the preview to the pointer. Returns false (and ends the drag) when the route has gone. */
   function updateDrag(e) {
+    if (press.kind === 'measure-end') return updateMeasureDrag(e);
     const route = page()?.routes.find((r) => r.id === press.routeId);
     if (!route || (press.kind === 'corner' && !route.points.some((p) => p.id === press.pointId))
       || (press.kind === 'marker' && !route.markers.some((m) => m.id === press.markerId))) {
@@ -221,6 +275,8 @@ export function createSelectTool() {
     press = null;
     ctx.routesLayer.setPreview(null);
     ctx.routesLayer.setDimmed(false);
+    ctx.measuresLayer.setPreview(null);
+    ctx.measuresLayer.setDimmed(false);
     ctx.fittingsLayer.setMarkerPreview(null);
     ctx.overlay.invalidate('handles');
     ctx.tools.notifyHistory();
@@ -229,7 +285,27 @@ export function createSelectTool() {
 
   // ---------------------------------------------------------------- drawing the handles
 
+  function drawMeasureHandles(g, measure) {
+    const m = shownMeasure(measure);
+    for (const end of ['a', 'b']) {
+      const p = ctx.viewport.toScreen(m[end]);
+      const hot = (hoverHandle?.kind === 'measure-end' && hoverHandle.end === end) || (press?.kind === 'measure-end' && press.end === end);
+      const r = hot ? 7 : 6;
+      svg('rect', { x: p.x - r, y: p.y - r, width: r * 2, height: r * 2, rx: 2, fill: hot ? MEASURE_COLOR : '#ffffff', stroke: MEASURE_COLOR, 'stroke-width': 1.8 }, g);
+    }
+    if (press?.dragging && press.target?.snapped) {
+      const p = ctx.viewport.toScreen(press.target);
+      svg('rect', { x: p.x - 8, y: p.y - 8, width: 16, height: 16, fill: 'none', stroke: '#ffffff', 'stroke-width': 4 }, g);
+      svg('rect', { x: p.x - 8, y: p.y - 8, width: 16, height: 16, fill: 'none', stroke: '#111827', 'stroke-width': 1.6 }, g);
+    }
+  }
+
   function draw(g) {
+    const measure = selectedMeasure();
+    if (measure) {
+      drawMeasureHandles(g, measure);
+      return;
+    }
     const route = selectedRoute();
     if (!route) return;
     const sel = ctx.store.selection;
@@ -287,6 +363,8 @@ export function createSelectTool() {
         press = null;
         ctx.routesLayer.setPreview(null);
         ctx.routesLayer.setDimmed(false);
+        ctx.measuresLayer.setPreview(null);
+        ctx.measuresLayer.setDimmed(false);
         ctx.fittingsLayer.setMarkerPreview(null);
         setHover(null);
       }));
@@ -299,6 +377,9 @@ export function createSelectTool() {
       ctx.routesLayer.setPreview(null);
       ctx.routesLayer.setHover(null);
       ctx.routesLayer.setDimmed(false);
+      ctx.measuresLayer.setHover(null);
+      ctx.measuresLayer.setPreview(null);
+      ctx.measuresLayer.setDimmed(false);
       ctx.fittingsLayer.setHoverMarker(null);
       ctx.fittingsLayer.setMarkerPreview(null);
       for (const fn of cleanups) fn();
@@ -321,6 +402,11 @@ export function createSelectTool() {
         setHover(hit);
         return;
       }
+      if (hit.kind === 'measure') {
+        store.setSelection({ type: 'measure', id: hit.measureId });
+        setHover(hit);
+        return;
+      }
       if (hit.kind === 'corner' && e.alt) {
         deleteCorner(hit.routeId, hit.pointId);
         return;
@@ -337,7 +423,8 @@ export function createSelectTool() {
       if (!press.dragging && distance(press.start, e.screen) < DRAG_START_PX) return;
       if (!press.dragging) {
         press.dragging = true;
-        if (press.kind !== 'marker') ctx.routesLayer.setDimmed(true);
+        if (press.kind === 'measure-end') ctx.measuresLayer.setDimmed(true);
+        else if (press.kind !== 'marker') ctx.routesLayer.setDimmed(true);
         hint();
       }
       updateDrag(e);
@@ -350,8 +437,25 @@ export function createSelectTool() {
       if (done.dragging && !updateDrag(e)) return;
       endPress();
       if (!done.dragging) {
-        if (done.kind === 'corner') store.setSelection({ type: 'point', id: done.pointId, routeId: done.routeId });
+        if (done.kind === 'measure-end') store.setSelection({ type: 'measure', id: done.measureId });
+        else if (done.kind === 'corner') store.setSelection({ type: 'point', id: done.pointId, routeId: done.routeId });
         else if (done.kind === 'marker') store.setSelection({ type: 'marker', id: done.markerId, routeId: done.routeId });
+        return;
+      }
+      if (done.kind === 'measure-end') {
+        const end = done.end;
+        const target = { x: done.target.x, y: done.target.y };
+        const other = page().measures.find((x) => x.id === done.measureId)[end === 'a' ? 'b' : 'a'];
+        if (distance(target, other) * ctx.viewport.scale < 1) {
+          ctx.toast.info('A measurement needs two different points.');
+          return;
+        }
+        store.commit(store.activeDocId, 'Move measurement end', (doc) => {
+          const m = doc.pages[store.activePageIndex].measures.find((x) => x.id === done.measureId);
+          if (m) m[end] = target;
+        });
+        store.setSelection({ type: 'measure', id: done.measureId });
+        setHover(hitTest(e.screen));
         return;
       }
       if (done.kind === 'marker') {
@@ -404,7 +508,8 @@ export function createSelectTool() {
       }
       if (e.key !== 'Delete' && e.key !== 'Backspace') return false;
       if (press || !sel) return false;
-      if (sel.type === 'point') deleteCorner(sel.routeId, sel.id);
+      if (sel.type === 'measure') deleteMeasure(sel.id);
+      else if (sel.type === 'point') deleteCorner(sel.routeId, sel.id);
       else if (sel.type === 'marker') {
         const kind = page().routes.find((r) => r.id === sel.routeId)?.markers.find((m) => m.id === sel.id)?.kind ?? 'fitting';
         editRoute(`Remove ${kind}`, sel.routeId, (r) => removeMarker(r, sel.id));

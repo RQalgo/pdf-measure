@@ -1,0 +1,90 @@
+/* Side panel layout, collapsible sections, the measurements list, the pinned route results and the copy dialog.
+   Uses the variables from app.css. */
+
+/* ---------------------------------------------------------------- panel layout */
+.panel-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding: 34px 0 4px; } /* rows scrolled into view clear the sticky headings */
+.panel-section.collapsed .panel-body { display: none; }
+.panel-section h2 { position: sticky; top: 0; z-index: 2; padding: 0; background: var(--panel); }
+.section-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 9px 12px 6px;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.section-toggle::after { content: "\25BE"; content: "\25BE" / ""; font-size: 11px; }
+.panel-section.collapsed .section-toggle::after { content: "\25B8"; content: "\25B8" / ""; }
+.section-toggle:hover { color: var(--text); }
+
+/* ---------------------------------------------------------------- measurements list */
+.measure-list { margin: 0; padding: 0; list-style: none; }
+.measure-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  margin: 0 -6px;
+  padding: 1px 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  cursor: default;
+}
+.measure-row:hover { background: var(--bg); }
+.measure-row.selected { background: var(--accent-tint); border-color: var(--accent); }
+.measure-name { flex: none; min-width: 30px; font-weight: 650; }
+.measure-length { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+.measure-scale { flex: none; font-size: 12px; color: var(--muted); }
+.measure-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.measure-note { font-size: 12px; color: var(--muted); }
+.btn-small { height: 26px; padding: 0 10px; font-size: 12.5px; }
+
+/* ---------------------------------------------------------------- pinned route results */
+.panel-details {
+  flex: none;
+  padding: 8px 12px 10px;
+  background: var(--surface);
+  border-top: 1px solid var(--border-strong);
+  box-shadow: 0 -3px 8px rgba(0, 0, 0, 0.06);
+}
+.rd-hint { margin: 0 0 8px; color: var(--muted); }
+.rd-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.rd-swatch { flex: none; width: 12px; height: 12px; border-radius: 3px; box-shadow: 0 0 0 1px var(--border-strong); }
+.rd-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.rd-last { margin-left: auto; font-size: 12px; color: var(--muted); }
+.rd-content:empty { display: none; }
+.rd-total { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 6px; }
+.rd-big { font-size: 28px; line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.rd-sub { color: var(--muted); }
+.rd-warn { color: var(--danger); font-weight: 600; }
+.rd-counts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 0 0 6px; }
+.rd-count { display: flex; flex-direction: column; align-items: center; padding: 3px 2px; background: var(--panel); border: 1px solid var(--border); border-radius: 5px; }
+.rd-count dd, .rd-count dt { margin: 0; }
+.rd-count-value { font-size: 17px; font-weight: 650; line-height: 1.2; }
+.rd-count-label { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.rd-meta { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
+.rd-actions { display: flex; gap: 6px; }
+.rd-copy { flex: none; }
+.rd-copy-all { flex: 1; min-width: 0; }
+
+/* ---------------------------------------------------------------- copy dialog */
+.copy-dialog { width: min(640px, 92vw); }
+.copy-text {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  font: 12.5px/1.4 ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  resize: vertical;
+  tab-size: 14;
+}

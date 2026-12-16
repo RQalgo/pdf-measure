@@ -206,7 +206,11 @@ export function createRoutesPanel({ container, store, viewport }) {
       const on = li.dataset.routeId === id;
       li.classList.toggle('selected', on);
       li.setAttribute('aria-current', String(on));
-      if (on && !editing) li.scrollIntoView({ block: 'nearest' });
+      if (on && !editing) {
+        li.scrollIntoView({ block: 'nearest' });
+        // The results block under the panel changes height when a route is selected, which moves the edge of the list.
+        requestAnimationFrame(() => li.isConnected && li.scrollIntoView({ block: 'nearest' }));
+      }
     }
   }
 
