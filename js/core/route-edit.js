@@ -10,6 +10,7 @@ import { elbows } from './bends.js';
 import { EPS, distance, pointAt, polylineLength, projectOnPolyline, projectOnSegment } from './geometry.js';
 import { createId, createRoute, createRoutePt } from './model.js';
 import { nextColor, nextName } from './palette.js';
+import { scaleText } from './scale-ops.js';
 
 /** @typedef {import('./model.js').Route} Route */
 /** @typedef {{ x: number, y: number }} Pt */
@@ -276,17 +277,18 @@ export function mergeRoutes(a, b, { aEnd = 'end', bEnd = 'start', join = 'touch'
 /**
  * Whether `b` can be joined to `a`, and at which ends, for the merge preview and click. Never guesses: a refusal has a plain
  * reason. `pointer` (page point) chooses the ends as in `chooseEnds`; `tolPt` is how close an end counts as touching a route.
- * @param {{ scales: { id: string, name: string }[] }} page @param {Route} a @param {Route} b
+ * @param {{ scales: { id: string, n: number }[], activeScaleId?: string|null }} page @param {Route} a @param {Route} b
  * @param {{ pointer?: Pt|null, radiusPt: number, tolPt: number }} options
  * @returns {{ ok: true, aEnd: 'start'|'end', bEnd: 'start'|'end', gap: number, touching: boolean } | { ok: false, reason: string, short: string }}
  */
 export function planMerge(page, a, b, { pointer = null, radiusPt, tolPt }) {
   if (a.scaleId !== b.scaleId) {
-    const nameOf = (r) => page.scales.find((s) => s.id === r.scaleId)?.name ?? null;
-    const [na, nb] = [nameOf(a), nameOf(b)];
-    const reason = na && nb
-      ? `${a.name} uses ${na} and ${b.name} uses ${nb}, so they can\u2019t be joined into one length. Give both the same scale first.`
-      : `${na ? b.name : a.name} has no scale and ${na ? a.name : b.name} does, so they can\u2019t be joined into one length. Give both the same scale first.`;
+    const words = (r) => {
+      const scale = page.scales.find((x) => x.id === r.scaleId);
+      if (!scale) return 'has no scale';
+      return r.scaleId === page.activeScaleId ? `uses the page scale (${scaleText(scale.n)})` : `has its own scale (${scaleText(scale.n)})`;
+    };
+    const reason = `${a.name} ${words(a)} and ${b.name} ${words(b)}, so they can\u2019t be joined into one length. Give both the same scale first, with the scale button in the route list.`;
     return { ok: false, reason, short: 'Different scales: can’t join' };
   }
   const { aEnd, bEnd, gap } = chooseEnds(a, b, pointer, radiusPt);

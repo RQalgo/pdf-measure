@@ -1,11 +1,15 @@
-// Pure scale operations for the scale panel and tool: changing a page's scales, counting what uses them, wording the
-// results in plain English, and deciding what may be carried over from another page. No DOM and no store.
+// Pure scale operations for the scale panel and tool: the page scale and the own scale of a route, counting what uses
+// them, wording results in plain English, and grouping the scales other pages could lend. No DOM and no store.
 // The maths itself (N from a reference, checks, parsing) stays in scale.js.
+//
+// A page has one scale, the entry of `page.scales` that `activeScaleId` names. A route uses it when its `scaleId` is that
+// id. A route whose `scaleId` is another entry has its own scale. Every own scale is an entry of its own, so changing one
+// never changes another route.
 
 import { formatCount, formatMm, formatPercent } from './format.js';
-import { createScale, applyFirstScale } from './model.js';
+import { applyFirstScale, createScale } from './model.js';
 import {
-  MAX_N, MIN_N, ScaleError, checkScale, comparePageSize, describeScale, formatSizeMm, isoName, nFromFactor, nFromReference, parseLength, ptToMm,
+  MAX_N, MIN_N, ScaleError, checkScale, comparePageSize, describeScale, formatSizeMm, isoName, nFromReference, parseLength, ptToMm,
 } from './scale.js';
 
 /** @typedef {import('./model.js').PageData} PageData */
@@ -47,111 +51,98 @@ export function usageText({ routes, measures }) {
   return parts.length ? parts.join(' and ') : 'nothing';
 }
 
-/** "Scale 1", "Scale 2" ...: one more than the highest number in use. */
-export function nextScaleName(page) {
-  let highest = 0;
-  for (const s of page.scales) {
-    const m = /^Scale (\d+)/.exec(s.name);
-    if (m) highest = Math.max(highest, Number(m[1]));
-  }
-  return `Scale ${highest + 1}`;
+// ------------------------------------------------------------------ the page scale and own scales
+
+/** The page's scale, or null. */
+export const pageScaleOf = (page) => page.scales.find((s) => s.id === page.activeScaleId) ?? null;
+
+/** True when the route has a scale of its own: an entry other than the page scale. */
+export const hasOwnScale = (page, route) => route.scaleId != null && route.scaleId !== page.activeScaleId && page.scales.some((s) => s.id === route.scaleId);
+
+/** The route's own scale, or null when it uses the page scale or has none. */
+export const ownScaleOf = (page, route) => (hasOwnScale(page, route) ? page.scales.find((s) => s.id === route.scaleId) : null);
+
+const EMPTY_USE = { routes: 0, measures: 0, total: 0 };
+
+/** Removes entries that nothing uses and that are not the page scale. @returns {number} how many went */
+export function pruneScales(page) {
+  const used = new Set([page.activeScaleId, ...page.routes.map((r) => r.scaleId), ...page.measures.map((m) => m.scaleId)]);
+  const before = page.scales.length;
+  page.scales = page.scales.filter((s) => used.has(s.id));
+  return before - page.scales.length;
 }
 
-export const METHOD_TEXT = { reference: 'from a dimension', ratio: 'ratio', factor: 'factor' };
-
-// ------------------------------------------------------------------ changing a page (call on a commit draft)
-
-/**
- * Adds a scale to a page draft and makes it the active one. The first scale on a page also goes to every route and
- * measurement drawn before it (`applyFirstScale`).
- * @param {PageData} page
- * @param {{ n: number, method: 'reference'|'ratio'|'factor', ref?: any, name?: string, id?: string }} init
- * @returns {{ scale: import('./model.js').Scale, first: boolean, applied: { routes: number, measures: number } }}
- */
-export function addScale(page, { n, method, ref = null, name, id }) {
+const checkRange = (n) => {
   if (!(n >= MIN_N && n <= MAX_N)) throw new ScaleError('ratio-invalid', 'That scale is out of range.');
-  const scale = createScale({ id, name: name ?? nextScaleName(page), n, method, ref });
-  const waiting = {
-    routes: page.routes.filter((r) => r.scaleId === null).length,
-    measures: page.measures.filter((m) => m.scaleId === null).length,
-  };
+};
+
+/**
+ * Sets the page scale on a page draft. With none yet, a new entry becomes the page scale and goes to every route and
+ * measurement that has no scale (routes with an own scale keep it). With one, its value is replaced in place, so everything that
+ * uses it follows; a typed value drops a measured reference.
+ * @param {PageData} page
+ * @param {{ n: number, method: 'reference'|'ratio', ref?: any, id?: string }} init
+ * @returns {{ first: boolean, changed: boolean, before: number|null, affected: { routes: number, measures: number, total: number }, scale: import('./model.js').Scale }}
+ */
+export function setPageScale(page, { n, method, ref = null, id }) {
+  checkRange(n);
+  const current = pageScaleOf(page);
+  if (current) {
+    const before = current.n;
+    const changed = !sameN(n, current.n) || current.method !== method || JSON.stringify(current.ref) !== JSON.stringify(ref);
+    current.n = n;
+    current.method = method;
+    current.ref = ref;
+    return { first: false, changed, before, affected: usage(page, current.id), scale: current };
+  }
+  const scale = createScale({ id, name: 'Page scale', n, method, ref });
+  const affected = { routes: page.routes.filter((r) => r.scaleId === null).length, measures: page.measures.filter((m) => m.scaleId === null).length };
   page.scales.push(scale);
-  const first = page.scales.length === 1;
-  if (first) applyFirstScale(page, scale.id);
-  else page.activeScaleId = scale.id;
-  return { scale, first, applied: first ? waiting : { routes: 0, measures: 0 } };
-}
-
-/** Makes a scale the one new routes use. @returns {boolean} whether it changed */
-export function useScale(page, scaleId) {
-  if (!page.scales.some((s) => s.id === scaleId) || page.activeScaleId === scaleId) return false;
-  page.activeScaleId = scaleId;
-  return true;
+  applyFirstScale(page, scale.id);
+  pruneScales(page);
+  return { first: true, changed: true, before: null, affected: { ...affected, total: affected.routes + affected.measures }, scale };
 }
 
 /**
- * Renames a scale and/or changes N. Lengths are always computed from N, so changing it updates everything that uses
- * it. A new N replaces the method (it is now a typed ratio) and drops the measured reference, which would no longer
- * match. @returns {{ affected: { routes: number, measures: number, total: number }, changed: boolean }}
+ * Gives a route a scale of its own. A route that already has one that nothing else uses is changed in place; otherwise
+ * (no own scale yet, or one shared after a split) the route gets a new entry, so no other route changes.
+ * @returns {{ changed: boolean, scale: import('./model.js').Scale|null }}
  */
-export function changeScale(page, scaleId, { name, n }) {
-  const scale = page.scales.find((s) => s.id === scaleId);
-  if (!scale) return { affected: { routes: 0, measures: 0, total: 0 }, changed: false };
-  let changed = false;
-  if (typeof name === 'string' && name.trim() && name.trim() !== scale.name) {
-    scale.name = name.trim();
-    changed = true;
-  }
-  let affected = { routes: 0, measures: 0, total: 0 };
-  if (typeof n === 'number' && !sameN(n, scale.n)) {
-    scale.n = n;
-    scale.method = 'ratio';
-    scale.ref = null;
-    affected = usage(page, scaleId);
-    changed = true;
-  }
-  return { affected, changed };
-}
-
-/**
- * Replaces a scale's value with one measured from a known dimension, for example after a check showed the old one was
- * wrong. Everything that uses the scale follows. @returns {{ affected: { routes: number, measures: number, total: number }, before: number }|null}
- */
-export function replaceScaleFromReference(page, scaleId, { n, ref }) {
-  const scale = page.scales.find((s) => s.id === scaleId);
-  if (!scale || !(n >= MIN_N && n <= MAX_N)) return null;
-  const before = scale.n;
-  scale.n = n;
-  scale.method = 'reference';
-  scale.ref = ref;
-  return { affected: usage(page, scaleId), before };
-}
-
-/**
- * Deletes an unused scale. A scale that routes or measurements use is refused, with the reason to show.
- * @returns {{ ok: true } | { ok: false, reason: string }}
- */
-export function removeScale(page, scaleId) {
-  const scale = page.scales.find((s) => s.id === scaleId);
-  if (!scale) return { ok: false, reason: 'That scale is not on this page.' };
-  const used = usage(page, scaleId);
-  if (used.total > 0) {
-    return {
-      ok: false,
-      reason: `“${scale.name}” is used by ${usageText(used)}, so it cannot be deleted. Give ${used.total === 1 ? 'it' : 'them'} another scale first, or delete ${used.total === 1 ? 'it' : 'them'}.`,
-    };
-  }
-  page.scales = page.scales.filter((s) => s.id !== scaleId);
-  if (page.activeScaleId === scaleId) page.activeScaleId = page.scales[0]?.id ?? null;
-  return { ok: true };
-}
-
-/** Gives a route another scale of the same page. @returns {boolean} whether it changed */
-export function assignRouteScale(page, routeId, scaleId) {
+export function setRouteScale(page, routeId, { n, method, ref = null, id }) {
+  checkRange(n);
   const route = page.routes.find((r) => r.id === routeId);
-  if (!route || route.scaleId === scaleId || !page.scales.some((s) => s.id === scaleId)) return false;
-  route.scaleId = scaleId;
+  if (!route) return { changed: false, scale: null };
+  const own = ownScaleOf(page, route);
+  let scale;
+  let changed = true;
+  if (own && usage(page, own.id).total === 1) {
+    changed = !sameN(n, own.n) || own.method !== method || JSON.stringify(own.ref) !== JSON.stringify(ref);
+    own.n = n;
+    own.method = method;
+    own.ref = ref;
+    scale = own;
+  } else {
+    scale = createScale({ id, name: 'Route scale', n, method, ref });
+    page.scales.push(scale);
+    route.scaleId = scale.id;
+  }
+  pruneScales(page);
+  return { changed, scale };
+}
+
+/** Takes a route back to the page scale (or to none when the page has none yet). @returns {boolean} whether it changed */
+export function usePageScale(page, routeId) {
+  const route = page.routes.find((r) => r.id === routeId);
+  const target = page.activeScaleId;
+  if (!route || route.scaleId === target) return false;
+  route.scaleId = target;
+  pruneScales(page);
   return true;
+}
+
+/** Routes with an own scale, for naming what a dimension fits. */
+export function ownScaledRoutes(page) {
+  return page.routes.filter((r) => hasOwnScale(page, r)).map((r) => ({ route: r, scale: ownScaleOf(page, r) }));
 }
 
 // ------------------------------------------------------------------ pages and sheets
@@ -171,29 +162,6 @@ export const isPlausibleN = (n) => n >= PLAUSIBLE_MIN_N && n <= PLAUSIBLE_MAX_N;
 
 /** True for text that is only a number, so it has no unit and the default unit decided what it meant. */
 export const isBareNumber = (text) => /^[\d.,\s]+$/.test(String(text).trim()) && /\d/.test(String(text));
-
-// ------------------------------------------------------------------ setting a scale from a factor
-
-/**
- * N from "paper length = real length" as typed: the paper length defaults to mm, the real one to m. Both may carry a
- * unit ("1 cm", "100 mm"). @returns {{ error: string } | { n: number, text: string }}
- */
-export function previewFactor(paperText, realText) {
-  try {
-    const n = nFromFactor(parseLength(paperText, 'mm'), parseLength(realText, 'm'));
-    return { n, text: scaleText(n), plausible: isPlausibleN(n) };
-  } catch (err) {
-    if (err instanceof ScaleError) return { error: err.message };
-    throw err;
-  }
-}
-
-/** For a factor that is not believable: what the real length gives when it is read as millimetres instead of metres. */
-export function factorAsMillimetres(paperText, realText) {
-  if (!isBareNumber(realText)) return null;
-  const p = previewFactor(paperText, `${String(realText).trim()} mm`);
-  return p.error || !p.plausible ? null : p;
-}
 
 // ------------------------------------------------------------------ setting a scale from two points
 
@@ -332,10 +300,10 @@ export function describeCheck(a, b, expectedMm, n, { scan = false, others = [], 
   }
   const fits = others.find((o) => checkScale(a, b, expectedMm, o.n).status === 'ok') ?? null;
   const kind = looksResized(r.measuredMm, expectedMm) ? 'resized' : 'other-scale';
-  const fitsText = fits ? ` It fits ${fits.name} (${scaleText(fits.n)}) on this page.` : '';
+  const fitsText = fits ? ` It fits the own scale of ${fits.name} (${scaleText(fits.n)}).` : '';
   const text = kind === 'resized'
     ? `${head} Off by ${formatPercent(abs, { digits: abs >= 10 ? 0 : 1 })}. This sheet may have been resized when printed.${fitsText} Set the scale from this dimension instead?`
-    : `${head} Off by ${formatPercent(abs, { digits: abs >= 10 ? 0 : 1 })}. This dimension may be in a part of the sheet drawn at another scale.${fitsText}`;
+    : `${head} Off by ${formatPercent(abs, { digits: abs >= 10 ? 0 : 1 })}. This dimension may be in a part of the sheet drawn at another scale.${fitsText || ' A route there can have its own scale.'}`;
   return {
     ...r,
     text,
@@ -346,86 +314,62 @@ export function describeCheck(a, b, expectedMm, n, { scan = false, others = [], 
   };
 }
 
-// ------------------------------------------------------------------ carrying a scale to another page
+// ------------------------------------------------------------------ lending a scale to another page
 
 const keyOf = (n) => Number(n.toPrecision(10));
 
 /**
- * The distinct scales on other pages of any open file, most recent first, each with where it came from and how that
- * page's size compares with the target page. `seqOf(docId, scaleId)` says how recently a scale was made or changed
- * (higher is newer). When one scale is on several pages, the source is the page whose size matches the target if
- * there is one, otherwise the newest.
- * @param {{ documents: import('./model.js').Doc[] }} project
- * @param {{ docId: string, pageIndex: number }} target
- * @param {(docId: string, scaleId: string) => number} seqOf
+ * "1-4, 7" for page indexes 0, 1, 2, 3, 6: one-based, runs of two or more in a row joined with a dash.
+ * @param {number[]} indexes
  */
-export function carryCandidates(project, target, seqOf) {
-  const targetDoc = project.documents.find((d) => d.id === target.docId);
-  const targetPage = targetDoc?.pages[target.pageIndex];
-  if (!targetPage) return [];
-  /** @type {Map<number, any[]>} */
-  const groups = new Map();
-  for (const doc of project.documents) {
-    for (const [key, page] of Object.entries(doc.pages)) {
-      const pageIndex = Number(key);
-      if (doc.id === target.docId && pageIndex === target.pageIndex) continue;
-      for (const scale of page.scales) {
-        const k = keyOf(scale.n);
-        if (!groups.has(k)) groups.set(k, []);
-        groups.get(k).push(sourceOf(doc, pageIndex, scale, targetPage, seqOf(doc.id, scale.id)));
-      }
-    }
+export function pageRanges(indexes) {
+  const sorted = [...new Set(indexes)].sort((a, b) => a - b).map((i) => i + 1);
+  const parts = [];
+  for (let i = 0; i < sorted.length;) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j += 1;
+    if (j > i) parts.push(`${sorted[i]}-${sorted[j]}`);
+    else for (let k = i; k <= j; k += 1) parts.push(String(sorted[k]));
+    i = j + 1;
   }
-  const list = [...groups.values()].map((sources) => {
-    const best = [...sources].sort((x, y) => (y.size.kind === 'same') - (x.size.kind === 'same') || y.seq - x.seq)[0];
-    return { n: best.n, text: scaleText(best.n), seq: Math.max(...sources.map((s) => s.seq)), source: best, kind: best.size.kind };
-  });
-  return list.sort((x, y) => y.seq - x.seq);
+  return parts.join(', ');
 }
-
-function sourceOf(doc, pageIndex, scale, targetPage, seq = 0) {
-  const page = doc.pages[pageIndex];
-  return {
-    docId: doc.id, docName: doc.name, pageCount: doc.pageCount, pageIndex, scaleId: scale.id, scaleName: scale.name,
-    n: scale.n, seq, page, size: comparePageSize(page, targetPage),
-  };
-}
-
-/** The candidate for one known scale, for example the one "use for new pages" is set to. */
-export function candidateFor(doc, pageIndex, scale, targetPage) {
-  const source = sourceOf(doc, pageIndex, scale, targetPage);
-  return { n: scale.n, text: scaleText(scale.n), seq: 0, source, kind: source.size.kind };
-}
-
-/** Where a scale came from, for a button: "page 2" in the same file, otherwise the file name (with the page when it has several). */
-export function sourceLabel(candidate, targetDocId) {
-  const s = candidate.source;
-  if (s.docId === targetDocId) return `page ${s.pageIndex + 1}`;
-  return s.pageCount > 1 ? `${s.docName}, page ${s.pageIndex + 1}` : s.docName;
-}
-
-const sheetPhrase = (page) => {
-  const iso = isoName(page.width, page.height);
-  return iso ? `an ${iso} page` : `a page of ${formatSizeMm(page.width, page.height)}`;
-};
 
 /**
- * Whether a scale may be applied to the target page without asking, and the warning to show when not.
- * Only a page of the same size is ever carried over automatically. N is never changed by the size ratio.
- * @returns {{ auto: boolean, warning: string|null }}
+ * The scales other pages could lend a page, one entry per distinct page scale, pages grouped. `here` is the same file; `others`
+ * is one entry per other open file that has any. Most used first (then the earliest page). A group is `sizeDiffers` when this page's
+ * sheet is not the size of any page in it. Only a page's own page scale counts, never an own scale of a route.
+ * @param {{ documents: import('./model.js').Doc[] }} project
+ * @param {{ docId: string, pageIndex: number }} target
+ * @returns {{ here: Suggestion[], others: { docId: string, docName: string, groups: Suggestion[] }[] }}
+ * Suggestion = { n, text, pages: number[], pagesText, sizeDiffers, source: { docId, docName, pageIndex } }
  */
-export function carryDecision(candidate, targetPage) {
-  if (candidate.kind === 'same') return { auto: true, warning: null };
-  const here = isoName(targetPage.width, targetPage.height) ?? formatSizeMm(targetPage.width, targetPage.height);
-  const there = sheetPhrase(candidate.source.page);
-  if (candidate.kind === 'resized') {
-    return {
-      auto: false,
-      warning: `This page is ${here} but the scale was set on ${there}. If it is a resized copy, ${candidate.text} will be wrong. Check it against a known dimension.`,
-    };
-  }
-  return {
-    auto: false,
-    warning: `This page is ${here} and the scale was set on ${there}. Sheets of different sizes often have different scales. Check ${candidate.text} against a known dimension before you rely on it.`,
+export function suggestScales(project, target) {
+  const targetDoc = project.documents.find((d) => d.id === target.docId);
+  const targetPage = targetDoc?.pages[target.pageIndex];
+  if (!targetPage) return { here: [], others: [] };
+  const groupsOf = (doc) => {
+    /** @type {Map<number, any>} */
+    const groups = new Map();
+    for (const key of Object.keys(doc.pages).map(Number).sort((a, b) => a - b)) {
+      if (doc.id === target.docId && key === target.pageIndex) continue;
+      const page = doc.pages[key];
+      const scale = pageScaleOf(page);
+      if (!scale) continue;
+      const k = keyOf(scale.n);
+      if (!groups.has(k)) groups.set(k, { n: scale.n, text: scaleText(scale.n), pages: [], same: false, source: { docId: doc.id, docName: doc.name, pageIndex: key } });
+      const g = groups.get(k);
+      g.pages.push(key);
+      if (comparePageSize(page, targetPage).kind === 'same') g.same = true;
+    }
+    return [...groups.values()]
+      .sort((x, y) => y.pages.length - x.pages.length || x.pages[0] - y.pages[0] || x.n - y.n)
+      .map(({ same, ...g }) => ({ ...g, pagesText: `${g.pages.length === 1 ? 'page' : 'pages'} ${pageRanges(g.pages)}`, sizeDiffers: !same }));
   };
+  const here = targetDoc ? groupsOf(targetDoc) : [];
+  const others = project.documents
+    .filter((d) => d.id !== target.docId)
+    .map((d) => ({ docId: d.id, docName: d.name, groups: groupsOf(d) }))
+    .filter((d) => d.groups.length);
+  return { here, others };
 }

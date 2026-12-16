@@ -78,16 +78,16 @@ export function createMeasure({ id, scaleId = null, a, b }) {
 }
 
 /**
- * The first-scale rule: when a page gets its first scale, every route and measure on it that has no
- * scale yet takes that scale, and it becomes the active scale.
- * Call it on a commit draft right after pushing the scale onto `page.scales`. It does nothing unless
- * `scaleId` is the only scale on the page, so it is safe to call after every scale is added.
+ * The first-scale rule: when a page gets its page scale, every route and measure on it that has no scale yet takes it.
+ * Routes with a scale of their own keep it. Call it on a commit draft right after pushing the scale onto `page.scales`.
+ * It does nothing when the page already had a page scale other than this one.
  * @param {PageData} page
  * @param {string} scaleId
  * @returns {number} how many routes and measures were changed
  */
 export function applyFirstScale(page, scaleId) {
-  if (page.scales.length !== 1 || page.scales[0].id !== scaleId) return 0;
+  if (page.activeScaleId !== null && page.activeScaleId !== scaleId) return 0;
+  if (!page.scales.some((s) => s.id === scaleId)) return 0;
   let changed = 0;
   for (const item of [...page.routes, ...page.measures]) {
     if (item.scaleId === null) {
@@ -95,7 +95,7 @@ export function applyFirstScale(page, scaleId) {
       changed += 1;
     }
   }
-  if (page.activeScaleId === null) page.activeScaleId = scaleId;
+  page.activeScaleId = scaleId;
   return changed;
 }
 
