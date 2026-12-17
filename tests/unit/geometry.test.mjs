@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  boundingBox, cumulativeLengths, distance, distanceToSegment, lockAngle, normalizeAngle, pointAt, polylineLength,
-  projectOnPolyline, projectOnSegment, segmentAngle, segmentIntersection, turnAngle,
+  boundingBox, distance, distanceToSegment, lockAngle, normalizeAngle, pointAt, polylineLength,
+  projectOnPolyline, projectOnSegment, segmentAngle,
 } from '../../js/core/geometry.js';
 
 const P = (x, y) => ({ x, y });
@@ -14,13 +14,6 @@ test('distance and polyline length', () => {
   assert.equal(polylineLength([P(0, 0), P(3, 4), P(3, 14)]), 15);
   assert.equal(polylineLength([P(1, 1)]), 0);
   assert.equal(polylineLength([]), 0);
-});
-
-test('cumulative lengths start at zero and end at the total', () => {
-  const pts = [P(0, 0), P(3, 4), P(3, 14)];
-  assert.deepEqual(cumulativeLengths(pts), [0, 5, 15]);
-  assert.deepEqual(cumulativeLengths([]), []);
-  assert.deepEqual(cumulativeLengths([P(2, 2), P(2, 2), P(2, 2)]), [0, 0, 0]);
 });
 
 test('point at t', () => {
@@ -57,17 +50,6 @@ test('projection onto a polyline picks the nearest segment and reports length al
   assert.equal(dup.index, 1); near(dup.along, 5);
 });
 
-test('segment intersection', () => {
-  const x = segmentIntersection(P(0, 0), P(10, 10), P(0, 10), P(10, 0));
-  nearPt(x, 5, 5); near(x.t, 0.5); near(x.u, 0.5);
-  assert.equal(segmentIntersection(P(0, 0), P(1, 1), P(0, 10), P(10, 0)), null, 'would cross only if extended');
-  assert.equal(segmentIntersection(P(0, 0), P(10, 0), P(0, 5), P(10, 5)), null, 'parallel');
-  assert.equal(segmentIntersection(P(0, 0), P(10, 0), P(2, 0), P(8, 0)), null, 'collinear');
-  assert.equal(segmentIntersection(P(1, 1), P(1, 1), P(0, 0), P(2, 2)), null, 'zero length');
-  const touch = segmentIntersection(P(0, 0), P(10, 0), P(10, 0), P(10, 10));
-  nearPt(touch, 10, 0); // shared end point counts
-});
-
 test('segment angle is measured on the page, y down', () => {
   near(segmentAngle(P(0, 0), P(1, 0)), 0);
   near(segmentAngle(P(0, 0), P(0, 1)), 90);
@@ -83,16 +65,6 @@ test('normalizeAngle wraps into (-180, 180]', () => {
   assert.equal(normalizeAngle(-180), 180);
   assert.equal(normalizeAngle(720), 0);
   assert.ok(Object.is(normalizeAngle(-360), 0));
-});
-
-test('turn angle is signed and zero without a direction', () => {
-  near(turnAngle(P(0, 0), P(10, 0), P(20, 0)), 0);
-  near(turnAngle(P(0, 0), P(10, 0), P(10, 10)), 90, 1e-9);
-  near(turnAngle(P(0, 0), P(10, 0), P(10, -10)), -90, 1e-9);
-  near(turnAngle(P(0, 0), P(10, 0), P(20, 10)), 45, 1e-9);
-  near(Math.abs(turnAngle(P(0, 0), P(10, 0), P(0, 0.0001))), 180, 0.01);
-  assert.equal(turnAngle(P(0, 0), P(0, 0), P(10, 10)), 0);
-  assert.equal(turnAngle(P(0, 0), P(10, 10), P(10, 10)), 0);
 });
 
 test('lockAngle details', () => {
@@ -143,7 +115,7 @@ test('degenerate input never produces NaN', () => {
   const z = P(5, 5);
   const values = [
     distance(z, z), polylineLength([z, z, z]), projectOnSegment(z, z, z).t, projectOnSegment(z, z, z).distance,
-    projectOnPolyline(z, [z, z]).along, segmentAngle(z, z), turnAngle(z, z, z), lockAngle(z, z).x, distanceToSegment(z, z, z),
+    projectOnPolyline(z, [z, z]).along, segmentAngle(z, z), lockAngle(z, z).x, distanceToSegment(z, z, z),
   ];
   for (const v of values) assert.ok(Number.isFinite(v));
 });

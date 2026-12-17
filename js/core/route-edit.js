@@ -120,7 +120,7 @@ export function prependPoint(route, pt, id) {
 // ---------------------------------------------------------------- splitting and merging
 
 /** Two route ends this close (page points) are one corner when routes are joined. */
-export const JOIN_TOUCH_PT = 0.5;
+const JOIN_TOUCH_PT = 0.5;
 
 /**
  * Cuts a route in two. `at` is a corner id, or `{ pointId, t }` anywhere on the segment that starts at that corner.

@@ -7,7 +7,7 @@ import { movePoint } from '../core/route-edit.js';
 import { announceJunction } from './junction-toast.js';
 
 /** How far (screen pixels) an end may stop short of another route and still be called a near miss. */
-export const NEAR_MISS_PX = 10;
+const NEAR_MISS_PX = 10;
 
 /**
  * Says so when an end of the route stops just short of another route, with a Join button. Call right after the commit.

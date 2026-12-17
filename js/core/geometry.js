@@ -26,20 +26,6 @@ export function polylineLength(points) {
   return sum;
 }
 
-/**
- * Length from the first point to each point. Same length as `points`; the first entry is 0.
- * @param {Pt[]} points @returns {number[]}
- */
-export function cumulativeLengths(points) {
-  const out = [];
-  let sum = 0;
-  for (let i = 0; i < points.length; i++) {
-    if (i > 0) sum += distance(points[i - 1], points[i]);
-    out.push(sum);
-  }
-  return out;
-}
-
 /** Point at parameter t along a to b (t is not clamped). @param {Pt} a @param {Pt} b @param {number} t @returns {Pt} */
 export function pointAt(a, b, t) {
   return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
@@ -85,26 +71,6 @@ export function projectOnPolyline(p, points) {
 }
 
 /**
- * Where two segments cross. Returns null for parallel, collinear or non-touching segments.
- * `t` is the position on a-b and `u` on c-d, both 0..1.
- * @param {Pt} a @param {Pt} b @param {Pt} c @param {Pt} d @returns {{ x: number, y: number, t: number, u: number }|null}
- */
-export function segmentIntersection(a, b, c, d) {
-  const rx = b.x - a.x;
-  const ry = b.y - a.y;
-  const sx = d.x - c.x;
-  const sy = d.y - c.y;
-  const denom = rx * sy - ry * sx;
-  if (Math.abs(denom) < EPS) return null;
-  const t = ((c.x - a.x) * sy - (c.y - a.y) * sx) / denom;
-  const u = ((c.x - a.x) * ry - (c.y - a.y) * rx) / denom;
-  const slack = 1e-12;
-  if (t < -slack || t > 1 + slack || u < -slack || u > 1 + slack) return null;
-  const tc = Math.min(1, Math.max(0, t));
-  return { x: a.x + rx * tc, y: a.y + ry * tc, t: tc, u: Math.min(1, Math.max(0, u)) };
-}
-
-/**
  * Direction of a to b in degrees, -180 to 180, measured on the page: 0 is to the right, 90 is down (y grows downwards).
  * A zero-length segment gives 0.
  * @param {Pt} a @param {Pt} b
@@ -122,17 +88,6 @@ export function normalizeAngle(deg) {
   if (a > 180) a -= 360;
   else if (a <= -180) a += 360;
   return a === 0 ? 0 : a;
-}
-
-/**
- * Signed change of direction at b when walking a, b, c, in degrees, -180 (exclusive) to 180. 0 is straight on,
- * 90 a right-angle turn (positive turns clockwise on screen), near 180 a doubling back. If either segment has
- * zero length there is no direction to compare and the result is 0.
- * @param {Pt} a @param {Pt} b @param {Pt} c
- */
-export function turnAngle(a, b, c) {
-  if (distance(a, b) <= EPS || distance(b, c) <= EPS) return 0;
-  return normalizeAngle(segmentAngle(b, c) - segmentAngle(a, b));
 }
 
 /**

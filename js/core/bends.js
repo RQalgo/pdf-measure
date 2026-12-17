@@ -8,15 +8,15 @@ const T_EPS = 1e-6;
 /** Turns below this many degrees are a straight joint, not an elbow. */
 export const STRAIGHT_BELOW_DEG = 15;
 /** Turns up to and including this are 45 degree elbows; above it they are 90 degree elbows. */
-export const ELBOW_45_MAX_DEG = 67.5;
+const ELBOW_45_MAX_DEG = 67.5;
 /** Turns above this are the pipe doubling back on itself, which is not an elbow. */
-export const DOUBLING_BACK_ABOVE_DEG = 150;
+const DOUBLING_BACK_ABOVE_DEG = 150;
 /** Points closer than this (page points; 9, 18 and 35 mm real at 1:50, 1:100, 1:200) are one click. */
-export const DEFAULT_NOISE_PT = 0.5;
+const DEFAULT_NOISE_PT = 0.5;
 /** A swept bend is made of turns each smaller than this many degrees. */
-export const SWEPT_TURN_BELOW_DEG = 40;
+const SWEPT_TURN_BELOW_DEG = 40;
 /** Segments up to this long (page points) can join the turns of a swept bend. */
-export const DEFAULT_MERGE_WITHIN_PT = 3;
+const DEFAULT_MERGE_WITHIN_PT = 3;
 
 /**
  * @typedef {'90'|'45'|'none'} BendKind
