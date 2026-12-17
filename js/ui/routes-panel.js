@@ -165,9 +165,10 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
       ev.stopPropagation();
       deleteRoute({ store, tools, toast }, route.id);
     });
-    // The scale button gives the route a scale of its own; a route that has one shows its ratio.
+    // The name takes the free width; the three buttons sit together at the right. The scale button gives
+    // the route a scale of its own; a route that has one shows its ratio on a line of its own.
     const chip = ownScaleChip(page, route);
-    main.append(swatch, name, pencil, routeScale.button(page, route), ...(chip ? [chip] : []), length, trash);
+    main.append(swatch, name, length, pencil, routeScale.button(page, route), trash);
 
     const fittings = document.createElement('div');
     fittings.className = 'route-fittings';
@@ -180,7 +181,14 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
       fittings.appendChild(chip);
     });
     if (fittings.firstChild) fittings.title = 'Elbows are counted from the bends. Tees are counted where a route starts on another, and where you placed them.';
-    li.append(main, fittings);
+    li.append(main);
+    if (chip) {
+      const own = document.createElement('div');
+      own.className = 'route-own-line';
+      own.append(chip);
+      li.append(own);
+    }
+    li.append(fittings);
 
     const select = () => store.setSelection({ type: 'route', id: route.id });
     li.addEventListener('click', select);
