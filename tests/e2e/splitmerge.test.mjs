@@ -649,7 +649,7 @@ describe('review fixes', () => {
       });
       store.setActive(store.activeDocId, 1);
     });
-    assert.match(await t.page.locator('#panel-totals .tt-line').first().getAttribute('title'), /Added up from exact lengths, so it can differ by 0\.01 m from adding the rounded figures\./);
+    assert.match(await t.page.locator('#panel-totals').getAttribute('title'), /Added up from exact lengths, so it can differ by 0\.01 m from adding the rounded figures\./);
     assert.equal(await t.page.locator('#panel-totals').isVisible(), true);
     assert.equal(await panel('page').count(), 0, 'one page has routes, so one line');
     assert.match(await panel('file').innerText(), /^This file: 1 route/);
