@@ -415,8 +415,8 @@ describe('the Measurements list', () => {
     await addRoute([{ x: 100, y: 100 }, { x: 500, y: 100 }]);
     await addMeasure({ x: 100, y: 300 }, { x: 900, y: 300 });
     const table = await t.page.evaluate(async () => {
-      const { exportText } = await import('./js/core/results.js');
-      return exportText(window.__app.store.activeDoc());
+      const { exportRows, rowsToPlain } = await import('./js/core/results.js');
+      return rowsToPlain(exportRows(window.__app.store.activeDoc()));
     });
     const lines = table.split('\n');
     assert.equal(lines.length, 3, 'a header, the route and its total');
