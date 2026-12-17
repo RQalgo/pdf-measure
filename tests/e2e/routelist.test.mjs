@@ -4,11 +4,12 @@
 import { after, afterEach, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { launchApp, openFixtures } from './helpers.mjs';
+import { A4, pdfFile, sheetName } from './files-helpers.mjs';
 import { driver } from './route-helpers.mjs';
 
 const SHOTS = '/tmp/pdfm-shots';
 const t = {};
-const { ev, click, dblclick, press, setScale } = driver(t);
+const { ev, click, dblclick, press, setScale, move } = driver(t);
 before(async () => {
   Object.assign(t, await launchApp({ viewport: { width: 1280, height: 720 } }));
   await t.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -320,5 +321,40 @@ describe('totals and Export', () => {
     const small = await ev(() => [...document.querySelectorAll('#panel-routes *, #panel-details *, #panel-totals *')]
       .filter((n) => n.childNodes.length && [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) && parseFloat(getComputedStyle(n).fontSize) < 12).map((n) => n.className));
     assert.deepEqual(small, [], 'no text under 12px');
+  });
+
+  test('300 routes over 100 pages: quick to draw, and the list is not rebuilt while the pointer moves', async () => {
+    await t.page.setInputFiles('#file-input', [await pdfFile(sheetName(1), Array.from({ length: 100 }, () => A4))]);
+    await t.page.waitForFunction(() => window.__app.store.project.documents.length === 1);
+    await ev(() => window.__app.whenIdle());
+    const ms = await ev(async () => {
+      const { createRoute, createRoutePt, createScale, applyFirstScale } = await import('./js/core/model.js');
+      const { store } = window.__app;
+      const start = performance.now();
+      store.commit(store.activeDocId, 'Many routes', (d) => {
+        for (let i = 0; i < 100; i++) {
+          const page = d.pages[i];
+          const scale = createScale({ name: '1:100', n: 100, method: 'ratio' });
+          page.scales.push(scale);
+          page.activeScaleId = scale.id;
+          for (let k = 0; k < 3; k++) {
+            const pts = [[50, 50 + k * 100], [300, 50 + k * 100], [300, 120 + k * 100]];
+            page.routes.push(createRoute({ name: `Route ${i * 3 + k + 1}`, color: '#4f46e5', scaleId: scale.id, points: pts.map(([x, y]) => createRoutePt({ x, y })) }));
+          }
+        }
+      });
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      return performance.now() - start;
+    });
+    assert.ok(ms < 1500, `committing and drawing 300 routes took ${Math.round(ms)} ms`);
+    assert.equal(await heads().count(), 100);
+    assert.match(await t.page.locator('#h-routes').innerText(), /300$/);
+    assert.equal(await rows().count(), 3, 'a big file starts with the other pages folded');
+    await ev(() => { window.__mutations = 0; new MutationObserver((r) => { window.__mutations += r.length; }).observe(document.getElementById('panel'), { subtree: true, childList: true, attributes: true, characterData: true }); });
+    for (let i = 0; i < 20; i++) await move({ x: 100 + i * 10, y: 100 + i * 5 });
+    assert.equal(await ev(() => window.__mutations), 0, 'moving the pointer over the drawing does not touch the panel');
+    await heads().nth(50).click();
+    assert.equal(await rows().count(), 6);
+    await shot('many-routes-1280x720');
   });
 });
