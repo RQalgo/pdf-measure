@@ -25,10 +25,11 @@ import { commitRoute } from './route-commit.js';
 
 const ROUTE_HIT_PX = 14; // how near a route the pointer must be to place on it
 const CORNER_SNAP_PX = 9; // a corner this near wins over the nearest point on a segment
-const MARKER_HIT_PX = 11;
+const TEE_ZONE_PX = 14; // a click this near a tee's symbol means that tee
 const DOUBLE_CLICK_MS = 500; // a second press at the same place, this soon, is the other half of a double-click
 const DOUBLE_CLICK_PX = 4;
 
+const ZOOM_IN = 'Zoom in to place another tee here.';
 const HINT = 'Click a route to place a tee. Click a tee to remove it. Esc leaves the tool.';
 
 export function createFittingTool() {
@@ -63,51 +64,37 @@ export function createFittingTool() {
       const d = distance(screen, viewport.toScreen(place)) - order * 0.001;
       if (d <= ROUTE_HIT_PX) reach.push({ route, place, d });
     });
-    const nearestMarker = (routes) => {
-      let best = null;
-      for (const route of routes) {
-        if (!fittingsShown(route, viewport)) continue; // hidden fittings take no clicks
-        const counted = new Set(routeFittings(current, route).tees.map((t) => t.markerId));
-        for (const marker of activeMarkers(route).filter((m) => counted.has(m.id))) { // an uncounted tee is not drawn
-          const pos = markerPosition(route, marker);
-          const d = pos ? distance(screen, viewport.toScreen(pos)) : Infinity;
-          if (d <= MARKER_HIT_PX && (!best || d < best.d)) best = { d, type: 'marker', route, marker };
-        }
-      }
-      return best;
-    };
-    const autoTee = (route) => {
-      if (!fittingsShown(route, viewport)) return null;
-      let best = null;
+    const target = reach.find((r) => r.route.id === selectedId);
+    // A tee symbol near the pointer is what a click means, so a second tee is never placed beside it (or on a branch just
+    // off its end). An automatic tee counts on any route. A hand-placed tee of another route does not take the click from the
+    // selected route where the two overlap. Zooming in moves the symbols apart.
+    let nearTee = null;
+    for (const route of current.routes) {
+      if (!fittingsShown(route, viewport)) continue; // hidden fittings take no clicks
       for (const tee of routeFittings(current, route).tees) {
-        const d = tee.auto ? distance(screen, viewport.toScreen(tee)) : Infinity;
-        if (d <= MARKER_HIT_PX && (!best || d < best.d)) best = { d, type: 'auto', route, tee };
+        const d = distance(screen, viewport.toScreen(tee));
+        if (d > TEE_ZONE_PX || (nearTee && d >= nearTee.d)) continue;
+        const marker = tee.auto || (target && target.route !== route) ? null : activeMarkers(route).find((m) => m.id === tee.markerId);
+        if (tee.auto) nearTee = { d, type: 'auto', route, tee };
+        else if (marker) nearTee = { d, type: 'marker', route, marker };
       }
-      return best;
-    };
+    }
+    if (nearTee) return { ...nearTee, inReach: reach.length };
     // A tee on a route's own end that is a junction is counted by the passing route: a click there says so instead.
     const placeOn = (route, place) => {
       const joined = junctionTeeAtEnd(current, route, place);
       if (joined) return { type: 'auto', route: joined.route, tee: joined.tee, inReach: reach.length };
       return { type: fittingsShown(route, viewport) ? 'place' : 'small', route, place, inReach: reach.length };
     };
-    const target = reach.find((r) => r.route.id === selectedId);
-    let hit;
-    if (target) hit = nearestMarker([target.route]) ?? autoTee(target.route);
-    else hit = nearestMarker(current.routes);
-    if (!hit && !target && reach.length) {
-      const nearest = reach.reduce((a, b) => (b.d < a.d ? b : a));
-      hit = autoTee(nearest.route);
-      if (!hit) return placeOn(nearest.route, nearest.place);
-    }
-    if (hit) return { ...hit, inReach: reach.length };
     if (target) return placeOn(target.route, target.place);
-    return { type: 'none' };
+    if (!reach.length) return { type: 'none' };
+    const nearest = reach.reduce((a, b) => (b.d < a.d ? b : a));
+    return placeOn(nearest.route, nearest.place);
   }
 
   function hintText() {
-    if (hover.type === 'marker') return 'Click to remove this tee.';
-    if (hover.type === 'auto') return autoTeeNote(hover.tee);
+    if (hover.type === 'marker') return `Click to remove this tee. ${ZOOM_IN}`;
+    if (hover.type === 'auto') return `${autoTeeNote(hover.tee)} ${ZOOM_IN}`;
     if (hover.type === 'small') return 'Zoom in to place tees here.';
     return HINT;
   }
@@ -139,6 +126,9 @@ export function createFittingTool() {
         const right = s.x + 22 + label.width / 2;
         label.moveTo(right + label.width / 2 > viewport.stageWidth - 4 ? s.x - 22 - label.width / 2 : right, Math.max(label.height / 2 + 2, s.y - 20));
       }
+    } else if (hover.type === 'auto') {
+      const s = viewport.toScreen(hover.tee);
+      svg('circle', { cx: s.x, cy: s.y, r: 16, fill: 'none', stroke: '#667085', 'stroke-width': 2, 'stroke-dasharray': '3 3' }, g);
     } else if (hover.type === 'marker') {
       const s = viewport.toScreen(markerPosition(hover.route, hover.marker));
       svg('circle', { cx: s.x, cy: s.y, r: 16, fill: 'none', stroke: '#b42318', 'stroke-width': 2.2 }, g);

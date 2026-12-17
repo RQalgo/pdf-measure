@@ -16,6 +16,7 @@ export function toastWithUndo({ toast, store, tools }, text, { timeout = 8000, p
   let offs = [];
   const closeToast = toast.info(text, {
     timeout,
+    keep: /\bpage \d/i.test(text), // a message that names its page may stay while its Undo still works
     action: {
       label: 'Undo',
       run: () => {

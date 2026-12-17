@@ -273,7 +273,7 @@ describe('automatic tees on the drawing', () => {
     await press('f');
     const c = await at({ x: 350, y: 200 });
     await t.page.mouse.move(c.x, c.y, { steps: 3 });
-    assert.equal(await hint(), 'Counted automatically because Route 2 starts here.');
+    assert.equal(await hint(), 'Counted automatically because Route 2 starts here. Zoom in to place another tee here.');
     await t.page.mouse.click(c.x, c.y);
     assert.deepEqual(await toasts(), ['Counted automatically because Route 2 starts here.']);
     assert.deepEqual((await routes())[0].markers, []);

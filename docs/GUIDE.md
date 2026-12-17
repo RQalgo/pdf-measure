@@ -37,7 +37,7 @@ Printed pipe lengths may run between chamber centres or only to the chamber edge
 
 If a route stops a little short of another, a message says "stops just short of Route 1, so no tee is counted" with a **Join** button, which moves the end onto it.
 
-To place a tee yourself, press **F** and click the pipe. Where routes overlap, the **selected route** gets it. Click a tee to remove it. Automatic tees cannot be removed by hand: move the branch away.
+To place a tee yourself, press **F** and click the pipe. Where routes overlap, the **selected route** gets it. Click a tee to remove it. A click close to an existing tee always means that tee, so zoom in to place another one beside it. Automatic tees cannot be removed by hand: move the branch away.
 
 ## Split and merge
 
@@ -49,11 +49,11 @@ Press **M** and click two points to read a distance. Quick measures are listed u
 
 ## Routes, totals and Excel
 
-The **Routes** list holds every route of the file, grouped by page; the page you are on comes first. Click a route to select it (it opens its page if needed), double-click to zoom to it. Rename, colour, own scale and delete are on each row.
+The **Routes** list holds every route of the file, grouped by page; the page you are on comes first. Click a route to select it (it opens its page if needed), double-click to zoom to it. Rename (the pencil, or F2), colour, own scale and delete are on each row.
 
 The bottom of the panel shows the selected route, and the totals: **This file**, and **This page** as well when routes are on more than one page. They give length, elbows and tees. Routes without a scale are named and left out of the length.
 
-**Export** copies a table of the whole file: page, route, length, elbows, tees and scale, with a total for each page and for the file. Paste it into Excel.
+**Export** copies a table of the whole file: page, route, length, elbows, tees and scale, listing the routes first and all the totals (each page, then the file) at the end. Paste it into Excel.
 
 ## Saving and loading
 

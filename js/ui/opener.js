@@ -102,7 +102,7 @@ export function createOpener({ store, toast, dialogs, progress, isBusy, addPdf }
     // first file to open became active by itself.
     const stayedPut = startedOn.docId !== null && store.activeDocId === startedOn.docId && store.activePageIndex === startedOn.page;
     if (first && store.getDoc(first) && stayedPut && !isBusy()) store.setActive(first);
-    if (twins.length) toast.info(alreadyOpenSummary(twins));
+    if (twins.length) toast.info(alreadyOpenSummary(twins), { keep: true });
     if (failures.length) toast.error(failureSummary(failures));
   }
 

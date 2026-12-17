@@ -53,6 +53,7 @@ snap.setRoutes(() => store.activePage()?.routes ?? []);
 const tools = createToolManager({ viewport, snap });
 const toast = createToast($('toasts'));
 const dialogs = createDialogs();
+store.on('active', () => toast.sweep()); // messages are about the page or file that was in front
 const overlay = createOverlay({ container: $('stage'), viewport });
 const stage = createStage({
   el: $('stage'),
@@ -155,7 +156,7 @@ async function handleFiles(files) {
   const saves = files.filter((f) => /\.txt$/i.test(f.name));
   const pdfFiles = files.filter((f) => !saves.includes(f));
   if (pdfFiles.length) await openFiles(pdfFiles);
-  if (saves.length > 1) toast.info(`Only one save file can be loaded at a time. Loading \u201c${saves[0].name}\u201d.`);
+  if (saves.length > 1) toast.info(`Only one save file can be loaded at a time. Loading \u201c${saves[0].name}\u201d.`, { keep: true });
   if (saves.length) await saveLoad.loadFile(saves[0]);
 }
 const { openPicker } = setupFileOpen({ input: $('file-input'), onFiles: handleFiles });
