@@ -93,7 +93,7 @@ export function createRouteOps({ store, tools, toast }) {
       if (!a || !b) return false;
       let merged;
       try {
-        merged = mergeRoutes(a, b, { aEnd, bEnd, join: 'straight' });
+        merged = mergeRoutes(a, b, { aEnd, bEnd, join: 'straight', page: page() });
       } catch (err) {
         if (!(err instanceof RangeError)) throw err;
         toast.error(err.message);
@@ -103,6 +103,7 @@ export function createRouteOps({ store, tools, toast }) {
       store.commit(store.activeDocId, 'Merge routes', (doc) => {
         const p = doc.pages[store.activePageIndex];
         p.routes = p.routes.flatMap((r) => (r.id === aId ? [merged.route] : r.id === bId ? [] : [r]));
+        pruneScales(p);
       });
       store.setSelection({ type: 'route', id: aId });
       leaveTool();

@@ -217,7 +217,10 @@ export function createScaleTool(actions) {
       cleanups.push(ctx.store.on('active', () => {
         cursor = null;
         // A dialog may be open for a pick on the page that was left: it finishes where it started.
-        if (!busy) reset();
+        if (busy) return;
+        // Otherwise the pick is dropped, so a route's scale is never set from points on another page.
+        ctx.toast.info('Measuring stopped because the page changed.');
+        if (ctx.tools.has('select')) ctx.tools.use('select');
       }));
       hint();
     },

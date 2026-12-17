@@ -10,7 +10,7 @@ import { elbows } from './bends.js';
 import { EPS, distance, pointAt, polylineLength, projectOnPolyline, projectOnSegment } from './geometry.js';
 import { createId, createRoute, createRoutePt } from './model.js';
 import { nextColor, nextName } from './palette.js';
-import { scaleText } from './scale-ops.js';
+import { sameScale, scaleText } from './scale-ops.js';
 
 /** @typedef {import('./model.js').Route} Route */
 /** @typedef {{ x: number, y: number }} Pt */
@@ -253,12 +253,13 @@ export function meetInMiddle(a, b, tolPt) {
  * The result keeps a's id, name, colour and scale; the routes must use the same scale. The corrections of both routes stay
  * with their corners.
  * @param {Route} a @param {Route} b
- * @param {{ aEnd?: 'start'|'end', bEnd?: 'start'|'end', join?: 'touch'|'straight' }} [options]
+ * With `page`, routes whose own scales have the same ratio count as using the same scale; the caller prunes the entry left unused.
+ * @param {{ aEnd?: 'start'|'end', bEnd?: 'start'|'end', join?: 'touch'|'straight', page?: object|null }} [options]
  * @returns {{ route: Route, added: number }}
  */
-export function mergeRoutes(a, b, { aEnd = 'end', bEnd = 'start', join = 'touch' } = {}) {
+export function mergeRoutes(a, b, { aEnd = 'end', bEnd = 'start', join = 'touch', page = null } = {}) {
   if (a.id === b.id) throw new RangeError('A route cannot be joined to itself');
-  if (a.scaleId !== b.scaleId) throw new RangeError('The routes use different scales');
+  if (!(page ? sameScale(page, a, b) : a.scaleId === b.scaleId)) throw new RangeError('The routes use different scales');
   const left = aEnd === 'end' ? a : reverseRoute(a);
   const right = bEnd === 'start' ? b : reverseRoute(b);
   const tail = left.points.at(-1);
@@ -282,7 +283,7 @@ export function mergeRoutes(a, b, { aEnd = 'end', bEnd = 'start', join = 'touch'
  * @returns {{ ok: true, aEnd: 'start'|'end', bEnd: 'start'|'end', gap: number, touching: boolean } | { ok: false, reason: string, short: string }}
  */
 export function planMerge(page, a, b, { pointer = null, radiusPt, tolPt }) {
-  if (a.scaleId !== b.scaleId) {
+  if (!sameScale(page, a, b)) {
     const own = (r) => page.scales.find((x) => x.id === r.scaleId);
     const words = (r) => (r.scaleId === page.activeScaleId ? `uses the page scale (${scaleText(own(r).n)})` : `has its own scale (${scaleText(own(r).n)})`);
     const [sa, sb] = [own(a), own(b)];

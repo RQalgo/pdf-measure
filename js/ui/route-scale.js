@@ -55,6 +55,8 @@ export function createRouteScale({ actions }) {
     });
     const form = createRatioForm({
       value: own ? nFieldText(own.n) : '',
+      original: own ? nFieldText(own.n) : null,
+      onSame: shut,
       onSet: (n) => {
         shut();
         actions.setRouteRatio(route.id, n);

@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDoc, createRoute, createRoutePt, createMeasure, createScale, createPageData } from '../../js/core/model.js';
 import {
-  describeCheck, hasOwnScale, isPlausibleN, looksResized, metresMatch, metresReading, nFieldText, ownScaledRoutes, ownScaleOf, pageRanges, pageScaleOf,
-  previewReference, pruneScales, refuseReason, scaleText, setPageScale, setRouteScale, sheetText, suggestScales, usage, usageText, usePageScale,
+  describeCheck, hasOwnScale, isPlausibleN, looksResized, metresMatch, metresReading, nFieldText, ownScaledRoutes, matchScale, ownScaleOf, pageRanges, pageScaleOf,
+  previewReference, pruneScales, refuseReason, sameScale, scaleText, setPageScale, setRouteScale, sheetText, suggestScales, usage, usageText, usePageScale,
 } from '../../js/core/scale-ops.js';
 import { ScaleError, mmToPt, parseLength, parseRatio } from '../../js/core/scale.js';
 
@@ -433,4 +433,43 @@ test('a check says when the number is right as metres', () => {
   assert.equal(metresMatch(A, along(252), '25200', 100, 'the scale'), null, 'already matches as millimetres');
   assert.equal(metresMatch(A, along(252), '25.2 m', 100, 'the scale'), null);
   assert.equal(metresMatch(A, along(252), '99', 100, 'the scale'), null);
+});
+
+test('measured scales that read the same are one suggestion, and its button uses the value most pages have', () => {
+  const pr = project();
+  put(pr, 'd1', 0, 99.98);
+  put(pr, 'd1', 1, 100.01);
+  put(pr, 'd1', 2, 100.01);
+  put(pr, 'd1', 3, 99.996);
+  put(pr, 'd1', 4, 50);
+  const { here } = suggestScales(pr, target('d1', 7));
+  assert.deepEqual(here.map((g) => [g.text, g.pagesText, g.n]), [['1:100', 'pages 1-4', 100.01], ['1:50', 'page 5', 50]]);
+  put(pr, 'd2', 0, 99.99);
+  put(pr, 'd2', 1, 100.02);
+  assert.equal(suggestScales(pr, target('d4')).others.find((f) => f.docId === 'd2').groups.length, 1, 'the same in the dropdown of other files');
+});
+
+test('routes read at the same scale when their entries have the same ratio', () => {
+  const p = page();
+  p.scales.push(createScale({ id: 's1', name: 'a', n: 100, method: 'ratio' }), createScale({ id: 's2', name: 'b', n: 75, method: 'ratio' }), createScale({ id: 's3', name: 'c', n: 75, method: 'ratio' }));
+  assert.equal(sameScale(p, route('a', 's2'), route('b', 's3')), true);
+  assert.equal(sameScale(p, route('a', 's2'), route('b', 's1')), false);
+  assert.equal(sameScale(p, route('a', null), route('b', null)), true);
+  assert.equal(sameScale(p, route('a', null), route('b', 's1')), false);
+});
+
+test('matching a route to another gives it the page scale or an entry of its own with the same ratio', () => {
+  const p = page();
+  setPageScale(p, ratio(200));
+  p.routes.push(route('r1', p.activeScaleId), route('r2', p.activeScaleId));
+  setRouteScale(p, 'r1', { n: 75, method: 'ratio' });
+  assert.equal(matchScale(p, 'r2', 'r1'), true);
+  assert.equal(ownScaleOf(p, p.routes[1]).n, 75);
+  assert.notEqual(p.routes[1].scaleId, p.routes[0].scaleId, 'each route has its own entry');
+  assert.equal(matchScale(p, 'r2', 'r1'), false, 'already the same');
+  assert.equal(matchScale(p, 'r1', 'r2'), false);
+  p.routes.push(route('r3', p.activeScaleId));
+  assert.equal(matchScale(p, 'r2', 'r3'), true);
+  assert.equal(p.routes[1].scaleId, p.activeScaleId);
+  assert.equal(p.scales.length, 2, 'the unused entry is gone');
 });

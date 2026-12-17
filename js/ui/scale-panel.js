@@ -5,7 +5,7 @@
 // folded, and the section opens by itself on a page without a scale and folds once there is one. If the person opens or
 // folds it, it stays that way until they change page. All changes go through `actions`, so each is one undo step.
 
-import { nFieldText, pageScaleOf, scaleText, sheetText } from '../core/scale-ops.js';
+import { nFieldText, ownScaledRoutes, pageScaleOf, scaleText, sheetText } from '../core/scale-ops.js';
 import { createRatioForm } from './ratio-form.js';
 
 const SECTION = 'panel-scale';
@@ -41,9 +41,15 @@ export function createScalePanel({ container, store, actions, carry, sections, r
 
   // ---------------------------------------------------------------- ways to set a scale
 
-  function ratioForm({ value, label }) {
+  function ratioForm({ value, label, original = null }) {
     const form = createRatioForm({
       value,
+      original,
+      onSame: () => {
+        draft.ratio = '';
+        draft.editing = false;
+        render();
+      },
       onInput: (text) => { draft.ratio = text; },
       setLabel: label,
       onSet: (n) => {
@@ -130,7 +136,7 @@ export function createScalePanel({ container, store, actions, carry, sections, r
   function scaleBlock(page, scale) {
     const wrap = h('div', 'sc-set-block');
     if (draft.editing) {
-      const form = ratioForm({ value: draft.ratio || nFieldText(scale.n), label: 'Set' });
+      const form = ratioForm({ value: draft.ratio || nFieldText(scale.n), label: 'Set', original: nFieldText(scale.n) });
       const cancel = textButton('btn sc-cancel', 'Cancel', () => {
         draft.editing = false;
         draft.ratio = '';
@@ -165,9 +171,13 @@ export function createScalePanel({ container, store, actions, carry, sections, r
   let shownKey = null;
   let hadScale = null;
   let manual = false;
+  let shownN = null;
 
   function syncSection(page) {
     const scale = page && pageScaleOf(page);
+    // An undo or redo that changes the scale closes the field that was being edited, so it never shows an old number.
+    if (draft.editing && scale?.n !== shownN) Object.assign(draft, { ratio: '', editing: false });
+    shownN = scale?.n ?? null;
     sections.setSummary(SECTION, !page ? '' : scale ? scaleText(scale.n) : 'not set', { warn: !!page && !scale });
     if (!page) return;
     const key = `${store.activeDocId}:${store.activePageIndex}`;
@@ -198,7 +208,7 @@ export function createScalePanel({ container, store, actions, carry, sections, r
     const scale = pageScaleOf(page);
     if (scale) container.appendChild(scaleBlock(page, scale));
     else {
-      container.appendChild(h('p', 'sc-intro', 'No scale yet. Lengths show paper mm.'));
+      container.appendChild(h('p', 'sc-intro', ownScaledRoutes(page).length ? 'Page scale not set.' : 'No scale yet. Lengths show paper mm.'));
       const suggestions = suggestionsBlock();
       if (suggestions) container.appendChild(suggestions);
       container.appendChild(waysBlock(page));

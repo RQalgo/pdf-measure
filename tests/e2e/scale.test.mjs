@@ -8,7 +8,7 @@ import { FIXTURES, launchApp, openFixtures } from './helpers.mjs';
 import { driver } from './route-helpers.mjs';
 
 const t = {};
-const { ev, routes, state, click, move, press, addRoute, setScale, viewModes } = driver(t);
+const { ev, routes, state, at, click, move, press, addRoute, setScale, viewModes, labelText } = driver(t);
 before(async () => {
   Object.assign(t, await launchApp({ viewport: { width: 1280, height: 720 } }));
 });
@@ -1233,5 +1233,169 @@ describe('the scale is on the label while tracing', () => {
     assert.match(text, /Total [\d.,]+ m/);
     assert.doesNotMatch(text, / at 1:/);
     await press('Escape');
+  });
+});
+
+// ------------------------------------------------------------------ review fixes
+
+describe('own scales: review fixes', () => {
+  const P = [{ x: 300, y: 450 }, { x: 300, y: 700 }, { x: 760, y: 700 }, { x: 760, y: 900 }];
+  const Q = [{ x: 300, y: 1000 }, { x: 900, y: 1000 }];
+  const row = (index = 0) => t.page.locator('.route-row').nth(index);
+  const scaleButton = (index = 0) => row(index).locator('.route-scale-btn');
+  const popover = () => t.page.locator('.rscale-pop');
+  const ownRatio = async (index, text) => {
+    await scaleButton(index).click();
+    await popover().locator('input[data-field=ratio]').fill(text);
+    await t.page.keyboard.press('Enter');
+  };
+  const chips = () => t.page.locator('.route-row .route-scale-chip').allInnerTexts();
+  const toastNodes = () => t.page.locator('#toasts .toast');
+  async function twoRoutes() {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await ratioViaPanel('100');
+    await addRoute(P);
+    await addRoute(Q);
+    await viewModes.route([...P, ...Q]);
+  }
+  async function trace(points) {
+    await press('t');
+    for (const [i, p] of points.entries()) {
+      if (i === points.length - 1) await dblclickAt(p);
+      else await click(p);
+    }
+  }
+  const dblclickAt = async (p) => {
+    const box = await t.page.locator('#stage').boundingBox();
+    const s = await ev((p) => window.__app.viewport.toScreen(p), p);
+    await t.page.mouse.dblclick(box.x + s.x, box.y + s.y);
+  };
+
+  test('a branch traced onto a route at another scale says so, stays until answered, and one click gives it that scale', async () => {
+    await twoRoutes();
+    await ownRatio(1, '75');
+    await trace([{ x: 600, y: 1000 }, { x: 600, y: 900 }]);
+    const text = await toastNodes().last().innerText();
+    assert.match(text, /Tee \(straight\) added to Route 2 where Route 3 starts\. Route 3 uses 1:100 but joins Route 2 at 1:75\./);
+    await t.page.waitForTimeout(4600);
+    const button = t.page.locator('#toasts .toast-action', { hasText: 'Use 1:75 for Route 3' });
+    assert.equal(await button.count(), 1, 'still there after the usual time');
+    await button.click();
+    assert.deepEqual(await chips(), ['1:75', '1:75']);
+    assert.equal(await t.page.locator('#toasts .toast-action', { hasText: 'Use 1:75' }).count(), 0);
+    await press('Escape');
+    await ev(() => window.__app.store.undo());
+    assert.deepEqual(await chips(), ['1:75'], 'one undo step takes the scale back, the route stays');
+    assert.equal((await routes()).length, 3);
+  });
+
+  test('the toast goes at the next edit, and an end moved onto a route at another scale asks the same', async () => {
+    await twoRoutes();
+    await ownRatio(1, '75');
+    await trace([{ x: 600, y: 960 }, { x: 600, y: 900 }]);
+    assert.equal(await t.page.locator('#toasts .toast-action', { hasText: 'Use 1:75' }).count(), 0, 'not joined yet: no question');
+    await press('v');
+    await click({ x: 600, y: 930 });
+    const start = (await routes())[2].points[0];
+    const from = await at(start);
+    const to = await at({ x: 600, y: 1001 });
+    await t.page.mouse.move(from.x, from.y);
+    await t.page.mouse.down();
+    await t.page.mouse.move(to.x, to.y, { steps: 8 });
+    await t.page.mouse.up();
+    const button = t.page.locator('#toasts .toast-action', { hasText: 'Use 1:75 for Route 3' });
+    assert.equal(await button.count(), 1);
+    assert.match(await toastNodes().last().innerText(), /Route 3 uses 1:100 but joins Route 2 at 1:75\./);
+    await ratioViaPanel('120');
+    assert.equal(await button.count(), 0, 'the next edit takes the question away');
+  });
+
+  test('a route with its own scale says so on the drawing; the others keep the short label', async () => {
+    await twoRoutes();
+    await ownRatio(0, '75');
+    const labels = await labelText();
+    assert.ok(labels.some((l) => /^Route 1 · [\d,.]+ m at 1:75$/.test(l)), `labels: ${labels}`);
+    assert.ok(labels.some((l) => /^Route 2 · [\d,.]+ m$/.test(l)), `labels: ${labels}`);
+  });
+
+  test('routes that each got the same own scale by hand can be merged, and the spare entry goes', async () => {
+    await twoRoutes();
+    await ownRatio(0, '75');
+    await ownRatio(1, '75');
+    assert.equal((await scaleIds_()).entries.length, 3);
+    await row(0).locator('.route-name').click();
+    await press('j');
+    await move({ x: 600, y: 1000 });
+    await click({ x: 600, y: 1000 });
+    await t.page.waitForTimeout(150);
+    assert.equal((await routes()).length, 1, `merged: ${(await toasts()).join(' | ')}`);
+    assert.deepEqual((await scaleIds_()).entries.sort((a, b) => a - b), [75, 100], 'the unused entry is gone');
+  });
+
+  const scaleIds_ = () => ev(() => { const p = window.__app.store.activePage(); return { entries: p.scales.map((s) => s.n) }; });
+
+  test('Edit then Set with nothing changed keeps a measured scale as it was', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await ev(async () => {
+      const { createScale } = await import('./js/core/model.js');
+      const { store } = window.__app;
+      store.commit(store.activeDocId, 'Set scale', (d) => {
+        const s = createScale({ name: 'm', n: 99.84, method: 'ratio' });
+        d.pages[0].scales.push(s);
+        d.pages[0].activeScaleId = s.id;
+      });
+    });
+    await openSection();
+    await link('Edit').click();
+    await panel().locator('form.sc-ratio button[type=submit]').click();
+    assert.equal(await ev(() => window.__app.store.activePage().scales[0].n), 99.84);
+    assert.equal(await panel().locator('input[data-field=ratio]').count(), 0, 'the edit closed');
+    assert.doesNotMatch((await toasts()).join(' '), /Scale is now/);
+    await addRoute(P);
+    await ev(async () => {
+      const { setRouteScale } = await import('./js/core/scale-ops.js');
+      const { store } = window.__app;
+      store.commit(store.activeDocId, 'own', (d) => setRouteScale(d.pages[0], d.pages[0].routes[0].id, { n: 74.9, method: 'ratio' }));
+    });
+    await scaleButton(0).click();
+    await t.page.keyboard.press('Enter');
+    assert.equal(await ev(() => window.__app.store.activePage().scales.find((s) => s.n !== 99.84).n), 74.9, 'the route popover also leaves it alone');
+    assert.equal(await popover().count(), 0);
+  });
+
+  test('Undo while Edit is open closes the field instead of leaving the old number in it', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await ratioViaPanel('100');
+    await ratioViaPanel('200');
+    await link('Edit').click();
+    assert.equal(await panel().locator('input[data-field=ratio]').inputValue(), '200');
+    await undoToast().click();
+    assert.equal(await heading().innerText(), 'SCALE\n1:100');
+    const fields = await panel().locator('input[data-field=ratio]').evaluateAll((n) => n.map((i) => i.value));
+    assert.ok(!fields.includes('200'), `fields: ${fields}`);
+  });
+
+  test('changing page while measuring for a route leaves the tool, and nothing is changed', async () => {
+    await openBlank('two.pdf', [A1, A1]);
+    await ratioViaPanel('100');
+    await addRoute(P);
+    await scaleButton(0).click();
+    await popover().getByRole('button', { name: 'Measure a dimension' }).click();
+    assert.equal((await state()).tool, 'scale');
+    await gotoPage(1);
+    assert.equal((await state()).tool, 'select');
+    assert.match((await toasts()).join(' '), /Measuring stopped because the page changed\./);
+    await gotoPage(0);
+    assert.deepEqual(await chips(), []);
+  });
+
+  test('a page with only own scales says the page scale is not set', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await addRoute(P);
+    await openSection();
+    assert.equal(await panel().locator('.sc-intro').innerText(), 'No scale yet. Lengths show paper mm.');
+    await ownRatio(0, '75');
+    await openSection();
+    assert.equal(await panel().locator('.sc-intro').innerText(), 'Page scale not set.');
   });
 });

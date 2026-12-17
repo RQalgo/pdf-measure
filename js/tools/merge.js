@@ -82,7 +82,7 @@ export function createMergeTool(ops) {
         svg('circle', { cx: p.x, cy: p.y, r: 9, fill: 'none', stroke: OK_COLOR, 'stroke-width': 2 }, g);
       }
       text = plan.touching ? `Join ${other.name} to ${a.name}` : `Join adds ${lengthWords(page(), a, plan.gap)}`;
-      const merged = mergeRoutes(a, other, { aEnd: plan.aEnd, bEnd: plan.bEnd, join: 'straight' });
+      const merged = mergeRoutes(a, other, { aEnd: plan.aEnd, bEnd: plan.bEnd, join: 'straight', page: page() });
       const now = page();
       const after = withRoutes(now, [a.id, other.id], [merged.route]);
       lines.push(closedWords(now, merged), joinElbowNote(elbowTotals(now, [a.id, other.id]), elbowTotals(after, [a.id])) ?? '', teeChange(teeTotals(now), teeTotals(after)) ?? '');

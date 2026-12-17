@@ -8,7 +8,7 @@
 
 import { constrain } from '../core/constrain.js';
 import { distance } from '../core/geometry.js';
-import { junctionChange } from '../core/junction-words.js';
+import { announceJunction } from '../ui/junction-toast.js';
 import { createRoute, createRoutePt } from '../core/model.js';
 import { PALETTE, nextColor, nextName } from '../core/palette.js';
 import { appendPoint, prependPoint } from '../core/route-edit.js';
@@ -129,9 +129,9 @@ export function createTraceTool() {
     if (name && select && store.activeDocId === d.docId && store.activePageIndex === d.pageIndex) {
       store.setSelection({ type: 'route', id: routeId });
     }
-    const note = name && junctionChange(before, store.getDoc(d.docId).pages[d.pageIndex], routeId);
-    if (note) ctx.toast.info(note);
-    else if (name) reportNearMiss(ctx, routeId, d.routeId ? [d.side] : ['start', 'end']);
+    const here = store.activeDocId === d.docId && store.activePageIndex === d.pageIndex;
+    if (name && here && announceJunction(ctx, before, routeId)) return name;
+    if (name) reportNearMiss(ctx, routeId, d.routeId ? [d.side] : ['start', 'end']);
     return name;
   }
 

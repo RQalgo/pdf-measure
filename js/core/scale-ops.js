@@ -53,6 +53,28 @@ export function usageText({ routes, measures }) {
 
 // ------------------------------------------------------------------ the page scale and own scales
 
+/** Whether two routes read at the same scale: the same entry, or entries whose ratios agree to 1e-9. Two routes with no scale agree. */
+export function sameScale(page, a, b) {
+  if (a.scaleId === b.scaleId) return true;
+  const sa = page.scales.find((s) => s.id === a.scaleId);
+  const sb = page.scales.find((s) => s.id === b.scaleId);
+  return !!sa && !!sb && sameN(sa.n, sb.n);
+}
+
+/**
+ * Gives `routeId` the scale that `otherId` reads at: the page scale when the other uses it, else an entry of its own
+ * with the same ratio, method and reference. Returns whether anything changed.
+ */
+export function matchScale(page, routeId, otherId, id) {
+  const other = page.routes.find((r) => r.id === otherId);
+  const route = page.routes.find((r) => r.id === routeId);
+  if (!other || !route || sameScale(page, route, other)) return false;
+  const scale = page.scales.find((s) => s.id === other.scaleId);
+  if (!scale) return false;
+  if (other.scaleId === page.activeScaleId) return usePageScale(page, routeId);
+  return setRouteScale(page, routeId, { n: scale.n, method: scale.method, ref: scale.ref, id }).changed;
+}
+
 /** The page's scale, or null. */
 export const pageScaleOf = (page) => page.scales.find((s) => s.id === page.activeScaleId) ?? null;
 
@@ -316,8 +338,6 @@ export function describeCheck(a, b, expectedMm, n, { scan = false, others = [], 
 
 // ------------------------------------------------------------------ lending a scale to another page
 
-const keyOf = (n) => Number(n.toPrecision(10));
-
 /**
  * "1-4, 7" for page indexes 0, 1, 2, 3, 6: one-based, runs of two or more in a row joined with a dash.
  * @param {number[]} indexes
@@ -349,22 +369,25 @@ export function suggestScales(project, target) {
   const targetPage = targetDoc?.pages[target.pageIndex];
   if (!targetPage) return { here: [], others: [] };
   const groupsOf = (doc) => {
-    /** @type {Map<number, any>} */
+    /** @type {Map<string, any>} */
     const groups = new Map();
     for (const key of Object.keys(doc.pages).map(Number).sort((a, b) => a - b)) {
       if (doc.id === target.docId && key === target.pageIndex) continue;
       const page = doc.pages[key];
       const scale = pageScaleOf(page);
       if (!scale) continue;
-      const k = keyOf(scale.n);
-      if (!groups.has(k)) groups.set(k, { n: scale.n, text: scaleText(scale.n), pages: [], same: false, source: { docId: doc.id, docName: doc.name, pageIndex: key } });
+      // Scales that read the same are one line, whatever their exact values (measured ones differ in the last digits).
+      const k = scaleText(scale.n);
+      if (!groups.has(k)) groups.set(k, { n: scale.n, text: k, pages: [], exact: new Map(), same: false, source: { docId: doc.id, docName: doc.name, pageIndex: key } });
       const g = groups.get(k);
       g.pages.push(key);
+      g.exact.set(scale.n, (g.exact.get(scale.n) ?? 0) + 1);
       if (comparePageSize(page, targetPage).kind === 'same') g.same = true;
     }
     return [...groups.values()]
       .sort((x, y) => y.pages.length - x.pages.length || x.pages[0] - y.pages[0] || x.n - y.n)
-      .map(({ same, ...g }) => ({ ...g, pagesText: `${g.pages.length === 1 ? 'page' : 'pages'} ${pageRanges(g.pages)}`, sizeDiffers: !same }));
+      // The button applies the value that most pages have (the first, on a tie).
+      .map(({ same, exact, ...g }) => ({ ...g, n: [...exact].reduce((best, e) => (e[1] > best[1] ? e : best))[0], pagesText: `${g.pages.length === 1 ? 'page' : 'pages'} ${pageRanges(g.pages)}`, sizeDiffers: !same }));
   };
   const here = targetDoc ? groupsOf(targetDoc) : [];
   const others = project.documents

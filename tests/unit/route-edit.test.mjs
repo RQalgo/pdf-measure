@@ -452,6 +452,17 @@ describe('planMerge', () => {
   const B = (pts, extra = {}) => ({ ...route(pts, { id: 'B', name: 'Route 2', scaleId: 's1', ...extra }), points: pts.map(([x, y], i) => ({ id: `q${i}`, x, y })) });
   const options = { radiusPt: 10, tolPt: 3 };
 
+  test('two own scales with the same ratio can be joined, and different ratios cannot', () => {
+    const p = { scales: [{ id: 's1', n: 100 }, { id: 's2', n: 75 }, { id: 's3', n: 75 }, { id: 's4', n: 60 }], activeScaleId: 's1' };
+    const a = { ...A, scaleId: 's2' };
+    const b = B([[100, 0], [100, 50]], { scaleId: 's3' });
+    assert.equal(planMerge(p, a, b, options).ok, true);
+    assert.equal(mergeRoutes(a, b, { page: p }).route.scaleId, 's2');
+    assert.throws(() => mergeRoutes(a, b), /different scales/, 'without the page, only the same entry counts');
+    assert.equal(planMerge(p, a, B([[100, 0], [100, 50]], { scaleId: 's4' }), options).ok, false);
+    assert.throws(() => mergeRoutes(a, B([[100, 0], [100, 50]], { scaleId: 's4' }), { page: p }), /different scales/);
+  });
+
   test('touching ends and a gap are both fine and say which', () => {
     assert.deepEqual(planMerge(page, A, B([[100, 0], [100, 50]]), options), { ok: true, aEnd: 'end', bEnd: 'start', gap: 0, touching: true });
     const gap = planMerge(page, A, B([[130, 0], [200, 0]]), options);

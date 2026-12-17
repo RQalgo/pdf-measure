@@ -13,11 +13,13 @@ const h = (tag, className, text) => {
 };
 
 /**
- * @param {{ value?: string, onInput?: (text: string) => void, onSet: (n: number) => void, setLabel?: string,
+ * `original` is the text the field was filled with: setting it again unchanged calls `onSame` and sets nothing, so a measured
+ * scale is not rounded by an edit that changed nothing.
+ * @param {{ value?: string, original?: string, onSame?: () => void, onInput?: (text: string) => void, onSet: (n: number) => void, setLabel?: string,
  *           ariaLabel?: string, extra?: HTMLElement[] }} o
  * @returns {{ el: HTMLFormElement, input: HTMLInputElement }}
  */
-export function createRatioForm({ value = '', onInput, onSet, setLabel = 'Set', ariaLabel = 'Scale ratio: the number after 1 :', extra = [] }) {
+export function createRatioForm({ value = '', original = null, onSame, onInput, onSet, setLabel = 'Set', ariaLabel = 'Scale ratio: the number after 1 :', extra = [] }) {
   const form = h('form', 'sc-ratio');
   form.noValidate = true;
   const input = h('input', 'sc-input sc-input-ratio');
@@ -46,6 +48,10 @@ export function createRatioForm({ value = '', onInput, onSet, setLabel = 'Set', 
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
     warn.replaceChildren();
+    if (original !== null && input.value.trim() === original) {
+      onSame?.();
+      return;
+    }
     try {
       const n = parseRatio(input.value);
       if (isPlausibleN(n)) {
