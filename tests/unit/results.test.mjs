@@ -37,13 +37,14 @@ test('export: one row per route with its page, metres blank when there is no sca
   const c = route({ id: 'r3', name: 'No scale', scaleId: null, points: pts([[0, 900], [72, 900]], 'z') });
   const table = rows(exportText(doc([page([a, b, c])])));
   assert.deepEqual(table[0], ['Page', 'Route', 'Length (m)', 'Paper length (mm)', '90° elbows', '45° elbows', 'Tees (straight)', 'Tees (branch)', 'Scale 1:N']);
-  assert.equal(table.length, 5, 'a header, one row each and the file total');
+  assert.equal(table.length, 6, 'a header, one row each, an empty row and the file total');
   assert.ok(table.every((r) => r.length === 9), 'a tab or line break in a name does not split a row');
   assert.deepEqual(table[1], ['1', 'Route 1', '70.56', '705.6', '2', '0', '0', '0', '100']);
   assert.deepEqual(table[2], ['1', 'Branch to riser', '1.76', '35.3', '0', '0', '1', '0', '50']);
   assert.deepEqual(table[3], ['1', 'No scale', '', '25.4', '0', '0', '0', '0', 'none']);
   // The total adds the routes that have a scale and says, in its last cell, that the route without one is left out of the length.
-  assert.deepEqual(table[4], ['', 'TOTAL, 3 routes', '72.32', '766.2', '2', '0', '1', '0', '1 route has no scale and is not in the length (its fittings are counted)']);
+  assert.deepEqual(table[4], ['', '', '', '', '', '', '', '', ''], 'one empty row after the routes');
+  assert.deepEqual(table[5], ['', 'TOTAL, 3 routes', '72.32', '766.2', '2', '0', '1', '0', '1 route has no scale and is not in the length (its fittings are counted)']);
   assert.equal(exportRows(doc([page([])])).length, 1, 'only the header for a file with no routes');
 });
 
@@ -52,11 +53,14 @@ test('export: without an unscaled route there is no paper column; several pages 
   const p2 = page([route({ id: 'r3', name: 'Route 3', points: pts([[0, 0], [720, 0]]) })]);
   const table = rows(exportText({ pages: { 0: p1, 1: page([]), 3: p2 } }));
   assert.deepEqual(table[0], ['Page', 'Route', 'Length (m)', '90° elbows', '45° elbows', 'Tees (straight)', 'Tees (branch)', 'Scale 1:N']);
-  assert.deepEqual(table.map((r) => [r[0], r[1]]).slice(1), [['1', 'Route 1'], ['1', 'Route 2'], ['1', 'TOTAL, 2 routes'], ['4', 'Route 3'], ['4', 'TOTAL, 1 route'], ['', 'TOTAL, WHOLE FILE, 3 routes']]);
-  assert.equal(table[3][2], '141.11');
-  assert.equal(table[5][2], '25.40');
-  assert.equal(table[6][2], '166.51', 'the file total adds every page');
-  assert.equal(table[6].at(-1), '', 'nothing is left out, so no note');
+  assert.deepEqual(table.map((r) => [r[0], r[1]]).slice(1), [['1', 'Route 1'], ['1', 'Route 2'], ['4', 'Route 3'], ['', ''], ['1', 'TOTAL, 2 routes'], ['4', 'TOTAL, 1 route'], ['', 'TOTAL, WHOLE FILE, 3 routes']], 'routes together, then the totals');
+  assert.equal(table[1][2], '70.56');
+  assert.equal(table[3][2], '25.40');
+  assert.equal(table[5][2], '141.11');
+  assert.equal(table[6][2], '25.40');
+  assert.equal(table[7][2], '166.51', 'the file total adds every page');
+  assert.ok(Math.abs(table.slice(1, 4).reduce((n, r) => n + Number(r[2]), 0) - 166.51) <= 0.011, 'the route rows alone add up to the file total (to the rounding of each row)');
+  assert.equal(table[7].at(-1), '', 'nothing is left out, so no note');
 });
 
 test('measurement names follow the list, and words follow the scale rules', () => {

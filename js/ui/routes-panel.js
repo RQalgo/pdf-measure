@@ -1,6 +1,6 @@
 // The Routes section of the side panel: one row per route of the active file. Routes on the page in front come first; when
 // other pages have routes too, each page is a group under a small heading ("Page 2"), the other groups can be folded.
-// A row has a colour swatch (click to change), the name (double-click or pencil to rename), the length and a delete
+// A row has a colour swatch (click to change), the name (pencil or F2 to rename), the length and a delete
 // button. Clicking a row selects the route on the drawing; double-clicking it zooms to the route. Each row also has an
 // `.route-fittings` block (data-slot="fittings") with the fitting counts, left empty when there are none. A row on another
 // page selects the route and goes to its page; rename, colour, scale and delete work on any page without leaving this one.
@@ -14,6 +14,7 @@ import { deleteRoute } from './route-ops.js';
 import { createRouteScale, ownScaleChip } from './route-scale.js';
 
 const OPEN_LIMIT = 30; // routes on other pages up to which their groups start open
+const SETTLE_MS = 500; // after a click that redraws the list, presses in the panel are ignored this long
 const ZOOM_PADDING = 0.15; // of the route's longer side, and never less than 20 points
 
 /**
@@ -32,6 +33,14 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
   const folds = new Map();
   /** The last click that went to another page, so a double-click that lands on the redrawn list still zooms to its route. */
   let jump = null;
+  /**
+   * Set when a click in the panel made the list redraw: whatever is under the pointer now is not what the person aimed at.
+   * Every press in the panel is ignored until the pointer is up and SETTLE_MS have passed; only the second click of a
+   * double-click is let through, and it only zooms (to the route that was clicked first).
+   * @type {{ until: number, pressing: boolean } | null}
+   */
+  let lock = null;
+  let scrolledTo = null; // the selection the list last scrolled to
   let editing = false; // a name is being typed; leave the list alone until it is done
   let stale = false;
   let closePopover = null;
@@ -46,9 +55,14 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
     return b;
   };
 
-  function editRoute(label, pageIndex, routeId, change) {
-    store.commit(store.activeDocId, label, (doc) => {
-      const route = doc.pages[pageIndex].routes.find((r) => r.id === routeId);
+  /** Changes a route of the file and page it was shown on when the person began (that file may no longer be the active one). */
+  function editRoute(label, docId, pageIndex, routeId, change) {
+    if (!store.getDoc(docId)) {
+      toast.error('That file was closed, so nothing was changed.');
+      return;
+    }
+    store.commit(docId, label, (doc) => {
+      const route = doc.pages[pageIndex]?.routes.find((r) => r.id === routeId);
       if (route) change(route);
     });
   }
@@ -60,7 +74,7 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
     viewport.fitRect({ x: box.minX - pad, y: box.minY - pad, width: box.width + 2 * pad, height: box.height + 2 * pad });
   }
 
-  function openColours(route, anchor, pageIndex) {
+  function openColours(route, anchor, docId, pageIndex) {
     closePopover?.();
     const pop = document.createElement('div');
     pop.className = 'colour-pop';
@@ -77,7 +91,7 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
       b.setAttribute('aria-current', String(route.color.toLowerCase() === color));
       b.addEventListener('click', () => {
         closePopover();
-        editRoute('Change route colour', pageIndex, route.id, (r) => { r.color = color; });
+        editRoute('Change route colour', docId, pageIndex, route.id, (r) => { r.color = color; });
       });
       pop.appendChild(b);
     });
@@ -112,7 +126,7 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
     pop.firstElementChild.focus();
   }
 
-  function rename(route, nameEl, pageIndex) {
+  function rename(route, nameEl, docId, pageIndex) {
     const input = document.createElement('input');
     input.className = 'route-name-input';
     input.value = route.name;
@@ -124,9 +138,12 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
       done = true;
       editing = false;
       const name = input.value.trim();
-      if (save && name && name !== route.name) editRoute('Rename route', pageIndex, route.id, (r) => { r.name = name; });
+      if (save && name && name !== route.name) editRoute('Rename route', docId, pageIndex, route.id, (r) => { r.name = name; });
       if (stale) render();
-      else input.replaceWith(nameEl);
+      else {
+        input.replaceWith(nameEl);
+        nameEl.closest('.route-row')?.focus();
+      }
     };
     input.addEventListener('keydown', (ev) => {
       ev.stopPropagation();
@@ -141,6 +158,7 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
 
   function row(page, route, pageIndex) {
     const here = pageIndex === store.activePageIndex;
+    const docId = store.activeDocId;
     const li = document.createElement('li');
     li.className = 'route-row';
     li.dataset.routeId = route.id;
@@ -152,7 +170,7 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
     swatch.style.background = route.color;
     swatch.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      openColours(route, swatch, pageIndex);
+      openColours(route, swatch, docId, pageIndex);
     });
     const name = document.createElement('span');
     name.className = 'route-name';
@@ -161,7 +179,7 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
     const pencil = button('route-action', `Rename ${route.name}`, 'pencil');
     pencil.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      rename(route, name, pageIndex);
+      rename(route, name, docId, pageIndex);
     });
     const summary = routeSummary(page, route);
     const length = document.createElement('span');
@@ -171,12 +189,12 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
     const trash = button('route-action route-delete', `Delete ${route.name}`, 'trash');
     trash.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      deleteRoute({ store, tools, toast }, route.id, { pageIndex });
+      deleteRoute({ store, tools, toast }, route.id, { pageIndex, docId });
     });
     // The name takes the free width; the three buttons sit together at the right. The scale button gives
     // the route a scale of its own; a route that has one shows its ratio on a line of its own.
     const chip = ownScaleChip(page, route);
-    main.append(swatch, name, length, pencil, routeScale.button(page, route, rowActions(pageIndex)), trash);
+    main.append(swatch, name, length, pencil, routeScale.button(page, route, rowActions(docId, pageIndex)), trash);
 
     const fittings = document.createElement('div');
     fittings.className = 'route-fittings';
@@ -199,24 +217,24 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
     li.append(fittings);
 
     const select = () => {
+      jump = null;
       if (!here) go(pageIndex, route.id);
       else store.setSelection({ type: 'route', id: route.id });
     };
-    li.addEventListener('click', (ev) => {
-      // The second click of a double-click on a route of another page lands on the redrawn list: it zooms to that route.
-      if (jump && ev.detail >= 2 && Date.now() - jump.at < 600) zoomToJump();
-      else select();
-    });
+    li.addEventListener('click', select);
     li.addEventListener('keydown', (ev) => {
-      if (ev.target === li && (ev.key === 'Enter' || ev.key === ' ')) {
+      if (ev.target !== li) return;
+      if (ev.key === 'Enter' || ev.key === ' ') {
         ev.preventDefault();
         select();
+      } else if (ev.key === 'F2') {
+        ev.preventDefault();
+        rename(route, name, docId, pageIndex);
       }
     });
+    // A double-click zooms to the route, on this page and on any other. Renaming is the pencil, or F2 on the row.
     li.addEventListener('dblclick', (ev) => {
-      if (ev.target.closest('button, input') || (jump && Date.now() - jump.at < 600)) return;
-      if (ev.target === name) rename(route, name, pageIndex);
-      else zoomTo(route);
+      if (!ev.target.closest('button, input')) zoomTo(route);
     });
     return li;
   }
@@ -238,13 +256,16 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
   }
 
   /** Scale actions for a row: those of another page change that page, and measuring a dimension goes there first. */
-  function rowActions(pageIndex) {
-    if (pageIndex === store.activePageIndex) return actions;
+  function rowActions(docId, pageIndex) {
     return {
-      setRouteRatio: (id, n) => actions.setRouteRatio(id, n, pageIndex),
-      useRoutePageScale: (id) => actions.useRoutePageScale(id, pageIndex),
+      setRouteRatio: (id, n) => actions.setRouteRatio(id, n, pageIndex, docId),
+      useRoutePageScale: (id) => actions.useRoutePageScale(id, pageIndex, docId),
       startPick: (purpose, id) => {
-        store.setActive(store.activeDocId, pageIndex);
+        if (!store.getDoc(docId)) {
+          toast.error('That file was closed, so nothing was changed.');
+          return;
+        }
+        if (docId !== store.activeDocId || pageIndex !== store.activePageIndex) store.setActive(docId, pageIndex);
         actions.startPick(purpose, id);
       },
     };
@@ -253,11 +274,15 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
   function markSelected() {
     const sel = store.selection;
     const id = sel && sel.type !== 'measure' ? (sel.type === 'route' ? sel.id : sel.routeId) : null;
+    // The list follows the selection when it changes, not on every redraw: renaming or folding must not move it.
+    const key = id ? `${store.activeDocId}:${store.activePageIndex}:${id}` : null;
+    const follow = key !== null && key !== scrolledTo;
+    scrolledTo = key;
     for (const li of container.querySelectorAll('.route-row')) {
       const on = li.dataset.routeId === id && li.dataset.here === 'true';
       li.classList.toggle('selected', on);
       li.setAttribute('aria-current', String(on));
-      if (on && !editing) {
+      if (on && follow && !editing) {
         li.scrollIntoView({ block: 'nearest' });
         // The results block under the panel changes height when a route is selected, which moves the edge of the list.
         requestAnimationFrame(() => li.isConnected && li.scrollIntoView({ block: 'nearest' }));
@@ -292,6 +317,7 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
     count.className = 'route-group-count';
     count.textContent = here ? 'this page' : String(page.routes.length);
     head.append(title, count);
+    head.dataset.page = String(pageIndex);
     wrap.appendChild(head);
     if (here || open) wrap.appendChild(list(page, pageIndex, `Routes on page ${pageIndex + 1}`));
     if (!here) {
@@ -312,6 +338,8 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
       return;
     }
     stale = false;
+    if (clickedHere()) lock = { until: performance.now() + SETTLE_MS, pressing: false };
+    const was = focusedPlace();
     closePopover?.();
     routeScale.close();
     const doc = store.activeDoc();
@@ -333,6 +361,63 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
     for (const node of container.querySelectorAll(':scope > .route-list, :scope > .route-group')) node.remove();
     container.prepend(...parts);
     markSelected();
+    restoreFocus(was);
+  }
+
+  /** Where the keyboard focus is in the list: a row (and which of its buttons) or a page heading. */
+  function focusedPlace() {
+    const a = document.activeElement;
+    if (!a || !container.contains(a)) return null;
+    const li = a.closest('.route-row');
+    if (li) return { route: li.dataset.routeId, button: [...li.querySelectorAll('button')].indexOf(a) };
+    const head = a.closest('.route-group-head');
+    return head ? { page: head.dataset.page } : null;
+  }
+
+  function restoreFocus(was) {
+    if (!was) return;
+    const target = was.route
+      ? container.querySelector(`.route-row[data-route-id="${CSS.escape(was.route)}"]`)
+      : container.querySelector(`.route-group-head[data-page="${was.page}"]`);
+    if (!target) return;
+    const inner = was.button >= 0 ? target.querySelectorAll('button')[was.button] : null;
+    (inner ?? target).focus();
+  }
+
+  // ---------------------------------------------------------------- presses right after a redraw
+
+  /** True while a click by the pointer in the panel, a menu or a toast is being handled (not one made with the keyboard). */
+  function clickedHere() {
+    const ev = window.event;
+    return !!ev && ev.type === 'click' && ev.detail > 0 && !!ev.target?.closest?.('.panel, .colour-pop, .rscale-pop, .toasts');
+  }
+
+  const blocked = () => !!lock && (lock.pressing || performance.now() < lock.until);
+  const panel = container.closest('.panel') ?? container;
+  const swallow = (ev) => {
+    ev.stopPropagation();
+    ev.preventDefault();
+  };
+  panel.addEventListener('pointerdown', (ev) => {
+    if (!blocked()) return;
+    lock.pressing = true;
+    swallow(ev);
+  }, true);
+  panel.addEventListener('mousedown', (ev) => blocked() && swallow(ev), true);
+  panel.addEventListener('dblclick', (ev) => blocked() && swallow(ev), true);
+  panel.addEventListener('click', (ev) => {
+    if (!blocked()) return;
+    swallow(ev);
+    // The second click of a double-click that went to another page: it zooms to the route clicked first, and does nothing else.
+    if (ev.detail >= 2 && jump && Date.now() - jump.at < 1000) {
+      zoomToJump();
+      jump = null;
+    }
+  }, true);
+  for (const type of ['pointerup', 'pointercancel']) {
+    document.addEventListener(type, () => {
+      if (lock?.pressing) lock = { until: performance.now() + SETTLE_MS, pressing: false };
+    }, true);
   }
 
   for (const event of ['page', 'active', 'documents']) store.on(event, render);

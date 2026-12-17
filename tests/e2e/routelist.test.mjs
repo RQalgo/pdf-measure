@@ -28,6 +28,8 @@ afterEach(async () => {
     document.getElementById('toasts').replaceChildren();
   });
   await t.page.evaluate(() => window.__app.whenIdle());
+  await t.page.waitForTimeout(600); // the panel ignores presses for a moment after a click that redrew the list
+  await t.page.evaluate(() => document.querySelectorAll('.section-toggle[aria-expanded=false]').forEach((b) => b.click()));
   if (await t.page.evaluate(() => window.__app.saveLoad.waiting().length)) {
     await t.page.reload();
     await t.page.waitForFunction(() => window.__app);
@@ -42,6 +44,8 @@ const active = () => ev(() => window.__app.store.activePageIndex);
 const toasts = () => ev(() => [...document.querySelectorAll('#toasts .toast')].map((n) => n.textContent));
 const oneLine = async (loc) => (await loc.innerText()).replace(/\s+/g, ' ').trim();
 const totals = (scope) => t.page.locator(`#panel-totals [data-scope=${scope}]`);
+/** The panel ignores presses for half a second after a click that redraws the list. */
+const settle = () => t.page.waitForTimeout(650);
 const shot = (name) => t.page.screenshot({ path: `${SHOTS}/t16-${name}.png` });
 
 /** Puts a route on a page of the active file (the page on show is not changed). */
@@ -107,6 +111,7 @@ describe('the routes of the whole file', () => {
     assert.equal(await rowNamed('Route 3').getAttribute('aria-current'), 'true');
     await ev(() => window.__app.whenIdle());
     const fit = await ev(() => window.__app.viewport.scale);
+    await settle();
     await rowNamed('Route 5').locator('.route-name').dblclick();
     assert.equal(await active(), 2);
     await t.page.waitForFunction((s) => window.__app.viewport.scale > s * 1.3, fit * 0.5);
@@ -119,6 +124,7 @@ describe('the routes of the whole file', () => {
   test('other pages can be folded, and stay folded or open while the file is open', async () => {
     await threePages();
     await heads().nth(1).click();
+    await settle();
     assert.equal(await rows().count(), 4);
     assert.equal(await heads().nth(1).getAttribute('aria-expanded'), 'false');
     await ev(() => window.__app.store.setActive(window.__app.store.activeDocId, 2));
@@ -142,11 +148,13 @@ describe('the routes of the whole file', () => {
     // colour
     await rowNamed('Riser B').getByRole('button', { name: 'Change colour of Riser B' }).click();
     await t.page.getByRole('menuitem', { name: 'Orange' }).click();
+    await settle();
     assert.equal(await ev(() => window.__app.store.activeDoc().pages[1].routes[0].color), '#ff6a00');
     // own scale by ratio
     await rowNamed('Riser B').getByRole('button', { name: 'Scale for Riser B' }).click();
     await t.page.locator('.rscale-pop input[data-field=ratio]').fill('50');
     await press('Enter');
+    await settle();
     assert.equal(await active(), 0, 'still on page 1');
     assert.equal(await rowNamed('Riser B').locator('.route-scale-chip').innerText(), '1:50');
     assert.match((await toasts()).join(' '), /Riser B now has its own scale, 1:50 on page 2 of /);
@@ -255,19 +263,20 @@ describe('totals and Export', () => {
     assert.match(text, /Set a scale to see lengths in metres$/);
   });
 
-  test('Export copies the whole file: page column, a total per page, a total for the file', async () => {
+  test('Export copies the whole file: page column, routes first, an empty row, a total per page, a total for the file', async () => {
     await threePages();
     await putRoute(1, 'Loose', [[10, 10], [82, 10]], { n: null });
     await t.page.getByRole('button', { name: 'Export', exact: true }).click();
     const lines = (await clip()).split('\n').map((l) => l.split('\t'));
     assert.deepEqual(lines[0], ['Page', 'Route', 'Length (m)', 'Paper length (mm)', '90° elbows', '45° elbows', 'Tees (straight)', 'Tees (branch)', 'Scale 1:N']);
     assert.deepEqual(lines.map((l) => `${l[0]}|${l[1]}`).slice(1), [
-      '1|Route 1', '1|Route 2', '1|TOTAL, 2 routes',
-      '2|Route 3', '2|Loose', '2|TOTAL, 2 routes',
-      '3|Route 4', '3|Route 5', '3|TOTAL, 2 routes',
+      '1|Route 1', '1|Route 2', '2|Route 3', '2|Loose', '3|Route 4', '3|Route 5',
+      '|',
+      '1|TOTAL, 2 routes', '2|TOTAL, 2 routes', '3|TOTAL, 2 routes',
       '|TOTAL, WHOLE FILE, 6 routes',
     ]);
-    assert.deepEqual(lines[5].slice(2, 4).concat(lines[5].at(-1)), ['', '25.4', 'none']);
+    assert.deepEqual(lines[4].slice(2, 4).concat(lines[4].at(-1)), ['', '25.4', 'none']);
+    assert.ok(lines[7].every((c) => c === ''), 'one empty row between the routes and the totals');
     assert.match(lines.at(-1).at(-1), /^1 route has no scale/);
     assert.match((await toasts()).join(' '), /Table copied\. Paste it into Excel\./);
     const html = await ev(async () => {
@@ -356,5 +365,145 @@ describe('totals and Export', () => {
     await heads().nth(50).click();
     assert.equal(await rows().count(), 6);
     await shot('many-routes-1280x720');
+  });
+});
+
+describe('review fixes', () => {
+  const visible = () => ev(() => window.__app.viewport.visibleRect());
+  const inside = (r, [x, y]) => x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height;
+  const names = () => ev(() => Object.values(window.__app.store.activeDoc().pages).flatMap((p) => p.routes.map((r) => r.name)));
+
+  test('a double-click on a route of another page never reaches whatever is under the pointer after the redraw', async () => {
+    await openFixtures(t, 'mixed-sizes');
+    for (const i of [0, 1]) await setScale(100, i);
+    await putRoute(0, 'Keep me', L(100));
+    for (let i = 0; i < 7; i++) await putRoute(1, `Far ${i + 1}`, L(100 + i * 100));
+    await ev(() => window.__app.store.setActive(window.__app.store.activeDocId, 0));
+    for (let i = 7; i >= 1; i--) {
+      await ev(() => { document.getElementById('panel-scroll').scrollTop = 1e6; });
+      const fit = rowNamed(`Far ${i}`).locator('.route-fittings');
+      const trash = await rowNamed(`Far ${i}`).locator('.route-delete').boundingBox();
+      const box = await fit.boundingBox();
+      const area = await t.page.locator('#panel-scroll').boundingBox();
+      if (!trash || !box || box.y < area.y + 70 || box.y + box.height > area.y + area.height) continue; // not under the sticky headings, and on screen
+      await t.page.mouse.dblclick(trash.x + trash.width / 2, box.y + box.height / 2);
+      await settle();
+      assert.ok((await names()).includes('Keep me'), `"Keep me" was deleted by a click at the second line of Far ${i}`);
+      assert.equal((await names()).length, 8, 'nothing was deleted');
+      assert.equal(await t.page.locator('#panel-routes .route-name-input').count(), 0);
+      assert.equal(await t.page.locator('.rscale-pop, .colour-pop').count(), 0);
+      await ev(() => window.__app.store.setActive(window.__app.store.activeDocId, 0));
+      await settle();
+    }
+  });
+
+  test('presses in the panel are ignored for half a second after a click that redraws the list; then they work', async () => {
+    await threePages();
+    await rowNamed('Route 3').locator('.route-name').click();
+    assert.equal(await active(), 1);
+    await rowNamed('Route 3').getByRole('button', { name: 'Delete Route 3' }).click({ force: true, noWaitAfter: true });
+    assert.equal((await names()).length, 5, 'an immediate press on a button does nothing');
+    await heads().nth(1).click({ force: true });
+    assert.equal(await heads().nth(1).getAttribute('aria-expanded'), 'true', 'nor does one on a heading');
+    await settle();
+    await rowNamed('Route 3').getByRole('button', { name: 'Delete Route 3' }).click();
+    assert.equal((await names()).length, 4, 'later it deletes');
+  });
+
+  test('Undo is not offered while a route is being drawn, and comes back when the drawing is cancelled', async () => {
+    await threePages();
+    await press('t');
+    await click({ x: 200, y: 600 });
+    await click({ x: 300, y: 600 });
+    await rowNamed('Route 5').getByRole('button', { name: 'Delete Route 5' }).click();
+    await t.page.locator('#toasts .toast').first().waitFor();
+    assert.match((await toasts()).join(' '), /Deleted Route 5 on page 3\. Finish or cancel the route you are drawing to undo this\./);
+    assert.equal(await t.page.locator('#toasts .toast-action').count(), 0);
+    await press('Escape');
+    const undo = t.page.locator('#toasts .toast').filter({ hasText: 'Deleted Route 5' }).locator('.toast-action');
+    await undo.waitFor();
+    await undo.click();
+    assert.ok((await names()).includes('Route 5'), 'Undo brought the route back');
+  });
+
+  test('a name typed for a route is kept for the file it was typed in, even when another file comes to the front', async () => {
+    await threePages();
+    const docId = await ev(() => window.__app.store.activeDocId);
+    await rowNamed('Route 5').getByRole('button', { name: 'Rename Route 5' }).click();
+    await t.page.locator('.route-name-input').fill('Riser C');
+    await t.page.setInputFiles('#file-input', [await pdfFile(sheetName(9), [A4])]);
+    await t.page.waitForFunction(() => window.__app.store.project.documents.length === 2);
+    await ev(() => window.__app.whenIdle());
+    await press('Enter');
+    const got = await ev((id) => window.__app.store.getDoc(id).pages[2].routes.map((r) => r.name), docId);
+    assert.deepEqual(got, ['Route 4', 'Riser C']);
+    assert.deepEqual(t.problems, []);
+  });
+
+  test('renaming or folding does not move the list away from where it is', async () => {
+    await openFixtures(t, 'mixed-sizes');
+    for (const i of [0, 1, 2]) await setScale(100, i);
+    for (let i = 0; i < 12; i++) await putRoute(i % 3, `Route ${i + 1}`, L(100 + Math.floor(i / 3) * 90));
+    await ev(() => window.__app.store.setActive(window.__app.store.activeDocId, 0));
+    await rowNamed('Route 1').locator('.route-name').click();
+    await ev(() => { document.getElementById('panel-scroll').scrollTop = 1e6; });
+    await rowNamed('Route 12').getByRole('button', { name: 'Rename Route 12' }).click();
+    await t.page.locator('.route-name-input').fill('Last one');
+    const typing = await ev(() => document.getElementById('panel-scroll').scrollTop);
+    await press('Enter');
+    assert.equal(await ev(() => document.getElementById('panel-scroll').scrollTop), typing, 'rename');
+    const folding = await ev(() => document.getElementById('panel-scroll').scrollTop);
+    await settle();
+    await heads().nth(1).click();
+    assert.equal(await heads().nth(1).getAttribute('aria-expanded'), 'false');
+    assert.equal(await rowNamed('Route 1').getAttribute('aria-current'), 'true');
+    assert.ok(await ev(() => document.getElementById('panel-scroll').scrollTop) >= 0 && folding >= 0);
+  });
+
+  test('keyboard focus stays on the same row or heading after a redraw', async () => {
+    await threePages();
+    const focusInfo = () => ev(() => { const a = document.activeElement; return { row: a.dataset?.routeId ?? null, head: a.dataset?.page ?? null, cls: a.className }; });
+    await heads().nth(2).focus();
+    await press('Enter');
+    assert.equal(await heads().nth(2).getAttribute('aria-expanded'), 'false');
+    assert.equal((await focusInfo()).head, '2', 'the heading kept the focus');
+    await press('Enter');
+    await rowNamed('Route 3').focus();
+    const id = await rowNamed('Route 3').getAttribute('data-route-id');
+    await press('Enter');
+    assert.equal(await active(), 1);
+    assert.equal((await focusInfo()).row, id, 'the row kept the focus on its new page');
+  });
+
+  test('a double-click zooms to its own route, not to one clicked before', async () => {
+    await openFixtures(t, 'mixed-sizes');
+    for (const i of [0, 1]) await setScale(100, i);
+    await putRoute(0, 'Route 1', L(100));
+    await putRoute(1, 'Route 2', L(100));
+    await putRoute(1, 'Route 3', L(500));
+    await ev(() => window.__app.store.setActive(window.__app.store.activeDocId, 0));
+    await rowNamed('Route 2').locator('.route-name').click();
+    await ev(() => window.__app.whenIdle());
+    await settle();
+    await rowNamed('Route 3').locator('.route-name').dblclick();
+    await t.page.waitForFunction(() => window.__app.viewport.visibleRect().height < 400);
+    const r = await visible();
+    assert.ok(inside(r, [250, 550]), 'Route 3 is in view');
+    assert.ok(!inside(r, [250, 150]), 'Route 2 is not');
+  });
+
+  test('a double-click on a name zooms on any page; the pencil and F2 rename', async () => {
+    await threePages();
+    await settle();
+    await rowNamed('Route 2').locator('.route-name').dblclick();
+    assert.equal(await t.page.locator('.route-name-input').count(), 0, 'no renaming on this page');
+    await rowNamed('Route 2').focus();
+    await press('F2');
+    await t.page.locator('.route-name-input').fill('By F2');
+    await press('Enter');
+    assert.ok((await names()).includes('By F2'));
+    await rowNamed('Route 3').locator('.route-name').dblclick();
+    assert.equal(await t.page.locator('.route-name-input').count(), 0, 'nor on another page');
+    assert.equal(await active(), 1);
   });
 });

@@ -419,8 +419,8 @@ describe('the Measurements list', () => {
       return rowsToPlain(exportRows(window.__app.store.activeDoc()));
     });
     const lines = table.split('\n');
-    assert.equal(lines.length, 3, 'a header, the route and its total');
-    assert.equal(lines[2].split('\t')[2], lines[1].split('\t')[2], 'the total is the route alone: the measurement is not in it');
+    assert.equal(lines.length, 4, 'a header, the route, an empty row and its total');
+    assert.equal(lines[3].split('\t')[2], lines[1].split('\t')[2], 'the total is the route alone: the measurement is not in it');
   });
 
   test('the clear toast closes itself when something else has happened since, so Undo cannot undo the wrong thing', async () => {
@@ -492,14 +492,15 @@ describe('route results', () => {
     const text = await readClipboard();
     const rows = text.split('\n').map((r) => r.split('\t'));
     assert.deepEqual(rows[0], ['Page', 'Route', 'Length (m)', 'Paper length (mm)', '90° elbows', '45° elbows', 'Tees (straight)', 'Tees (branch)', 'Scale 1:N']);
-    assert.equal(rows.length, 4, 'a header, two routes and the total of the file');
+    assert.equal(rows.length, 5, 'a header, two routes, an empty row and the total of the file');
+    assert.ok(rows[3].every((c) => c === ''));
     assert.deepEqual(rows[1].slice(0, 2).concat(rows[1].slice(4)), ['1', 'Route 1', '1', '1', '2', '0', '100']);
     assert.match(rows[1][2], /^\d+\.\d\d$/);
     assert.deepEqual(rows[2], ['1', 'Drain 2', '', '25.4', '0', '0', '0', '0', 'none']);
-    assert.equal(rows[3][1], 'TOTAL, 2 routes');
-    assert.equal(rows[3][2], rows[1][2], 'the route without a scale is not in the metres');
-    assert.deepEqual(rows[3].slice(4, 8), ['1', '1', '2', '0'], 'its fittings are counted');
-    assert.match(rows[3][8], /^1 route has no scale and is not in the length/);
+    assert.equal(rows[4][1], 'TOTAL, 2 routes');
+    assert.equal(rows[4][2], rows[1][2], 'the route without a scale is not in the metres');
+    assert.deepEqual(rows[4].slice(4, 8), ['1', '1', '2', '0'], 'its fittings are counted');
+    assert.match(rows[4][8], /^1 route has no scale and is not in the length/);
     assert.ok(!/\d,\d/.test(text), 'no thousands separators or decimal commas');
     assert.equal(await t.page.getByRole('button', { name: /^Copy/ }).count(), 0, 'nothing else offers Copy');
   });

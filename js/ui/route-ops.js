@@ -30,10 +30,11 @@ export function closedWords(page, { route, closedBy }) {
  * @param {{ store: ReturnType<typeof import('../core/store.js').createStore>,
  *           tools: ReturnType<typeof import('../tools/manager.js').createToolManager>,
  *           toast: ReturnType<typeof import('./toast.js').createToast> }} deps
- * @param {string} routeId @param {{ pageIndex?: number }} [options]
+ * @param {string} routeId @param {{ pageIndex?: number, docId?: string }} [options] the file must be the one on show
  */
-export function deleteRoute({ store, tools, toast }, routeId, { pageIndex = store.activePageIndex } = {}) {
-  const doc = store.activeDoc();
+export function deleteRoute({ store, tools, toast }, routeId, { pageIndex = store.activePageIndex, docId = store.activeDocId } = {}) {
+  const doc = store.getDoc(docId);
+  if (!doc || docId !== store.activeDocId || !doc.pages[pageIndex]) return;
   const before = doc.pages[pageIndex];
   const name = before.routes.find((r) => r.id === routeId)?.name;
   store.commit(doc.id, 'Delete route', (d) => {

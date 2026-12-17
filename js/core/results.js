@@ -48,10 +48,10 @@ export function routeResult(page, route) {
 }
 
 /**
- * The Export table of a file: one row per route of every page, with its page. Columns: Page, Route, Length (m), Paper length (mm)
+ * The Export table of a file: one row per route of every page, with its page, then one empty row and the totals. Columns: Page, Route, Length (m), Paper length (mm)
  * (only when some route has no scale), 90° and 45° elbows, tees (straight), tees (branch) and the scale as N alone ("Scale 1:N" is
  * the header). A route with no scale has an empty metres cell. When routes are on more than one page, each page then gets a total
- * row, and the file always ends with its total row, which says so when a route without a scale is left out of its length.
+ * row after the routes, and the file always ends with its total row, which says so when a route without a scale is left out of its length.
  * Rows are plain data (strings, and `{ text }` for names), so a writer for another format only has to turn them into text.
  * @param {{ pages: Record<string, import('./model.js').PageData> }} doc
  */
@@ -71,8 +71,11 @@ export function exportRows(doc) {
       const r = routeResult(page, route);
       rows.push(line(String(number), asText(r.name), r.summary, r.scale ? plainN(r.scale.n) : 'none'));
     }
-    if (pages.length > 1) rows.push(totalRow(String(number), pageTotals(page)));
   }
-  if (pages.length) rows.push(totalRow('', projectTotals({ documents: [doc] }), pages.length > 1 ? 'TOTAL, WHOLE FILE' : 'TOTAL'));
+  if (!pages.length) return rows;
+  // The routes come first with nothing between them, so a column of them can be summed or filtered; then one empty row and the totals.
+  rows.push(header.map(() => ''));
+  if (pages.length > 1) for (const { number, page } of pages) rows.push(totalRow(String(number), pageTotals(page)));
+  rows.push(totalRow('', projectTotals({ documents: [doc] }), pages.length > 1 ? 'TOTAL, WHOLE FILE' : 'TOTAL'));
   return rows;
 }

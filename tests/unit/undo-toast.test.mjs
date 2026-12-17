@@ -57,3 +57,34 @@ test('after switching to another file Undo does nothing', () => {
   s.shown[0].opts.action.run();
   assert.equal(s.doc.pages[0].width, 101);
 });
+
+test('when a route is being drawn the toast has no Undo, says why, and offers it once the route is cancelled', async () => {
+  const s = setup();
+  s.edit('Delete route', 101);
+  s.busy.value = true;
+  toastWithUndo(s, 'Deleted Route 5 on page 3.', { pollMs: 10 });
+  assert.equal(s.shown.length, 1);
+  assert.equal(s.shown[0].opts.action, undefined, 'no button while drawing');
+  assert.match(s.shown[0].text, /Finish or cancel the route you are drawing to undo this\./);
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(s.shown.length, 1, 'still waiting');
+  s.busy.value = false;
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(s.shown[0].closed, true);
+  assert.equal(s.shown.length, 2);
+  assert.ok(s.shown[1].opts.action, 'now Undo is offered');
+  s.shown[1].opts.action.run();
+  assert.equal(s.doc.pages[0].width, 100);
+});
+
+test('when finishing the route made a newer step, the waiting toast just closes', async () => {
+  const s = setup();
+  s.edit('Delete route', 101);
+  s.busy.value = true;
+  toastWithUndo(s, 'Deleted.', { pollMs: 10 });
+  s.edit('Trace route', 102);
+  s.busy.value = false;
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(s.shown[0].closed, true);
+  assert.equal(s.shown.length, 1);
+});
