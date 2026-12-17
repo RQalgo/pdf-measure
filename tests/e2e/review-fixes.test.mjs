@@ -176,27 +176,28 @@ describe('a tee on a corner counts no elbow', () => {
     await addRoute(P);
     await press('Escape');
     await t.page.waitForTimeout(100);
-    assert.match(await totals(), /90° 2 .*Tees \(straight\) 0 Tees \(branch\) 0/);
+    assert.match(await totals(), /\b2 × 90°/);
     await press('f');
     await click(P[2]);
     await t.page.waitForSelector('.toast');
     assert.equal(await t.page.locator('.toast').first().innerText().then((s) => s.split('\n')[0]), 'Tee (branch) placed. The 90° elbow at this corner is no longer counted.');
-    assert.match(await totals(), /90° 1 .*Tees \(straight\) 0 Tees \(branch\) 1/);
+    assert.match(await totals(), /\b1 × 90° 1 tee \(branch\)/);
     await t.page.waitForTimeout(600);
     await click(P[2]); // the ghost is a red ring over a fitting: a click removes it
     await t.page.waitForTimeout(100);
-    assert.match(await totals(), /90° 2 .*Tees \(straight\) 0 Tees \(branch\) 0/);
+    assert.match(await totals(), /\b2 × 90°/);
     assert.match(await t.page.locator('.toast').first().innerText(), /Tee \(branch\) removed\. The 90° elbow at this corner is counted again\./);
     assert.equal((await routes())[0].bends && Object.keys((await routes())[0].bends).length, 0, 'nothing was stored');
   });
 
-  test('the copied route follows', async () => {
+  test('the exported table follows', async () => {
     await fresh();
     await setScale(100);
     await addRoute(P, { markers: [{ id: 'mt', kind: 'tee', pointId: 'q1', t: 0 }] });
     await press('Escape');
-    const text = await ev(async () => { const { routeCopyText } = await import('./js/core/results.js'); const p = window.__app.store.activePage(); return routeCopyText(p, p.routes[0]); });
-    assert.match(text, /90° elbows\t1\t/);
+    const text = await ev(async () => { const { exportText } = await import('./js/core/results.js'); return exportText(window.__app.store.activeDoc()); });
+    assert.match(text.split('\n')[1], /^1\tRoute 1\t/);
+    assert.match(text.split('\n')[1], /\t1\t0\t0\t1\t\d+$/, 'one 90 elbow, no 45, no straight tee, one branch tee');
   });
 });
 
@@ -334,6 +335,6 @@ describe('removing a tee', () => {
     await click(P[1]);
     await t.page.waitForSelector('.toast');
     assert.equal((await t.page.locator('.toast').first().innerText()).split('\n')[0], 'Tee removed');
-    assert.match(await totals(), /90° 2 .*Tees \(straight\) 0 Tees \(branch\) 0/);
+    assert.match(await totals(), /\b2 × 90°/);
   });
 });

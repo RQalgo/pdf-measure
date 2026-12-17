@@ -57,7 +57,7 @@ export function createRouteDetails({ container, store, ops }) {
     container.hidden = !page || !page.routes.length;
     if (container.hidden) return;
     const { route, selected } = shown(page);
-    content.replaceChildren(route ? block(page, route, selected) : el('p', 'rd-hint', 'Select a route to see its length and fittings.'));
+    content.replaceChildren(route ? block(page, route, selected) : el('p', 'rd-hint', 'Select a route to see its details.'));
     split.disabled = !selected;
     merge.disabled = !selected || page.routes.length < 2;
     merge.title = selected && page.routes.length < 2 ? 'There is no other route on this page to join it to.' : 'Join another route onto this one (J)';

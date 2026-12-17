@@ -99,22 +99,18 @@ button.route-group-head[aria-expanded="false"] .route-group-title::before { cont
 
 /* ---------------------------------------------------------------- totals, pinned at the very bottom */
 .panel-totals {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
+  position: relative;
   flex: none;
   padding: 5px 12px 6px;
   background: var(--panel);
   border-top: 2px solid var(--border-strong);
 }
 .panel-totals[hidden] { display: none; }
-.tt-body { flex: 1 1 auto; min-width: 0; }
-.tt-export { flex: none; }
+.tt-export { position: absolute; top: 5px; right: 12px; }
 .tt-page { margin-top: 3px; }
 .tt-line { font-weight: 650; font-variant-numeric: tabular-nums; }
 .tt-line-small { font-size: 12.5px; }
 .tt-counts { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 12px; color: var(--muted); }
-.tt-count-value { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
 .tt-note { font-size: 12px; color: var(--muted); }
 
 /* ---------------------------------------------------------------- copy dialog */
