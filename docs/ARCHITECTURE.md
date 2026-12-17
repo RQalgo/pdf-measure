@@ -80,9 +80,10 @@ Pt       = { x, y }
 ```
 
 - All of it is JSON-safe. Nothing derived is stored: lengths and elbow counts are always computed.
-- A route or measure takes the page's `activeScaleId` when created. With no scale yet it gets `null` and
-  shows paper millimetres. When the page gets its **first** scale, every `null` on that page is set to it.
-- Deleting a scale that is in use is refused with an explanation.
+- A page has **one scale**: the entry `activeScaleId` names (the page scale). A route or measure takes it when created. With no
+  scale yet it gets `null` and shows paper millimetres. When the page gets its page scale, every `null` on that page is set to it.
+  A route whose `scaleId` is another entry has an **own scale**; each own scale is an entry of its own, and entries nothing uses
+  (other than the page scale) are removed. See "Changed in Task 14".
 - `fingerprint` is the SHA-256 hex of the file bytes.
 
 ## Store (`core/store.js`)
@@ -475,3 +476,25 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
 - Near misses (`nearMiss` in `core/junctions.js`, `ui/near-miss.js`): when finishing, extending or moving an end leaves it more than 1 pt but within 10 px of another route's pipe (not beside that route's own end),
   a toast says "Route 5 stops just short of Route 1, so no tee is counted." with a Join button that moves the end onto the route as one undo step. Deleting a route (`deleteRoute` in `ui/route-ops.js`, used by the
   panel and the select tool) says how many tees the others lost, with Undo.
+
+## Changed in Task 14
+
+- **One scale per page, own scale per route.** The save format (version 1) is unchanged. `page.scales` still holds entries and `activeScaleId` names the page scale; a route with another entry as `scaleId` has its own scale. Method `factor` stays valid when
+  reading old files but nothing creates it. A page with no `activeScaleId` has no page scale even when `scales` is not empty (own scales of routes work before the page has one).
+- **Old files** with several scales on a page load as they are: the active scale is the page scale, routes that used another keep it as their own scale, and measurements that used another keep it (their label names it). Nothing changes length.
+- `core/model.js` `applyFirstScale(page, scaleId)` now gives every route and measure with no scale the scale and makes it the page scale, unless the page already has a different page scale. Routes with an own scale keep it.
+- `core/scale-ops.js` (pure): `pageScaleOf`, `hasOwnScale`, `ownScaleOf`, `ownScaledRoutes`, `usage`, `usageText`, `pruneScales(page)`, and the page-draft changes `setPageScale(page, { n, method, ref })` (first scale, or the existing entry changed in place; returns
+  `{ first, changed, before, affected, scale }`), `setRouteScale(page, routeId, ...)` (own entry changed in place when only this route uses it, otherwise a new entry, so editing one never changes another), `usePageScale(page, routeId)`.
+  `suggestScales(project, target)` gives `{ here, others }`: scales used as page scale on other pages, grouped by scale, most used first, with `pages`, `pagesText` ("pages 1-4, 7", from `pageRanges`), `sizeDiffers` (this sheet is not the size of any page in the group) and `source`.
+  Removed: `addScale`, `useScale`, `changeScale`, `replaceScaleFromReference`, `removeScale`, `assignRouteScale`, `previewFactor`, `factorAsMillimetres`, the factor maths in `scale.js` (`nFromFactor`), carry-over candidates and decisions.
+  `describeCheck` `others` are `{ name: route name, n }` of routes with an own scale; a failed check offers only "Change scale to 1:N (updates x routes)" and never adding a scale.
+- `ui/scale-actions.js`: `setRatio(n)`, `useScale(n, from)`, `setRouteRatio(routeId, n)`, `useRoutePageScale(routeId)`, `startPick('set' | 'check' | 'route', routeId?)`, `finishPick`. Each is one undo step. A change says how many routes and measurements follow, with Undo (`toastWithUndo`).
+  The scale tool's `begin(kind, routeId)` has a third purpose, `'route'`: the result goes to that route only. The measure dialog has only "Set scale" / "Change scale (updates ...)" and Cancel; with something to replace, Enter does nothing.
+- `ui/scale-panel.js`: no scale yet shows one line, the suggestions, "Measure a dimension", a ratio field and the sheet size; a scale shows one row, `1:100`, with Edit, Measure again and Check. `ui/ratio-form.js` is the ratio field shared with the route popover (unlikely values need a click, never Enter).
+  `ui/carry-over.js` has `suggestions()` and `apply(suggestion)`; it never applies anything by itself. A suggestion for a sheet of another size shows "different sheet size, check it" and needs a second click. Other files' scales are in a closed "From other files" dropdown.
+- `ui/panel-sections.js` returns `setOpen`, `isOpen`, `setSummary(bodyId, text, { warn })` and `onToggle(bodyId, fn)` (only the person's clicks). The Scale heading shows `SCALE  1:100` or `SCALE  not set` (warning colour). The section opens by itself on a page without a scale and folds when the page has one; what the person opens or folds stays until the page changes.
+- `view/scale-ref-layer.js`: draws the page scale's reference line only while the Scale section is open (`setShown`).
+- `ui/route-scale.js`: the ruler button of a route row (title "Scale for this route"), the popover (state line, ratio field, "Measure a dimension", "Use page scale") and the chip with the own ratio (`ownScaleChip`, also in the route details). `ui/routes-panel.js` takes `actions` for it; deleting a route prunes unused entries (so does the select tool's delete). `ui/scale-menu.js` is gone.
+- Split keeps the own scale on both parts. Merge compares `scaleId`s; a refusal says which route uses the page scale and which has its own, and mentions the scale button. Tracing and continuing a route use the route's own scale (its live label says "at 1:N"). Quick measurements always use the page scale.
+- The status bar shows the page scale only (`1:100`, or "not set, lengths are paper mm"). The save file summary says `Page scale 1:100 (...)` and, for a route, `own scale 1:75 (...)`; scale names are no longer written there.
+- Removed: "Add another scale", the scale list with radio buttons, names, delete, "Enter a factor", "Use this scale for new pages and files", notes such as "carried over", and the hover on a scale row.

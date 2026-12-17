@@ -1,6 +1,7 @@
 // The one-line toast that says what finishing or moving a route did to the junctions around it. Pure.
 
 import { junctionKeys } from './junctions.js';
+import { scaleText, sameScale } from './scale-ops.js';
 
 const endWord = (end) => (end === 'start' ? 'starts' : 'ends');
 
@@ -46,4 +47,30 @@ export function autoTeeNote(tee) {
 /** The toast for an end that stops just short of another route: "Route 5 stops just short of Route 1, so no tee is counted." */
 export function nearMissNote(route, other) {
   return `${route.name} stops just short of ${other.name}, so no tee is counted.`;
+}
+
+/**
+ * A route that has just been joined to a route at another scale: the first such new junction of `routeId`, or null.
+ * `text` reads "Route 2 uses 1:200 but joins Route 1 at 1:75." and `label` is the button, "Use 1:75 for Route 2".
+ * @param {import('./model.js').PageData} before @param {import('./model.js').PageData} after @param {string} routeId
+ * @returns {{ otherId: string, text: string, label: string }|null}
+ */
+export function junctionScaleClash(before, after, routeId) {
+  const was = junctionKeys(before);
+  const route = after.routes.find((r) => r.id === routeId);
+  if (!route) return null;
+  for (const [k, j] of junctionKeys(after)) {
+    if (was.has(k) || (j.passing.id !== routeId && j.branch.routeId !== routeId)) continue;
+    const otherId = j.passing.id === routeId ? j.branch.routeId : j.passing.id;
+    const other = after.routes.find((r) => r.id === otherId);
+    const mine = after.scales.find((s) => s.id === route.scaleId);
+    const theirs = after.scales.find((s) => s.id === other?.scaleId);
+    if (!other || !mine || !theirs || sameScale(after, route, other)) continue;
+    return {
+      otherId,
+      text: `${route.name} uses ${scaleText(mine.n)} but joins ${other.name} at ${scaleText(theirs.n)}.`,
+      label: `Use ${scaleText(theirs.n)} for ${route.name}`,
+    };
+  }
+  return null;
 }

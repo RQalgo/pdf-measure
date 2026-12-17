@@ -16,7 +16,7 @@ import { insertPoint, markerPosition, movePoint, removePoint } from '../core/rou
 import { fittingsShown } from '../view/fittings-layer.js';
 import { drawJoinHint } from '../view/snap-hint.js';
 import { reportNearMiss } from '../ui/near-miss.js';
-import { junctionChange } from '../core/junction-words.js';
+import { announceJunction } from '../ui/junction-toast.js';
 import { routeFittings } from '../core/junctions.js';
 import { activeMarkers, isActiveMarker } from '../core/valves.js';
 import { MEASURE_COLOR } from '../view/measures-layer.js';
@@ -534,9 +534,7 @@ export function createSelectTool() {
         editRoute('Insert corner', done.routeId, (r) => insertPoint(r, done.index, target, done.newId));
         store.setSelection({ type: 'point', id: done.newId, routeId: done.routeId });
       }
-      const note = junctionChange(before, page(), done.routeId);
-      if (note) ctx.toast.info(note);
-      else if (done.kind === 'corner') {
+      if (!announceJunction(ctx, before, done.routeId) && done.kind === 'corner') {
         const pts = page().routes.find((r) => r.id === done.routeId)?.points ?? [];
         const at = pts.findIndex((p) => p.id === done.pointId);
         if (at === 0 || at === pts.length - 1) reportNearMiss(ctx, done.routeId, [at === 0 ? 'start' : 'end']);

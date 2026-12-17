@@ -264,7 +264,7 @@ describe('merging', () => {
       const { store } = window.__app;
       store.commit(store.activeDocId, 'Second scale', (d) => {
         const page = d.pages[0];
-        const s = createScale({ name: 'Scale 2', n: 50, method: 'ratio' });
+        const s = createScale({ name: 'Route scale', n: 50, method: 'ratio' });
         page.scales.push(s);
         page.routes.find((r) => r.id === idB).scaleId = s.id;
       });
@@ -277,7 +277,7 @@ describe('merging', () => {
     await click({ x: 650, y: 350 });
     assert.equal((await routes()).length, 2);
     assert.equal(await tool(), 'merge', 'still choosing');
-    assert.match((await toasts()).join(' '), /Route 1 uses 1:100 and Route 2 uses Scale 2, so they can’t be joined into one length\. Give both the same scale first\./);
+    assert.match((await toasts()).join(' '), /Route 1 uses the page scale \(1:100\) and Route 2 has its own scale \(1:50\), so they can’t be joined into one length\. Give both the same scale first, with the scale button in the route list\./);
     await ev((idB) => {
       const { store } = window.__app;
       store.commit(store.activeDocId, 'No scale', (d) => { d.pages[0].routes.find((r) => r.id === idB).scaleId = null; });

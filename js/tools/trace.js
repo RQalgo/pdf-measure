@@ -8,7 +8,7 @@
 
 import { constrain } from '../core/constrain.js';
 import { distance } from '../core/geometry.js';
-import { junctionChange } from '../core/junction-words.js';
+import { announceJunction } from '../ui/junction-toast.js';
 import { createRoute, createRoutePt } from '../core/model.js';
 import { PALETTE, nextColor, nextName } from '../core/palette.js';
 import { appendPoint, prependPoint } from '../core/route-edit.js';
@@ -129,9 +129,9 @@ export function createTraceTool() {
     if (name && select && store.activeDocId === d.docId && store.activePageIndex === d.pageIndex) {
       store.setSelection({ type: 'route', id: routeId });
     }
-    const note = name && junctionChange(before, store.getDoc(d.docId).pages[d.pageIndex], routeId);
-    if (note) ctx.toast.info(note);
-    else if (name) reportNearMiss(ctx, routeId, d.routeId ? [d.side] : ['start', 'end']);
+    const here = store.activeDocId === d.docId && store.activePageIndex === d.pageIndex;
+    if (name && here && announceJunction(ctx, before, routeId)) return name;
+    if (name) reportNearMiss(ctx, routeId, d.routeId ? [d.side] : ['start', 'end']);
     return name;
   }
 
@@ -248,8 +248,8 @@ export function createTraceTool() {
     const summarise = (points) => routeSummary(page, { points, scaleId, bends: {}, markers: [] });
     const total = summarise([...draft.points, preview]);
     const segment = summarise([last, preview]);
-    // With several scales on the page, say which one the length is read at.
-    const scale = page.scales.length > 1 ? page.scales.find((s) => s.id === scaleId) : null;
+    // A route with its own scale says which one the length is read at.
+    const scale = scaleId !== page.activeScaleId ? page.scales.find((s) => s.id === scaleId) : null;
     const lines = [lengthText(segment, { compact: true }), `Total ${lengthText(total)}${scale ? ` at ${scaleText(scale.n)}` : ''}`];
     const label = drawLabel(g, lines, { color: '#1b1f24' });
     const at = cursor.screen;

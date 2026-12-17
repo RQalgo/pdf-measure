@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { routeFittings, junctionTees, junctionKeys, junctionTeeAtEnd, nearMiss, teeKindAt, JUNCTION_TOUCH_PT } from '../../js/core/junctions.js';
 import { addMarker, elbowState, setElbow } from '../../js/core/fittings.js';
-import { junctionChange, autoTeeNote, nearMissNote } from '../../js/core/junction-words.js';
+import { junctionChange, junctionScaleClash, autoTeeNote, nearMissNote } from '../../js/core/junction-words.js';
 import { deletionTeeNote } from '../../js/core/elbow-words.js';
 import { routeSummary, pageTotals, projectTotals } from '../../js/core/totals.js';
 import { mergeRoutes, movePoint, splitRoute } from '../../js/core/route-edit.js';
@@ -499,4 +499,28 @@ test('a click on a branch end at a junction goes to the tee the passing route al
   const leg = mk('r5', [[50, 0], [50, 40]]);
   assert.equal(junctionTeeAtEnd(page(m1, m2, leg), leg, { x: 50, y: 0 }).route.id, 'r3');
   assert.equal(junctionTeeAtEnd(page(m1, m2, leg), m2, { x: 50, y: 0 }).route.id, 'r3');
+});
+
+test('a junction between routes with different own scales still counts one tee, and each length uses its own scale', () => {
+  const a = mk('r1', [[0, 0], [100, 0]]);
+  const b = mk('r2', [[50, 0], [50, 60]], { scaleId: 's2' });
+  const p = { scales: [{ id: 's1', n: 100 }, { id: 's2', n: 75 }], activeScaleId: 's1', routes: [a, b] };
+  assert.deepEqual(fit(p, a), [0, 0, 1, 0]);
+  assert.deepEqual(fit(p, b), [0, 0, 0, 0]);
+  assert.equal(pageTotals(p).teesStraight, 1);
+  assert.ok(routeSummary(p, b).metres < routeSummary({ ...p, scales: [{ id: 's1', n: 100 }, { id: 's2', n: 100 }] }, b).metres);
+});
+
+test('a route that joins one at another scale is told so, with the button that gives it that scale', () => {
+  const a = mk('r1', [[0, 0], [100, 0]], { scaleId: 's2' });
+  const before = { scales: [{ id: 's1', n: 200 }, { id: 's2', n: 75 }], activeScaleId: 's1', routes: [a] };
+  const after = { ...before, routes: [a, mk('r2', [[50, 0], [50, 60]])] };
+  const clash = junctionScaleClash(before, after, 'r2');
+  assert.equal(clash.text, 'Route 2 uses 1:200 but joins Route 1 at 1:75.');
+  assert.equal(clash.label, 'Use 1:75 for Route 2');
+  assert.equal(clash.otherId, 'r1');
+  assert.equal(junctionScaleClash(before, after, 'r1').otherId, 'r2', 'seen from the passing route too');
+  const same = { ...after, scales: [{ id: 's1', n: 200 }, { id: 's2', n: 200 }] };
+  assert.equal(junctionScaleClash(before, same, 'r2'), null, 'the same ratio is no clash');
+  assert.equal(junctionScaleClash(after, after, 'r2'), null, 'nothing new, nothing said');
 });

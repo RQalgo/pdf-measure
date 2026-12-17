@@ -2,9 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDoc, createRoute, createRoutePt, createMeasure, createScale, createPageData } from '../../js/core/model.js';
 import {
-  addScale, assignRouteScale, candidateFor, carryCandidates, carryDecision, changeScale, describeCheck, nFieldText, nextScaleName,
-  previewFactor, previewReference, refuseReason, removeScale, replaceScaleFromReference, scaleText, sheetText, sourceLabel, usage,
-  usageText, useScale,
+  describeCheck, hasOwnScale, isPlausibleN, looksResized, metresMatch, metresReading, nFieldText, ownScaledRoutes, matchScale, ownScaleOf, pageRanges, pageScaleOf,
+  previewReference, pruneScales, refuseReason, sameScale, scaleText, setPageScale, setRouteScale, sheetText, suggestScales, usage, usageText, usePageScale,
 } from '../../js/core/scale-ops.js';
 import { ScaleError, mmToPt, parseLength, parseRatio } from '../../js/core/scale.js';
 
@@ -16,8 +15,9 @@ const A0 = { width: mm(1189), height: mm(841) };
 const A4 = { width: mm(210), height: mm(297) };
 const route = (id, scaleId) => createRoute({ id, name: id, color: '#000', scaleId, points: [createRoutePt({ x: 0, y: 0 }), createRoutePt({ x: 10, y: 0 })] });
 const page = (size = A1) => createPageData(size);
+const ratio = (n) => ({ n, method: 'ratio' });
 
-// ------------------------------------------------------------------ counts and names
+// ------------------------------------------------------------------ counts
 
 test('usage counts routes and measures that use a scale, and says it in words', () => {
   const p = page();
@@ -30,133 +30,158 @@ test('usage counts routes and measures that use a scale, and says it in words', 
   assert.equal(usageText({ routes: 0, measures: 0 }), 'nothing');
 });
 
-test('default names count up and never repeat a number in use', () => {
-  const p = page();
-  assert.equal(nextScaleName(p), 'Scale 1');
-  p.scales.push(createScale({ name: 'Scale 1', n: 100, method: 'ratio' }), createScale({ name: 'Scale 3 from page 2', n: 50, method: 'ratio' }), createScale({ name: 'Plan', n: 20, method: 'ratio' }));
-  assert.equal(nextScaleName(p), 'Scale 4');
-});
+// ------------------------------------------------------------------ the page scale
 
-// ------------------------------------------------------------------ changing scales
-
-test('the first scale applies to everything drawn before it, and says how many', () => {
+test('the first page scale goes to everything drawn before it and says how many', () => {
   const p = page();
   p.routes.push(route('r1', null), route('r2', null));
   p.measures.push(createMeasure({ id: 'm1', scaleId: null, a: A, b: along(40) }));
-  const added = addScale(p, { n: 100, method: 'ratio' });
-  assert.equal(added.first, true);
-  assert.deepEqual(added.applied, { routes: 2, measures: 1 });
-  assert.equal(p.activeScaleId, added.scale.id);
-  assert.ok(p.routes.every((r) => r.scaleId === added.scale.id));
-  assert.equal(p.measures[0].scaleId, added.scale.id);
-  assert.equal(added.scale.name, 'Scale 1');
-});
-
-test('a second scale becomes active and leaves existing routes alone', () => {
-  const p = page();
-  p.routes.push(route('r1', null));
-  const first = addScale(p, { n: 100, method: 'ratio' }).scale;
-  const second = addScale(p, { n: 75, method: 'ratio' });
-  assert.equal(second.first, false);
-  assert.deepEqual(second.applied, { routes: 0, measures: 0 });
-  assert.equal(p.activeScaleId, second.scale.id);
-  assert.equal(p.routes[0].scaleId, first.id);
-  assert.equal(second.scale.name, 'Scale 2');
-});
-
-test('addScale refuses an N outside the accepted range', () => {
-  assert.throws(() => addScale(page(), { n: 0, method: 'ratio' }), ScaleError);
-  assert.throws(() => addScale(page(), { n: 1e7, method: 'ratio' }), ScaleError);
-});
-
-test('useScale changes the active scale only to a scale of the page', () => {
-  const p = page();
-  const a = addScale(p, { n: 100, method: 'ratio' }).scale;
-  const b = addScale(p, { n: 50, method: 'ratio' }).scale;
-  assert.equal(useScale(p, a.id), true);
-  assert.equal(p.activeScaleId, a.id);
-  assert.equal(useScale(p, a.id), false);
-  assert.equal(useScale(p, 'nope'), false);
-  assert.equal(p.activeScaleId, a.id);
-  assert.ok(b);
-});
-
-test('changing N counts what it updates and turns a measured scale into a typed one', () => {
-  const p = page();
-  const { scale } = addScale(p, { n: 99.8, method: 'reference', ref: { a: A, b: along(80), lengthMm: 8000 } });
-  p.routes.push(route('r1', scale.id), route('r2', scale.id));
-  p.measures.push(createMeasure({ id: 'm1', scaleId: scale.id, a: A, b: along(40) }));
-  const result = changeScale(p, scale.id, { n: 100 });
-  assert.equal(result.changed, true);
-  assert.deepEqual(result.affected, { routes: 2, measures: 1, total: 3 });
-  assert.equal(scale.n, 100);
-  assert.equal(scale.method, 'ratio');
-  assert.equal(scale.ref, null);
-});
-
-test('renaming alone keeps N, method and reference; an unchanged N is not a change', () => {
-  const p = page();
-  const ref = { a: A, b: along(80), lengthMm: 8000 };
-  const { scale } = addScale(p, { n: 99.8123, method: 'reference', ref });
-  assert.equal(changeScale(p, scale.id, { name: ' Plan ', n: 99.8123 }).changed, true);
-  assert.equal(scale.name, 'Plan');
-  assert.equal(scale.method, 'reference');
-  assert.deepEqual(scale.ref, ref);
-  assert.equal(changeScale(p, scale.id, { name: 'Plan', n: 99.8123 }).changed, false);
-  assert.equal(changeScale(p, scale.id, { name: '   ' }).changed, false);
-  assert.equal(scale.name, 'Plan');
-});
-
-test('replacing a scale from a dimension keeps its id and everything that uses it', () => {
-  const p = page();
-  const { scale } = addScale(p, { n: 100, method: 'ratio' });
-  p.routes.push(route('r1', scale.id));
-  const ref = { a: A, b: along(60), lengthMm: 4000 };
-  const r = replaceScaleFromReference(p, scale.id, { n: 66.7, ref });
-  assert.deepEqual(r.affected, { routes: 1, measures: 0, total: 1 });
-  assert.equal(r.before, 100);
-  assert.equal(scale.n, 66.7);
-  assert.equal(scale.method, 'reference');
-  assert.equal(p.routes[0].scaleId, scale.id);
-  assert.equal(replaceScaleFromReference(p, scale.id, { n: 0, ref }), null);
-});
-
-test('a scale that is in use cannot be deleted, and the reason says what uses it', () => {
-  const p = page();
-  const { scale } = addScale(p, { n: 100, method: 'ratio' });
-  p.routes.push(route('r1', scale.id), route('r2', scale.id));
-  p.measures.push(createMeasure({ id: 'm1', scaleId: scale.id, a: A, b: along(40) }));
-  const verdict = removeScale(p, scale.id);
-  assert.equal(verdict.ok, false);
-  assert.match(verdict.reason, /“Scale 1” is used by 2 routes and 1 measurement, so it cannot be deleted/);
+  const r = setPageScale(p, ratio(100));
+  assert.equal(r.first, true);
+  assert.deepEqual(r.affected, { routes: 2, measures: 1, total: 3 });
+  assert.equal(p.activeScaleId, r.scale.id);
+  assert.equal(pageScaleOf(p), r.scale);
+  assert.ok(p.routes.every((x) => x.scaleId === r.scale.id));
+  assert.equal(p.measures[0].scaleId, r.scale.id);
   assert.equal(p.scales.length, 1);
-  p.routes = [];
-  p.measures = [];
-  assert.deepEqual(removeScale(p, scale.id), { ok: true });
-  assert.equal(p.scales.length, 0);
+});
+
+test('setting the page scale again changes that one entry, so everything using it follows', () => {
+  const p = page();
+  const first = setPageScale(p, { n: 99.8, method: 'reference', ref: { a: A, b: along(80), lengthMm: 8000 } });
+  p.routes.push(route('r1', first.scale.id), route('r2', first.scale.id));
+  p.measures.push(createMeasure({ id: 'm1', scaleId: first.scale.id, a: A, b: along(40) }));
+  const r = setPageScale(p, ratio(100));
+  assert.equal(r.first, false);
+  assert.equal(r.changed, true);
+  assert.equal(r.before, 99.8);
+  assert.deepEqual(r.affected, { routes: 2, measures: 1, total: 3 });
+  assert.equal(p.scales.length, 1);
+  assert.equal(p.scales[0].n, 100);
+  assert.equal(p.scales[0].method, 'ratio');
+  assert.equal(p.scales[0].ref, null, 'a typed ratio drops the measured reference');
+  assert.equal(setPageScale(p, ratio(100)).changed, false);
+});
+
+test('a page scale outside the accepted range is refused', () => {
+  assert.throws(() => setPageScale(page(), ratio(0)), ScaleError);
+  assert.throws(() => setPageScale(page(), ratio(1e7)), ScaleError);
+});
+
+// ------------------------------------------------------------------ own scales
+
+function pageWithRoutes() {
+  const p = page();
+  const { scale } = setPageScale(p, ratio(100));
+  p.routes.push(route('r1', scale.id), route('r2', scale.id), route('r3', scale.id));
+  return p;
+}
+
+test('a route can have its own scale, as an entry of its own, and no other route changes', () => {
+  const p = pageWithRoutes();
+  const page100 = p.activeScaleId;
+  const r = setRouteScale(p, 'r1', ratio(75));
+  assert.equal(r.changed, true);
+  assert.equal(p.scales.length, 2);
+  assert.equal(p.routes[0].scaleId, r.scale.id);
+  assert.notEqual(r.scale.id, page100);
+  assert.equal(hasOwnScale(p, p.routes[0]), true);
+  assert.equal(hasOwnScale(p, p.routes[1]), false);
+  assert.equal(ownScaleOf(p, p.routes[0]).n, 75);
+  assert.equal(ownScaleOf(p, p.routes[1]), null);
+  assert.deepEqual(p.routes.slice(1).map((x) => x.scaleId), [page100, page100]);
+  assert.equal(p.activeScaleId, page100, 'the page scale is untouched');
+  assert.deepEqual(ownScaledRoutes(p).map((x) => x.route.id), ['r1']);
+});
+
+test('changing the own scale of a route changes that entry in place', () => {
+  const p = pageWithRoutes();
+  setRouteScale(p, 'r1', ratio(75));
+  const id = p.routes[0].scaleId;
+  const r = setRouteScale(p, 'r1', ratio(50));
+  assert.equal(p.scales.length, 2);
+  assert.equal(p.routes[0].scaleId, id);
+  assert.equal(p.scales.find((s) => s.id === id).n, 50);
+  assert.equal(r.changed, true);
+  assert.equal(setRouteScale(p, 'r1', ratio(50)).changed, false);
+});
+
+test('an own scale set to the page value still counts as own', () => {
+  const p = pageWithRoutes();
+  setRouteScale(p, 'r2', ratio(100));
+  assert.equal(hasOwnScale(p, p.routes[1]), true);
+  assert.equal(p.scales.length, 2);
+  setPageScale(p, ratio(200));
+  assert.equal(ownScaleOf(p, p.routes[1]).n, 100, 'it does not follow the page scale');
+});
+
+test('a scale shared after a split is split again when one of the routes edits it', () => {
+  const p = pageWithRoutes();
+  setRouteScale(p, 'r1', ratio(75));
+  p.routes[1].scaleId = p.routes[0].scaleId; // what a split leaves: two routes on one entry
+  setRouteScale(p, 'r2', ratio(60));
+  assert.notEqual(p.routes[0].scaleId, p.routes[1].scaleId);
+  assert.equal(ownScaleOf(p, p.routes[0]).n, 75, 'the other route keeps its value');
+  assert.equal(ownScaleOf(p, p.routes[1]).n, 60);
+  assert.equal(p.scales.length, 3);
+});
+
+test('giving up an own scale goes back to the page scale and removes the unused entry', () => {
+  const p = pageWithRoutes();
+  setRouteScale(p, 'r1', ratio(75));
+  assert.equal(usePageScale(p, 'r1'), true);
+  assert.equal(p.routes[0].scaleId, p.activeScaleId);
+  assert.equal(p.scales.length, 1);
+  assert.equal(usePageScale(p, 'r1'), false);
+  assert.equal(usePageScale(p, 'nope'), false);
+});
+
+test('an entry shared by two routes stays until the last one lets go', () => {
+  const p = pageWithRoutes();
+  setRouteScale(p, 'r1', ratio(75));
+  p.routes[1].scaleId = p.routes[0].scaleId;
+  usePageScale(p, 'r1');
+  assert.equal(p.scales.length, 2, 'r2 still uses it');
+  usePageScale(p, 'r2');
+  assert.equal(p.scales.length, 1);
+});
+
+test('pruneScales keeps the page scale even when nothing uses it, and what routes or measures use', () => {
+  const p = page();
+  const { scale } = setPageScale(p, ratio(100));
+  p.scales.push(createScale({ id: 'junk', name: 'x', n: 5, method: 'ratio' }), createScale({ id: 'meas', name: 'y', n: 7, method: 'ratio' }));
+  p.measures.push(createMeasure({ id: 'm', scaleId: 'meas', a: A, b: along(40) }));
+  assert.equal(pruneScales(p), 1);
+  assert.deepEqual(p.scales.map((s) => s.id), [scale.id, 'meas']);
+});
+
+test('own scales work before the page has one, and the first page scale leaves them alone', () => {
+  const p = page();
+  p.routes.push(route('r1', null), route('r2', null));
+  setRouteScale(p, 'r1', ratio(75));
   assert.equal(p.activeScaleId, null);
+  assert.equal(pageScaleOf(p), null);
+  assert.equal(hasOwnScale(p, p.routes[0]), true);
+  const first = setPageScale(p, ratio(100));
+  assert.deepEqual(first.affected, { routes: 1, measures: 0, total: 1 }, 'only the route without a scale');
+  assert.equal(ownScaleOf(p, p.routes[0]).n, 75);
+  assert.equal(p.routes[1].scaleId, first.scale.id);
+  // And going back before a page scale exists leaves the route with none.
+  const q = page();
+  q.routes.push(route('r1', null));
+  setRouteScale(q, 'r1', ratio(75));
+  usePageScale(q, 'r1');
+  assert.equal(q.routes[0].scaleId, null);
+  assert.equal(q.scales.length, 0);
 });
 
-test('deleting the active scale makes another one active', () => {
-  const p = page();
-  const a = addScale(p, { n: 100, method: 'ratio' }).scale;
-  const b = addScale(p, { n: 75, method: 'ratio' }).scale;
-  assert.equal(p.activeScaleId, b.id);
-  assert.deepEqual(removeScale(p, b.id), { ok: true });
-  assert.equal(p.activeScaleId, a.id);
-  assert.equal(removeScale(p, 'nope').ok, false);
-});
-
-test('a route can be given another scale of its page only', () => {
-  const p = page();
-  const a = addScale(p, { n: 100, method: 'ratio' }).scale;
-  const b = addScale(p, { n: 75, method: 'ratio' }).scale;
-  p.routes.push(route('r1', a.id));
-  assert.equal(assignRouteScale(p, 'r1', b.id), true);
-  assert.equal(p.routes[0].scaleId, b.id);
-  assert.equal(assignRouteScale(p, 'r1', b.id), false);
-  assert.equal(assignRouteScale(p, 'r1', 'other-page-scale'), false);
-  assert.equal(assignRouteScale(p, 'nope', a.id), false);
+test('a measurement that kept another scale from an older file keeps it', () => {
+  const p = pageWithRoutes();
+  p.scales.push(createScale({ id: 'old', name: 'Scale 2', n: 50, method: 'ratio' }));
+  p.measures.push(createMeasure({ id: 'm', scaleId: 'old', a: A, b: along(40) }));
+  setRouteScale(p, 'r1', ratio(75));
+  assert.equal(p.measures[0].scaleId, 'old');
+  assert.ok(p.scales.some((s) => s.id === 'old'));
 });
 
 // ------------------------------------------------------------------ numbers in fields
@@ -217,17 +242,6 @@ test('the preview reads units, and explains anything it cannot read or accept', 
   assert.match(huge.error, /1:450000/);
 });
 
-test('a factor is read with mm on paper and metres real unless a unit is typed', () => {
-  assert.equal(previewFactor('1', '0.1').n, 100);
-  assert.equal(previewFactor('2', '0.5').n, 250);
-  assert.equal(previewFactor('1 cm', '2 m').n, 200);
-  assert.equal(previewFactor('1', '100 mm').n, 100);
-  assert.equal(previewFactor('1', '0.1').text, '1:100');
-  assert.match(previewFactor('', '0.1').error, /Type a length/);
-  assert.match(previewFactor('1', '0').error, /more than zero/);
-  assert.match(previewFactor('1', '1000000').error, /out of range/);
-});
-
 // ------------------------------------------------------------------ checking
 
 test('a check that passes is told in plain words, with the numbers', () => {
@@ -267,87 +281,93 @@ test('a short but usable dimension passes with a hint to use a longer one', () =
   assert.match(r.text, /a longer one would be a better test/);
 });
 
-// ------------------------------------------------------------------ carrying a scale
+// ------------------------------------------------------------------ lending a scale
+
+test('page numbers are grouped into ranges', () => {
+  assert.equal(pageRanges([0, 1, 2, 3, 6]), '1-4, 7');
+  assert.equal(pageRanges([5]), '6');
+  assert.equal(pageRanges([2, 0, 1]), '1-3');
+  assert.equal(pageRanges([0, 2, 4]), '1, 3, 5');
+  assert.equal(pageRanges([0, 1, 5, 6, 9]), '1-2, 6-7, 10');
+  assert.equal(pageRanges([3, 3, 4]), '4-5', 'a repeated page counts once');
+  assert.equal(pageRanges([]), '');
+});
 
 function project() {
   const doc = (id, name, sizes) => createDoc({ id, name, byteLength: 1, fingerprint: id.padEnd(64, '0'), pageSizes: sizes });
-  return { documents: [doc('d1', 'Plan A1.pdf', [A1]), doc('d2', 'Sections.pdf', [A1, A4]), doc('d3', 'Big.pdf', [A0]), doc('d4', 'New.pdf', [A1])] };
+  return { documents: [doc('d1', 'Plan A1.pdf', [A1, A1, A1, A1, A1, A1, A1, A4, A4]), doc('d2', 'Sections.pdf', [A1, A4]), doc('d3', 'Big.pdf', [A0]), doc('d4', 'New.pdf', [A1])] };
 }
-const put = (project, docId, index, id, n) => project.documents.find((d) => d.id === docId).pages[index].scales.push(createScale({ id, name: id, n, method: 'ratio' }));
+const put = (pr, docId, index, n) => setPageScale(pr.documents.find((d) => d.id === docId).pages[index], ratio(n));
+const target = (docId, pageIndex = 0) => ({ docId, pageIndex });
 
-test('carry-over lists each distinct scale once, most recent first', () => {
+test('pages of this file are grouped by scale, most used first, with their ranges', () => {
   const pr = project();
-  put(pr, 'd1', 0, 'a', 100);
-  put(pr, 'd2', 0, 'b', 50);
-  put(pr, 'd2', 1, 'c', 100);
-  put(pr, 'd3', 0, 'd', 75);
-  const seq = { a: 1, b: 2, c: 5, d: 3 };
-  const list = carryCandidates(pr, { docId: 'd4', pageIndex: 0 }, (_, id) => seq[id]);
-  assert.deepEqual(list.map((c) => c.n), [100, 75, 50], 'distinct by N, newest first (100 was last seen on c)');
-  assert.equal(list[0].source.scaleId, 'a', 'for a scale on several pages the source is the page of the same size, not the newest');
-  assert.equal(list[0].kind, 'same');
-  assert.equal(list[1].kind, 'resized');
+  for (const i of [0, 1, 2, 3, 6]) put(pr, 'd1', i, 100);
+  put(pr, 'd1', 4, 50);
+  put(pr, 'd1', 5, 50);
+  const { here, others } = suggestScales(pr, target('d1', 7));
+  assert.deepEqual(here.map((g) => [g.text, g.pagesText]), [['1:100', 'pages 1-4, 7'], ['1:50', 'pages 5-6']]);
+  assert.deepEqual(here[0].pages, [0, 1, 2, 3, 6]);
+  assert.equal(here[0].source.docId, 'd1');
+  assert.deepEqual(others, []);
 });
 
-test('carry-over never offers the target page its own scales', () => {
+test('a single page says "page", and the page being looked at is never a source', () => {
   const pr = project();
-  put(pr, 'd4', 0, 'own', 20);
-  assert.deepEqual(carryCandidates(pr, { docId: 'd4', pageIndex: 0 }, () => 1), []);
-  put(pr, 'd1', 0, 'a', 100);
-  assert.equal(carryCandidates(pr, { docId: 'd4', pageIndex: 0 }, () => 1).length, 1);
+  put(pr, 'd1', 0, 100);
+  put(pr, 'd1', 7, 20);
+  assert.deepEqual(suggestScales(pr, target('d1', 7)).here.map((g) => g.pagesText), ['page 1']);
+  assert.deepEqual(suggestScales(pr, target('d4')).here, [], 'another file has no suggestion from this one in "here"');
 });
 
-test('only a page of the same size is carried to automatically', () => {
+test('only the page scale counts, never the own scale of a route, and a page without one lends nothing', () => {
   const pr = project();
-  put(pr, 'd1', 0, 'a', 100);
-  put(pr, 'd3', 0, 'z', 200);
-  put(pr, 'd2', 1, 'y', 50);
-  const list = carryCandidates(pr, { docId: 'd4', pageIndex: 0 }, (_, id) => ({ a: 1, z: 2, y: 3 })[id]);
-  const target = pr.documents[3].pages[0];
-  const by = Object.fromEntries(list.map((c) => [c.n, carryDecision(c, target)]));
-  assert.equal(by[100].auto, true);
-  assert.equal(by[100].warning, null);
-  assert.equal(by[200].auto, false);
-  assert.equal(by[50].auto, false);
+  const p = pr.documents[0].pages[0];
+  p.routes.push(route('r1', null));
+  setRouteScale(p, 'r1', ratio(75));
+  assert.deepEqual(suggestScales(pr, target('d1', 1)).here, []);
+  put(pr, 'd1', 0, 100);
+  assert.deepEqual(suggestScales(pr, target('d1', 1)).here.map((g) => g.text), ['1:100']);
 });
 
-test('the warning for a resized page names both sheets and does not change N', () => {
+test('ties go to the earlier page', () => {
   const pr = project();
-  put(pr, 'd3', 0, 'z', 100);
-  const [c] = carryCandidates(pr, { docId: 'd4', pageIndex: 0 }, () => 1);
-  assert.equal(c.kind, 'resized');
-  const d = carryDecision(c, pr.documents[3].pages[0]);
-  assert.equal(d.warning, 'This page is A1 but the scale was set on an A0 page. If it is a resized copy, 1:100 will be wrong. Check it against a known dimension.');
-  assert.equal(c.n, 100, 'N is never multiplied by the size ratio');
+  put(pr, 'd1', 3, 20);
+  put(pr, 'd1', 1, 50);
+  assert.deepEqual(suggestScales(pr, target('d1', 7)).here.map((g) => g.text), ['1:50', '1:20']);
 });
 
-test('a page of a different shape gets its own wording, and a sheet that is not ISO is named by size', () => {
+test('a group is flagged when this sheet is not the size of any page in it', () => {
   const pr = project();
-  put(pr, 'd2', 1, 'y', 50);
-  const [c] = carryCandidates(pr, { docId: 'd4', pageIndex: 0 }, () => 1);
-  assert.equal(c.kind, 'resized'.replace('resized', c.kind));
-  const odd = createPageData({ width: mm(500), height: mm(300) });
-  const d = carryDecision({ ...c, kind: 'different', source: { ...c.source, page: odd } }, pr.documents[3].pages[0]);
-  assert.match(d.warning, /^This page is A1 and the scale was set on a page of 500 × 300 mm\. Sheets of different sizes often have different scales\./);
+  put(pr, 'd1', 0, 100); // A1
+  put(pr, 'd1', 7, 100); // A4, like the target
+  put(pr, 'd1', 1, 50); // A1
+  const onA4 = suggestScales(pr, target('d1', 8)).here;
+  assert.equal(onA4.find((g) => g.n === 100).sizeDiffers, false, 'one A4 page in the group is the same size');
+  assert.equal(onA4.find((g) => g.n === 50).sizeDiffers, true, 'only A1 pages');
+  const onA1 = suggestScales(pr, target('d1', 2)).here;
+  assert.equal(onA1.find((g) => g.n === 100).sizeDiffers, false);
+  assert.equal(onA1.find((g) => g.n === 50).sizeDiffers, false);
 });
 
-test('a source is named by page in the same file and by file elsewhere', () => {
+test('scales of other files are grouped by file and kept apart from this file', () => {
   const pr = project();
-  put(pr, 'd2', 1, 'y', 50);
-  put(pr, 'd1', 0, 'a', 100);
-  const list = carryCandidates(pr, { docId: 'd2', pageIndex: 0 }, (_, id) => ({ y: 2, a: 1 })[id]);
-  assert.equal(sourceLabel(list[0], 'd2'), 'page 2');
-  assert.equal(sourceLabel(list[1], 'd2'), 'Plan A1.pdf');
-  const elsewhere = carryCandidates(pr, { docId: 'd4', pageIndex: 0 }, (_, id) => ({ y: 2, a: 1 })[id]);
-  assert.equal(sourceLabel(elsewhere[0], 'd4'), 'Sections.pdf, page 2');
+  put(pr, 'd1', 0, 100);
+  put(pr, 'd2', 0, 50);
+  put(pr, 'd2', 1, 50);
+  put(pr, 'd3', 0, 75);
+  const s = suggestScales(pr, target('d4'));
+  assert.deepEqual(s.here, []);
+  assert.deepEqual(s.others.map((f) => [f.docName, f.groups.map((g) => [g.text, g.pagesText])]), [
+    ['Plan A1.pdf', [['1:100', 'page 1']]], ['Sections.pdf', [['1:50', 'pages 1-2']]], ['Big.pdf', [['1:75', 'page 1']]],
+  ]);
+  assert.equal(s.others[2].groups[0].sizeDiffers, true, 'an A0 sheet is not the size of an A1 sheet');
+  assert.equal(s.others[0].groups[0].sizeDiffers, false);
+  assert.equal(suggestScales(pr, target('d4')).others[0].docId, 'd1');
 });
 
-test('a single known scale can be turned into a candidate for a target page', () => {
-  const pr = project();
-  put(pr, 'd1', 0, 'a', 100);
-  const c = candidateFor(pr.documents[0], 0, pr.documents[0].pages[0].scales[0], pr.documents[2].pages[0]);
-  assert.equal(c.kind, 'resized');
-  assert.equal(c.text, '1:100');
+test('a target that is not in the project gives nothing', () => {
+  assert.deepEqual(suggestScales(project(), target('nope')), { here: [], others: [] });
 });
 
 test('sheet text names the ISO size and the millimetres', () => {
@@ -356,8 +376,6 @@ test('sheet text names the ISO size and the millimetres', () => {
 });
 
 // ------------------------------------------------------------------ review fixes
-
-import { factorAsMillimetres, isPlausibleN, looksResized, metresMatch, metresReading } from '../../js/core/scale-ops.js';
 
 test('a failed check says "resized" only when a resized print would give that error', () => {
   assert.equal(looksResized(8400, 5940), true, 'one ISO step');
@@ -374,11 +392,14 @@ test('a failed check says "resized" only when a resized print would give that er
   assert.equal(describeCheck(A, along(84), 5940, 100).kind, 'resized');
 });
 
-test('a check names another scale of the page that the dimension fits', () => {
-  const r = describeCheck(A, along(80), 6000, 200, { others: [{ name: 'Scale 2', n: 75 }, { name: 'Scale 3', n: 50 }] });
-  assert.equal(r.fits.name, 'Scale 2');
-  assert.match(r.text, /It fits Scale 2 \(1:75\) on this page\./);
-  assert.equal(describeCheck(A, along(80), 6000, 200, { others: [{ name: 'Scale 3', n: 50 }] }).fits, null);
+test('a check names the route whose own scale the dimension fits, and otherwise points to the route scale', () => {
+  const r = describeCheck(A, along(80), 6000, 200, { others: [{ name: 'Route 2', n: 75 }, { name: 'Route 3', n: 50 }] });
+  assert.equal(r.fits.name, 'Route 2');
+  assert.match(r.text, /It fits the own scale of Route 2 \(1:75\)\./);
+  const none = describeCheck(A, along(80), 6000, 200, { others: [{ name: 'Route 3', n: 50 }] });
+  assert.equal(none.fits, null);
+  assert.match(none.text, /A route there can have its own scale\./);
+  assert.doesNotMatch(none.text, /another scale\.$/);
 });
 
 test('checking against the dimension the scale came from proves nothing', () => {
@@ -407,15 +428,48 @@ test('a bare number that gives an unlikely scale is offered as metres', () => {
   assert.equal(metresReading(A, along(84), '8400'), null, 'a believable reading needs no offer');
 });
 
-test('a factor of 1 mm = 100 is offered as 100 mm', () => {
-  assert.equal(previewFactor('1', '100').plausible, false);
-  assert.equal(factorAsMillimetres('1', '100').text, '1:100');
-  assert.equal(factorAsMillimetres('1', '100 m'), null);
+test('a check says when the number is right as metres', () => {
+  assert.match(metresMatch(A, along(252), '25.2', 100, 'the scale'), /^25\.2 was read as millimetres\. Read as 25\.2 m it matches the scale \(1:100\)\./);
+  assert.equal(metresMatch(A, along(252), '25200', 100, 'the scale'), null, 'already matches as millimetres');
+  assert.equal(metresMatch(A, along(252), '25.2 m', 100, 'the scale'), null);
+  assert.equal(metresMatch(A, along(252), '99', 100, 'the scale'), null);
 });
 
-test('a check says when the number is right as metres', () => {
-  assert.match(metresMatch(A, along(252), '25.2', 100, 'Scale 1'), /^25\.2 was read as millimetres\. Read as 25\.2 m it matches Scale 1 \(1:100\)\./);
-  assert.equal(metresMatch(A, along(252), '25200', 100, 'Scale 1'), null, 'already matches as millimetres');
-  assert.equal(metresMatch(A, along(252), '25.2 m', 100, 'Scale 1'), null);
-  assert.equal(metresMatch(A, along(252), '99', 100, 'Scale 1'), null);
+test('measured scales that read the same are one suggestion, and its button uses the value most pages have', () => {
+  const pr = project();
+  put(pr, 'd1', 0, 99.98);
+  put(pr, 'd1', 1, 100.01);
+  put(pr, 'd1', 2, 100.01);
+  put(pr, 'd1', 3, 99.996);
+  put(pr, 'd1', 4, 50);
+  const { here } = suggestScales(pr, target('d1', 7));
+  assert.deepEqual(here.map((g) => [g.text, g.pagesText, g.n]), [['1:100', 'pages 1-4', 100.01], ['1:50', 'page 5', 50]]);
+  put(pr, 'd2', 0, 99.99);
+  put(pr, 'd2', 1, 100.02);
+  assert.equal(suggestScales(pr, target('d4')).others.find((f) => f.docId === 'd2').groups.length, 1, 'the same in the dropdown of other files');
+});
+
+test('routes read at the same scale when their entries have the same ratio', () => {
+  const p = page();
+  p.scales.push(createScale({ id: 's1', name: 'a', n: 100, method: 'ratio' }), createScale({ id: 's2', name: 'b', n: 75, method: 'ratio' }), createScale({ id: 's3', name: 'c', n: 75, method: 'ratio' }));
+  assert.equal(sameScale(p, route('a', 's2'), route('b', 's3')), true);
+  assert.equal(sameScale(p, route('a', 's2'), route('b', 's1')), false);
+  assert.equal(sameScale(p, route('a', null), route('b', null)), true);
+  assert.equal(sameScale(p, route('a', null), route('b', 's1')), false);
+});
+
+test('matching a route to another gives it the page scale or an entry of its own with the same ratio', () => {
+  const p = page();
+  setPageScale(p, ratio(200));
+  p.routes.push(route('r1', p.activeScaleId), route('r2', p.activeScaleId));
+  setRouteScale(p, 'r1', { n: 75, method: 'ratio' });
+  assert.equal(matchScale(p, 'r2', 'r1'), true);
+  assert.equal(ownScaleOf(p, p.routes[1]).n, 75);
+  assert.notEqual(p.routes[1].scaleId, p.routes[0].scaleId, 'each route has its own entry');
+  assert.equal(matchScale(p, 'r2', 'r1'), false, 'already the same');
+  assert.equal(matchScale(p, 'r1', 'r2'), false);
+  p.routes.push(route('r3', p.activeScaleId));
+  assert.equal(matchScale(p, 'r2', 'r3'), true);
+  assert.equal(p.routes[1].scaleId, p.activeScaleId);
+  assert.equal(p.scales.length, 2, 'the unused entry is gone');
 });

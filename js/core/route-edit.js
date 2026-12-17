@@ -10,6 +10,7 @@ import { elbows } from './bends.js';
 import { EPS, distance, pointAt, polylineLength, projectOnPolyline, projectOnSegment } from './geometry.js';
 import { createId, createRoute, createRoutePt } from './model.js';
 import { nextColor, nextName } from './palette.js';
+import { sameScale, scaleText } from './scale-ops.js';
 
 /** @typedef {import('./model.js').Route} Route */
 /** @typedef {{ x: number, y: number }} Pt */
@@ -252,12 +253,13 @@ export function meetInMiddle(a, b, tolPt) {
  * The result keeps a's id, name, colour and scale; the routes must use the same scale. The corrections of both routes stay
  * with their corners.
  * @param {Route} a @param {Route} b
- * @param {{ aEnd?: 'start'|'end', bEnd?: 'start'|'end', join?: 'touch'|'straight' }} [options]
+ * With `page`, routes whose own scales have the same ratio count as using the same scale; the caller prunes the entry left unused.
+ * @param {{ aEnd?: 'start'|'end', bEnd?: 'start'|'end', join?: 'touch'|'straight', page?: object|null }} [options]
  * @returns {{ route: Route, added: number }}
  */
-export function mergeRoutes(a, b, { aEnd = 'end', bEnd = 'start', join = 'touch' } = {}) {
+export function mergeRoutes(a, b, { aEnd = 'end', bEnd = 'start', join = 'touch', page = null } = {}) {
   if (a.id === b.id) throw new RangeError('A route cannot be joined to itself');
-  if (a.scaleId !== b.scaleId) throw new RangeError('The routes use different scales');
+  if (!(page ? sameScale(page, a, b) : a.scaleId === b.scaleId)) throw new RangeError('The routes use different scales');
   const left = aEnd === 'end' ? a : reverseRoute(a);
   const right = bEnd === 'start' ? b : reverseRoute(b);
   const tail = left.points.at(-1);
@@ -276,17 +278,19 @@ export function mergeRoutes(a, b, { aEnd = 'end', bEnd = 'start', join = 'touch'
 /**
  * Whether `b` can be joined to `a`, and at which ends, for the merge preview and click. Never guesses: a refusal has a plain
  * reason. `pointer` (page point) chooses the ends as in `chooseEnds`; `tolPt` is how close an end counts as touching a route.
- * @param {{ scales: { id: string, name: string }[] }} page @param {Route} a @param {Route} b
+ * @param {{ scales: { id: string, n: number }[], activeScaleId?: string|null }} page @param {Route} a @param {Route} b
  * @param {{ pointer?: Pt|null, radiusPt: number, tolPt: number }} options
  * @returns {{ ok: true, aEnd: 'start'|'end', bEnd: 'start'|'end', gap: number, touching: boolean } | { ok: false, reason: string, short: string }}
  */
 export function planMerge(page, a, b, { pointer = null, radiusPt, tolPt }) {
-  if (a.scaleId !== b.scaleId) {
-    const nameOf = (r) => page.scales.find((s) => s.id === r.scaleId)?.name ?? null;
-    const [na, nb] = [nameOf(a), nameOf(b)];
-    const reason = na && nb
-      ? `${a.name} uses ${na} and ${b.name} uses ${nb}, so they can\u2019t be joined into one length. Give both the same scale first.`
-      : `${na ? b.name : a.name} has no scale and ${na ? a.name : b.name} does, so they can\u2019t be joined into one length. Give both the same scale first.`;
+  if (!sameScale(page, a, b)) {
+    const own = (r) => page.scales.find((x) => x.id === r.scaleId);
+    const words = (r) => (r.scaleId === page.activeScaleId ? `uses the page scale (${scaleText(own(r).n)})` : `has its own scale (${scaleText(own(r).n)})`);
+    const [sa, sb] = [own(a), own(b)];
+    const hint = 'Give both the same scale first, with the scale button in the route list.';
+    const reason = sa && sb
+      ? `${a.name} ${words(a)} and ${b.name} ${words(b)}, so they can\u2019t be joined into one length. ${hint}`
+      : `${sa ? b.name : a.name} has no scale and ${sa ? a.name : b.name} does, so they can\u2019t be joined into one length. ${hint}`;
     return { ok: false, reason, short: 'Different scales: can’t join' };
   }
   const { aEnd, bEnd, gap } = chooseEnds(a, b, pointer, radiusPt);

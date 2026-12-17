@@ -12,7 +12,7 @@ export const HELP_KEYS = ['?', 'f1'];
 /** The five steps of the usual way of working. */
 export const STEPS = [
   ['Open', 'Open one or more PDFs, or drop them on the window.'],
-  ['Set the scale', 'Measure a dimension printed on the drawing, or type a ratio such as 1:100.'],
+  ['Set the scale', 'Measure a dimension printed on the drawing, or type a ratio such as 1:100. A page has one scale; a route can have its own with the ruler button.'],
   ['Trace', 'Click along each pipe, then double-click to finish the route.'],
   ['Add fittings', 'Elbows are counted for you, and so are tees where a route starts on another. Place any other tee yourself.'],
   ['Save', 'Save keeps your work for all open PDFs in one text file.'],

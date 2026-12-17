@@ -1,9 +1,10 @@
 // The toast for a route end that stops just short of another route: it looks joined but counts no tee. "Join" moves the end onto
 // the route, as one undo step. Shown after finishing a route, extending one, or moving a corner.
 
-import { junctionChange, nearMissNote } from '../core/junction-words.js';
+import { nearMissNote } from '../core/junction-words.js';
 import { nearMiss } from '../core/junctions.js';
 import { movePoint } from '../core/route-edit.js';
+import { announceJunction } from './junction-toast.js';
 
 /** How far (screen pixels) an end may stop short of another route and still be called a near miss. */
 export const NEAR_MISS_PX = 10;
@@ -39,8 +40,7 @@ export function reportNearMiss({ store, toast, tools, viewport }, routeId, ends)
           const i = routes.findIndex((r) => r.id === routeId);
           if (i >= 0) routes[i] = movePoint(routes[i], pointId, { x: miss.x, y: miss.y });
         });
-        const note = junctionChange(before, store.activePage(), routeId);
-        if (note) toast.info(note);
+        announceJunction({ store, toast }, before, routeId);
       },
     },
   });

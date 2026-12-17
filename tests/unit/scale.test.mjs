@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ScaleError, checkScale, comparePageSize, describeScale, formatSizeMm, isoName, metres, mmToPt, nFromFactor,
-  nFromRatio, nFromReference, paperMm, parseLength, parseRatio, ptToMm, realMm,
+  ScaleError, checkScale, comparePageSize, describeScale, formatSizeMm, isoName, metres, mmToPt, nFromRatio, nFromReference, paperMm, parseLength, parseRatio, ptToMm, realMm,
 } from '../../js/core/scale.js';
 
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} is not within ${eps} of ${b}`);
@@ -52,15 +51,10 @@ test('N from a reference is rejected for bad input', () => {
   assert.equal(code(() => nFromReference(a, { x: NaN, y: 0 }, 100)), 'points-too-close');
 });
 
-test('N from a ratio or a factor', () => {
+test('N from a ratio', () => {
   assert.equal(nFromRatio(100), 100);
   assert.equal(nFromRatio(0.5), 0.5);
   for (const bad of [0, -1, NaN, Infinity, '100', null, 0.001, 1e6]) assert.equal(code(() => nFromRatio(bad)), 'ratio-invalid');
-  near(nFromFactor(1, 100), 100);
-  near(nFromFactor(2.5, 250), 100);
-  assert.equal(code(() => nFromFactor(0, 5)), 'factor-invalid');
-  assert.equal(code(() => nFromFactor(5, -1)), 'factor-invalid');
-  assert.equal(code(() => nFromFactor(1e-9, 1e9)), 'factor-invalid');
 });
 
 test('checkScale accepts a close second dimension and rejects a wrong one', () => {

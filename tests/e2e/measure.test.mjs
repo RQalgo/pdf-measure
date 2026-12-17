@@ -187,23 +187,29 @@ describe('placing a measurement', () => {
     assert.ok(Math.hypot(m.b.x - d.dimB.x, m.b.y - d.dimB.y) < 0.2, 'second end on the dimension line end');
   });
 
-  test('a page with two scales says which one the length is read at', async () => {
+  test('a measurement at the page scale names no scale; one that kept another scale from an older file names it', async () => {
     await openFixtures(t, 'a1-landscape-1-100');
     await addScale(100);
     await press('m');
     await click({ x: 100, y: 100 });
     await move({ x: 700, y: 100 });
-    assert.doesNotMatch(await pickText(), /at 1:/, 'one scale needs no mention');
+    assert.doesNotMatch(await pickText(), /at 1:/, 'the page scale needs no mention');
     await click({ x: 700, y: 100 });
-    await addScale(50);
-    await click({ x: 100, y: 300 });
-    await move({ x: 700, y: 300 });
-    assert.match(await pickText(), /^10\.58 m\s*at 1:50$/);
-    await click({ x: 700, y: 300 });
-    const [a, b] = await measures();
-    assert.notEqual(a.scaleId, b.scaleId, 'each measurement keeps the scale it was made with');
-    assert.deepEqual((await layerLabels()).sort(), ['M1 · 21.17 m at 1:100', 'M2 · 10.58 m at 1:50']);
-    assert.deepEqual(await t.page.locator('.measure-row').evaluateAll((rows) => rows.map((r) => r.textContent)), ['M121.17 m1:100', 'M210.58 m1:50']);
+    // An older file can hold a measurement made at another scale of the page.
+    await addScale(50, { active: false });
+    await ev(() => {
+      const { store } = window.__app;
+      store.commit(store.activeDocId, 'Older measurement', (d) => {
+        const page = d.pages[store.activePageIndex];
+        page.measures.push({ id: 'old', scaleId: page.scales.at(-1).id, a: { x: 100, y: 300 }, b: { x: 700, y: 300 } });
+      });
+    });
+    assert.deepEqual((await layerLabels()).sort(), ['M1 · 21.17 m', 'M2 · 10.58 m at 1:50']);
+    assert.deepEqual(await t.page.locator('.measure-row').evaluateAll((rows) => rows.map((r) => r.textContent)), ['M121.17 m', 'M210.58 m1:50']);
+    await press('m');
+    await click({ x: 100, y: 500 });
+    await click({ x: 700, y: 500 });
+    assert.equal((await measures()).at(-1).scaleId, (await state()).page.activeScaleId, 'a new measurement always uses the page scale');
   });
 });
 
@@ -465,7 +471,8 @@ describe('route results', () => {
     assert.equal(Number(length.replace(/[ ,m]/g, '')), Math.round(fromApp.metres * 100) / 100);
     assert.deepEqual(await t.page.locator('.rd-count').evaluateAll((cells) => cells.map((c) => c.textContent)), ['190° elbows', '145° elbows', '2Tees (straight)', '0Tees (branch)']);
     assert.doesNotMatch(text, /straight run/);
-    assert.match(await t.page.locator('.rd-meta').innerText(), /^1:100$/);
+    assert.equal(await t.page.locator('.rd-meta').count(), 0, 'a route at the page scale shows no scale chip or note');
+    assert.equal(await t.page.locator('.rd-head .route-scale-chip').count(), 0);
     assert.ok(parseFloat(await t.page.locator('.rd-big').evaluate((n) => getComputedStyle(n).fontSize)) >= 24);
   });
 
@@ -512,7 +519,6 @@ describe('route results', () => {
     await ev((id) => window.__app.store.setSelection({ type: 'route', id }), id);
     assert.match(await t.page.locator('.rd-big').innerText(), /^\d[\d,]*\.\d mm$/);
     assert.match(await details().innerText(), /on paper, no scale/);
-    assert.match(await details().innerText(), /no scale set/);
     await details().getByRole('button', { name: 'Copy', exact: true }).click();
     assert.match(await readClipboard(), /Length on paper \(no scale\)\t\d+\.\d\tmm/);
   });

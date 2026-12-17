@@ -6,6 +6,7 @@ import { formatMetres, formatPaperMm } from '../core/format.js';
 import { metres, ptToMm } from '../core/scale.js';
 import { deletionTeeNote, elbowTotals, joinElbowNote, splitElbowNote, teeChange, teeTotals } from '../core/elbow-words.js';
 import { mergeRoutes, splitRoute } from '../core/route-edit.js';
+import { pruneScales } from '../core/scale-ops.js';
 import { toastWithUndo } from './undo-toast.js';
 
 /** "1.20 m", or paper millimetres when the route has no scale. */
@@ -34,6 +35,7 @@ export function deleteRoute({ store, tools, toast }, routeId) {
   store.commit(store.activeDocId, 'Delete route', (doc) => {
     const p = doc.pages[store.activePageIndex];
     p.routes = p.routes.filter((r) => r.id !== routeId);
+    pruneScales(p);
   });
   const note = deletionTeeNote(before, store.activePage());
   if (note) toastWithUndo({ toast, store, tools }, note);
@@ -91,7 +93,7 @@ export function createRouteOps({ store, tools, toast }) {
       if (!a || !b) return false;
       let merged;
       try {
-        merged = mergeRoutes(a, b, { aEnd, bEnd, join: 'straight' });
+        merged = mergeRoutes(a, b, { aEnd, bEnd, join: 'straight', page: page() });
       } catch (err) {
         if (!(err instanceof RangeError)) throw err;
         toast.error(err.message);
@@ -101,6 +103,7 @@ export function createRouteOps({ store, tools, toast }) {
       store.commit(store.activeDocId, 'Merge routes', (doc) => {
         const p = doc.pages[store.activePageIndex];
         p.routes = p.routes.flatMap((r) => (r.id === aId ? [merged.route] : r.id === bId ? [] : [r]));
+        pruneScales(p);
       });
       store.setSelection({ type: 'route', id: aId });
       leaveTool();

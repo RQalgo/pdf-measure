@@ -60,7 +60,8 @@ describe('dialogs opened from a click on the drawing take the keyboard', () => {
   test('check scale: the same, and typing the length gives a verdict', async () => {
     await fresh();
     await setScale(100);
-    await t.page.locator('.sc-check').click();
+    await t.page.locator('#h-scale button').click(); // the section folded by itself when the scale was set
+    await t.page.locator('#panel-scale').getByRole('button', { name: 'Check', exact: true }).click();
     await click(P[0]);
     await click(P[1]);
     await t.page.waitForSelector('dialog[open] input[type=text]');
@@ -152,19 +153,18 @@ describe('one dialog straight after another', () => {
   });
 });
 
-describe('the pencil on a scale', () => {
+describe('Edit on the scale', () => {
   test('opens with the number selected: typing 100 and Enter corrects the scale', async () => {
     await fresh();
     await setScale(50);
-    await t.page.getByRole('button', { name: /^Edit / }).click();
-    await t.page.waitForSelector('dialog[open] input');
+    await t.page.locator('#h-scale button').click(); // the section folds by itself once there is a scale
+    await t.page.locator('#panel-scale').getByRole('button', { name: 'Edit', exact: true }).click();
     const a = await active();
-    assert.equal(a.name, 'n');
+    assert.equal(a.tag, 'INPUT');
     assert.equal(a.start, 0);
     assert.equal(a.end, a.value.length, 'the whole number is selected');
     await t.page.keyboard.type('100');
     await t.page.keyboard.press('Enter');
-    await t.page.waitForSelector('dialog[open]', { state: 'detached' });
     assert.equal(await ev(() => window.__app.store.activePage().scales[0].n), 100);
   });
 });

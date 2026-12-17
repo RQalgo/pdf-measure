@@ -215,16 +215,16 @@ tools.register(createMergeTool(routeOps));
 for (const [key, run] of [[ROUTE_KEYS.split, () => routeOps.startSplit()], [ROUTE_KEYS.merge, () => routeOps.startMerge()]]) {
   tools.addShortcut(key, () => ['select', 'fitting'].includes(tools.active?.id) && run());
 }
-const scaleActions = createScaleActions({ store, toast, dialogs, tools, snap });
+const scaleActions = createScaleActions({ store, toast, tools, snap });
 tools.register(createScaleTool(scaleActions));
 tools.use('select');
 const panelSections = createPanelSections($('panel'));
-createRoutesPanel({ container: $('panel-routes'), store, viewport, tools, toast });
+createRoutesPanel({ container: $('panel-routes'), store, viewport, tools, toast, actions: scaleActions });
 createMeasuresPanel({ container: $('panel-measurements'), store, viewport, toast, sections: panelSections, tools });
 createRouteDetails({ container: $('panel-details'), store, toast, ops: routeOps });
 createTotalsPanel({ container: $('panel-totals'), store, toast });
-const carryOver = createCarryOver({ store, toast, actions: scaleActions });
-createScalePanel({ container: $('panel-scale'), store, actions: scaleActions, carry: carryOver, refLayer: scaleRefLayer });
+const carryOver = createCarryOver({ store, actions: scaleActions });
+createScalePanel({ container: $('panel-scale'), store, actions: scaleActions, carry: carryOver, sections: panelSections, refLayer: scaleRefLayer });
 createElbowMenu({ stageEl: $('stage'), store, viewport, tools, routesLayer, ops: routeOps });
 createPages({ container: $('page-control'), store, tools, toast, status });
 

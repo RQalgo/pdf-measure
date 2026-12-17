@@ -5,6 +5,7 @@
 
 import { routeSummary } from '../core/totals.js';
 import { lengthText } from '../core/route-text.js';
+import { ownScaleOf, scaleText } from '../core/scale-ops.js';
 import { svg } from './overlay.js';
 
 const MIN_LABEL_SCREEN_LENGTH = 90; // px of route on screen below which the label is hidden
@@ -182,7 +183,9 @@ export function createRoutesLayer({ store, viewport, overlay }) {
     const order = [...drawn].sort((a, b) => b.rank - a.rank || b.length - a.length);
     for (const { route, pts, state, rank: r, length } of order) {
       if (length < MIN_LABEL_SCREEN_LENGTH) continue;
-      const text = `${shortName(route.name)} \u00b7 ${lengthText(routeSummary(page, route))}`;
+      // A route with its own scale says which one its length is read at.
+      const own = ownScaleOf(page, route);
+      const text = `${shortName(route.name)} \u00b7 ${lengthText(routeSummary(page, route))}${own ? ` at ${scaleText(own.n)}` : ''}`;
       const label = drawLabel(labels, [text], { color: route.color, bold: state === 'selected' });
       label.g.dataset.routeId = route.id;
       if (!placeLabel(label, pts, placed, { force: r > 0 || state === 'draft' })) label.g.remove();
