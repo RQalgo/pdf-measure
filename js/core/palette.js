@@ -6,9 +6,16 @@ export const PALETTE = ['#00a152', '#ff6a00', '#a21caf', '#e6b800', '#4f46e5', '
 export const PALETTE_NAMES = ['Green', 'Orange', 'Purple', 'Gold', 'Indigo', 'Brown'];
 
 /**
- * The colour for the next route on a page: the first palette colour no route uses, and once all are used,
+ * Every route of a file, page after page, in the shape the two functions below take. New names and colours are chosen over
+ * the whole file, so the list of a file's routes never has two the app named alike.
+ * @param {{ pages: Record<string, { routes: any[] }> }} doc
+ */
+export const fileRoutes = (doc) => ({ routes: Object.values(doc.pages).flatMap((p) => p.routes) });
+
+/**
+ * The colour for the next route in a file (or page): the first palette colour no route uses, and once all are used,
  * the one that is used least (earliest on a tie).
- * @param {{ routes: { color: string }[] }} page
+ * @param {{ routes: { color: string }[] }} page anything with `routes`: a page or `fileRoutes(doc)`
  */
 export function nextColor(page) {
   const uses = PALETTE.map((c) => page.routes.filter((r) => r.color?.toLowerCase() === c).length);

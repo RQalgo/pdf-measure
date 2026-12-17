@@ -5,6 +5,7 @@
 import { formatMetres, formatPaperMm } from '../core/format.js';
 import { metres, ptToMm } from '../core/scale.js';
 import { deletionTeeNote, elbowTotals, joinElbowNote, splitElbowNote, teeChange, teeTotals } from '../core/elbow-words.js';
+import { fileRoutes } from '../core/palette.js';
 import { mergeRoutes, splitRoute } from '../core/route-edit.js';
 import { pruneScales } from '../core/scale-ops.js';
 import { toastWithUndo } from './undo-toast.js';
@@ -64,7 +65,7 @@ export function createRouteOps({ store, tools, toast }) {
       const current = page();
       const original = route(routeId);
       if (!original) return false;
-      const out = splitRoute(original, at, { page: current });
+      const out = splitRoute(original, at, { page: fileRoutes(store.activeDoc()) });
       if (!out) {
         toast.info('That is the end of the route, so there is nothing to split. Click further along it.');
         return false;
