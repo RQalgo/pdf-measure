@@ -221,7 +221,7 @@ tools.use('select');
 const panelSections = createPanelSections($('panel'));
 createRoutesPanel({ container: $('panel-routes'), store, viewport, tools, toast, actions: scaleActions, sections: panelSections, whenShown: () => display });
 createMeasuresPanel({ container: $('panel-measurements'), store, viewport, toast, sections: panelSections, tools });
-createRouteDetails({ container: $('panel-details'), store, toast, ops: routeOps });
+createRouteDetails({ container: $('panel-details'), store, ops: routeOps });
 createTotalsPanel({ container: $('panel-totals'), store, toast });
 const carryOver = createCarryOver({ store, actions: scaleActions });
 createScalePanel({ container: $('panel-scale'), store, actions: scaleActions, carry: carryOver, sections: panelSections, refLayer: scaleRefLayer });
