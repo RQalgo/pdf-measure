@@ -17,9 +17,9 @@
  * @typedef {{ documents: Doc[] }} Project
  */
 
-export const SCALE_METHODS = ['reference', 'ratio', 'factor'];
-export const BEND_VALUES = ['90', '45', 'none'];
-export const MARKER_KINDS = ['tee', 'valve'];
+const SCALE_METHODS = ['reference', 'ratio', 'factor'];
+const BEND_VALUES = ['90', '45', 'none'];
+const MARKER_KINDS = ['tee', 'valve'];
 
 let idCounter = 0;
 

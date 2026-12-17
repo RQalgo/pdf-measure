@@ -11,7 +11,7 @@ function el(tag, className, text) {
 }
 
 /** The dialog body, built from text only. */
-export function helpContent() {
+function helpContent() {
   const root = el('div', 'help');
 
   const steps = el('ol', 'help-steps');

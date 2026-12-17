@@ -13,9 +13,9 @@ import { ownScaleOf, pageScaleOf } from './scale-ops.js';
 import { measureSummary, pageTotals, projectTotals, routeSummary } from './totals.js';
 import { totalCountsText, totalLine, unscaledNote } from './totals-text.js';
 
-export const SAVE_FORMAT = 'pdf-measure';
-export const SAVE_VERSION = 1;
-export const SAVE_SUFFIX = '.pdf-measure.txt';
+const SAVE_FORMAT = 'pdf-measure';
+const SAVE_VERSION = 1;
+const SAVE_SUFFIX = '.pdf-measure.txt';
 
 /** Limits that keep a damaged or hostile file from using up the browser. */
 export const LIMITS = {
@@ -94,9 +94,6 @@ export function defaultFileName(firstPdfName) {
   const stem = baseName(firstPdfName ?? '').replace(/\.pdf$/i, '').replace(/[\u0000-\u001f<>:"/\\|?*]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
   return `${stem || 'PDF Measure'} measurements${SAVE_SUFFIX}`;
 }
-
-/** Whether a file name looks like a save file (the ending of the default name, or any .txt). */
-export const isSaveFileName = (name) => /\.txt$/i.test(String(name));
 
 // ------------------------------------------------------------------ writing
 
