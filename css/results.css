@@ -107,6 +107,7 @@ button.route-group-head[aria-expanded="false"] .route-group-title::before { cont
 }
 .panel-totals[hidden] { display: none; }
 .tt-export { position: absolute; top: 5px; right: 12px; }
+.tt-section:first-child .tt-line { padding-right: 66px; } /* room for Export */
 .tt-page { margin-top: 3px; }
 .tt-line { font-weight: 650; font-variant-numeric: tabular-nums; }
 .tt-line-small { font-size: 12.5px; }
