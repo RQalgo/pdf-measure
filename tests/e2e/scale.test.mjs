@@ -1132,10 +1132,8 @@ ${JSON.stringify({
     }, null, 2)}
 ----- PDF MEASURE DATA END -----
 `;
-    await ev(async (text) => {
-      const file = new File([text], 'old.pdf-measure.txt', { type: 'text/plain' });
-      await window.__app.saveLoad.loadFile(file);
-    }, old);
+    await t.page.setInputFiles('#save-input', { name: 'old.pdf-measure.txt', mimeType: 'text/plain', buffer: Buffer.from(old) });
+    await t.page.locator('dialog[open]').getByRole('button', { name: 'Close', exact: true }).click();
     await t.page.waitForSelector('.route-row');
     const page = (await state()).page;
     assert.equal(page.scales.length, 2);
