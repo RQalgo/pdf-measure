@@ -91,14 +91,14 @@ export async function copyRows(rows, { toast, done, title }) {
           'text/html': new Blob([rowsToHtml(rows)], { type: 'text/html' }),
           'text/plain': new Blob([plain], { type: 'text/plain' }),
         })]);
-        toast.success(done);
+        toast.success(done, { keep: true });
         return true;
       } catch {
         // fall through to plain text
       }
     }
     await navigator.clipboard.writeText(plain);
-    toast.success(done);
+    toast.success(done, { keep: true });
     return true;
   } catch {
     await showCopyDialog(plain, title);

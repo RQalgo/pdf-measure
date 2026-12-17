@@ -514,3 +514,5 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
 
 - `docs/GUIDE.md` rewritten for the current app; the help (`ui/shortcuts.js`) gained only the check step, "page scale" on Quick measure and "snaps to routes and lines" on Trace click.
 - Removed as unused: `cumulativeLengths`, `segmentIntersection`, `turnAngle` (geometry) and `isSaveFileName` (project), with their tests. Constants and helpers used only inside their own module are no longer exported.
+- Fitting tool: a tee symbol within 14 px of the pointer is what a click means (`TEE_ZONE_PX`). An automatic tee counts on any route, so a branch is never the target near its own end at a junction; a hand-placed tee of another route does not take the click from the selected route where they overlap. The ghost ring and the hint ("... Zoom in to place another tee here.") show it before the click.
+- Toasts (`ui/toast.js`): the same plain text is refreshed, not repeated. `toast.sweep()` runs on the store's `active` event and removes every message except those shown with `keep: true` (errors, file reports, Save and Export, and Undo messages that name their page, `toastWithUndo`).

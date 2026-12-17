@@ -159,7 +159,7 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
       attach(doc, found.saved, { saved: !unsaved.has(found.saved) });
       release(found.saved);
       refreshUi();
-      toast.info(`Measurements for “${nameOf(doc)}” were attached (${contentText(found.saved)}).`);
+      toast.info(`Measurements for “${nameOf(doc)}” were attached (${contentText(found.saved)}).`, { keep: true });
       return;
     }
     const ok = await dialogs.confirm({
@@ -271,7 +271,7 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
   async function loadParsed(parsed, source) {
     const plan = await decide(parsed, source);
     if (!plan) {
-      toast.info('Load cancelled. Nothing was changed.');
+      toast.info('Load cancelled. Nothing was changed.', { keep: true });
       return;
     }
     const report = {
@@ -414,7 +414,7 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
         if (!target) {
           target = await pickSaveHandle(suggested);
           if (!target) {
-            toast.info('Save cancelled. Your changes are not saved yet.');
+            toast.info('Save cancelled. Your changes are not saved yet.', { keep: true });
             return false;
           }
         }
@@ -440,7 +440,7 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
       const where = canPickFiles() ? `\u201c${name}\u201d` : `as the download \u201c${name}\u201d. Look in your Downloads folder`;
       toast.success(tools.hasUnsavedWork()
         ? `Saved ${where}. The route you are tracing is not included; finish it and save again.`
-        : `Saved ${where}.`);
+        : `Saved ${where}.`, { keep: true });
       return true;
     } catch (err) {
       console.error(err);
