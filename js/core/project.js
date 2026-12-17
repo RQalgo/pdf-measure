@@ -9,6 +9,7 @@ import { createId, createPageData, validateProject } from './model.js';
 import { sha256Pure } from './sha256.js';
 import { fittingParts, lengthText } from './route-text.js';
 import { comparePageSize, formatSizeMm, isoName } from './scale.js';
+import { ownScaleOf, pageScaleOf } from './scale-ops.js';
 import { measureSummary, pageTotals, projectTotals, routeSummary } from './totals.js';
 import { totalCountsText, totalLine, unscaledNote } from './totals-text.js';
 
@@ -102,7 +103,7 @@ export const isSaveFileName = (name) => /\.txt$/i.test(String(name));
 function describeScale(scale) {
   const n = Number(scale.n.toFixed(4));
   const how = { reference: 'from a dimension on the drawing', ratio: 'a typed ratio', factor: 'from a paper-to-real factor' }[scale.method];
-  return `"${oneLine(scale.name)}": 1:${n} (${how})`;
+  return `1:${n} (${how})`;
 }
 
 /** Lines for a total: the length, then the fitting counts, then a note about routes left out of the length. Quick measurements are never in a total. */
@@ -121,12 +122,13 @@ function summaryLines(doc, waiting) {
     any = true;
     const size = isoName(page.width, page.height) ?? formatSizeMm(page.width, page.height);
     lines.push(`  Page ${index + 1} (${size})`);
-    for (const scale of page.scales) lines.push(`    Scale ${describeScale(scale)}`);
-    if (!page.scales.length) lines.push('    No scale set: lengths are paper millimetres');
+    const pageScale = pageScaleOf(page);
+    if (pageScale) lines.push(`    Page scale ${describeScale(pageScale)}`);
+    else lines.push('    No page scale set: lengths are paper millimetres unless a route has its own scale');
     for (const route of page.routes) {
       const s = routeSummary(page, route);
-      const scaleName = page.scales.find((x) => x.id === route.scaleId)?.name;
-      const parts = [lengthText(s), ...(scaleName && page.scales.length > 1 ? [`scale ${oneLine(scaleName)}`] : []), ...fittingParts(s)];
+      const own = ownScaleOf(page, route);
+      const parts = [lengthText(s), ...(own ? [`own scale ${describeScale(own)}`] : []), ...fittingParts(s)];
       lines.push(`    Route "${oneLine(route.name)}": ${parts.join(', ')}`);
     }
     if (page.routes.length) lines.push(...totalLines('Total, this page', pageTotals(page), '    '));

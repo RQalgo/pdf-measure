@@ -19,8 +19,8 @@ test('the other keys the app registers are listed', () => {
   assert.ok(!KEYS.some((k) => /valve/i.test(k.what)), 'valves are off for now');
 });
 
-test('the help has five steps and no empty text', () => {
-  assert.equal(STEPS.length, 5);
+test('the help has six steps and no empty text', () => {
+  assert.equal(STEPS.length, 6);
   for (const row of [...STEPS, ...MOUSE]) for (const cell of row) assert.ok(cell.trim());
   for (const k of KEYS) assert.ok(k.keys.trim() && k.what.trim());
 });

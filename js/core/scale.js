@@ -12,7 +12,7 @@ export const PT_PER_INCH = 72;
 export const MIN_REFERENCE_MM = 10;
 /** A reference shorter than this on paper (mm) is accepted but flagged `shortReference`. */
 export const WARN_REFERENCE_MM = 25;
-/** Smallest and largest N accepted from a typed ratio or factor (1:0.01 is 100:1, 1:100000 is a site plan). */
+/** Smallest and largest N accepted from a typed ratio (1:0.01 is 100:1, 1:100000 is a site plan). */
 export const MIN_N = 0.01;
 export const MAX_N = 100000;
 
@@ -97,19 +97,6 @@ export function nFromRatio(value) {
     throw new ScaleError('ratio-invalid', 'The ratio must be a number above zero, for example 1:100.');
   }
   return value;
-}
-
-/**
- * N from a length on paper and the length it stands for, in mm. Code: `factor-invalid`.
- * @param {number} paperLengthMm @param {number} realLengthMm
- */
-export function nFromFactor(paperLengthMm, realLengthMm) {
-  if (!isPositive(paperLengthMm) || !isPositive(realLengthMm)) {
-    throw new ScaleError('factor-invalid', 'Both lengths must be more than zero.');
-  }
-  const n = realLengthMm / paperLengthMm;
-  if (!isPositive(n) || n < MIN_N || n > MAX_N) throw new ScaleError('factor-invalid', 'Those lengths give a scale that is out of range.');
-  return n;
 }
 
 // ------------------------------------------------------------------ checking

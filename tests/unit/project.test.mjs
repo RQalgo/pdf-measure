@@ -104,7 +104,7 @@ test('paper measurements and several scales are summarised', () => {
   doc.pages[1].routes.push(createRoute({ name: 'No scale', color: '#000', points: [{ id: 'a', x: 0, y: 0 }, { id: 'b', x: 72, y: 0 }] }));
   const head = serialise(project([doc]), { savedAt: AT });
   assert.match(head, /Route "No scale": 25\.4 mm, no scale/);
-  assert.match(head, /No scale set: lengths are paper millimetres/);
+  assert.match(head, /No page scale set: lengths are paper millimetres unless a route has its own scale/);
 });
 
 test('the summary has a total per page and one for the whole file, with quick measurements left out', () => {
@@ -348,4 +348,66 @@ test('a file that lists the same PDF twice is refused as damaged', () => {
   const err = failure(withData((d) => { d.documents.push(structuredClone(d.documents[0])); }));
   assert.equal(err.code, 'damaged');
   assert.match(err.message, /is listed twice/);
+});
+
+// ------------------------------------------------------------------ files from before one scale per page
+
+/** A version 1 file written by hand the way the older app wrote it: two scales on one page. */
+const OLD_FILE = `PDF MEASURE SAVE FILE
+----- PDF MEASURE DATA START, checksum 0000000000000000 -----
+${JSON.stringify({
+  format: 'pdf-measure',
+  version: 1,
+  savedAt: '2026-12-10T08:00:00Z',
+  documents: [{
+    name: 'XX-00001 Sample Old Sheet.pdf',
+    byteLength: 1000,
+    fingerprint: 'cd'.repeat(32),
+    pageCount: 1,
+    pageSizes: [[2383.94, 1683.78]],
+    pages: {
+      0: {
+        scales: [
+          { id: 'sa', name: 'Scale 1', n: 100, method: 'ratio', ref: null },
+          { id: 'sb', name: 'Section', n: 50, method: 'reference', ref: { a: { x: 0, y: 0 }, b: { x: 200, y: 0 }, lengthMm: 3528 } },
+        ],
+        activeScaleId: 'sb',
+        routes: [
+          { id: 'r1', name: 'Route 1', color: '#0b62b5', scaleId: 'sa', points: [{ id: 'a', x: 0, y: 0 }, { id: 'b', x: 720, y: 0 }], bends: {}, markers: [] },
+          { id: 'r2', name: 'Route 2', color: '#c2410c', scaleId: 'sb', points: [{ id: 'c', x: 0, y: 100 }, { id: 'd', x: 720, y: 100 }], bends: {}, markers: [] },
+        ],
+        measures: [
+          { id: 'q1', scaleId: 'sa', a: { x: 0, y: 0 }, b: { x: 720, y: 0 } },
+          { id: 'q2', scaleId: 'sb', a: { x: 0, y: 0 }, b: { x: 720, y: 0 } },
+        ],
+      },
+    },
+  }],
+}, null, 2)}
+----- PDF MEASURE DATA END -----
+`;
+
+test('an older file with two scales on a page loads with every length unchanged: the active one is the page scale, the other is an own scale', async () => {
+  const { pageScaleOf, ownScaleOf, setPageScale } = await import('../../js/core/scale-ops.js');
+  const { routeSummary, measureSummary } = await import('../../js/core/totals.js');
+  const { measureWords } = await import('../../js/core/measure-text.js');
+  const loaded = parse(OLD_FILE);
+  const page = loaded.documents[0].pages[0];
+  assert.equal(pageScaleOf(page).n, 50, 'the active scale is the page scale');
+  assert.equal(ownScaleOf(page, page.routes[0]).n, 100, 'a route that used the other one keeps it as its own');
+  assert.equal(ownScaleOf(page, page.routes[1]), null, 'a route on the active scale uses the page scale');
+  assert.equal(routeSummary(page, page.routes[0]).metres.toFixed(2), '25.40');
+  assert.equal(routeSummary(page, page.routes[1]).metres.toFixed(2), '12.70');
+  assert.equal(measureSummary(page, page.measures[0]).metres.toFixed(2), '25.40');
+  assert.deepEqual(measureWords(page, page.measures[0]), { length: '25.40 m', scale: '1:100' }, 'a measurement that used the other scale shows it');
+  assert.equal(measureWords(page, page.measures[1]).scale, null);
+  // Changing the page scale afterwards touches only what uses it.
+  setPageScale(page, { n: 25, method: 'ratio' });
+  assert.equal(routeSummary(page, page.routes[0]).metres.toFixed(2), '25.40');
+  assert.equal(routeSummary(page, page.routes[1]).metres.toFixed(2), '6.35');
+  assert.equal(measureSummary(page, page.measures[0]).metres.toFixed(2), '25.40');
+  // And saving it again keeps the format version.
+  const again = parse(serialise({ documents: loaded.documents }, { savedAt: AT }));
+  assert.deepEqual(strip(again.documents), strip(loaded.documents));
+  assert.match(serialise({ documents: loaded.documents }, { savedAt: AT }), /"version": 1/);
 });

@@ -1,16 +1,15 @@
-// The Scale section of the side panel.
+// The Scale section of the side panel. A page has one scale.
 //
-// A page with no scale shows three ways to set one (measure a known dimension, type a ratio, type a factor) and, when
-// another page or open file has a scale, buttons to use it here. A page with scales shows them as a list: the active one
-// is marked, new routes use it, and each can be used for the selected route, edited or deleted. All changes go through
-// `actions`, so each is one undo step.
+// No scale yet: one short line, what other pages could lend (one click each), "Measure a dimension" and a typed ratio.
+// A scale: one row, "1:100", with Edit, Measure again and Check. The heading shows the same summary when the section is
+// folded, and the section opens by itself on a page without a scale and folds once there is one. If the person opens or
+// folds it, it stays that way until they change page. All changes go through `actions`, so each is one undo step.
 
-import { formatCount } from '../core/format.js';
-import { METHOD_TEXT, factorAsMillimetres, isPlausibleN, previewFactor, scaleText, sheetText, usage } from '../core/scale-ops.js';
-import { ScaleError, parseRatio } from '../core/scale.js';
-import { icon } from './icons.js';
+import { nFieldText, pageScaleOf, scaleText, sheetText } from '../core/scale-ops.js';
+import { createRatioForm } from './ratio-form.js';
 
-const MAX_OFFERS = 4;
+const SECTION = 'panel-scale';
+const MAX_LINES = 3;
 
 /** Small DOM helper: element with a class, optional text and children. Text always goes in as text, never as markup. */
 function h(tag, className, text, ...children) {
@@ -26,280 +25,183 @@ function h(tag, className, text, ...children) {
  *           store: ReturnType<typeof import('../core/store.js').createStore>,
  *           actions: ReturnType<typeof import('./scale-actions.js').createScaleActions>,
  *           carry: ReturnType<typeof import('./carry-over.js').createCarryOver>,
- *           refLayer: { setHover: (scaleId: string|null) => void } }} deps
+ *           sections: ReturnType<typeof import('./panel-sections.js').createPanelSections>,
+ *           refLayer: { setShown: (on: boolean) => void } }} deps
  */
-export function createScalePanel({ container, store, actions, carry, refLayer }) {
-  /** What has been typed in the "set a scale" forms, kept across redraws. */
-  const draft = { adding: false, ratio: '', paper: '1', real: '', ratioError: '', factorError: '' };
+export function createScalePanel({ container, store, actions, carry, sections, refLayer }) {
+  /** What has been typed or opened, kept across redraws and dropped when the page changes. */
+  const draft = { ratio: '', editing: false, more: false, files: false, confirm: null, key: null };
 
-  const button = (className, label, iconName) => {
-    const b = h('button', className);
-    b.type = 'button';
-    b.setAttribute('aria-label', label);
-    b.title = label;
-    if (iconName) b.appendChild(icon(iconName));
-    return b;
-  };
-
-  function textButton(className, label, onClick) {
+  const textButton = (className, label, onClick) => {
     const b = h('button', className, label);
     b.type = 'button';
     b.addEventListener('click', onClick);
     return b;
-  }
+  };
 
-  // ---------------------------------------------------------------- the three ways
+  // ---------------------------------------------------------------- ways to set a scale
 
-  function field(name, className, value, label, placeholder = '') {
-    const input = h('input', className);
-    input.type = 'text';
-    input.value = value;
-    input.placeholder = placeholder;
-    input.dataset.field = name;
-    input.autocomplete = 'off';
-    input.setAttribute('inputmode', 'decimal');
-    input.setAttribute('aria-label', label);
-    input.addEventListener('input', () => {
-      draft[name] = input.value;
+  function ratioForm({ value, label }) {
+    const form = createRatioForm({
+      value,
+      onInput: (text) => { draft.ratio = text; },
+      setLabel: label,
+      onSet: (n) => {
+        draft.ratio = '';
+        draft.editing = false;
+        actions.setRatio(n);
+        render();
+      },
     });
-    return input;
+    return form.el;
   }
 
-  /** Shows why a scale looks wrong, with a button for each way to go on. Enter never commits an unlikely scale. */
-  function warn(box, message, choices) {
-    box.replaceChildren(h('p', 'sc-warning', message), h('div', 'sc-warn-actions', '', ...choices.map((c) => textButton('btn', c.label, c.run))));
-  }
+  const sheetNote = (page) => h('p', 'sc-small sc-sheet', `${sheetText(page)}. A ratio is only right at the original size.`);
 
   function waysBlock(page) {
     const wrap = h('div', 'sc-ways');
-
-    const measure = h('section', 'sc-way');
-    measure.append(
-      h('h3', 'sc-way-title', 'Measure a known dimension'),
-      h('p', 'sc-way-text', 'Click both ends of a dimension whose length you know, then type it. The most reliable way.'),
-      textButton('btn btn-primary sc-measure', 'Measure a dimension', () => {
-        draft.adding = false;
-        actions.startPick('set');
-      }),
+    wrap.append(
+      textButton('btn btn-primary sc-measure', 'Measure a dimension', () => actions.startPick('set')),
+      ratioForm({ value: draft.ratio, label: 'Set' }),
+      sheetNote(page),
     );
+    return wrap;
+  }
 
-    const ratio = h('form', 'sc-way');
-    ratio.noValidate = true;
-    const ratioInput = field('ratio', 'sc-input sc-input-ratio', draft.ratio, 'Scale ratio: the number after 1 :', '100');
-    const ratioError = h('p', 'sc-error', draft.ratioError);
-    ratioError.setAttribute('role', 'alert');
-    const ratioWarn = h('div', 'sc-warn-box');
-    ratio.append(
-      h('h3', 'sc-way-title', 'Enter a ratio'),
-      h('div', 'sc-line', '', h('span', 'sc-static', '1 :'), ratioInput, h('button', 'btn sc-set', 'Set scale')),
-      h('p', 'sc-note sc-sheet', `Only right if this sheet is still its original size: ${sheetText(page)}. If it may have been resized, measure a dimension instead.`),
-      ratioError,
-      ratioWarn,
-    );
-    ratio.querySelector('.sc-set').type = 'submit';
-    ratio.addEventListener('submit', (ev) => {
-      ev.preventDefault();
-      ratioWarn.replaceChildren();
-      try {
-        const n = parseRatio(draft.ratio);
-        const commit = () => {
-          draft.ratio = '';
-          draft.ratioError = '';
-          draft.adding = false;
-          actions.addScale({ n, method: 'ratio' });
-        };
-        if (isPlausibleN(n)) commit();
-        else warn(ratioWarn, `${scaleText(n)} is unusual for a building drawing, where scales run from about 1:1 to 1:5000. Check the number.`, [{ label: `Use ${scaleText(n)} anyway`, run: commit }]);
-      } catch (err) {
-        if (!(err instanceof ScaleError)) throw err;
-        draft.ratioError = err.message;
-        ratioError.textContent = err.message;
-        ratioInput.setAttribute('aria-invalid', 'true');
-        ratioInput.focus();
-      }
-    });
+  // ---------------------------------------------------------------- scales other pages could lend
 
-    const factor = h('form', 'sc-way');
-    factor.noValidate = true;
-    const paperInput = field('paper', 'sc-input sc-input-small', draft.paper, 'Length on paper, in millimetres unless you type a unit', '1');
-    const realInput = field('real', 'sc-input sc-input-small', draft.real, 'Real length it stands for, in metres unless you type a unit', '0.1');
-    const result = h('p', 'sc-note sc-factor-result');
-    const factorError = h('p', 'sc-error', draft.factorError);
-    factorError.setAttribute('role', 'alert');
-    const factorWarn = h('div', 'sc-warn-box');
-    const showResult = () => {
-      const p = draft.real.trim() ? previewFactor(draft.paper, draft.real) : null;
-      result.textContent = p && !p.error ? `This is ${p.text}.` : 'Units: mm on paper, m real. Type a unit to change one, for example 100 mm.';
-    };
-    showResult();
-    for (const input of [paperInput, realInput]) input.addEventListener('input', showResult);
-    factor.append(
-      h('h3', 'sc-way-title', 'Enter a factor'),
-      h('div', 'sc-line', '', paperInput, h('span', 'sc-static', 'mm on paper ='), realInput, h('span', 'sc-static', 'm real')),
-      h('div', 'sc-line sc-line-end', '', result, h('button', 'btn sc-set', 'Set scale')),
-      factorError,
-      factorWarn,
-    );
-    factor.querySelector('.sc-set').type = 'submit';
-    factor.addEventListener('submit', (ev) => {
-      ev.preventDefault();
-      const p = previewFactor(draft.paper, draft.real);
-      if (p.error) {
-        draft.factorError = p.error;
-        factorError.textContent = p.error;
-        (draft.real.trim() ? paperInput : realInput).focus();
+  function line(s, key) {
+    const risky = s.sizeDiffers;
+    const asking = draft.confirm === key;
+    const item = h('div', 'sc-sug');
+    const use = textButton(`btn sc-use${asking ? ' btn-primary' : ''}`, asking ? `Confirm ${s.text}` : `Use ${s.text}`, () => {
+      if (risky && !asking) {
+        draft.confirm = key;
+        render();
         return;
       }
-      draft.factorError = '';
-      factorWarn.replaceChildren();
-      const commit = (n) => () => {
-        draft.adding = false;
-        draft.paper = '1';
-        draft.real = '';
-        actions.addScale({ n, method: 'factor' });
-      };
-      if (p.plausible) return commit(p.n)();
-      const alt = factorAsMillimetres(draft.paper, draft.real);
-      warn(factorWarn, `${p.text} is unusual for a building drawing, where scales run from about 1:1 to 1:5000. The real length was read in metres.`, [
-        ...(alt ? [{ label: `Read ${draft.real.trim()} as millimetres (${alt.text})`, run: commit(alt.n) }] : []),
-        { label: `Use ${p.text} anyway`, run: commit(p.n) },
-      ]);
+      draft.confirm = null;
+      carry.apply(s);
     });
-
-    wrap.append(measure, ratio, factor);
-    return wrap;
+    use.title = risky ? `Click twice to use ${s.text} on this page` : `Use ${s.text} on this page`;
+    item.append(use, h('span', 'sc-small sc-pages', s.pagesText));
+    if (risky) item.append(h('span', 'sc-small sc-differs', 'different sheet size, check it'));
+    return item;
   }
 
-  // ---------------------------------------------------------------- carry-over offers
+  /** The heading of a fold. What is open is remembered on the click itself, so a redraw in between cannot close it. */
+  function foldHeading(label, flip) {
+    const summary = h('summary', '', label);
+    summary.addEventListener('click', flip);
+    return summary;
+  }
 
-  function offersBlock() {
-    const offers = carry.offers().slice(0, MAX_OFFERS);
-    if (!offers.length) return null;
-    const wrap = h('div', 'sc-offers');
-    wrap.appendChild(h('h3', 'sc-way-title', 'Use a scale from another page'));
-    // Scales from sheets of the same size share one warning, so it is written out once.
-    const warned = new Set();
-    for (const offer of offers) {
-      const item = h('div', 'sc-offer');
-      const b = textButton(`btn sc-offer-btn${offer.warning ? ' sc-offer-warn' : ''}`, `Use ${offer.candidate.text} from ${offer.label}`, () => carry.apply(offer.candidate));
-      b.title = `Copy ${offer.candidate.text} to this page`;
-      item.appendChild(b);
-      if (offer.warning) {
-        const { page: from } = offer.candidate.source;
-        const sheet = `${offer.candidate.kind} ${from.width.toFixed(0)}x${from.height.toFixed(0)}`;
-        item.appendChild(h('p', 'sc-warning', warned.has(sheet) ? 'Same sheet-size warning as above.' : offer.warning));
-        warned.add(sheet);
+  function suggestionsBlock() {
+    const { here, others } = carry.suggestions();
+    if (!here.length && !others.length) return null;
+    const wrap = h('div', 'sc-suggestions');
+    here.slice(0, MAX_LINES).forEach((s) => wrap.appendChild(line(s, `here|${s.n}`)));
+    if (here.length > MAX_LINES) {
+      const more = h('details', 'sc-fold');
+      more.open = draft.more;
+      more.append(foldHeading('More', () => { draft.more = !draft.more; }));
+      here.slice(MAX_LINES).forEach((s) => more.appendChild(line(s, `here|${s.n}`)));
+      wrap.appendChild(more);
+    }
+    if (others.length) {
+      const files = h('details', 'sc-fold sc-files');
+      files.open = draft.files;
+      files.append(foldHeading('From other files', () => { draft.files = !draft.files; }));
+      for (const file of others) {
+        const group = h('div', 'sc-file');
+        const name = h('p', 'sc-small sc-file-name', file.docName);
+        name.title = file.docName;
+        group.appendChild(name);
+        file.groups.forEach((s) => group.appendChild(line(s, `${file.docId}|${s.n}`)));
+        files.appendChild(group);
       }
-      wrap.appendChild(item);
+      wrap.appendChild(files);
     }
     return wrap;
   }
 
-  // ---------------------------------------------------------------- the list
+  // ---------------------------------------------------------------- the scale
 
-  function selectedRoute(page) {
-    const sel = store.selection;
-    if (!sel || sel.type === 'measure') return null;
-    const id = sel.type === 'route' ? sel.id : sel.routeId;
-    return page.routes.find((r) => r.id === id) ?? null;
-  }
-
-  function row(page, scale, route) {
-    const active = scale.id === page.activeScaleId;
-    const li = h('li', `sc-row${active ? ' active' : ''}`);
-    li.dataset.scaleId = scale.id;
-    if (active) li.setAttribute('aria-current', 'true');
-    li.addEventListener('pointerenter', () => refLayer.setHover(scale.id));
-    li.addEventListener('pointerleave', () => refLayer.setHover(null));
-
-    const use = button('sc-radio', active ? `${scale.name} is the active scale` : `Make ${scale.name} the active scale`);
-    use.setAttribute('role', 'radio');
-    use.setAttribute('aria-checked', String(active));
-    use.addEventListener('click', () => actions.use(scale.id));
-    const name = h('span', 'sc-name', scale.name);
-    name.title = scale.name;
-    const value = h('span', 'sc-n', scaleText(scale.n));
-    const edit = button('route-action', `Edit ${scale.name}`, 'pencil');
-    edit.addEventListener('click', () => actions.edit(scale.id));
-    const trash = button('route-action route-delete', `Delete ${scale.name}`, 'trash');
-    trash.addEventListener('click', () => actions.remove(scale.id));
-
-    const used = usage(page, scale.id);
-    const meta = h('div', 'sc-meta');
-    if (active) meta.appendChild(h('span', 'sc-badge', 'Active'));
-    meta.appendChild(h('span', 'sc-method', METHOD_TEXT[scale.method]));
-    meta.appendChild(h('span', 'sc-used', used.total ? `${formatCount(used.routes, 'route')}${used.measures ? `, ${formatCount(used.measures, 'measurement')}` : ''}` : 'not used yet'));
-    if (route && route.scaleId !== scale.id) {
-      meta.appendChild(textButton('sc-assign', 'Use for selected route', () => actions.assignRoute(route.id, scale.id)));
-    }
-
-    li.append(h('div', 'sc-main', '', use, name, value, edit, trash), meta);
-    const note = actions.notes.get(scale.id);
-    if (note) li.appendChild(h('p', 'sc-note sc-carried', note));
-    return li;
-  }
-
-  function listBlock(page) {
-    const wrap = h('div', 'sc-listwrap');
-    const list = h('ul', 'sc-list');
-    list.setAttribute('aria-label', 'Scales on this page');
-    const route = page.scales.length > 1 ? selectedRoute(page) : null;
-    for (const scale of page.scales) list.appendChild(row(page, scale, route));
-    wrap.appendChild(list);
-
-    const bar = h('div', 'sc-actions');
-    bar.append(
-      textButton('btn', draft.adding ? 'Cancel' : 'Add another scale', () => {
-        draft.adding = !draft.adding;
+  function scaleBlock(page, scale) {
+    const wrap = h('div', 'sc-set-block');
+    if (draft.editing) {
+      const form = ratioForm({ value: draft.ratio || nFieldText(scale.n), label: 'Set' });
+      const cancel = textButton('btn sc-cancel', 'Cancel', () => {
+        draft.editing = false;
+        draft.ratio = '';
         render();
-      }),
-      textButton('btn sc-check', 'Check scale', () => actions.startPick('check')),
-    );
-    bar.querySelector('.sc-check').title = 'Click both ends of a second dimension and type its printed length';
-    wrap.appendChild(bar);
-    if (draft.adding) {
-      const add = h('div', 'sc-add');
-      add.append(h('h3', 'sc-add-title', 'Add another scale'), h('p', 'sc-note', 'New routes use the scale you add. Routes already drawn keep theirs.'), waysBlock(page));
-      wrap.appendChild(add);
+      });
+      form.querySelector('.sc-line').appendChild(cancel);
+      wrap.append(form, sheetNote(page));
+      return wrap;
     }
-
-    const forward = h('label', 'sc-forward');
-    const box = document.createElement('input');
-    box.type = 'checkbox';
-    box.checked = carry.forwardsActive();
-    box.addEventListener('change', () => {
-      carry.setForward(box.checked);
-      render();
-    });
-    forward.append(box, h('span', '', 'Use this scale for new pages and files'));
-    wrap.appendChild(forward);
-    const where = carry.forwardElsewhere();
-    if (carry.forwardsActive()) {
-      wrap.appendChild(h('p', 'sc-note', 'New pages of the same sheet size get it automatically. Other sizes ask first.'));
-    } else if (where) wrap.appendChild(h('p', 'sc-note', where));
-    wrap.appendChild(h('p', 'sc-note sc-footer', `This sheet: ${sheetText(page)}`));
+    const links = h('span', 'sc-links');
+    const link = (label, title, onClick) => {
+      const b = textButton('sc-link', label, onClick);
+      b.title = title;
+      return b;
+    };
+    links.append(
+      link('Edit', 'Type a different ratio', () => {
+        draft.editing = true;
+        draft.ratio = nFieldText(scale.n);
+        render();
+        container.querySelector('[data-field=ratio]')?.select();
+      }),
+      link('Measure again', 'Measure a known dimension to set the scale again', () => actions.startPick('set')),
+      link('Check', 'Check the scale against a second known dimension', () => actions.startPick('check')),
+    );
+    wrap.appendChild(h('div', 'sc-row', '', h('span', 'sc-value', scaleText(scale.n)), links));
     return wrap;
   }
+
+  // ---------------------------------------------------------------- the heading and the section
+
+  let shownKey = null;
+  let hadScale = null;
+  let manual = false;
+
+  function syncSection(page) {
+    const scale = page && pageScaleOf(page);
+    sections.setSummary(SECTION, !page ? '' : scale ? scaleText(scale.n) : 'not set', { warn: !!page && !scale });
+    if (!page) return;
+    const key = `${store.activeDocId}:${store.activePageIndex}`;
+    if (key !== shownKey) {
+      manual = false;
+      Object.assign(draft, { ratio: '', editing: false, more: false, files: false, confirm: null, key });
+      sections.setOpen(SECTION, !scale);
+    } else if (!!scale !== hadScale && !manual) sections.setOpen(SECTION, !scale);
+    shownKey = key;
+    hadScale = !!scale;
+    refLayer.setShown(sections.isOpen(SECTION));
+  }
+  sections.onToggle(SECTION, (open) => {
+    manual = true;
+    refLayer.setShown(open);
+  });
 
   // ---------------------------------------------------------------- drawing the panel
 
   function render() {
     const focus = document.activeElement;
     const focused = container.contains(focus) && focus.dataset?.field ? { name: focus.dataset.field, at: focus.selectionStart } : null;
-    refLayer.setHover(null);
     container.replaceChildren();
     const page = store.activePage();
     container.dataset.empty = 'Open a PDF to set a scale.';
+    syncSection(page);
     if (!page) return;
-    if (!page.scales.length) {
-      const none = h('div', 'sc-none');
-      none.append(h('strong', '', 'No scale set.'), document.createTextNode(' Lengths show millimetres on paper until you set one.'));
-      container.append(none);
-      const offers = offersBlock();
-      if (offers) container.appendChild(offers);
+    const scale = pageScaleOf(page);
+    if (scale) container.appendChild(scaleBlock(page, scale));
+    else {
+      container.appendChild(h('p', 'sc-intro', 'No scale yet. Lengths show paper mm.'));
+      const suggestions = suggestionsBlock();
+      if (suggestions) container.appendChild(suggestions);
       container.appendChild(waysBlock(page));
-    } else {
-      container.appendChild(listBlock(page));
     }
     if (focused) {
       const again = container.querySelector(`[data-field="${focused.name}"]`);
@@ -310,7 +212,7 @@ export function createScalePanel({ container, store, actions, carry, refLayer })
     }
   }
 
-  for (const event of ['page', 'active', 'documents', 'selection']) store.on(event, render);
+  for (const event of ['page', 'active', 'documents']) store.on(event, render);
   render();
   return { render };
 }

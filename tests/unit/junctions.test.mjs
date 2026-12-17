@@ -500,3 +500,13 @@ test('a click on a branch end at a junction goes to the tee the passing route al
   assert.equal(junctionTeeAtEnd(page(m1, m2, leg), leg, { x: 50, y: 0 }).route.id, 'r3');
   assert.equal(junctionTeeAtEnd(page(m1, m2, leg), m2, { x: 50, y: 0 }).route.id, 'r3');
 });
+
+test('a junction between routes with different own scales still counts one tee, and each length uses its own scale', () => {
+  const a = mk('r1', [[0, 0], [100, 0]]);
+  const b = mk('r2', [[50, 0], [50, 60]], { scaleId: 's2' });
+  const p = { scales: [{ id: 's1', n: 100 }, { id: 's2', n: 75 }], activeScaleId: 's1', routes: [a, b] };
+  assert.deepEqual(fit(p, a), [0, 0, 1, 0]);
+  assert.deepEqual(fit(p, b), [0, 0, 0, 0]);
+  assert.equal(pageTotals(p).teesStraight, 1);
+  assert.ok(routeSummary(p, b).metres < routeSummary({ ...p, scales: [{ id: 's1', n: 100 }, { id: 's2', n: 100 }] }, b).metres);
+});

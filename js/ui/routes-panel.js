@@ -1,7 +1,9 @@
-// The Routes section of the side panel: one row per route on the active page.
+// The Routes section of the side panel: one row per route of the active file. Routes on the page in front come first; when
+// other pages have routes too, each page is a group under a small heading ("Page 2"), the other groups can be folded.
 // A row has a colour swatch (click to change), the name (double-click or pencil to rename), the length and a delete
 // button. Clicking a row selects the route on the drawing; double-clicking it zooms to the route. Each row also has an
-// `.route-fittings` block (data-slot="fittings") with the fitting counts, left empty when there are none.
+// `.route-fittings` block (data-slot="fittings") with the fitting counts, left empty when there are none. A row on another
+// page selects the route and goes to its page; rename, colour, scale and delete work on any page without leaving this one.
 
 import { boundingBox } from '../core/geometry.js';
 import { PALETTE, PALETTE_NAMES } from '../core/palette.js';
@@ -9,8 +11,9 @@ import { fittingParts, lengthText } from '../core/route-text.js';
 import { routeSummary } from '../core/totals.js';
 import { icon } from './icons.js';
 import { deleteRoute } from './route-ops.js';
-import { createScaleChip } from './scale-menu.js';
+import { createRouteScale, ownScaleChip } from './route-scale.js';
 
+const OPEN_LIMIT = 30; // routes on other pages up to which their groups start open
 const ZOOM_PADDING = 0.15; // of the route's longer side, and never less than 20 points
 
 /**
@@ -18,11 +21,17 @@ const ZOOM_PADDING = 0.15; // of the route's longer side, and never less than 20
  *           store: ReturnType<typeof import('../core/store.js').createStore>,
  *           viewport: ReturnType<typeof import('../view/viewport.js').createViewport>,
  *           tools: ReturnType<typeof import('../tools/manager.js').createToolManager>,
- *           toast: ReturnType<typeof import('./toast.js').createToast> }} deps
+ *           toast: ReturnType<typeof import('./toast.js').createToast>,
+ *           actions: ReturnType<typeof import('./scale-actions.js').createScaleActions>,
+ *           sections: ReturnType<typeof import('./panel-sections.js').createPanelSections>,
+ *           whenShown: () => Promise<unknown> }} deps `whenShown` resolves when the page now being shown is on screen
  */
-export function createRoutesPanel({ container, store, viewport, tools, toast }) {
-  /** @type {HTMLElement|null} */
-  let list = null;
+export function createRoutesPanel({ container, store, viewport, tools, toast, actions, sections, whenShown }) {
+  const routeScale = createRouteScale({ actions });
+  /** Groups that are open or folded by the person, by "docId:pageIndex"; the rest follow the default for the file. */
+  const folds = new Map();
+  /** The last click that went to another page, so a double-click that lands on the redrawn list still zooms to its route. */
+  let jump = null;
   let editing = false; // a name is being typed; leave the list alone until it is done
   let stale = false;
   let closePopover = null;
@@ -37,9 +46,9 @@ export function createRoutesPanel({ container, store, viewport, tools, toast }) 
     return b;
   };
 
-  function editRoute(label, routeId, change) {
+  function editRoute(label, pageIndex, routeId, change) {
     store.commit(store.activeDocId, label, (doc) => {
-      const route = doc.pages[store.activePageIndex].routes.find((r) => r.id === routeId);
+      const route = doc.pages[pageIndex].routes.find((r) => r.id === routeId);
       if (route) change(route);
     });
   }
@@ -51,7 +60,7 @@ export function createRoutesPanel({ container, store, viewport, tools, toast }) 
     viewport.fitRect({ x: box.minX - pad, y: box.minY - pad, width: box.width + 2 * pad, height: box.height + 2 * pad });
   }
 
-  function openColours(route, anchor) {
+  function openColours(route, anchor, pageIndex) {
     closePopover?.();
     const pop = document.createElement('div');
     pop.className = 'colour-pop';
@@ -68,7 +77,7 @@ export function createRoutesPanel({ container, store, viewport, tools, toast }) 
       b.setAttribute('aria-current', String(route.color.toLowerCase() === color));
       b.addEventListener('click', () => {
         closePopover();
-        editRoute('Change route colour', route.id, (r) => { r.color = color; });
+        editRoute('Change route colour', pageIndex, route.id, (r) => { r.color = color; });
       });
       pop.appendChild(b);
     });
@@ -103,7 +112,7 @@ export function createRoutesPanel({ container, store, viewport, tools, toast }) 
     pop.firstElementChild.focus();
   }
 
-  function rename(route, nameEl) {
+  function rename(route, nameEl, pageIndex) {
     const input = document.createElement('input');
     input.className = 'route-name-input';
     input.value = route.name;
@@ -115,7 +124,7 @@ export function createRoutesPanel({ container, store, viewport, tools, toast }) 
       done = true;
       editing = false;
       const name = input.value.trim();
-      if (save && name && name !== route.name) editRoute('Rename route', route.id, (r) => { r.name = name; });
+      if (save && name && name !== route.name) editRoute('Rename route', pageIndex, route.id, (r) => { r.name = name; });
       if (stale) render();
       else input.replaceWith(nameEl);
     };
@@ -130,7 +139,8 @@ export function createRoutesPanel({ container, store, viewport, tools, toast }) 
     input.select();
   }
 
-  function row(page, route) {
+  function row(page, route, pageIndex) {
+    const here = pageIndex === store.activePageIndex;
     const li = document.createElement('li');
     li.className = 'route-row';
     li.dataset.routeId = route.id;
@@ -142,7 +152,7 @@ export function createRoutesPanel({ container, store, viewport, tools, toast }) 
     swatch.style.background = route.color;
     swatch.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      openColours(route, swatch);
+      openColours(route, swatch, pageIndex);
     });
     const name = document.createElement('span');
     name.className = 'route-name';
@@ -151,7 +161,7 @@ export function createRoutesPanel({ container, store, viewport, tools, toast }) 
     const pencil = button('route-action', `Rename ${route.name}`, 'pencil');
     pencil.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      rename(route, name);
+      rename(route, name, pageIndex);
     });
     const summary = routeSummary(page, route);
     const length = document.createElement('span');
@@ -161,13 +171,11 @@ export function createRoutesPanel({ container, store, viewport, tools, toast }) 
     const trash = button('route-action route-delete', `Delete ${route.name}`, 'trash');
     trash.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      deleteRoute({ store, tools, toast }, route.id);
+      deleteRoute({ store, tools, toast }, route.id, { pageIndex });
     });
-    // With more than one scale on the page, each route shows which one it uses and can change it.
-    const chip = page.scales.length > 1
-      ? createScaleChip({ page, route, onPick: (scaleId) => editRoute('Change route scale', route.id, (r) => { r.scaleId = scaleId; }) })
-      : null;
-    main.append(swatch, name, pencil, ...(chip ? [chip] : []), length, trash);
+    // The scale button gives the route a scale of its own; a route that has one shows its ratio.
+    const chip = ownScaleChip(page, route);
+    main.append(swatch, name, pencil, routeScale.button(page, route, rowActions(pageIndex)), ...(chip ? [chip] : []), length, trash);
 
     const fittings = document.createElement('div');
     fittings.className = 'route-fittings';
@@ -182,8 +190,15 @@ export function createRoutesPanel({ container, store, viewport, tools, toast }) 
     if (fittings.firstChild) fittings.title = 'Elbows are counted from the bends. Tees are counted where a route starts on another, and where you placed them.';
     li.append(main, fittings);
 
-    const select = () => store.setSelection({ type: 'route', id: route.id });
-    li.addEventListener('click', select);
+    const select = () => {
+      if (!here) go(pageIndex, route.id);
+      else store.setSelection({ type: 'route', id: route.id });
+    };
+    li.addEventListener('click', (ev) => {
+      // The second click of a double-click on a route of another page lands on the redrawn list: it zooms to that route.
+      if (jump && ev.detail >= 2 && Date.now() - jump.at < 600) zoomToJump();
+      else select();
+    });
     li.addEventListener('keydown', (ev) => {
       if (ev.target === li && (ev.key === 'Enter' || ev.key === ' ')) {
         ev.preventDefault();
@@ -191,19 +206,47 @@ export function createRoutesPanel({ container, store, viewport, tools, toast }) 
       }
     });
     li.addEventListener('dblclick', (ev) => {
-      if (ev.target.closest('button, input')) return;
-      if (ev.target === name) rename(route, name);
+      if (ev.target.closest('button, input') || (jump && Date.now() - jump.at < 600)) return;
+      if (ev.target === name) rename(route, name, pageIndex);
       else zoomTo(route);
     });
     return li;
   }
 
+  /** Goes to a page and selects a route there. */
+  function go(pageIndex, routeId) {
+    jump = { pageIndex, routeId, at: Date.now() };
+    store.setActive(store.activeDocId, pageIndex);
+    store.setSelection({ type: 'route', id: routeId });
+  }
+
+  function zoomToJump() {
+    const { pageIndex, routeId } = jump;
+    whenShown().then(() => {
+      const page = store.activePage();
+      const route = store.activePageIndex === pageIndex && page?.routes.find((r) => r.id === routeId);
+      if (route) zoomTo(route);
+    });
+  }
+
+  /** Scale actions for a row: those of another page change that page, and measuring a dimension goes there first. */
+  function rowActions(pageIndex) {
+    if (pageIndex === store.activePageIndex) return actions;
+    return {
+      setRouteRatio: (id, n) => actions.setRouteRatio(id, n, pageIndex),
+      useRoutePageScale: (id) => actions.useRoutePageScale(id, pageIndex),
+      startPick: (purpose, id) => {
+        store.setActive(store.activeDocId, pageIndex);
+        actions.startPick(purpose, id);
+      },
+    };
+  }
+
   function markSelected() {
     const sel = store.selection;
     const id = sel && sel.type !== 'measure' ? (sel.type === 'route' ? sel.id : sel.routeId) : null;
-    if (!list) return;
-    for (const li of list.children) {
-      const on = li.dataset.routeId === id;
+    for (const li of container.querySelectorAll('.route-row')) {
+      const on = li.dataset.routeId === id && li.dataset.here === 'true';
       li.classList.toggle('selected', on);
       li.setAttribute('aria-current', String(on));
       if (on && !editing) {
@@ -214,6 +257,47 @@ export function createRoutesPanel({ container, store, viewport, tools, toast }) 
     }
   }
 
+  function list(page, pageIndex, label) {
+    const ul = document.createElement('ul');
+    ul.className = 'route-list';
+    ul.setAttribute('aria-label', label);
+    for (const route of page.routes) {
+      const li = row(page, route, pageIndex);
+      li.dataset.here = String(pageIndex === store.activePageIndex);
+      ul.appendChild(li);
+    }
+    return ul;
+  }
+
+  /** A page's heading and rows. The page in front is always open; the others fold. */
+  function group(doc, pageIndex, open) {
+    const here = pageIndex === store.activePageIndex;
+    const page = doc.pages[pageIndex];
+    const wrap = document.createElement('div');
+    wrap.className = 'route-group';
+    const head = document.createElement(here ? 'div' : 'button');
+    head.className = 'route-group-head';
+    const title = document.createElement('span');
+    title.className = 'route-group-title';
+    title.textContent = `Page ${pageIndex + 1}`;
+    const count = document.createElement('span');
+    count.className = 'route-group-count';
+    count.textContent = here ? 'this page' : String(page.routes.length);
+    head.append(title, count);
+    wrap.appendChild(head);
+    if (here || open) wrap.appendChild(list(page, pageIndex, `Routes on page ${pageIndex + 1}`));
+    if (!here) {
+      head.type = 'button';
+      head.setAttribute('aria-expanded', String(open));
+      head.title = `${open ? 'Fold' : 'Show'} the routes on page ${pageIndex + 1}`;
+      head.addEventListener('click', () => {
+        folds.set(`${doc.id}:${pageIndex}`, !open);
+        render();
+      });
+    }
+    return wrap;
+  }
+
   function render() {
     if (editing) {
       stale = true;
@@ -221,17 +305,25 @@ export function createRoutesPanel({ container, store, viewport, tools, toast }) 
     }
     stale = false;
     closePopover?.();
-    const page = store.activePage();
-    const routes = page ? page.routes : [];
-    list?.remove();
-    list = null;
-    if (routes.length) {
-      list = document.createElement('ul');
-      list.className = 'route-list';
-      list.setAttribute('aria-label', 'Routes on this page');
-      for (const route of routes) list.appendChild(row(page, route));
-      container.prepend(list);
+    routeScale.close();
+    const doc = store.activeDoc();
+    const here = store.activePageIndex;
+    const withRoutes = doc ? Object.keys(doc.pages).map(Number).filter((i) => doc.pages[i].routes.length).sort((a, b) => a - b) : [];
+    const others = withRoutes.filter((i) => i !== here);
+    const total = withRoutes.reduce((n, i) => n + doc.pages[i].routes.length, 0);
+    sections.setSummary('panel-routes', total ? String(total) : '');
+    // The list of a file with routes on one page is as it always was; a small file shows every page, a big one starts folded.
+    const openByDefault = others.reduce((n, i) => n + doc.pages[i].routes.length, 0) <= OPEN_LIMIT;
+    const parts = [];
+    if (!others.length) {
+      const page = store.activePage();
+      if (page?.routes.length) parts.push(list(page, here, 'Routes on this page'));
+    } else {
+      if (doc.pages[here]?.routes.length) parts.push(group(doc, here, true));
+      for (const i of others) parts.push(group(doc, i, folds.get(`${doc.id}:${i}`) ?? openByDefault));
     }
+    for (const node of container.querySelectorAll(':scope > .route-list, :scope > .route-group')) node.remove();
+    container.prepend(...parts);
     markSelected();
   }
 

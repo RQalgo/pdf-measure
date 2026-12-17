@@ -1,12 +1,10 @@
-// What a route's results say, as plain data and as tab-separated text for a spreadsheet. Pure: no DOM, no store.
+// What a route's results say, and the Export table of a file, as plain data and as tab-separated text for a spreadsheet. Pure: no DOM, no store.
 //
 // Copied text uses a point for decimals and no thousands separators, so Excel reads every number as a number.
 // A route with no scale is copied with its length on paper, labelled as such, and never as metres.
 
-import { DEFAULT_NOISE_PT } from './bends.js';
 import { roundHalf } from './format.js';
-import { distance } from './geometry.js';
-import { lengthSummary, pageTotals, routeSummary } from './totals.js';
+import { pageTotals, projectTotals, routeSummary } from './totals.js';
 import { unscaledNote } from './totals-text.js';
 
 /** A cell of copied text: no tab or line break may survive, or the cell would split. */
@@ -50,63 +48,31 @@ export function routeResult(page, route) {
 }
 
 /**
- * The route as item / value / unit rows. Name and file cells are `{ text }` cells. `context` adds the file and page.
- * @param {import('./model.js').PageData} page @param {import('./model.js').Route} route
- * @param {{ fileName?: string, pageNumber?: number }} [context]
+ * The Export table of a file: one row per route of every page, with its page. Columns: Page, Route, Length (m), Paper length (mm)
+ * (only when some route has no scale), 90° and 45° elbows, tees (straight), tees (branch) and the scale as N alone ("Scale 1:N" is
+ * the header). A route with no scale has an empty metres cell. When routes are on more than one page, each page then gets a total
+ * row, and the file always ends with its total row, which says so when a route without a scale is left out of its length.
+ * Rows are plain data (strings, and `{ text }` for names), so a writer for another format only has to turn them into text.
+ * @param {{ pages: Record<string, import('./model.js').PageData> }} doc
  */
-export function routeCopyRows(page, route, { fileName, pageNumber } = {}) {
-  const r = routeResult(page, route);
-  const s = r.summary;
-  const rows = [['Item', 'Value', 'Unit'], ['Route', asText(r.name), '']];
-  if (fileName) rows.push(['File', asText(fileName), '']);
-  if (pageNumber) rows.push(['Page', String(pageNumber), '']);
-  rows.push(r.scaled ? ['Length', plainMetres(s.metres), 'm'] : ['Length on paper (no scale)', plainMm(s.paperMm), 'mm']);
-  rows.push(
-    ['90° elbows', String(s.count90), ''],
-    ['45° elbows', String(s.count45), ''],
-    ['Tees (straight)', String(s.teesStraight), ''],
-    ['Tees (branch)', String(s.teesBranch), ''],
-    ['Scale 1:N', r.scale ? plainN(r.scale.n) : 'none, length is paper mm', ''],
-  );
-  // One row per stretch between two clicked points, in route order, so the pieces can be checked against the drawing.
-  let number = 0;
-  route.points.forEach((p, i) => {
-    const next = route.points[i + 1];
-    if (!next || distance(p, next) < DEFAULT_NOISE_PT) return;
-    const seg = lengthSummary(page, route.scaleId, distance(p, next));
-    rows.push([`Segment ${++number}`, r.scaled ? plainMetres(seg.metres) : plainMm(seg.paperMm), r.scaled ? 'm' : 'mm']);
-  });
+export function exportRows(doc) {
+  const pages = Object.entries(doc.pages).map(([key, page]) => ({ number: Number(key) + 1, page })).filter(({ page }) => page.routes.length)
+    .sort((a, b) => a.number - b.number);
+  const anyUnscaled = pages.some(({ page }) => pageTotals(page).unscaledRoutes > 0);
+  const header = ['Page', 'Route', 'Length (m)', ...(anyUnscaled ? ['Paper length (mm)'] : []), '90° elbows', '45° elbows', 'Tees (straight)', 'Tees (branch)', 'Scale 1:N'];
+  const rows = [header];
+  const line = (first, name, t, scale) => [
+    first, name, t.metres != null ? plainMetres(t.metres) : '', ...(anyUnscaled ? [plainMm(t.paperMm)] : []),
+    String(t.count90), String(t.count45), String(t.teesStraight), String(t.teesBranch), scale,
+  ];
+  const totalRow = (first, t, what = 'TOTAL') => line(first, asText(`${what}, ${t.routes === 1 ? '1 route' : `${t.routes} routes`}`), t, unscaledNote(t) ? asText(unscaledNote(t)) : '');
+  for (const { number, page } of pages) {
+    for (const route of page.routes) {
+      const r = routeResult(page, route);
+      rows.push(line(String(number), asText(r.name), r.summary, r.scale ? plainN(r.scale.n) : 'none'));
+    }
+    if (pages.length > 1) rows.push(totalRow(String(number), pageTotals(page)));
+  }
+  if (pages.length) rows.push(totalRow('', projectTotals({ documents: [doc] }), pages.length > 1 ? 'TOTAL, WHOLE FILE' : 'TOTAL'));
   return rows;
 }
-
-/**
- * Every route on the page as rows with a header. Length (m) is empty for a route with no scale; its paper length is
- * always in its own column. The scale column holds N alone ("Scale 1:N" is the header), or says there is none. The last row is
- * the total of the page.
- * @param {import('./model.js').PageData} page
- */
-export function routesTableRows(page) {
-  const rows = [['Route', 'Length (m)', 'Paper length (mm)', '90° elbows', '45° elbows', 'Tees (straight)', 'Tees (branch)', 'Scale 1:N']];
-  for (const route of page.routes) {
-    const r = routeResult(page, route);
-    const s = r.summary;
-    rows.push([
-      asText(r.name), r.scaled ? plainMetres(s.metres) : '', plainMm(s.paperMm),
-      String(s.count90), String(s.count45), String(s.teesStraight), String(s.teesBranch),
-      r.scale ? plainN(r.scale.n) : 'none, paper mm only',
-    ]);
-  }
-  if (page.routes.length) {
-    // The total row says what it is, and says so when a route without a scale is left out of its length.
-    const t = pageTotals(page);
-    rows.push([
-      asText(`TOTAL, ${page.routes.length === 1 ? '1 route' : `${page.routes.length} routes`}`), t.metres != null ? plainMetres(t.metres) : '', plainMm(t.paperMm),
-      String(t.count90), String(t.count45), String(t.teesStraight), String(t.teesBranch),
-      unscaledNote(t) ? asText(unscaledNote(t)) : '',
-    ]);
-  }
-  return rows;
-}
-
-export const routeCopyText = (page, route, context) => rowsToPlain(routeCopyRows(page, route, context));
-export const routesTableText = (page) => rowsToPlain(routesTableRows(page));

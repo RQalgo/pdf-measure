@@ -9,12 +9,13 @@ export const ROUTE_KEYS = { split: 'x', merge: 'j' };
 export const SNAP_KEY = 'n';
 export const HELP_KEYS = ['?', 'f1'];
 
-/** The five steps of the usual way of working. */
+/** The steps of the usual way of working. */
 export const STEPS = [
   ['Open', 'Open one or more PDFs, or drop them on the window.'],
-  ['Set the scale', 'Measure a dimension printed on the drawing, or type a ratio such as 1:100.'],
+  ['Set the scale', 'Measure a dimension printed on the drawing, or type a ratio such as 1:100. A page has one scale; a route can have its own with the ruler button.'],
   ['Trace', 'Click along each pipe, then double-click to finish the route.'],
   ['Add fittings', 'Elbows are counted for you, and so are tees where a route starts on another. Place any other tee yourself.'],
+  ['Export', 'The Routes list shows every route of the file, page by page. Export copies a table of them all to paste into Excel.'],
   ['Save', 'Save keeps your work for all open PDFs in one text file.'],
 ];
 
@@ -30,6 +31,8 @@ export const MOUSE = [
   ['Trace: click', 'Add a corner'],
   ['Trace: double-click, or right-click', 'Finish the route'],
   ['Select: click a route', 'Select it'],
+  ['Routes list: click a route', 'Select it (it goes to its page if it is on another)'],
+  ['Routes list: double-click a route', 'Zoom to it'],
   ['Select: drag a corner', 'Move it'],
   ['Select: drag a + between corners', 'Add a corner'],
   ['Select: double-click an end', 'Carry on tracing'],

@@ -11,6 +11,8 @@ const PATHS = {
   // A magnet: the snap toggle.
   snap: ['M6 4v9a6 6 0 0 0 12 0V4', 'M6 8h4', 'M14 8h4'],
   close: ['M6 6l12 12', 'M18 6L6 18'],
+  // A ruler: the scale of one route.
+  scale: ['M3.5 15.5l12-12 5 5-12 12z', 'M7 12l2.5 2.5', 'M10 9l2.5 2.5', 'M13 6l2.5 2.5'],
   pencil: ['M4 20l1-4L16 5l3 3L8 19z', 'M14 7l3 3'],
   trash: ['M5 7h14', 'M10 7V4h4v3', 'M7 7l1 13h8l1-13', 'M10 11v6', 'M14 11v6'],
 };
