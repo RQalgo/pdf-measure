@@ -41,8 +41,8 @@ const CLOSING_OPS = new Set([OP.closeStroke, OP.closeFillStroke, OP.closeEOFillS
 const STROKE_COLOR_OPS = new Set([OP.setStrokeColorSpace, OP.setStrokeColor, OP.setStrokeColorN, OP.setStrokeGray, OP.setStrokeRGBColor, OP.setStrokeCMYKColor]);
 const FILL_COLOR_OPS = new Set([OP.setFillColorSpace, OP.setFillColor, OP.setFillColorN, OP.setFillGray, OP.setFillRGBColor, OP.setFillCMYKColor]);
 
-export const THIN_MAX_PT = 3;
-export const THIN_ASPECT = 4;
+const THIN_MAX_PT = 3;
+const THIN_ASPECT = 4;
 const FLATNESS_PT = 0.15;
 const MAX_CURVE_PIECES = 24;
 const MIN_LENGTH_PT = 0.01;

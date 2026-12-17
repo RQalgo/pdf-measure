@@ -52,7 +52,7 @@ export function snapToRoutes(routes, pt, radiusPt, { ignoreRoute = null, extraEn
 }
 
 /** The bonus a route hit gets over a drawing hit, as a fraction of the snap radius (2 px of the usual 10). */
-export const ROUTE_BONUS = 0.2;
+const ROUTE_BONUS = 0.2;
 /** A pointer this near (fraction of the snap radius, half a pixel of ten) to a drawing line is on it. */
 export const ON_LINE = 0.05;
 /** A drawing end or crossing this close (page points) to a route lies on it. */

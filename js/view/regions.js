@@ -6,10 +6,10 @@
 
 export const MAX_CANVAS_AREA = 16e6; // pixels per canvas
 export const MAX_CANVAS_SIDE = 8192;
-export const BASE_MAX_SIDE = 2048; // the whole-page picture: longest side ...
-export const BASE_MAX_AREA = 4e6; // ... and area
-export const DETAIL_MARGIN = 0.5; // sharp picture reaches this much of the view past each edge
-export const SCALE_TOLERANCE = 2e-4; // relative zoom change that still counts as "the same zoom"
+const BASE_MAX_SIDE = 2048; // the whole-page picture: longest side ...
+const BASE_MAX_AREA = 4e6; // ... and area
+const DETAIL_MARGIN = 0.5; // sharp picture reaches this much of the view past each edge
+const SCALE_TOLERANCE = 2e-4; // relative zoom change that still counts as "the same zoom"
 
 /**
  * Size of the whole-page picture: the page at a moderate resolution, within the base limits.

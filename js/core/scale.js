@@ -5,8 +5,8 @@
 
 import { distance } from './geometry.js';
 
-export const MM_PER_INCH = 25.4;
-export const PT_PER_INCH = 72;
+const MM_PER_INCH = 25.4;
+const PT_PER_INCH = 72;
 
 /** A reference shorter than this on paper (mm) is refused: a 0.5 mm click error would be 5% or more. */
 export const MIN_REFERENCE_MM = 10;
@@ -17,14 +17,14 @@ export const MIN_N = 0.01;
 export const MAX_N = 100000;
 
 /** Scale check tolerance: the larger of this percentage of the expected length ... */
-export const CHECK_TOLERANCE_PCT = 1;
+const CHECK_TOLERANCE_PCT = 1;
 /** ... and this many millimetres on paper (about the precision of a mouse click on a zoomed drawing), times N. */
-export const CHECK_TOLERANCE_PAPER_MM = 0.5;
+const CHECK_TOLERANCE_PAPER_MM = 0.5;
 
 /** Scales offered as a suggestion by describeScale. */
-export const STANDARD_SCALES = [1, 2, 5, 10, 20, 25, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000, 1250, 1500, 2000, 2500, 5000, 10000];
+const STANDARD_SCALES = [1, 2, 5, 10, 20, 25, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000, 1250, 1500, 2000, 2500, 5000, 10000];
 /** describeScale suggests a standard scale when N is within this fraction of it. */
-export const NEAREST_TOLERANCE = 0.005;
+const NEAREST_TOLERANCE = 0.005;
 
 export class ScaleError extends Error {
   /** @param {string} code @param {string} message */
@@ -306,7 +306,7 @@ const ISO_A_MM = [
   ['A4', 210, 297], ['A5', 148, 210], ['A6', 105, 148],
 ];
 /** isoName allows this many mm either way on each side. */
-export const ISO_TOLERANCE_MM = 3;
+const ISO_TOLERANCE_MM = 3;
 
 /**
  * ISO A size name of a page given in points, in either orientation, or null.
@@ -333,11 +333,11 @@ export function formatSizeMm(width, height) {
 }
 
 /** Page sizes whose sides differ by at most this fraction (or `SAME_SIZE_MIN_MM`) count as the same. */
-export const SAME_SIZE_FRACTION = 0.01;
+const SAME_SIZE_FRACTION = 0.01;
 /** Absolute allowance in mm on each side, for plot margins and cropping. */
-export const SAME_SIZE_MIN_MM = 3;
+const SAME_SIZE_MIN_MM = 3;
 /** The two sides of a resized page may disagree on the ratio by this fraction. */
-export const RESIZE_ASPECT_TOLERANCE = 0.02;
+const RESIZE_ASPECT_TOLERANCE = 0.02;
 
 /**
  * Compare two page sizes before carrying a scale from one page to another. Orientation is ignored (a scale means the

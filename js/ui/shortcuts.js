@@ -9,12 +9,13 @@ export const ROUTE_KEYS = { split: 'x', merge: 'j' };
 export const SNAP_KEY = 'n';
 export const HELP_KEYS = ['?', 'f1'];
 
-/** The five steps of the usual way of working. */
+/** The steps of the usual way of working. */
 export const STEPS = [
   ['Open', 'Open one or more PDFs, or drop them on the window.'],
-  ['Set the scale', 'Measure a dimension printed on the drawing, or type a ratio such as 1:100. A page has one scale; a route can have its own with the ruler button.'],
+  ['Set the scale', 'Measure a dimension printed on the drawing, or type a ratio such as 1:100, then check it with a second dimension. One scale per page; a route can have its own (ruler button).'],
   ['Trace', 'Click along each pipe, then double-click to finish the route.'],
   ['Add fittings', 'Elbows are counted for you, and so are tees where a route starts on another. Place any other tee yourself.'],
+  ['Export', 'The Routes list shows every route of the file, page by page. Export copies a table of them all to paste into Excel.'],
   ['Save', 'Save keeps your work for all open PDFs in one text file.'],
 ];
 
@@ -27,9 +28,11 @@ const upper = (k) => k.toUpperCase();
 export const MOUSE = [
   ['Wheel', 'Zoom at the pointer'],
   ['Middle drag, or Space and drag', 'Pan'],
-  ['Trace: click', 'Add a corner'],
+  ['Trace: click', 'Add a corner (snaps to routes and lines)'],
   ['Trace: double-click, or right-click', 'Finish the route'],
   ['Select: click a route', 'Select it'],
+  ['Routes list: click a route', 'Select it (it goes to its page if it is on another)'],
+  ['Routes list: double-click a route', 'Zoom to it'],
   ['Select: drag a corner', 'Move it'],
   ['Select: drag a + between corners', 'Add a corner'],
   ['Select: double-click an end', 'Carry on tracing'],
@@ -49,7 +52,7 @@ export const MOUSE = [
 export const KEYS = [
   { keys: upper(TOOL_KEYS.select), what: 'Select and edit', combos: [TOOL_KEYS.select] },
   { keys: upper(TOOL_KEYS.trace), what: 'Trace a route', combos: [TOOL_KEYS.trace] },
-  { keys: upper(TOOL_KEYS.measure), what: 'Quick measure', combos: [TOOL_KEYS.measure] },
+  { keys: upper(TOOL_KEYS.measure), what: 'Quick measure (page scale)', combos: [TOOL_KEYS.measure] },
   { keys: upper(TOOL_KEYS.fitting), what: 'Place tees', combos: [TOOL_KEYS.fitting] },
   { keys: upper(ROUTE_KEYS.split), what: 'Split the selected route', combos: [ROUTE_KEYS.split] },
   { keys: upper(ROUTE_KEYS.merge), what: 'Merge another route into it', combos: [ROUTE_KEYS.merge] },

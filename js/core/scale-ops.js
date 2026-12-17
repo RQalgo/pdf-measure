@@ -178,8 +178,8 @@ export function sheetText(page) {
 // ------------------------------------------------------------------ what is believable
 
 /** Scales for a building drawing run from 1:1 to about 1:5000. Anything outside is usually a wrong unit, not a drawing. */
-export const PLAUSIBLE_MIN_N = 1;
-export const PLAUSIBLE_MAX_N = 5000;
+const PLAUSIBLE_MIN_N = 1;
+const PLAUSIBLE_MAX_N = 5000;
 export const isPlausibleN = (n) => n >= PLAUSIBLE_MIN_N && n <= PLAUSIBLE_MAX_N;
 
 /** True for text that is only a number, so it has no unit and the default unit decided what it meant. */

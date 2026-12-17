@@ -10,9 +10,9 @@ import { svg } from '../view/overlay.js';
 import { drawLabel } from '../view/routes-layer.js';
 
 /** Within this many pixels of a corner a cut is at the corner. */
-export const CORNER_CUT_PX = 9;
+const CORNER_CUT_PX = 9;
 /** The tool only acts this close to the route; further away a click is not a cut. */
-export const REACH_PX = 12;
+const REACH_PX = 12;
 const OTHER_ROUTE_PX = 9;
 const COLOR = '#1b1f24';
 const SCISSORS = ['M9 9a3 3 0 1 1-6 0a3 3 0 0 1 6 0z', 'M9 21a3 3 0 1 1-6 0a3 3 0 0 1 6 0z', 'M20 4L8.12 15.88', 'M14.47 14.48L20 20', 'M8.12 8.12L12 12'];

@@ -15,7 +15,7 @@ import { displayName, tabLabels } from './names.js';
 const NAME_CHARS = 26;
 
 /** True when any page of the document has a route or a measurement. */
-export const hasMeasurements = (doc) => Object.values(doc.pages).some((p) => p.routes.length > 0 || p.measures.length > 0);
+const hasMeasurements = (doc) => Object.values(doc.pages).some((p) => p.routes.length > 0 || p.measures.length > 0);
 
 /**
  * @param {{ container: HTMLElement, store: ReturnType<typeof import('../core/store.js').createStore>,

@@ -57,6 +57,7 @@ const splitLabel = () => ev(() => {
 const first = async (read) => (await read()).split(' | ')[0];
 const squash = (text) => text.replace(/\n+/g, '\n');
 const panel = (scope) => t.page.locator(`#panel-totals [data-scope=${scope}]`);
+const oneLine = async (loc) => (await loc.innerText()).replace(/\s+/g, ' ').trim();
 
 async function setup(points = P, extra = {}) {
   await openFixtures(t, 'a1-landscape-1-100');
@@ -378,13 +379,13 @@ describe('merging', () => {
 describe('totals at the bottom of the panel', () => {
   const text = (scope) => panel(scope).innerText();
 
-  test('this page, with fittings; no second line while there is nothing elsewhere', async () => {
+  test('this file, with fittings; no second line while all routes are on one page', async () => {
     await setup(P, { markers: [{ id: 'k1', kind: 'tee', pointId: 'q0', t: 0.5 }, { id: 'k2', kind: 'valve', pointId: 'q1', t: 0.5 }] });
     await addRoute([{ x: 200, y: 600 }, { x: 600, y: 600 }], { prefix: 'b' });
     const lenPt = len(P) + 400;
     const m = (lenPt * 25.4 / 72 * 100) / 1000;
-    assert.match(await text('page'), new RegExp(`^Total, this page: 2 routes, ${m.toFixed(2)} m\\n90°\\n2\\n45°\\n0\\nTees \\(straight\\)\\n1\\nTees \\(branch\\)\\n0`));
-    assert.equal(await panel('all').count(), 0);
+    assert.equal(await oneLine(panel('file')), `This file: 2 routes, ${m.toFixed(2)} m 2 × 90° 1 tee (straight)`);
+    assert.equal(await panel('page').count(), 0);
     const box = await t.page.evaluate(() => {
       const totals = document.getElementById('panel-totals').getBoundingClientRect();
       const panelBox = document.getElementById('panel').getBoundingClientRect();
@@ -392,7 +393,7 @@ describe('totals at the bottom of the panel', () => {
     });
     assert.ok(Math.abs(box.bottom - box.panelBottom) < 2, 'pinned at the very bottom of the panel');
     await press('Control+z');
-    assert.match(await text('page'), /^Total, this page: 1 route, /);
+    assert.match(await text('file'), /^This file: 1 route, /);
   });
 
   test('two pages, two files, two scales and a route without a scale', async () => {
@@ -440,21 +441,16 @@ describe('totals at the bottom of the panel', () => {
     await goto(0, 1);
     await ev(() => window.__app.whenIdle());
     const page = R(a2.pts, 50);
-    const all = R(a1.pts, 100) + page + R(b1.pts, 100);
-    assert.equal(squash(await panel('page').innerText()), [
-      `Total, this page: 2 routes, ${page.toFixed(2)} m`, '90°', '1', '45°', '0', 'Tees (straight)', '0', 'Tees (branch)', '0',
-      '1 route has no scale and is not in the length (its fittings are counted)',
-    ].join('\n'));
-    assert.equal(squash(await panel('all').innerText()), [
-      `All open files: 4 routes, ${all.toFixed(2)} m`, '90°', '2', '45°', '0', 'Tees (straight)', '2', 'Tees (branch)', '0',
-    ].join('\n'));
+    const file = R(a1.pts, 100) + page;
+    // The file in front (two pages): its routes, the length of those with a scale, and a quiet line for the one without.
+    assert.equal(await oneLine(panel('file')), `This file: 3 routes, ${file.toFixed(2)} m 2 × 90° 1 tee (straight) 1 route without a scale isn\u2019t in the length`);
+    assert.equal(await oneLine(panel('page')), `This page: 2 routes, ${page.toFixed(2)} m 1 × 90°`);
     // Quick measurements are never in the totals, and the block says so.
-    assert.match(await t.page.locator('#panel-totals').innerText(), /Routes only, not quick measures/);
     assert.match(await t.page.locator('#panel-totals').getAttribute('title'), /Quick measurements are not included/);
+    assert.doesNotMatch(await t.page.locator('#panel-totals').innerText(), /All open files/);
     await goto(1, 0);
-    assert.match(await panel('page').innerText(), /^Total, this page: 1 route, /);
-    assert.equal(await panel('page').locator('.tt-warn').count(), 0);
-    assert.match(await panel('all').innerText(), /^All open files: 4 routes/);
+    assert.match(await oneLine(panel('file')), /^This file: 1 route, /, 'the other file has one route and no second line');
+    assert.equal(await panel('page').count(), 0);
 
     // The tallest the block gets: both lines and a warning under each. The lists above it must stay usable at 1280 x 720.
     await goto(0, 1);
@@ -467,11 +463,11 @@ describe('totals at the bottom of the panel', () => {
     }));
     await t.page.screenshot({ path: `${SHOTS}/t12-totals-two-lines-1280x720.png` });
     await t.page.setViewportSize({ width: 1400, height: 800 });
-    assert.ok(layout.totals < 215, `totals block is ${layout.totals}px`);
+    assert.ok(layout.totals < 110, `totals block is ${layout.totals}px`);
     assert.ok(layout.lists >= 150, `${layout.lists}px left for the lists`);
   });
 
-  test('a page with no routes shows no totals; a page with none of its own still shows all open files only when it has routes', async () => {
+  test('a file with no routes shows no totals', async () => {
     await openFixtures(t, 'a1-landscape-1-100');
     assert.equal(await t.page.locator('#panel-totals').isHidden(), true);
     await setScale(100);
@@ -514,7 +510,7 @@ describe('the panel at 1280 x 720 and 1600 x 950', () => {
       assert.ok(layout.totalsBottom <= layout.windowHeight, 'the totals are on screen');
       assert.ok(Math.abs(layout.totalsBottom - layout.panelBottom) < 2, 'and at the very bottom of the panel');
       assert.ok(layout.detailsBottom <= layout.totalsTop + 1, 'the route details are above the totals');
-      assert.ok(layout.totalsHeight < 110, `totals block is ${layout.totalsHeight}px`);
+      assert.ok(layout.totalsHeight < 80, `totals block is ${layout.totalsHeight}px`);
       assert.ok(layout.lists >= (height < 800 ? 170 : 330), `${layout.lists}px left for the lists`);
       assert.equal(layout.horizontal, false);
     });
@@ -640,7 +636,7 @@ describe('review fixes', () => {
     assert.match(await mergeLabel(), /^Join adds /);
   });
 
-  test('the total has a tooltip about rounding, and "All open files" shows on a page with no routes', async () => {
+  test('the total has a tooltip about rounding, and the file total shows on a page with no routes', async () => {
     const pdf = await pdfFile(sheetName(1), [A4, A3_LANDSCAPE]);
     await t.page.setInputFiles('#file-input', [pdf]);
     await t.page.waitForFunction(() => window.__app.store.project.documents.length === 1);
@@ -653,9 +649,9 @@ describe('review fixes', () => {
       });
       store.setActive(store.activeDocId, 1);
     });
-    assert.match(await t.page.locator('#panel-totals .tt-line').first().getAttribute('title'), /Added up from exact lengths, so it can differ by 0\.01 m from adding the rounded figures\./);
+    assert.match(await t.page.locator('#panel-totals').getAttribute('title'), /Added up from exact lengths, so it can differ by 0\.01 m from adding the rounded figures\./);
     assert.equal(await t.page.locator('#panel-totals').isVisible(), true);
-    assert.equal(await panel('page').count(), 0);
-    assert.match(await panel('all').innerText(), /^All open files: 1 route/);
+    assert.equal(await panel('page').count(), 0, 'one page has routes, so one line');
+    assert.match(await panel('file').innerText(), /^This file: 1 route/);
   });
 });

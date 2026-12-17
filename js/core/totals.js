@@ -22,7 +22,7 @@ function scaleN(page, scaleId) {
   return scale && Number.isFinite(scale.n) && scale.n > 0 ? scale.n : null;
 }
 
-export function lengthSummary(page, scaleId, lengthPt) {
+function lengthSummary(page, scaleId, lengthPt) {
   const n = scaleN(page, scaleId);
   return { lengthPt, metres: n == null ? null : metres(lengthPt, n), paperMm: ptToMm(lengthPt), n };
 }
@@ -74,10 +74,11 @@ export function pageTotals(page, options) {
 }
 
 /**
- * Totals over every route of every open file and page, in the shape of `pageTotals` (plus `pages`, how many pages have a
- * route). Lengths are summed at full precision, so rounding happens once, when the total is shown. A route with no
- * scale is not in `metres`, but its fittings are in the counts, and `unscaledRoutes` says how many there are.
- * @param {import('./model.js').Project} project
+ * Totals over every route of every file given, in the shape of `pageTotals` (plus `pages`, how many pages have a route). Lengths
+ * are summed at full precision, so rounding happens once, when the total is shown. A route with no scale is not in `metres`, but
+ * its fittings are in the counts, and `unscaledRoutes` says how many there are. Used for one file (`{ documents: [doc] }`) and by
+ * the save file's summary.
+ * @param {{ documents: { pages: Record<string, import('./model.js').PageData> }[] }} project
  * @param {{ mergeWithinPt?: number }} [options]
  */
 export function projectTotals(project, options) {

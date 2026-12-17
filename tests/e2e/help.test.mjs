@@ -17,7 +17,7 @@ test('help: opens from the button, ? and F1, fits 1280x720, and links to the gui
       });
       assert.equal(fit.scrolls, false);
       assert.ok(fit.top >= 0 && fit.bottom <= fit.h);
-      assert.equal(await t.page.locator('.help-steps li').count(), 5);
+      assert.equal(await t.page.locator('.help-steps li').count(), 6);
       const link = t.page.locator('.help-more a');
       assert.equal(await link.getAttribute('href'), GUIDE_URL);
       assert.equal(await link.getAttribute('target'), '_blank');
