@@ -6,6 +6,7 @@
 import { exportRows } from '../core/results.js';
 import { pageTotals, projectTotals } from '../core/totals.js';
 import { panelLine, quietNote, routesText } from '../core/totals-text.js';
+import { fittingParts } from '../core/route-text.js';
 import { copyRows } from './copy.js';
 
 const el = (tag, className, text) => {
@@ -15,15 +16,12 @@ const el = (tag, className, text) => {
   return node;
 };
 
-/** The fitting counts as one quiet row; a kind with none is left out. */
+/** The fitting counts as one quiet row, a kind with none left out: "2 × 90°  1 tee (straight)". */
 function counts(t) {
   const row = el('div', 'tt-counts');
-  for (const [label, value, title] of [['90°', t.count90, '90° elbows'], ['45°', t.count45, '45° elbows'], ['tees (straight)', t.teesStraight, 'Tees (straight)'], ['tees (branch)', t.teesBranch, 'Tees (branch)']]) {
-    const cell = el('span', 'tt-count');
-    cell.title = `${title}: ${value}`;
-    cell.append(el('span', 'tt-count-value', String(value)), ` ${label}`);
-    row.appendChild(cell);
-  }
+  const parts = fittingParts(t);
+  if (!parts.length) row.textContent = 'no fittings';
+  for (const text of parts) row.appendChild(el('span', 'tt-count', text));
   return row;
 }
 
