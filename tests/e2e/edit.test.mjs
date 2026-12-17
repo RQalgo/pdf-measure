@@ -310,7 +310,7 @@ describe('the routes panel', () => {
   test('clicking a row selects the route on the drawing, and selecting on the drawing marks the row', async () => {
     await setup();
     const second = await addRoute([{ x: 100, y: 600 }, { x: 300, y: 600 }], { prefix: 'z' });
-    await t.page.locator('.route-row').nth(1).click();
+    await t.page.locator('.route-row').nth(1).locator('.route-name').click();
     assert.deepEqual(await sel(), { type: 'route', id: second });
     assert.equal(await t.page.evaluate(() => { window.__app.overlay.flush(); return document.querySelector('[data-state=selected]').dataset.routeId; }), second);
     await click({ x: 650, y: 400 });

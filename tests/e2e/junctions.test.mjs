@@ -209,14 +209,14 @@ describe('placing a tee where routes overlap', () => {
     await press('Control+z');
     await ev(() => window.__app.store.setSelection(null));
     // Select the second route from the side panel while the fitting tool is active: it stays active.
-    await rowOf(other).click();
+    await rowOf(other).locator(".route-name").click();
     assert.equal(await ev(() => window.__app.tools.active.id), 'fitting');
     assert.deepEqual(await sel(), { type: 'route', id: other });
     await clickAt({ x: 360, y: 202 });
     assert.deepEqual((await routes()).map((r) => r.markers.length), [0, 1], 'the selected route took it, though the first is nearer');
     assert.deepEqual(await sel(), { type: 'route', id: other }, 'placing does not change the selection');
     await press('Control+z');
-    await rowOf(id).click();
+    await rowOf(id).locator(".route-name").click();
     await clickAt({ x: 360, y: 198 });
     assert.deepEqual((await routes()).map((r) => r.markers.length), [1, 0]);
     assert.deepEqual(await sel(), { type: 'route', id });
@@ -234,7 +234,7 @@ describe('placing a tee where routes overlap', () => {
     await move({ x: 360, y: 202 });
     const first = await ghostInfo();
     assert.equal(first.label, 'Route 1');
-    await rowOf(other).click();
+    await rowOf(other).locator(".route-name").click();
     await move({ x: 361, y: 202 });
     const second = await ghostInfo();
     assert.equal(second.label, 'Route 2');
