@@ -10,7 +10,7 @@ import { constrain } from '../core/constrain.js';
 import { distance } from '../core/geometry.js';
 import { junctionChange } from '../core/junction-words.js';
 import { createRoute, createRoutePt } from '../core/model.js';
-import { PALETTE, nextColor, nextName } from '../core/palette.js';
+import { PALETTE, fileRoutes, nextColor, nextName } from '../core/palette.js';
 import { appendPoint, prependPoint } from '../core/route-edit.js';
 import { lengthText } from '../core/route-text.js';
 import { scaleText } from '../core/scale-ops.js';
@@ -111,7 +111,7 @@ export function createTraceTool() {
       const page = draftDoc.pages[d.pageIndex];
       if (!d.routeId) {
         const route = createRoute({
-          name: nextName(page), color: nextColor(page), scaleId: page.activeScaleId,
+          name: nextName(fileRoutes(draftDoc)), color: nextColor(fileRoutes(draftDoc)), scaleId: page.activeScaleId,
           points: fresh.map((p) => createRoutePt({ x: p.x, y: p.y })),
         });
         routeId = route.id;
@@ -210,7 +210,7 @@ export function createTraceTool() {
     const page = draft ? draftPage() : null;
     if (draft && !page) return;
     const route = draftRoute();
-    const color = route ? route.color : page ? nextColor(page) : PALETTE[0];
+    const color = route ? route.color : page ? nextColor(fileRoutes(ctx.store.getDoc(draft.docId))) : PALETTE[0];
     const screen = (draft ? draft.points : []).map((p) => viewport.toScreen(p));
     if (draft) {
       strokeRoute(g, screen.slice(Math.max(draft.anchor - 1, 0)), color, { state: 'draft' });

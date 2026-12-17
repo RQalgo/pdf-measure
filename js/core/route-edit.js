@@ -125,7 +125,7 @@ export const JOIN_TOUCH_PT = 0.5;
 /**
  * Cuts a route in two. `at` is a corner id, or `{ pointId, t }` anywhere on the segment that starts at that corner.
  * The first part keeps the id, name and colour; the second gets a new id, the next free name and the next colour of
- * `page` (the page the route is on; by default just the route itself). Both keep the scale. The two lengths add up to
+ * `page` (anything with `routes`: the routes of the whole file; by default just the route itself). Both keep the scale. The two lengths add up to
  * the original, and every fitting stays where it is on the drawing, on exactly one part: one exactly at the cut goes to
  * the first. The cut becomes an end of both parts, so an elbow there is no longer counted: `lost` says how many of each
  * kind that cost. A correction made at the cut corner goes with it. Cutting at an end of the route gives null.
