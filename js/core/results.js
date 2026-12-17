@@ -76,5 +76,3 @@ export function exportRows(doc) {
   if (pages.length) rows.push(totalRow('', projectTotals({ documents: [doc] }), pages.length > 1 ? 'TOTAL, WHOLE FILE' : 'TOTAL'));
   return rows;
 }
-
-export const exportText = (doc) => rowsToPlain(exportRows(doc));

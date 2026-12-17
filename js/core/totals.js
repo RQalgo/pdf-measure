@@ -22,7 +22,7 @@ function scaleN(page, scaleId) {
   return scale && Number.isFinite(scale.n) && scale.n > 0 ? scale.n : null;
 }
 
-export function lengthSummary(page, scaleId, lengthPt) {
+function lengthSummary(page, scaleId, lengthPt) {
   const n = scaleN(page, scaleId);
   return { lengthPt, metres: n == null ? null : metres(lengthPt, n), paperMm: ptToMm(lengthPt), n };
 }

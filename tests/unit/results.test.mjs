@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { measureName, measureWords } from '../../js/core/measure-text.js';
-import { exportRows, exportText, plainMetres, plainMm, routeResult, rowsToPlain } from '../../js/core/results.js';
+import { exportRows, plainMetres, plainMm, routeResult, rowsToPlain } from '../../js/core/results.js';
 
 const pts = (coords, prefix = 'p') => coords.map(([x, y], i) => ({ id: `${prefix}${i}`, x, y }));
 const route = (over = {}) => ({ id: 'r1', name: 'Route 1', color: '#00a152', scaleId: 's1', bends: {}, markers: [], points: pts([[0, 0], [1000, 0], [1000, 500], [1500, 500]]), ...over });
@@ -10,6 +10,7 @@ const page = (routes = [], extra = {}) => ({
 });
 /** A file whose pages are these, in order. */
 const doc = (pages) => ({ pages: Object.fromEntries(pages.map((p, i) => [i, p])) });
+const exportText = (doc) => rowsToPlain(exportRows(doc));
 const rows = (text) => text.split('\n').map((line) => line.split('\t'));
 
 test('plain numbers: point, no thousands separator, no negative zero', () => {

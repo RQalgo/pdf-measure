@@ -280,18 +280,18 @@ describe('totals and Export', () => {
     await threePages();
     await putRoute(1, 'Loose', [[10, 10], [82, 10]], { n: null });
     const before = await ev(async () => {
-      const { exportText } = await import('./js/core/results.js');
+      const { exportRows, rowsToPlain } = await import('./js/core/results.js');
       const { store } = window.__app;
-      return { table: exportText(store.activeDoc()), names: Object.values(store.activeDoc().pages).flatMap((p) => p.routes.map((r) => r.name)) };
+      return { table: rowsToPlain(exportRows(store.activeDoc())), names: Object.values(store.activeDoc().pages).flatMap((p) => p.routes.map((r) => r.name)) };
     });
     const after = await ev(async () => {
       const { serialise, parse } = await import('./js/core/project.js');
-      const { exportText } = await import('./js/core/results.js');
+      const { exportRows, rowsToPlain } = await import('./js/core/results.js');
       const { store } = window.__app;
       const doc = store.activeDoc();
       const loaded = parse(serialise(store.project)).documents[0];
       store.replaceDocumentData(doc.id, Object.fromEntries(Object.entries(loaded.pages).map(([k, p]) => [k, p])));
-      return { table: exportText(store.activeDoc()), names: Object.values(store.activeDoc().pages).flatMap((p) => p.routes.map((r) => r.name)) };
+      return { table: rowsToPlain(exportRows(store.activeDoc())), names: Object.values(store.activeDoc().pages).flatMap((p) => p.routes.map((r) => r.name)) };
     });
     assert.deepEqual(after, before);
     assert.equal(await rows().count(), 6);
