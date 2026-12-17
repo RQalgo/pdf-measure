@@ -111,3 +111,12 @@ test('Shift near a corner of another route: a locked direction passing within 4 
   // A corner behind the start is not aimed at.
   assert.equal(constrain({ from: { x: 500, y: 100 }, cursor: { x: 502, y: 50 }, hit: null, shift: true, corners: () => [{ x: 500, y: 200, route: main }], radiusPt: 10 }).joins, null);
 });
+
+test('names and colours are chosen over every page of a file', async () => {
+  const { fileRoutes } = await import('../../js/core/palette.js');
+  const doc = { pages: { 0: { routes: [{ name: 'Route 1', color: PALETTE[0] }, { name: 'Route 2', color: PALETTE[1] }] }, 1: { routes: [{ name: 'Route 3', color: PALETTE[2] }] }, 2: { routes: [] } } };
+  assert.equal(fileRoutes(doc).routes.length, 3);
+  assert.equal(nextName(fileRoutes(doc)), 'Route 4');
+  assert.equal(nextColor(fileRoutes(doc)), PALETTE[3]);
+  assert.equal(nextName(fileRoutes({ pages: { 0: { routes: [] } } })), 'Route 1');
+});
