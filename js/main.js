@@ -219,7 +219,7 @@ const scaleActions = createScaleActions({ store, toast, tools, snap });
 tools.register(createScaleTool(scaleActions));
 tools.use('select');
 const panelSections = createPanelSections($('panel'));
-createRoutesPanel({ container: $('panel-routes'), store, viewport, tools, toast, actions: scaleActions });
+createRoutesPanel({ container: $('panel-routes'), store, viewport, tools, toast, actions: scaleActions, sections: panelSections, whenShown: () => display });
 createMeasuresPanel({ container: $('panel-measurements'), store, viewport, toast, sections: panelSections, tools });
 createRouteDetails({ container: $('panel-details'), store, toast, ops: routeOps });
 createTotalsPanel({ container: $('panel-totals'), store, toast });

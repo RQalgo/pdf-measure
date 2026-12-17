@@ -24,22 +24,26 @@ export function closedWords(page, { route, closedBy }) {
 }
 
 /**
- * Deletes a route of the page on show as one undo step. When that takes tees off other routes (it was a branch, or one of
- * three ends meeting) a toast says so and offers Undo.
+ * Deletes a route as one undo step (of the page on show unless `pageIndex` says another page of the file). A route on another
+ * page always gets a toast naming the page, with Undo; on this page one appears when the deletion takes tees off other routes
+ * (it was a branch, or one of three ends meeting). Undo of a change on another page shows that page, as undo always does.
  * @param {{ store: ReturnType<typeof import('../core/store.js').createStore>,
  *           tools: ReturnType<typeof import('../tools/manager.js').createToolManager>,
  *           toast: ReturnType<typeof import('./toast.js').createToast> }} deps
- * @param {string} routeId
+ * @param {string} routeId @param {{ pageIndex?: number }} [options]
  */
-export function deleteRoute({ store, tools, toast }, routeId) {
-  const before = store.activePage();
-  store.commit(store.activeDocId, 'Delete route', (doc) => {
-    const p = doc.pages[store.activePageIndex];
+export function deleteRoute({ store, tools, toast }, routeId, { pageIndex = store.activePageIndex } = {}) {
+  const doc = store.activeDoc();
+  const before = doc.pages[pageIndex];
+  const name = before.routes.find((r) => r.id === routeId)?.name;
+  store.commit(doc.id, 'Delete route', (d) => {
+    const p = d.pages[pageIndex];
     p.routes = p.routes.filter((r) => r.id !== routeId);
     pruneScales(p);
   });
-  const note = deletionTeeNote(before, store.activePage());
-  if (note) toastWithUndo({ toast, store, tools }, note);
+  const note = deletionTeeNote(before, doc.pages[pageIndex]);
+  const away = pageIndex !== store.activePageIndex;
+  if (note || away) toastWithUndo({ toast, store, tools }, [away && name ? `Deleted ${name} on page ${pageIndex + 1}.` : '', note].filter(Boolean).join(' '));
 }
 
 /**

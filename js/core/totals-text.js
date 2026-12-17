@@ -28,3 +28,15 @@ export function totalCountsText(t) {
   const s = (n) => (n === 1 ? '' : 's');
   return `${t.count90} × 90° elbow${s(t.count90)}, ${t.count45} × 45° elbow${s(t.count45)}, ${teesWords(t.teesStraight, 'straight')}, ${teesWords(t.teesBranch, 'branch')}`;
 }
+
+/** The line of the totals block: "This file: 5 routes, 128.45 m", or the paper length when nothing in it has a scale. */
+export function panelLine(label, t) {
+  return `${label}: ${routesText(t.routes)}, ${t.metres != null ? formatMetres(t.metres) : `${formatPaperMm(t.paperMm)} on paper`}`;
+}
+
+/** The quiet line under a total: what is missing from the length, or null. @param {{ metres: number|null, unscaledRoutes: number }} t */
+export function quietNote(t) {
+  if (t.metres == null) return t.unscaledRoutes ? 'Set a scale to see lengths in metres' : null;
+  const n = t.unscaledRoutes;
+  return n ? `${n === 1 ? '1 route without a scale isn\u2019t' : `${n} routes without a scale aren\u2019t`} in the length` : null;
+}
