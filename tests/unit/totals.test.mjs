@@ -153,3 +153,15 @@ test('an empty project has no routes and the counts text keeps zeros', () => {
   assert.equal(totalCountsText(t), '0 × 90° elbows, 0 × 45° elbows, 0 tees (straight), 0 tees (branch)');
   assert.equal(totalCountsText({ count90: 1, count45: 1, teesStraight: 1, teesBranch: 2 }), '1 × 90° elbow, 1 × 45° elbow, 1 tee (straight), 2 tees (branch)');
 });
+
+import { panelLine, quietNote } from '../../js/core/totals-text.js';
+
+test('totals block wording: metres, or paper length with a prompt when nothing has a scale', () => {
+  assert.equal(panelLine('This file', { routes: 5, metres: 128.449, paperMm: 10 }), 'This file: 5 routes, 128.45 m');
+  assert.equal(panelLine('This page', { routes: 1, metres: null, paperMm: 25.4 }), 'This page: 1 route, 25.4 mm on paper');
+  assert.equal(quietNote({ metres: null, unscaledRoutes: 2 }), 'Set a scale to see lengths in metres');
+  assert.equal(quietNote({ metres: 3, unscaledRoutes: 1 }), '1 route without a scale isn\u2019t in the length');
+  assert.equal(quietNote({ metres: 3, unscaledRoutes: 2 }), '2 routes without a scale aren\u2019t in the length');
+  assert.equal(quietNote({ metres: 3, unscaledRoutes: 0 }), null);
+  assert.equal(quietNote({ metres: null, unscaledRoutes: 0 }), null);
+});

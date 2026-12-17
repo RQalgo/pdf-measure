@@ -5,7 +5,7 @@ import { addMarker, elbowState, moveMarker, removeMarker, setElbow } from '../..
 import { elbowTotals, teePlacedNote, teeRemovedNote } from '../../js/core/elbow-words.js';
 import { mergeRoutes, removePoint, reverseRoute, splitRoute } from '../../js/core/route-edit.js';
 import { routeSummary } from '../../js/core/totals.js';
-import { routeCopyText, routesTableText } from '../../js/core/results.js';
+import { exportText } from '../../js/core/results.js';
 
 const mk = (pts, extra = {}) => ({ id: 'r1', name: 'Route 1', color: '#000', scaleId: 's1', bends: {}, markers: [], points: pts.map(([x, y], i) => ({ id: `p${i}`, x, y })), ...extra });
 const L = () => mk([[0, 0], [100, 0], [100, 100], [200, 100]]);
@@ -59,9 +59,7 @@ test('state, totals, copied tables follow the rule', () => {
   assert.equal(routeSummary(page, r).count90, 1);
   assert.equal(routeSummary(page, r).teesBranch, 1);
   assert.equal(routeSummary(page, r).teesStraight, 0);
-  assert.match(routeCopyText(page, r), /90° elbows\t1\t/);
-  assert.match(routeCopyText(page, r), /Tees \(branch\)\t1\t/);
-  assert.match(routesTableText(page), /Route 1\t[\d.]+\t[\d.]+\t1\t0\t0\t1\t100/);
+  assert.match(exportText({ pages: { 0: page } }), /1\tRoute 1\t[\d.]+\t1\t0\t0\t1\t100/);
 });
 
 test('split and merge follow the rule, and the notes say so', () => {
