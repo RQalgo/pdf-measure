@@ -10,6 +10,7 @@ import { elbows } from './bends.js';
 import { EPS, distance, pointAt, polylineLength, projectOnPolyline, projectOnSegment } from './geometry.js';
 import { createId, createRoute, createRoutePt } from './model.js';
 import { nextColor, nextName } from './palette.js';
+import { reverseBranch } from './tee-branch.js';
 import { sameScale, scaleText } from './scale-ops.js';
 
 /** @typedef {import('./model.js').Route} Route */
@@ -187,12 +188,12 @@ export function splitRoute(route, at, { page, id } = {}) {
   return { first, second, atCorner, lost };
 }
 
-/** The same route walked the other way: markers are re-expressed on the segment that now starts at their other end. */
+/** The same route walked the other way: markers are re-expressed on the segment that now starts at their other end, and a tee's branch is seen from the new direction of travel. */
 export function reverseRoute(route) {
   const pts = route.points;
   const markers = route.markers.flatMap((m) => {
     const k = indexOfPoint(route, m.pointId);
-    return k < 0 || k >= pts.length - 1 ? [] : [{ ...m, pointId: pts[k + 1].id, t: 1 - m.t }];
+    return k < 0 || k >= pts.length - 1 ? [] : [{ ...m, pointId: pts[k + 1].id, t: 1 - m.t, ...(m.branch ? { branch: reverseBranch(m.branch) } : {}) }];
   });
   return { ...route, points: [...pts].reverse(), markers };
 }

@@ -4,6 +4,7 @@
 
 import { distance } from '../core/geometry.js';
 import { routeFittings } from '../core/junctions.js';
+import { teeFrame } from '../core/tee-branch.js';
 import { svg } from './overlay.js';
 
 const MIN_ROUTE_SCREEN_PX = 48; // route length on screen below which its fittings are hidden
@@ -32,11 +33,13 @@ export function labelBoxes(root) {
 /**
  * Draws a tee centred on a screen point: a round badge with a T. A tee (straight) is an outlined badge with its T lying
  * along the pipe; a tee (branch) is a filled badge, so the two read apart without taking room. An automatic tee is a little
- * smaller and lighter than one placed by hand.
+ * smaller and lighter than one placed by hand. With `stem` (degrees on screen: where the third opening of a tee with a known
+ * direction leaves, see `teeFrame`) the T is turned exactly that way, its bar along the run and its stem pointing out; without
+ * it a straight tee lies along the pipe, kept upright, and a branch tee is drawn as it comes.
  * @param {SVGElement} parent @param {string} color the route colour @param {'straight'|'branch'} teeKind
- * @param {{ x: number, y: number, angle?: number, state?: 'normal'|'hover'|'selected'|'ghost'|'remove', auto?: boolean }} at
+ * @param {{ x: number, y: number, angle?: number, stem?: number, state?: 'normal'|'hover'|'selected'|'ghost'|'remove', auto?: boolean }} at
  */
-export function drawTeeSymbol(parent, color, teeKind, { x, y, angle = 0, state = 'normal', auto = false }) {
+export function drawTeeSymbol(parent, color, teeKind, { x, y, angle = 0, stem = null, state = 'normal', auto = false }) {
   const g = svg('g', { class: 'marker marker-tee', 'data-kind': 'tee', 'data-tee-kind': teeKind, 'data-auto': String(auto), 'data-state': state }, parent);
   g.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
   if (state === 'ghost') g.setAttribute('opacity', '0.65');
@@ -50,7 +53,9 @@ export function drawTeeSymbol(parent, color, teeKind, { x, y, angle = 0, state =
   const filled = teeKind === 'branch';
   svg('circle', { r: r - 2, fill: filled ? color : 'none', stroke: color, 'stroke-width': 2 }, g);
   const flip = angle > 90 || angle <= -90 ? 180 : 0; // keep the T upright
-  const glyph = svg('g', { transform: `rotate(${teeKind === 'straight' ? (angle + flip).toFixed(1) : 0})` }, g);
+  const turn = stem != null ? stem - 90 : teeKind === 'straight' ? angle + flip : 0; // the stem of the T points down at 0
+  const glyph = svg('g', { class: 'tee-glyph', transform: `rotate(${turn.toFixed(1)})` }, g);
+  if (stem != null) g.dataset.stem = stem.toFixed(1);
   const k = auto ? 0.8 : 1;
   svg('path', { d: `M${-4.5 * k} ${-3.2 * k}H${4.5 * k}M0 ${-3.2 * k}V${5 * k}`, fill: 'none', stroke: filled ? '#ffffff' : color, 'stroke-width': 2.4 * k, 'stroke-linecap': 'round' }, glyph);
   return g;
@@ -67,7 +72,8 @@ function angleAt(route, index, viewport) {
 }
 
 /**
- * The tees of a route as they are drawn, with a marker preview applied (a tee being dragged).
+ * The tees of a route as they are drawn, with a marker preview applied (a tee being dragged), each with its `teeFrame`
+ * (null when its direction is not known).
  * @param {{ routes: import('../core/model.js').Route[] }} page @param {import('../core/model.js').Route} route
  * @param {{ markerId: string, pointId: string, t: number }|null} preview
  */
@@ -75,7 +81,8 @@ function shownTees(page, route, preview) {
   const shown = preview && route.markers.some((m) => m.id === preview.markerId)
     ? { ...route, markers: route.markers.map((m) => (m.id === preview.markerId ? { ...m, pointId: preview.pointId, t: preview.t } : m)) }
     : route;
-  return routeFittings(page, shown).tees;
+  const { tees, byPoint } = routeFittings(page, shown);
+  return tees.map((tee) => ({ tee, frame: teeFrame(shown, tee, byPoint, tee.branch) }));
 }
 
 /**
@@ -96,10 +103,10 @@ export function createFittingsLayer({ store, viewport, overlay }) {
     const routes = [...page.routes].sort((a, b) => Number(a.id === selectedRouteId) - Number(b.id === selectedRouteId));
     for (const route of routes) {
       if (!fittingsShown(route, viewport)) continue;
-      for (const tee of shownTees(page, route, preview)) {
+      for (const { tee, frame } of shownTees(page, route, preview)) {
         const s = viewport.toScreen(tee);
         const state = tee.markerId === null ? 'normal' : tee.markerId === selectedMarkerId ? 'selected' : tee.markerId === hoverMarkerId ? 'hover' : 'normal';
-        const symbol = drawTeeSymbol(g, route.color, tee.kind, { ...s, angle: angleAt(route, tee.index, viewport), state, auto: tee.auto });
+        const symbol = drawTeeSymbol(g, route.color, tee.kind, { ...s, angle: angleAt(route, tee.index, viewport), stem: frame?.stem, state, auto: tee.auto });
         symbol.dataset.routeId = route.id;
         if (tee.markerId) symbol.dataset.markerId = tee.markerId;
       }

@@ -7,7 +7,7 @@ import { launchApp, openFixtures } from './helpers.mjs';
 import { driver, fixtureRoute } from './route-helpers.mjs';
 
 const t = {};
-const { ev, routes, at, click, move, press, setScale, addRoute, viewModes } = driver(t);
+const { ev, routes, at, click, placeTee, move, press, setScale, addRoute, viewModes } = driver(t);
 before(async () => {
   Object.assign(t, await launchApp({ viewport: { width: 1400, height: 800 } }));
 });
@@ -82,7 +82,7 @@ describe('placing, removing and undoing', () => {
     const box = await t.page.locator('#stage').boundingBox();
     const m = /translate\(([\d.]+) ([\d.]+)\)/.exec(gs);
     assert.ok(Math.hypot(Number(m[1]) + box.x - want.x, Number(m[2]) + box.y - want.y) < 0.6, 'ghost sits on the route, not on the pointer');
-    await click({ x: 350, y: 205 });
+    await placeTee({ x: 350, y: 205 });
     const list = await markers();
     assert.equal(list.length, 1);
     assert.deepEqual([list[0].kind, list[0].pointId], ['tee', 'q0']);
@@ -98,7 +98,7 @@ describe('placing, removing and undoing', () => {
     await fitting();
     await press('2');
     await press('1');
-    await click({ x: 650, y: 400 });
+    await placeTee({ x: 650, y: 400 });
     assert.deepEqual((await markers()).map((m) => m.kind), ['tee']);
     await move({ x: 300, y: 205 });
     assert.match(await hint(), /place a tee/);
@@ -107,9 +107,9 @@ describe('placing, removing and undoing', () => {
   test('a click on a corner makes t = 0 on the segment that starts there, and on the ends too', async () => {
     await setup();
     await fitting();
-    await click({ x: 500, y: 200 });
-    await click({ x: 800, y: 400 });
-    await click({ x: 200, y: 200 });
+    await placeTee({ x: 500, y: 200 });
+    await placeTee({ x: 800, y: 400 });
+    await placeTee({ x: 200, y: 200 });
     const list = await markers();
     assert.deepEqual(list.map((m) => [m.pointId, m.t]), [['q1', 0], ['q2', 1], ['q0', 0]]);
     const pos = await positions();
@@ -120,8 +120,8 @@ describe('placing, removing and undoing', () => {
   test('a click on a fitting removes it, the ring says so first, and Undo brings it back', async () => {
     const id = await setup();
     await fitting();
-    await click({ x: 350, y: 200 });
-    await click({ x: 650, y: 400 });
+    await placeTee({ x: 350, y: 200 });
+    await placeTee({ x: 650, y: 400 });
     await move({ x: 352, y: 203 });
     assert.match(await hint(), /remove this tee/);
     assert.deepEqual(await ghosts(), [], 'no ghost over an existing fitting');
@@ -166,12 +166,12 @@ describe('placing, removing and undoing', () => {
   test('works at another zoom level and the same place gives the same result', async () => {
     await setup();
     await fitting();
-    await click({ x: 420, y: 205 });
+    await placeTee({ x: 420, y: 205 });
     await viewModes.fit();
     await click({ x: 420, y: 205 });
     const second = (await markers())[1];
     assert.equal(second, undefined, 'at low zoom the second click lands on the first fitting and removes it');
-    await click({ x: 440, y: 203 });
+    await placeTee({ x: 440, y: 203 });
     await viewModes.route(P);
     const pos = await positions();
     assert.equal(pos.length, 1);
@@ -194,12 +194,16 @@ describe('review fixes', () => {
     return viewport.toScreen(markerPosition(route, route.markers[0]));
   }, i);
 
-  test('a double-click places once and removes once', async () => {
+  test('a double-click pins once and removes once; a quick second click elsewhere still places', async () => {
     await setup();
     await fitting();
     const c = await at({ x: 350, y: 200 });
     await t.page.mouse.dblclick(c.x, c.y);
-    assert.equal((await markers()).length, 1, 'the second press did not remove what the first placed');
+    assert.equal((await markers()).length, 0, 'the second press of the double-click did not place the tee');
+    assert.match(await hint(), /Click on the side the branch leaves/, 'the tee is pinned, waiting for its direction');
+    await t.page.mouse.move(c.x, c.y + 40, { steps: 3 });
+    await t.page.mouse.click(c.x, c.y + 40);
+    assert.equal((await markers()).length, 1);
     await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
     await t.page.mouse.dblclick(c.x, c.y);
     assert.deepEqual(await markers(), [], 'a double-click on a tee removes it and puts nothing in its place');
@@ -207,13 +211,19 @@ describe('review fixes', () => {
     await t.page.mouse.click(c.x, c.y);
     await t.page.waitForTimeout(250);
     await t.page.mouse.click(c.x, c.y);
-    assert.deepEqual((await markers()).map((m) => m.kind), ['tee'], 'two clicks 250 ms apart count as one');
+    assert.deepEqual(await markers(), [], 'two clicks 250 ms apart in one spot count as one: the tee is still only pinned');
+    await t.page.mouse.click(c.x, c.y + 40);
+    assert.deepEqual((await markers()).map((m) => m.kind), ['tee']);
+    await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
+    await t.page.mouse.click(c.x + 100, c.y);
+    await t.page.mouse.click(c.x + 100, c.y - 40);
+    assert.equal((await markers()).length, 2, 'two clicks in a row, far enough apart, place at once');
   });
 
   test('removing by click says so and offers Undo', async () => {
     await setup();
     await fitting();
-    await click({ x: 350, y: 200 });
+    await placeTee({ x: 350, y: 200 });
     assert.deepEqual(await toasts(), []);
     await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
     await click({ x: 350, y: 200 });
@@ -226,7 +236,7 @@ describe('review fixes', () => {
   test('zooming under a still pointer refreshes what a click will do', async () => {
     await setup();
     await fitting();
-    await click({ x: 350, y: 200 });
+    await placeTee({ x: 350, y: 200 });
     const tee = await trueScreen();
     const box = await t.page.locator('#stage').boundingBox();
     await t.page.mouse.move(box.x + tee.x + 30, box.y + tee.y, { steps: 3 }); // 30 px along the pipe
@@ -254,7 +264,7 @@ describe('review fixes', () => {
   test('a click that closes the right-click menu only closes it', async () => {
     await setup();
     await fitting();
-    await click({ x: 350, y: 200 });
+    await placeTee({ x: 350, y: 200 });
     await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
     const corner = await at(P[1]);
     await t.page.mouse.move(corner.x, corner.y, { steps: 3 });
@@ -269,7 +279,7 @@ describe('review fixes', () => {
   test('a fitting is never left drawn away from its place: tool switch and page change during a drag', async () => {
     const id = await setup();
     await fitting();
-    await click({ x: 350, y: 200 });
+    await placeTee({ x: 350, y: 200 });
     await useTool('v');
     const [tee] = await markers();
     const from = await at({ x: 350, y: 200 });
@@ -290,7 +300,7 @@ describe('review fixes', () => {
     await viewModes.wide(P);
     await addRoute(P);
     await fitting();
-    await click({ x: 350, y: 200 });
+    await placeTee({ x: 350, y: 200 });
     await useTool('v');
     const [tee] = await markers();
     const from = await at({ x: 350, y: 200 });
@@ -309,9 +319,9 @@ describe('review fixes', () => {
   test('deleting the last corner keeps a fitting on the corner before it, and the toast says fittings', async () => {
     await setup();
     await fitting();
-    await click({ x: 500, y: 400 }); // the corner before the last one
+    await placeTee({ x: 500, y: 400 }); // the corner before the last one
     await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
-    await click({ x: 650, y: 400 }); // on the last segment: goes with that end
+    await placeTee({ x: 650, y: 400 }); // on the last segment: goes with that end
     await useTool('v');
     assert.deepEqual((await markers()).map((m) => [m.kind, m.pointId, Math.round(m.t * 1000) / 1000]), [['tee', 'q2', 0], ['tee', 'q2', 0.5]]);
     await click({ x: 450, y: 200 });
@@ -328,7 +338,7 @@ describe('review fixes', () => {
     await viewModes.route(small);
     await addRoute(small);
     await fitting();
-    await click({ x: 500, y: 300 });
+    await placeTee({ x: 500, y: 300 });
     assert.equal((await markers()).length, 1);
     await ev(() => { const { viewport } = window.__app; for (let i = 0; i < 6; i++) viewport.zoomAt({ x: 600, y: 300 }, 0.5); });
     const len = await ev(() => { const { store, viewport } = window.__app; const p = store.activePage().routes[0].points.map((q) => viewport.toScreen(q)); return Math.hypot(p[1].x - p[0].x, p[1].y - p[0].y) + Math.hypot(p[2].x - p[1].x, p[2].y - p[1].y); });
@@ -359,14 +369,14 @@ describe('a rotated page', () => {
     const [a, b, c] = truth.points;
     for (const mode of ['fit', 'route']) {
       await viewModes[mode](truth.points);
-      await click({ x: (a.x + b.x) / 2 + 2, y: (a.y + b.y) / 2 });
+      await placeTee({ x: (a.x + b.x) / 2 + 2, y: (a.y + b.y) / 2 });
       const [tee] = await positions();
       assert.ok(near(tee, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, mode === 'fit' ? 2 : 0.5), `${mode}: ${JSON.stringify(tee)}`);
       await press('Control+z');
     }
-    await click({ x: (b.x + c.x) / 2, y: (b.y + c.y) / 2 });
+    await placeTee({ x: (b.x + c.x) / 2, y: (b.y + c.y) / 2 });
     await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
-    await click({ x: b.x, y: b.y });
+    await placeTee({ x: b.x, y: b.y });
     const list = await markers();
     assert.deepEqual(list.map((m) => [m.kind, m.pointId, m.t]), [['tee', 'q1', list[0].t], ['tee', 'q1', 0]]);
     assert.equal(await panelText(id), '1 tee (straight) 1 tee (branch)', 'the one on the corner replaces the elbow');
@@ -387,9 +397,9 @@ describe('the select tool', () => {
   async function withTee() {
     const id = await setup();
     await fitting();
-    await click({ x: 350, y: 200 });
+    await placeTee({ x: 350, y: 200 });
     await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
-    await click({ x: 650, y: 400 });
+    await placeTee({ x: 650, y: 400 });
     await useTool('v');
     return id;
   }
@@ -454,7 +464,7 @@ describe('the select tool', () => {
   test('a fitting in the middle of a segment covers the + handle and wins the click; elsewhere the handle still adds a corner', async () => {
     const id = await setup();
     await fitting();
-    await click({ x: 350, y: 200 }); // exactly the middle of the first segment
+    await placeTee({ x: 350, y: 200 }); // exactly the middle of the first segment
     await useTool('v');
     await click({ x: 450, y: 200 });
     assert.deepEqual(await sel(), { type: 'route', id });
@@ -479,7 +489,7 @@ describe('the select tool', () => {
   test('a fitting sitting on a corner still lets the corner be dragged from its centre', async () => {
     const id = await setup();
     await fitting();
-    await click({ x: 500, y: 200 });
+    await placeTee({ x: 500, y: 200 });
     await useTool('v');
     await click({ x: 650, y: 400 }); // select the route so its handles show
     assert.equal((await sel()).id, id);
@@ -500,11 +510,11 @@ describe('editing the route keeps fittings on the pipe', () => {
   test('inserting and deleting corners leave fittings where they were drawn', async () => {
     const id = await setup();
     await fitting();
-    await click({ x: 350, y: 200 });
-    await click({ x: 500, y: 300 });
-    await click({ x: 700, y: 400 });
+    await placeTee({ x: 350, y: 200 });
+    await placeTee({ x: 500, y: 300 });
+    await placeTee({ x: 700, y: 400 });
     await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
-    await click({ x: 600, y: 400 });
+    await placeTee({ x: 600, y: 400 });
     await useTool('v');
     const before = await positions();
     assert.deepEqual(before.map((p) => p.kind), ['tee', 'tee', 'tee', 'tee']);
@@ -536,7 +546,7 @@ describe('editing the route keeps fittings on the pipe', () => {
   test('moving a corner carries its fittings along the pipe', async () => {
     await setup();
     await fitting();
-    await click({ x: 350, y: 200 });
+    await placeTee({ x: 350, y: 200 });
     await useTool('v');
     await click({ x: 650, y: 400 });
     const from = await at(P[1]);
@@ -669,7 +679,7 @@ describe('elbow corrections from the right-click menu', () => {
   test('the tee on a corner replaces its elbow, and the menu says so', async () => {
     const id = await setup();
     await fitting();
-    await click(P[1]);
+    await placeTee(P[1]);
     assert.equal(await panelText(id), '1 × 90° 1 tee (branch)');
     const corner = await at(P[1]);
     await press('Escape');
@@ -710,9 +720,9 @@ describe('counts in the routes panel match the fixtures', () => {
     await viewModes.route(truth.points);
     await fitting();
     const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-    await click(mid(truth.points[0], truth.points[1]));
+    await placeTee(mid(truth.points[0], truth.points[1]));
     await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
-    await click(mid(truth.points[2], truth.points[3]));
+    await placeTee(mid(truth.points[2], truth.points[3]));
     const base = expectedText(truth.elbows, 2);
     assert.equal(await panelText(id), base);
     const edit = (label, fn, arg) => ev(async ({ id, label, fn, arg }) => {

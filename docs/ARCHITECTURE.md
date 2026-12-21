@@ -74,7 +74,7 @@ Route    = { id, name, color, scaleId: string|null,
              bends: { [pointId]: '90'|'45'|'none' },   // user corrections only
              markers: Marker[] }
 RoutePt  = { id, x, y }
-Marker   = { id, kind: 'tee'|'valve', pointId, t } // on the segment that starts at pointId, 0 <= t <= 1
+Marker   = { id, kind: 'tee'|'valve', pointId, t, branch? } // on the segment that starts at pointId, 0 <= t <= 1; branch: see below
 Measure  = { id, scaleId: string|null, a: Pt, b: Pt }
 Pt       = { x, y }
 ```
@@ -299,7 +299,7 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
   `nextElbowChoice` (cycle order Automatic, 90, 45, Not an elbow, skipping a choice that counts the same as Automatic) and `elbowTags`.
   `core/route-text.js` gains `fittingParts(summary)` for the panel line, zeros left out.
 - `view/fittings-layer.js`: draws tees, valves (hidden when the route is under 48 px on screen) and the elbow tags of the selected or hovered route.
-  Passed to tools as `ctx.fittingsLayer` with `setHoverMarker(id)` and `setMarkerPreview({ markerId, pointId, t } | null)`. `routesLayer.setHover` also redraws it.
+  A tee with a known direction is drawn with the stem of its T pointing out of its third opening (`drawTeeSymbol` option `stem`, from `teeFrame`); without one, as before. Passed to tools as `ctx.fittingsLayer` with `setHoverMarker(id)` and `setMarkerPreview({ markerId, pointId, t } | null)`. `routesLayer.setHover` also redraws it.
 - `tools/fitting.js` (`fitting`, key F; 1 tee, 2 valve; the choice is remembered). Click a route to place, click a fitting to remove it, click an elbow tag to cycle it.
   The select tool selects fittings (`store.selection` type `marker`), drags them along their route and removes them with Delete.
   `ui/elbow-menu.js`: right-click on a corner of the selected or hovered route, in the select or fitting tool, chooses what the elbow counts as.
@@ -463,8 +463,21 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
   fitting tool clicks an automatic tee. `core/elbow-words.js` has `elbowTotals(page, ids)`, `teeTotals`, `teeChange` and `withRoutes` for the split and merge messages.
 - Drawing (`view/fittings-layer.js`): the 90/45 tags, hover, selection and click-to-cycle are removed, with their CSS and tests. A tee is a small badge on the pipe: outlined for straight, filled for
   branch, automatic ones smaller and lighter. Automatic tees cannot be dragged or deleted. A correction stays on right-click at a corner (`ui/elbow-menu.js`, which now says "Now: 90° elbow").
+- Fitting tool (`tools/fitting.js`) places a tee in two clicks: the first pins a ghost on the route (same targeting as before, nothing committed), the second commits one undo step "Place tee" with the `branch` the pointer
+  chose (straight: the side of the pipe it is on; corner: the nearer of the two third openings; within 6 px of the tee the last choice stays). The ghost is drawn in its final direction with a 30 px dashed stub.
+  Esc drops the pin (a second Esc leaves the tool); a change of page, file or tool, or the route going away, drops it too. The double-click guard (same spot within 500 ms and 4 px) still applies to the second press.
 - Fitting tool (`tools/fitting.js`): tees only. The Tee/Valve switch and keys 1 and 2 are gone; the tool id stays `'fitting'` and key F. If the selected route is within reach it gets the fitting,
   otherwise the nearest does; the ghost takes that route's colour and names it when several are in reach. The same preference applies to removing a fitting and to the right-click menu.
+- Tee direction (`core/tee-branch.js`): a tee marker has an optional `branch`, relative to the route's direction of travel. On a straight stretch (tee straight) it is `'left'` or `'right'`, the side the third
+  opening leaves (page y grows downwards, so a positive turn is right, as in `breakdown.js`). On a corner (tee branch) it is `'ahead'` (the third opening continues the incoming leg, so the route comes in on the
+  run and leaves through the branch: "inlet at straight") or `'behind'` (it continues the outgoing leg backwards: "inlet at branch"). A value that does not fit the tee's present shape (after a drag, a moved
+  point or an elbow correction) is kept in the data and treated as no direction (`branchFor`); nothing clears it. `TeeInfo.branch` carries the fitting value. `reverseRoute` swaps left/right and ahead/behind,
+  so split and merge keep the physical direction. The save file writes `branch` when present and refuses a value other than the four words as damaged (`validatePage`); the format version is unchanged,
+  a marker without the field has no direction. Automatic tees work it out in `automaticTees` from the direction each branch route leaves in (`leavesTo`): left/right of this route's travel, or on a corner the
+  nearer of the incoming leg's direction ('ahead') and the reverse of the outgoing leg's ('behind'). Branches that disagree, and a three-way meeting, give none. A hand-placed tee that takes over an
+  automatic junction keeps its own value. `teeFrame(route, tee, byPoint, branch)` gives `{ run, stem, third }` in degrees (the bar of the T along `run`, its stem along `stem`, the third opening along `third`);
+  for a corner 'ahead' the run is the incoming line and the stem the outgoing leg, for 'behind' the run is the outgoing line and the stem points back down the incoming leg. `branchToward` picks the value from a
+  pointer direction. `teeShapeAt(route, place)` is what a tee placed at `place` would be.
 - Valves (`core/valves.js`): `VALVES_ENABLED = false`. The `'valve'` marker kind stays valid and is saved untouched, but `activeMarkers` hides it from drawing, counting and clicking. The load report
   says how many hidden valves a file holds (`hiddenValveNote`). Switching them back on is a change in this one module.
 - Route snapping (`snap/routes.js`, option `routes` of `snap.query`, `snap.setRoutes(provider)` in `main.js`): tracing, continuing a route and dragging a corner snap to the ends and corners of other
@@ -520,8 +533,8 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
 
 ## Task 18 (part 1)
 
-- `core/breakdown.js`: a route as a sequence of runs and fittings, no UI yet. `routeBreakdown(page, route)` returns `{ name, total (m or null), paperMm, lengthPt, scaleN, items, counts }`; items are `{ type: 'run', m, mm, pt }`, `{ type: 'fitting', kind: '90'|'45'|'tee-straight'|'tee-branch', side?, auto }` and `{ type: 'note', text }` ("starts on Route 1" / "ends on Route 1", counting nothing). It adds no rules of its own: elbows, noise runs, corrections and tees come from `routeFittings` (so valves are skipped and counts equal `totals.js`), and the scale is `route.scaleId` on the page as in `totals.js`. A run is the polyline length between two consecutive fittings, so runs always add up to the route length; corners that count as no elbow do not split a run.
-- Left and right are as seen on the drawing in the direction of travel (page y grows downwards, so east then south is right). Only elbows and tee (branch) have a side.
+- `core/breakdown.js`: a route as a sequence of runs and fittings, no UI yet. `routeBreakdown(page, route)` returns `{ name, total (m or null), paperMm, lengthPt, scaleN, items, counts }`; items are `{ type: 'run', m, mm, pt }`, `{ type: 'fitting', kind: '90'|'45'|'tee-straight'|'tee-branch', side?, branch?, auto }` and `{ type: 'note', text }` ("starts on Route 1" / "ends on Route 1", counting nothing). It adds no rules of its own: elbows, noise runs, corrections and tees come from `routeFittings` (so valves are skipped and counts equal `totals.js`), and the scale is `route.scaleId` on the page as in `totals.js`. A run is the polyline length between two consecutive fittings, so runs always add up to the route length; corners that count as no elbow do not split a run.
+- Left and right are as seen on the drawing in the direction of travel (page y grows downwards, so east then south is right). Only elbows and tee (branch) have a side. A tee with a direction also has `branch`, written "tee (straight), branch left" and "tee (branch) right, inlet at straight" / "inlet at branch"; without one, as before.
 - Text: `breakdownText(b, { withName })` for one line, `breakdownLines(b)` for a dialog, `itemText`. A route without a scale gives runs in paper millimetres and says "no scale".
 - Totals: `pageBreakdown(page)` and `fileBreakdown(doc)` (routes grouped by page, page numbers from 1) carry `totals` equal to `pageTotals` and `projectTotals`; `fileBreakdownText` writes them out.
 

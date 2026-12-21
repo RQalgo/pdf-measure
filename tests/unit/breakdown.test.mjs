@@ -100,7 +100,7 @@ test('an automatic tee in the middle of a run splits it; the branch route gets a
   const branch = mk('r2', [[2, 0], [2, 3]]);
   const p = page(main, branch);
   const mb = routeBreakdown(p, main);
-  assert.equal(breakdownText(mb), '3.50 m total = 2.00 m > tee (straight) > 1.50 m');
+  assert.equal(breakdownText(mb), '3.50 m total = 2.00 m > tee (straight), branch right > 1.50 m');
   assert.equal(mb.items[1].auto, true);
   const bb = routeBreakdown(p, branch);
   assert.equal(breakdownText(bb), '3.00 m total = starts on Route 1 > 3.00 m');
@@ -114,7 +114,7 @@ test('a branch that ends on a corner replaces the elbow with a tee (branch) with
   const main = mk('r1', [[0, 0], [3, 0], [3, 2]]);
   const branch = mk('r2', [[3, 0], [5, 0]]);
   const b = routeBreakdown(page(main, branch), main);
-  assert.equal(breakdownText(b), '5.00 m total = 3.00 m > tee (branch) right > 2.00 m');
+  assert.equal(breakdownText(b), '5.00 m total = 3.00 m > tee (branch) right, inlet at straight > 2.00 m');
   assert.deepEqual(b.counts, { count90: 0, count45: 0, teesStraight: 0, teesBranch: 1 });
 });
 

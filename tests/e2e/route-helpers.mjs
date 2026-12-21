@@ -21,6 +21,16 @@ export function driver(t) {
     const c = await at(p);
     await t.page.mouse.click(c.x, c.y, options);
   }
+  /**
+   * Places a tee with the fitting tool: one real click on the route to pin it, then a second real click `aim` screen pixels
+   * away, which chooses the direction (below the pipe by default, so the branch leaves on the right of a pipe running east).
+   */
+  async function placeTee(p, aim = { x: 0, y: 40 }) {
+    const c = await at(p);
+    await t.page.mouse.click(c.x, c.y);
+    await t.page.mouse.move(c.x + aim.x, c.y + aim.y, { steps: 3 });
+    await t.page.mouse.click(c.x + aim.x, c.y + aim.y);
+  }
   async function move(p) {
     const c = await at(p);
     await t.page.mouse.move(c.x, c.y, { steps: 3 });
@@ -79,5 +89,5 @@ export function driver(t) {
     window.__app.overlay.flush();
     return [...document.querySelectorAll('[data-layer=routes] .label text')].map((n) => n.textContent);
   });
-  return { ev, routes, state, at, click, move, dblclick, press, setScale, addRoute, viewModes, labelText };
+  return { ev, routes, state, at, click, placeTee, move, dblclick, press, setScale, addRoute, viewModes, labelText };
 }

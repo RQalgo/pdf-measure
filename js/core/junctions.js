@@ -15,6 +15,7 @@
 import { classifyTurn, elbows, STRAIGHT_BELOW_DEG } from './bends.js';
 import { distance, normalizeAngle, projectOnPolyline, projectOnSegment, segmentAngle } from './geometry.js';
 import { markerPosition } from './route-edit.js';
+import { branchFor, branchToward } from './tee-branch.js';
 import { activeMarkers } from './valves.js';
 
 /** A route end this close (page points) to another route touches it. */
@@ -25,10 +26,14 @@ export const JUNCTION_TOUCH_PT = 1;
  * @typedef {'straight'|'branch'} TeeKind
  * @typedef {{ routeId: string, name: string, end: 'start'|'end' }} Branch
  * @typedef {{ kind: TeeKind, auto: boolean, x: number, y: number, index: number, markerId: string|null, pointId: string|null,
- *             branches: Branch[] }} TeeInfo
+ *             branches: Branch[], branch?: import('./tee-branch.js').TeeBranch }} TeeInfo
  *   `index` is the segment the tee is on (the one that starts at points[index]); an automatic tee on a corner sits on the
  *   segment that starts there (or, at the last interior corner, the one before is never needed since ends are skipped).
  *   `pointId` is the corner a tee sits on, else null. `branches` lists the routes that start or end at an automatic tee.
+ *   `branch` says which way the third opening points (see tee-branch.js), present only when it is known and fits the tee's
+ *   shape: a hand-placed tee's stored value; for an automatic tee, worked out from the direction the branch routes leave in
+ *   (left/right of this route's travel on a straight tee, ahead/behind on a corner tee), absent when they disagree or at a
+ *   three-way meeting.
  */
 
 const bounds = (pts, pad) => {
@@ -213,8 +218,10 @@ function automaticTees(page, route, info) {
   /** @type {TeeInfo[]} */
   const tees = [];
   const byGroup = new Map();
+  /** The directions (degrees) the branch routes of each tee leave in, to tell which way its third opening points. */
+  const leaves = new Map();
 
-  const add = (branch, hit) => {
+  const add = (branch, hit, dir) => {
     const i = hit.i;
     // A corner the place is on, within a few points along the pipe of a counted corner, or inside one swept bend.
     let k = hit.loopStart ? -1 : hit.k;
@@ -233,6 +240,7 @@ function automaticTees(page, route, info) {
       const existing = byGroup.get(corner.lead);
       if (existing) {
         existing.branches.push(branch);
+        leaves.get(existing).push(dir);
         return;
       }
       const lead = pts.findIndex((q) => q.id === corner.lead);
@@ -241,6 +249,7 @@ function automaticTees(page, route, info) {
         index: Math.min(lead, pts.length - 2), markerId: null, pointId: corner.lead, branches: [branch],
       };
       byGroup.set(corner.lead, tee);
+      leaves.set(tee, [dir]);
       tees.push(tee);
       return;
     }
@@ -248,11 +257,14 @@ function automaticTees(page, route, info) {
     const same = tees.find((t) => !t.pointId && distance(t, at) <= JUNCTION_TOUCH_PT);
     if (same) {
       same.branches.push(branch);
+      leaves.get(same).push(dir);
       return;
     }
     let kind = 'straight';
     if (hit.loopStart) kind = classifyTurn(Math.abs(normalizeAngle(segmentAngle(pts.at(-2), last) - segmentAngle(first, pts[1])))) === 'none' ? 'straight' : 'branch';
-    tees.push({ kind, auto: true, x: at.x, y: at.y, index: hit.loopStart ? 0 : i, markerId: null, pointId: null, branches: [branch] });
+    const tee = { kind, auto: true, x: at.x, y: at.y, index: hit.loopStart ? 0 : i, markerId: null, pointId: null, branches: [branch] };
+    leaves.set(tee, [dir]);
+    tees.push(tee);
   };
 
   for (const other of page.routes) {
@@ -261,9 +273,15 @@ function automaticTees(page, route, info) {
     for (const end of ['start', 'end']) {
       const p = end === 'start' ? other.points[0] : other.points.at(-1);
       if (!self && !inside(box, p)) continue;
-      const hit = passOnRoute(route, p, leavesTo(other.points, end), end, self);
-      if (hit) add({ routeId: other.id, name: other.name, end }, hit);
+      const towards = leavesTo(other.points, end);
+      const hit = passOnRoute(route, p, towards, end, self);
+      if (hit) add({ routeId: other.id, name: other.name, end }, hit, towards ? segmentAngle(p, towards) : null);
     }
+  }
+  // The third opening points where the branch routes leave. Branches that disagree give no direction.
+  for (const [tee, dirs] of leaves) {
+    const sides = new Set(dirs.map((d) => (d == null ? undefined : branchToward(route, tee, info.byPoint, d))));
+    if (sides.size === 1 && !sides.has(undefined)) tee.branch = [...sides][0];
   }
   // Three or more ends at one place with nothing passing: one tee on the first of the two most nearly in line.
   for (const end of ['start', 'end']) {
@@ -319,10 +337,13 @@ export function routeFittings(page, route, options) {
     if (onEnd && endIsJunction(page, route, onEnd)) continue;
     const pointId = markerCorner(route, marker);
     const info = pointId ? base.byPoint.get(pointId) : undefined;
-    placed.push({
+    const tee = {
       kind: info && info.shape !== 'none' ? 'branch' : 'straight', auto: false, x: at.x, y: at.y,
       index: pts.findIndex((p) => p.id === marker.pointId), markerId: marker.id, pointId, branches: [],
-    });
+    };
+    const branch = branchFor(tee.kind, marker.branch);
+    if (branch) tee.branch = branch;
+    placed.push(tee);
   }
   // A tee placed by hand at an automatic junction counts once: the placed one is kept.
   const counted = auto.filter((a) => !placed.some((m) => (a.pointId && m.pointId && base.byPoint.get(m.pointId)?.lead === a.pointId)
@@ -361,13 +382,21 @@ export function junctionKeys(page) {
 }
 
 /**
- * The kind of tee a hand-placed tee at `place` would be on this route: on a corner (a counted elbow) a branch, else straight.
- * @param {Route} route @param {{ pointId: string, t: number }} place @returns {TeeKind}
+ * What a hand-placed tee at `place` would be on this route: on a corner (a counted elbow) a branch, else straight. `index`,
+ * `pointId` and `byPoint` are what `teeFrame` and `branchToward` (tee-branch.js) need to say which way it points.
+ * @param {Route} route @param {{ pointId: string, t: number }} place
+ * @returns {{ kind: TeeKind, index: number, pointId: string|null, byPoint: ReturnType<typeof elbows>['byPoint'] }}
  */
-export function teeKindAt(route, place) {
+export function teeShapeAt(route, place) {
   const pointId = markerCorner(route, place);
-  const info = pointId ? elbows(route).byPoint.get(pointId) : undefined;
-  return info && info.shape !== 'none' ? 'branch' : 'straight';
+  const { byPoint } = elbows(route);
+  const info = pointId ? byPoint.get(pointId) : undefined;
+  return { kind: info && info.shape !== 'none' ? 'branch' : 'straight', index: route.points.findIndex((p) => p.id === place.pointId), pointId, byPoint };
+}
+
+/** The kind of tee a hand-placed tee at `place` would be on this route. @param {Route} route @param {{ pointId: string, t: number }} place @returns {TeeKind} */
+export function teeKindAt(route, place) {
+  return teeShapeAt(route, place).kind;
 }
 
 /**

@@ -7,7 +7,7 @@ import { launchApp, openFixtures } from './helpers.mjs';
 import { driver } from './route-helpers.mjs';
 
 const t = {};
-const { ev, routes, click, move, dblclick, press, setScale, addRoute } = driver(t);
+const { ev, routes, click, placeTee, move, dblclick, press, setScale, addRoute } = driver(t);
 before(async () => {
   Object.assign(t, await launchApp({ viewport: { width: 1280, height: 720 } }));
 });
@@ -178,7 +178,7 @@ describe('a tee on a corner counts no elbow', () => {
     await t.page.waitForTimeout(100);
     assert.match(await totals(), /\b2 × 90°/);
     await press('f');
-    await click(P[2]);
+    await placeTee(P[2]);
     await t.page.waitForSelector('.toast');
     assert.equal(await t.page.locator('.toast').first().innerText().then((s) => s.split('\n')[0]), 'Tee (branch) placed. The 90° elbow at this corner is no longer counted.');
     assert.match(await totals(), /\b1 × 90° 1 tee \(branch\)/);
