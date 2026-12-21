@@ -58,11 +58,12 @@ agent, then squash-merged to `main` and the branch deleted.
 
 | # | Task | Needs | Status |
 |---|---|---|---|
-| 13 | Layout: left bar removed, tools and page control in the top bar | - | |
-| 14 | Simpler scale: one per page, own scale for a single route, shorter panel, grouped suggestions | 13 | |
-| 15 | Junctions: automatic tees where a branch starts, two kinds of tee, fitting goes to the selected route, no elbow tags, valves switched off | - | |
-| 16 | Routes of the whole file in one list, totals for page and file, Copy removed, Export | 15 | |
-| 17 | Guide and help updated, full test on generated and real drawings | 13 to 16 | |
+| 13 | Layout: left bar removed, tools and page control in the top bar | - | Done (#19) |
+| 14 | Simpler scale: one per page, own scale for a single route, shorter panel, grouped suggestions | 13 | Done (#21) |
+| 15 | Junctions: automatic tees where a branch starts, two kinds of tee, fitting goes to the selected route, no elbow tags, valves switched off | - | Done (#20) |
+| 16 | Routes of the whole file in one list, totals for page and file, Copy removed, Export | 15 | Done (#22) |
+| 17 | Guide and help updated, full test on generated and real drawings | 13 to 16 | Done (#23) |
+| 18 | Breakdown of a route, a page or the file: each straight run and fitting in order, from a button on each route and on the totals | 16 | Done (#24) |
 
 ## Decisions
 
@@ -112,6 +113,18 @@ agent, then squash-merged to `main` and the branch deleted.
 | 2026-12-16 | A fitting placed where routes overlap goes to the selected route | User's choice |
 | 2026-12-16 | Elbows are no longer marked on the drawing. Right-click a corner to correct one | User: less clutter |
 | 2026-12-16 | Totals cover this page and the whole file, not all open files. Export lists the whole file with page numbers | User's choice |
+| 2026-12-20 | Three or more route ends meeting at one point with nothing passing through count one tee | Usually a tee drawn as three separate pipes |
+| 2026-12-20 | Snapping takes the nearest of drawing lines and routes already drawn; a route only wins when it is within about 2 px of the nearest line | Strict "routes first" pulled neighbouring pipes onto a traced route |
+| 2026-12-20 | A route that stops just short of another says so, with a Join button that moves its end onto it | A near miss silently counted nothing |
+| 2026-12-20 | A branch that joins a route with a different scale is flagged | The two lengths would be read at different scales |
+| 2026-12-20 | A route with its own scale shows that scale on its row and on its label on the drawing | It must be visible that a length is not at the page scale |
+| 2026-12-20 | Scale suggestions are grouped by the text shown, so equal scales appear once | Several pages with 1:100 gave a long list |
+| 2026-12-20 | In the route list, double-click zooms to a route on every page; renaming is by the pencil or F2. Presses in the list are ignored for half a second after a click that changes the list | A double-click on another page's route could hit the button that moved under the pointer |
+| 2026-12-20 | Export lists every route first, then one empty row, then the page totals and the file total | So the route column can be summed or filtered in Excel |
+| 2026-12-21 | With a route selected, a click with the fitting tool on that route always places on it; a nearby tee on another route doesn't take the click. With nothing selected, a click near a tee means that tee | A hand tee could land on the branch beside an automatic tee |
+| 2026-12-21 | Messages about a page or file disappear when the page or file changes, unless they still apply there; the same message is not shown twice | A message about page 1 stayed on page 2 |
+| 2026-12-21 | Breakdown: elbows and tees on a route say left or right as seen in the direction of travel on the drawing. A tee where the route doesn't turn says no side. Runs are measured between fittings; corners that are not elbows don't split a run | User request |
+| 2026-12-21 | The breakdown is a panel docked on the drawing, not a blocking dialog; clicking a step moves the view to it | The marks it highlights must stay visible |
 
 ## Changes to the plan
 
@@ -127,6 +140,8 @@ agent, then squash-merged to `main` and the branch deleted.
 | 2026-12-16 | A help dialog was added to the user guide task, and an independent tester tried the finished app as a new user | Found typing problems in the scale dialogs that scripted tests had missed |
 | 2026-12-16 | Second round of changes after the user tried the app: tasks 13 to 17 | User request |
 | 2026-12-16 | Added to the second round: valves switched off, and an own scale for a single route | User request |
+| 2026-12-21 | Task 18 added: breakdown of a route, page or file | User request |
+| 2026-12-21 | The example length in the app and guide changed to 5600 mm | Kept clearly apart from figures on the real test drawings |
 
 ## Final acceptance
 
@@ -142,6 +157,14 @@ Run on the generated set and, outside the repo, on two real drawings:
 Passed. Every printed left-side dimension on Drawing B read within 1 mm and its section scale matched. Drawing A's grid read
 within 1 mm, and the two earlier paper measurements agreed. Save, reload and load gave identical data on both. The complete suite
 has 528 unit tests and 510 browser tests, all passing.
+
+### Result of the second round, 2026-12-21
+
+Passed, with the new interface. On Drawing B every printed left-side dimension read within 1 mm at the page scale set by
+measuring one of them, and a route in the section, given its own scale by measuring a printed dimension there, read 1:75.
+Drawing A's grid and the two earlier paper measurements agreed. Save, reload and load gave identical data on both. Routes
+traced along real pipes gave breakdowns that read correctly. The complete suite has 600 unit tests and 641 browser tests,
+all passing.
 
 ## Known limits
 
