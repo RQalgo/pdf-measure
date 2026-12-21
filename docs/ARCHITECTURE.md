@@ -524,3 +524,10 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
 - Left and right are as seen on the drawing in the direction of travel (page y grows downwards, so east then south is right). Only elbows and tee (branch) have a side.
 - Text: `breakdownText(b, { withName })` for one line, `breakdownLines(b)` for a dialog, `itemText`. A route without a scale gives runs in paper millimetres and says "no scale".
 - Totals: `pageBreakdown(page)` and `fileBreakdown(doc)` (routes grouped by page, page numbers from 1) carry `totals` equal to `pageTotals` and `projectTotals`; `fileBreakdownText` writes them out.
+
+## Task 18 (part 2)
+
+- `ui/breakdown-dialog.js`: one read-only dialog, `openRoute(docId, pageIndex, routeId)`, `openPage(docId, pageIndex)`, `openFile(docId)`, built on a native `<dialog>` of its own (not `dialogs.js`, which cannot be updated or closed from outside). It keeps only what it is about (ids), and recomputes from the store on `page`, `active` and `documents`, so the numbers are never stale; when the route, page or file is gone or has no routes it closes. It writes nothing to the store, so selection and history are untouched. The totals line and fitting counts of a page or file are `panelLine` and `fittingParts`, the same as the totals panel.
+- Buttons: the `steps` icon (`ui/icons.js`) on each route row after the pencil (`Breakdown of <name>`, same 26 px size, the name gives up the width), on the selected route's head (`rd-steps`) and at the end of the "This file" and "This page" lines (`tt-steps`). `main.js` passes the dialog to the routes panel, route details and totals panel. No new key.
+- Mark on the drawing: no renderer change. The dialog adds its own overlay layer `breakdown` (z 24) while open; hovering or focusing a line of a single-route dialog draws that run (polyline) or fitting (ring) using `itemSpans` and `routeSlice` in `core/breakdown.js`. The mark shows only when that route's page is the page on show.
+- The app already ignores keys typed inside an open dialog, so undo and redo are not reachable while it is open; the dialog still follows the store if it changes anyway.

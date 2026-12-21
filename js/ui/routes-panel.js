@@ -1,6 +1,6 @@
 // The Routes section of the side panel: one row per route of the active file. Routes on the page in front come first; when
 // other pages have routes too, each page is a group under a small heading ("Page 2"), the other groups can be folded.
-// A row has a colour swatch (click to change), the name (pencil or F2 to rename), the length and a delete
+// A row has a colour swatch (click to change), the name (pencil or F2 to rename), the length, a breakdown button (the route as runs and fittings) and a delete
 // button. Clicking a row selects the route on the drawing; double-clicking it zooms to the route. Each row also has an
 // `.route-fittings` block (data-slot="fittings") with the fitting counts, left empty when there are none. A row on another
 // page selects the route and goes to its page; rename, colour, scale and delete work on any page without leaving this one.
@@ -25,9 +25,10 @@ const ZOOM_PADDING = 0.15; // of the route's longer side, and never less than 20
  *           toast: ReturnType<typeof import('./toast.js').createToast>,
  *           actions: ReturnType<typeof import('./scale-actions.js').createScaleActions>,
  *           sections: ReturnType<typeof import('./panel-sections.js').createPanelSections>,
+ *           breakdown: ReturnType<typeof import('./breakdown-dialog.js').createBreakdownDialog>,
  *           whenShown: () => Promise<unknown> }} deps `whenShown` resolves when the page now being shown is on screen
  */
-export function createRoutesPanel({ container, store, viewport, tools, toast, actions, sections, whenShown }) {
+export function createRoutesPanel({ container, store, viewport, tools, toast, actions, sections, breakdown, whenShown }) {
   const routeScale = createRouteScale({ actions });
   /** Groups that are open or folded by the person, by "docId:pageIndex"; the rest follow the default for the file. */
   const folds = new Map();
@@ -181,6 +182,11 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
       ev.stopPropagation();
       rename(route, name, docId, pageIndex);
     });
+    const steps = button('route-action', `Breakdown of ${route.name}`, 'steps');
+    steps.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      breakdown.openRoute(docId, pageIndex, route.id);
+    });
     const summary = routeSummary(page, route);
     const length = document.createElement('span');
     length.className = 'route-length';
@@ -191,10 +197,10 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
       ev.stopPropagation();
       deleteRoute({ store, tools, toast }, route.id, { pageIndex, docId });
     });
-    // The name takes the free width; the three buttons sit together at the right. The scale button gives
+    // The name takes the free width; the four buttons sit together at the right. The scale button gives
     // the route a scale of its own; a route that has one shows its ratio on a line of its own.
     const chip = ownScaleChip(page, route);
-    main.append(swatch, name, length, pencil, routeScale.button(page, route, rowActions(docId, pageIndex)), trash);
+    main.append(swatch, name, length, pencil, steps, routeScale.button(page, route, rowActions(docId, pageIndex)), trash);
 
     const fittings = document.createElement('div');
     fittings.className = 'route-fittings';

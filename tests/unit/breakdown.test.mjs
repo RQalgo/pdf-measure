@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { breakdownLines, breakdownText, fileBreakdown, fileBreakdownText, pageBreakdown, routeBreakdown } from '../../js/core/breakdown.js';
+import { itemSpans, routeSlice, breakdownLines, breakdownText, fileBreakdown, fileBreakdownText, pageBreakdown, routeBreakdown } from '../../js/core/breakdown.js';
 import { pageTotals, projectTotals, routeLengthPt, routeSummary } from '../../js/core/totals.js';
 import { mmToPt } from '../../js/core/scale.js';
 
@@ -229,4 +229,27 @@ test('text for a whole file lists the routes under their page', () => {
   const b = mk('r2', [[0, 0], [1, 0]]);
   const text = fileBreakdownText(fileBreakdown({ pages: { 0: page(a), 1: page(b) } }));
   assert.equal(text, 'Page 1\nRoute 1: 5.00 m total = 3.00 m > 90° elbow right > 2.00 m\n\nPage 2\nRoute 2: 1.00 m total = 1.00 m');
+});
+
+test('item spans tile the route and routeSlice cuts the polyline at them', () => {
+  const r = mk('r1', [[0, 0], [3, 0], [3, 2], [4, 2]]);
+  const b = routeBreakdown(page(r), r);
+  const spans = itemSpans(b);
+  const at = (m) => m * M;
+  const close = (a, e) => assert.ok(Math.abs(a - e) < 1e-6, `${a} vs ${e}`);
+  assert.equal(spans.length, b.items.length);
+  [[0, 3], [3, 3], [3, 5], [5, 5], [5, 6]].forEach(([from, to], i) => { close(spans[i].from, at(from)); close(spans[i].to, at(to)); });
+  const middle = routeSlice(r.points, spans[2].from, spans[2].to);
+  assert.deepEqual(middle.map((p) => [Math.round(p.x / M), Math.round(p.y / M)]), [[3, 0], [3, 2]]);
+  const cut = routeSlice(r.points, at(1), at(4));
+  assert.deepEqual(cut.map((p) => [+(p.x / M).toFixed(3), +(p.y / M).toFixed(3)]), [[1, 0], [3, 0], [3, 1]]);
+  assert.deepEqual(routeSlice(r.points, at(3), at(3)).length, 0, 'a fitting has no length of its own');
+});
+
+test('a note has no span', () => {
+  const a = mk('r1', [[0, 0], [4, 0]]);
+  const c = mk('r2', [[2, 0], [2, 3]]);
+  const b = routeBreakdown(page(a, c), c);
+  const spans = itemSpans(b);
+  b.items.forEach((item, i) => assert.equal(spans[i] === null, item.type === 'note'));
 });

@@ -33,6 +33,7 @@ export const MOUSE = [
   ['Select: click a route', 'Select it'],
   ['Routes list: click a route', 'Select it (it goes to its page if it is on another)'],
   ['Routes list: double-click a route', 'Zoom to it (rename with the pencil, or F2)'],
+  ['Routes list: the list button', 'Write the route out as runs and fittings'],
   ['Select: drag a corner', 'Move it'],
   ['Select: drag a + between corners', 'Add a corner'],
   ['Select: double-click an end', 'Carry on tracing'],

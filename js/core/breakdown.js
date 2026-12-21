@@ -141,7 +141,7 @@ export function itemText(item, scaled = true) {
 }
 
 /** The total, as "6.00 m total", or "120.0 mm on paper (no scale)" when the route has no scale. @param {RouteBreakdown} b */
-function totalText(b) {
+export function totalText(b) {
   return b.scaleN == null ? `${formatPaperMm(b.paperMm)} on paper (no scale)` : `${formatMetres(b.total)} total`;
 }
 
@@ -160,6 +160,40 @@ export function breakdownText(b, { withName = false } = {}) {
  */
 export function breakdownLines(b) {
   return [`${b.name}: ${totalText(b)}`, ...b.items.map((i, k) => `${k + 1}. ${itemText(i, b.scaleN != null)}`)].join('\n');
+}
+
+/**
+ * Where each item sits along the route, in page points from its first point: `{ from, to }` for a run, `{ from, to: from }`
+ * for a fitting, null for a note. Runs and fittings follow each other, so the spans tile the route. @param {RouteBreakdown} b
+ */
+export function itemSpans(b) {
+  let at = 0;
+  return b.items.map((item) => {
+    if (item.type === 'note') return null;
+    const from = at;
+    if (item.type === 'run') at += item.pt;
+    return { from, to: at };
+  });
+}
+
+/** The points of the polyline from `from` to `to` points along it (both clamped), cut exactly at those distances. @param {{ x: number, y: number }[]} pts */
+export function routeSlice(pts, from, to) {
+  const out = [];
+  let at = 0;
+  const lo = Math.max(0, Math.min(from, to));
+  const hi = Math.max(from, to);
+  const lerp = (a, b, d) => ({ x: a.x + ((b.x - a.x) * d) / distance(a, b), y: a.y + ((b.y - a.y) * d) / distance(a, b) });
+  for (let i = 1; i < pts.length; i++) {
+    const len = distance(pts[i - 1], pts[i]);
+    if (at + len > lo && at < hi && len > 0) {
+      const a = at < lo ? lerp(pts[i - 1], pts[i], lo - at) : pts[i - 1];
+      const b = at + len > hi ? lerp(pts[i - 1], pts[i], hi - at) : pts[i];
+      if (!out.length) out.push({ x: a.x, y: a.y });
+      out.push({ x: b.x, y: b.y });
+    }
+    at += len;
+  }
+  return out;
 }
 
 const emptyTotals = () => ({ routes: 0, unscaledRoutes: 0, metres: null, paperMm: 0, count90: 0, count45: 0, teesStraight: 0, teesBranch: 0 });

@@ -51,6 +51,8 @@ Press **M** and click two points to read a distance. Quick measures are listed u
 
 The **Routes** list holds every route of the file, grouped by page; the page you are on comes first. Click a route to select it (it opens its page if needed), double-click to zoom to it. Rename (the pencil, or F2), colour, own scale and delete are on each row.
 
+The **list button** on a row (three lines with dots) shows the route's breakdown, for example `6.00 m total = 3.00 m > 90° elbow right > 2.00 m > 90° elbow left > 1.00 m`, with left and right as seen on the drawing in the direction of travel. The same button sits beside the selected route, **This page** and **This file** in the bottom of the panel, and then lists every route (by page for the file) with the same totals. Hover or focus a line of a single route to mark that run or fitting on the drawing. The dialog only shows; Esc or Close shuts it.
+
 The bottom of the panel shows the selected route, and the totals: **This file**, and **This page** as well when routes are on more than one page. They give length, elbows and tees. Routes without a scale are named and left out of the length.
 
 **Export** copies a table of the whole file: page, route, length, elbows, tees and scale, listing the routes first and all the totals (each page, then the file) at the end. Paste it into Excel.

@@ -128,3 +128,39 @@ button.route-group-head[aria-expanded="false"] .route-group-title::before { cont
   resize: vertical;
   tab-size: 14;
 }
+
+/* ---------------------------------------------------------------- breakdown buttons and dialog */
+.rd-steps, .tt-steps {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin: -4px 0;
+  padding: 0;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.rd-steps { margin-left: auto; }
+.rd-steps:hover, .tt-steps:hover { color: var(--text); background: var(--border); }
+.rd-steps .icon, .tt-steps .icon { width: 15px; height: 15px; }
+.tt-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }
+
+.dialog.breakdown-dialog { width: min(560px, calc(100vw - 32px)); }
+.breakdown-dialog::backdrop { background: rgba(27, 31, 36, 0.18); }
+.breakdown-dialog .bd-body { max-height: calc(100vh - 220px); overflow: auto; }
+.bd-line { margin: 0 0 4px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.bd-counts, .bd-note { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
+.bd-list, .bd-routes { margin: 0 0 8px; padding: 0; list-style: none; }
+.bd-item { padding: 2px 6px; border-radius: 4px; font-variant-numeric: tabular-nums; }
+.bd-item:hover, .bd-item:focus-visible { background: var(--accent-tint); outline: none; }
+.bd-item:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.bd-item[data-kind="note"] { color: var(--muted); font-style: italic; }
+.bd-route { margin: 0 0 6px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.bd-page h3 { margin: 8px 0 4px; font-size: 13.5px; }
+.bd-summary { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
+.bd-total { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
