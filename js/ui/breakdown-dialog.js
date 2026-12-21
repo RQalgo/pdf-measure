@@ -18,7 +18,10 @@ const RUN_WIDTH = 11;
 const FITTING_RADIUS = 13;
 const POINT_STEP = 0.01; // page points, to find the point at a distance along a route
 const DOCK_GAP = 12; // px from the left and bottom edge of the drawing area
-const DOCK_WIDTH = 420;
+const DOCK_WIDTH = 420; // px at most, and at most DOCK_SHARE of the drawing area
+const DOCK_SHARE = 0.45;
+const DOCK_HEIGHT_SHARE = 0.55; // of the drawing area, at most
+const TOAST_MIN_PX = 200; // narrowest the toasts may get beside the dialog before they go above it
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -91,7 +94,10 @@ export function createBreakdownDialog({ store, overlay, viewport }) {
     const pts = mid.filter(Boolean);
     if (!pts.length) return;
     const at = viewport.toScreen({ x: (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2, y: (Math.min(...pts.map((p) => p.y)) + Math.max(...pts.map((p) => p.y))) / 2 });
-    viewport.panBy(viewport.stageWidth / 2 - at.x, viewport.stageHeight / 2 - at.y);
+    // The middle of the part of the drawing area that the dialog leaves free, to its right.
+    const stage = document.getElementById('stage').getBoundingClientRect();
+    const freeLeft = Math.max(0, current.dialog.getBoundingClientRect().right - stage.left);
+    viewport.panBy((freeLeft + viewport.stageWidth) / 2 - at.x, viewport.stageHeight / 2 - at.y);
   }
 
   // ---------------------------------------------------------------- content
@@ -212,16 +218,42 @@ export function createBreakdownDialog({ store, overlay, viewport }) {
 
   // ---------------------------------------------------------------- opening
 
-  /** Docks the dialog at the bottom left of the drawing area. */
+  /**
+   * Docks the dialog at the bottom left of the drawing area. Its size is fixed when it is placed (at most 45% of the width and
+   * 55% of the height of the drawing area) and the body scrolls, so it never grows or shrinks under the pointer.
+   */
   function dock(dialog) {
     const stage = document.getElementById('stage')?.getBoundingClientRect();
     if (!stage) return;
-    const width = Math.min(DOCK_WIDTH, stage.width - 2 * DOCK_GAP);
+    const width = Math.min(DOCK_WIDTH, stage.width * DOCK_SHARE);
     Object.assign(dialog.style, {
       left: `${stage.left + DOCK_GAP}px`, bottom: `${window.innerHeight - stage.bottom + DOCK_GAP}px`, width: `${width}px`,
-      maxHeight: `${Math.max(160, stage.height - 2 * DOCK_GAP)}px`,
+      height: '', maxHeight: `${stage.height * DOCK_HEIGHT_SHARE}px`,
     });
+    dialog.style.height = `${dialog.offsetHeight}px`;
+    keepToastsClear(dialog.getBoundingClientRect());
   }
+
+  /** The toasts go to the right of the dialog (narrower if need be), or above it when there is no room there. */
+  function keepToastsClear(box) {
+    const toasts = document.getElementById('toasts');
+    if (!toasts) return;
+    toasts.style.removeProperty('width');
+    toasts.style.removeProperty('bottom');
+    const right = toasts.getBoundingClientRect().right;
+    const room = right - (box.right + DOCK_GAP);
+    if (room >= TOAST_MIN_PX) {
+      if (room < toasts.getBoundingClientRect().width) toasts.style.width = `${room}px`;
+    } else {
+      toasts.style.bottom = `${window.innerHeight - box.top + 8}px`;
+    }
+  }
+
+  const freeToasts = () => {
+    const toasts = document.getElementById('toasts');
+    toasts?.style.removeProperty('width');
+    toasts?.style.removeProperty('bottom');
+  };
 
   /** Puts the focus back on the button that opened the dialog, or on its twin if the list was redrawn meanwhile. */
   function restoreFocus({ opener, openerLabel }) {
@@ -237,6 +269,7 @@ export function createBreakdownDialog({ store, overlay, viewport }) {
     current = null;
     mine.stopResize();
     overlay.removeLayer(LAYER);
+    freeToasts();
     mine.dialog.close();
     mine.dialog.remove();
     if (giveFocusBack) restoreFocus(mine);

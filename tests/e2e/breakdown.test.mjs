@@ -409,7 +409,7 @@ describe('the dialog beside the drawing', () => {
     await shot('docked-1280x720');
   });
 
-  test('a click on a step centres the view on it, keeps the zoom, and changes no selection or history', async () => {
+  test('a click on a step centres the view on the free part of the drawing, right of the dialog, keeps the zoom, and changes no selection or history', async () => {
     await onePage();
     await putRoute(0, 'Route 1', EXAMPLE);
     await settle();
@@ -426,11 +426,88 @@ describe('the dialog beside the drawing', () => {
     const centre = await ev(({ M }) => {
       const { viewport } = window.__app;
       const s = viewport.toScreen({ x: 100 + 3 * M, y: 100 + 1 * M });
-      return { dx: s.x - viewport.stageWidth / 2, dy: s.y - viewport.stageHeight / 2, scale: viewport.scale };
+      const stage = document.getElementById('stage').getBoundingClientRect();
+      const free = document.querySelector('dialog.breakdown-dialog').getBoundingClientRect().right - stage.left;
+      return { dx: s.x - (free + viewport.stageWidth) / 2, dy: s.y - viewport.stageHeight / 2, scale: viewport.scale };
     }, { M });
     assert.ok(Math.abs(centre.dx) < 1.5 && Math.abs(centre.dy) < 1.5, `centred ${JSON.stringify(centre)}`);
     assert.equal(centre.scale, scale, 'zoom unchanged');
     assert.equal(await snapshot(), before, 'no selection or history change');
+  });
+});
+
+describe('the dialog and the drawing on small windows', () => {
+  const STAIRS = Array.from({ length: 12 }, (_, i) => [Math.ceil(i / 2), Math.floor(i / 2)]); // ten corners
+
+  for (const [w, h] of [[1280, 720], [1024, 640], [900, 600]]) {
+    test(`${w}x${h}: the dialog is capped, and no step's mark is under it after a click, at fit zoom and zoomed in`, async () => {
+      await t.page.setViewportSize({ width: w, height: h });
+      await onePage();
+      await putRoute(0, 'Route 1', STAIRS);
+      await settle();
+      await ev(() => window.__app.viewport.fit());
+      await rowButton('Route 1').click();
+      await dialog().waitFor();
+      const g = await ev(() => {
+        const d = document.querySelector('dialog.breakdown-dialog').getBoundingClientRect();
+        const s = document.getElementById('stage').getBoundingClientRect();
+        return { w: d.width, h: d.height, sw: s.width, sh: s.height };
+      });
+      assert.ok(g.w <= 420.5 && g.w <= 0.45 * g.sw + 0.5, `width ${g.w} of ${g.sw}`);
+      assert.ok(g.h <= 0.55 * g.sh + 0.5, `height ${g.h} of ${g.sh}`);
+      const count = await dialog().locator('.bd-list li').count();
+      assert.equal(count, 21);
+      for (const zoomed of [false, true]) {
+        if (zoomed) await ev(() => window.__app.viewport.zoomAt({ x: 300, y: 200 }, 3));
+        const before = await dialog().evaluate((d) => { const r = d.getBoundingClientRect(); return [r.width, r.height, r.top]; });
+        for (let i = 0; i < count; i++) {
+          const li = dialog().locator('.bd-list li').nth(i);
+          await li.scrollIntoViewIfNeeded();
+          await li.click();
+          const hit = await ev(() => {
+            window.__app.overlay.flush();
+            const mark = document.querySelector('[data-layer=breakdown] .bd-mark')?.getBoundingClientRect();
+            const d = document.querySelector('dialog.breakdown-dialog').getBoundingClientRect();
+            return { mark: mark && [mark.left, mark.top, mark.right, mark.bottom], d: [d.left, d.top, d.right, d.bottom], size: [d.width, d.height, d.top] };
+          });
+          assert.ok(hit.mark, `step ${i + 1} is marked`);
+          const [ml, mt, mr, mb] = hit.mark;
+          const [dl, dt, dr, db] = hit.d;
+          assert.ok(!(ml < dr && dl < mr && mt < db && dt < mb), `step ${i + 1} (${zoomed ? 'zoomed' : 'fit'}) mark ${hit.mark.map(Math.round)} is under the dialog ${hit.d.map(Math.round)}`);
+          assert.deepEqual(hit.size, before, 'the dialog keeps its size');
+        }
+      }
+      await shot(`stairs-${w}x${h}`);
+    });
+  }
+
+  test('1024x640: toasts stay clear of the dialog, and its Close button can be hit and clicked', async () => {
+    await t.page.setViewportSize({ width: 1024, height: 640 });
+    await onePage();
+    await putRoute(0, 'Route 1', [[0, 0], [4, 0]]);
+    await putRoute(0, 'Route 2', [[2, 0], [2, 3]]);
+    await settle();
+    await rowButton('Route 1').click();
+    await dialog().waitFor();
+    await rowNamed('Route 2').locator('.route-name').click(); // select the route that starts on Route 1: deleting it uncounts the tee
+    await t.page.keyboard.press('Delete');
+    await t.page.locator('#toasts .toast').first().waitFor();
+    const rects = await ev(() => {
+      const box = (n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+      return { dialog: box(document.querySelector('dialog.breakdown-dialog')), toasts: [...document.querySelectorAll('#toasts .toast')].map(box) };
+    });
+    assert.ok(rects.toasts.length >= 1);
+    for (const [l, t0, r, b] of rects.toasts) {
+      const [dl, dt, dr, db] = rects.dialog;
+      assert.ok(!(l < dr && dl < r && t0 < db && dt < b), `toast ${[l, t0, r, b].map(Math.round)} covers the dialog ${rects.dialog.map(Math.round)}`);
+    }
+    await shot('toasts-1024x640');
+    const close = dialog().getByRole('button', { name: 'Close' });
+    const box = await close.boundingBox();
+    assert.equal(await ev(({ x, y }) => document.elementFromPoint(x, y)?.textContent, { x: box.x + box.width / 2, y: box.y + box.height / 2 }), 'Close');
+    await close.click();
+    await dialog().waitFor({ state: 'detached' });
+    assert.equal(await ev(() => document.getElementById('toasts').style.cssText), '', 'the toasts go back to their place');
   });
 });
 
