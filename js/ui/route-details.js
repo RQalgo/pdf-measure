@@ -5,6 +5,7 @@
 import { routeResult } from '../core/results.js';
 import { fittingParts } from '../core/route-text.js';
 import { formatMetres, formatPaperMm } from '../core/format.js';
+import { icon } from './icons.js';
 import { ownScaleChip } from './route-scale.js';
 
 const el = (tag, className, text) => {
@@ -17,9 +18,10 @@ const el = (tag, className, text) => {
 /**
  * @param {{ container: HTMLElement,
  *           store: ReturnType<typeof import('../core/store.js').createStore>,
- *           ops: ReturnType<typeof import('./route-ops.js').createRouteOps> }} deps
+ *           ops: ReturnType<typeof import('./route-ops.js').createRouteOps>,
+ *           breakdown: ReturnType<typeof import('./breakdown-dialog.js').createBreakdownDialog> }} deps
  */
-export function createRouteDetails({ container, store, ops }) {
+export function createRouteDetails({ container, store, ops, breakdown }) {
   /** The route last selected on each page ("docId:pageIndex"), so its numbers stay on screen after a measurement. */
   const lastRoute = new Map();
   const pageKey = () => `${store.activeDocId}:${store.activePageIndex}`;
@@ -75,6 +77,13 @@ export function createRouteDetails({ container, store, ops }) {
     const chip = ownScaleChip(page, route);
     head.append(swatch, name, ...(chip ? [chip] : []));
     if (!selected) head.append(el('span', 'rd-meta', 'last selected'));
+    const steps = el('button', 'rd-steps');
+    steps.type = 'button';
+    steps.title = `Breakdown of ${route.name}`;
+    steps.setAttribute('aria-label', steps.title);
+    steps.appendChild(icon('steps'));
+    steps.addEventListener('click', () => breakdown.openRoute(store.activeDocId, store.activePageIndex, route.id, steps));
+    head.appendChild(steps);
     wrap.appendChild(head);
 
     const total = el('div', 'rd-total');

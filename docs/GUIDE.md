@@ -53,6 +53,8 @@ The **Routes** list holds every route of the file, grouped by page; the page you
 
 The bottom of the panel shows the selected route, and the totals: **This file**, and **This page** as well when routes are on more than one page. They give length, elbows and tees. Routes without a scale are named and left out of the length.
 
+The **list button** (three lines with dots) shows a route's breakdown, for example `6.00 m total = 3.00 m > 90° elbow right > 2.00 m > 90° elbow left > 1.00 m`. Left and right are as seen on the drawing, in the direction of travel. It is on each row, beside the selected route, and beside the counts of **This page** and **This file**; the last two list every route (the file by page) with the same totals. A route with its own scale is named with it. Each step is rounded by itself, so the steps can differ from the total by 0.01 m, and the dialog says so when they do. The dialog sits at the bottom left of the drawing and does not block it: hover a step of a single route to mark that run or fitting, and click it to centre the drawing there. It closes with Esc or Close, when you open, close or switch files, and when its route is deleted.
+
 **Export** copies a table of the whole file: page, route, length, elbows, tees and scale, listing the routes first and all the totals (each page, then the file) at the end. Paste it into Excel.
 
 ## Saving and loading

@@ -290,6 +290,14 @@ function markerCorner(route, marker) {
 }
 
 /**
+ * The tees that other routes' ends make on this route by themselves, before a hand-placed tee takes one over: where a route
+ * ends on this pipe, or three ends meet. @param {{ routes: Route[] }} page @param {Route} route @returns {TeeInfo[]}
+ */
+export function autoJunctions(page, route, options) {
+  return automaticTees(page, route, elbows(route, options));
+}
+
+/**
  * Everything a route counts as fittings, with where each tee is. Elbows are the counted ones after tees replace them.
  * @param {{ routes: Route[] }} page the page the route is on (its other routes make the junctions)
  * @param {Route} route

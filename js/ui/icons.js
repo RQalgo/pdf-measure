@@ -14,6 +14,8 @@ const PATHS = {
   // A ruler: the scale of one route.
   scale: ['M3.5 15.5l12-12 5 5-12 12z', 'M7 12l2.5 2.5', 'M10 9l2.5 2.5', 'M13 6l2.5 2.5'],
   pencil: ['M4 20l1-4L16 5l3 3L8 19z', 'M14 7l3 3'],
+  // Three lines with a dot each: the steps of a route.
+  steps: ['M9 6h11', 'M9 12h11', 'M9 18h11', 'M3.5 6a1 1 0 1 0 2 0a1 1 0 1 0-2 0', 'M3.5 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0', 'M3.5 18a1 1 0 1 0 2 0a1 1 0 1 0-2 0'],
   trash: ['M5 7h14', 'M10 7V4h4v3', 'M7 7l1 13h8l1-13', 'M10 11v6', 'M14 11v6'],
 };
 
