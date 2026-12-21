@@ -5,6 +5,7 @@
 import { formatMetres, formatPaperMm } from '../core/format.js';
 import { metres, ptToMm } from '../core/scale.js';
 import { deletionTeeNote, elbowTotals, joinElbowNote, splitElbowNote, teeChange, teeTotals } from '../core/elbow-words.js';
+import { fileRoutes } from '../core/palette.js';
 import { mergeRoutes, splitRoute } from '../core/route-edit.js';
 import { pruneScales } from '../core/scale-ops.js';
 import { toastWithUndo } from './undo-toast.js';
@@ -23,22 +24,27 @@ export function closedWords(page, { route, closedBy }) {
 }
 
 /**
- * Deletes a route of the page on show as one undo step. When that takes tees off other routes (it was a branch, or one of
- * three ends meeting) a toast says so and offers Undo.
+ * Deletes a route as one undo step (of the page on show unless `pageIndex` says another page of the file). A route on another
+ * page always gets a toast naming the page, with Undo; on this page one appears when the deletion takes tees off other routes
+ * (it was a branch, or one of three ends meeting). Undo of a change on another page shows that page, as undo always does.
  * @param {{ store: ReturnType<typeof import('../core/store.js').createStore>,
  *           tools: ReturnType<typeof import('../tools/manager.js').createToolManager>,
  *           toast: ReturnType<typeof import('./toast.js').createToast> }} deps
- * @param {string} routeId
+ * @param {string} routeId @param {{ pageIndex?: number, docId?: string }} [options] the file must be the one on show
  */
-export function deleteRoute({ store, tools, toast }, routeId) {
-  const before = store.activePage();
-  store.commit(store.activeDocId, 'Delete route', (doc) => {
-    const p = doc.pages[store.activePageIndex];
+export function deleteRoute({ store, tools, toast }, routeId, { pageIndex = store.activePageIndex, docId = store.activeDocId } = {}) {
+  const doc = store.getDoc(docId);
+  if (!doc || docId !== store.activeDocId || !doc.pages[pageIndex]) return;
+  const before = doc.pages[pageIndex];
+  const name = before.routes.find((r) => r.id === routeId)?.name;
+  store.commit(doc.id, 'Delete route', (d) => {
+    const p = d.pages[pageIndex];
     p.routes = p.routes.filter((r) => r.id !== routeId);
     pruneScales(p);
   });
-  const note = deletionTeeNote(before, store.activePage());
-  if (note) toastWithUndo({ toast, store, tools }, note);
+  const note = deletionTeeNote(before, doc.pages[pageIndex]);
+  const away = pageIndex !== store.activePageIndex;
+  if (note || away) toastWithUndo({ toast, store, tools }, [away && name ? `Deleted ${name} on page ${pageIndex + 1}.` : '', note].filter(Boolean).join(' '));
 }
 
 /**
@@ -64,7 +70,7 @@ export function createRouteOps({ store, tools, toast }) {
       const current = page();
       const original = route(routeId);
       if (!original) return false;
-      const out = splitRoute(original, at, { page: current });
+      const out = splitRoute(original, at, { page: fileRoutes(store.activeDoc()) });
       if (!out) {
         toast.info('That is the end of the route, so there is nothing to split. Click further along it.');
         return false;

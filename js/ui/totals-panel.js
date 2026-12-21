@@ -1,12 +1,12 @@
-// The totals pinned at the very bottom of the side panel: every route on this page, and, when other pages or files also
-// have routes, every route of every open file. Lengths and fittings only; quick measurements are not in them. A route without
-// a scale cannot be added in metres, so it is named in a warning line and left out of the length, while its fittings are counted.
-// "Copy all routes on this page" copies the page's table, with a total row at the end. The sums are in core/totals.js and the
-// wording in core/totals-text.js.
+// The totals pinned at the very bottom of the side panel: one line for the whole file, and, only when routes are on more than
+// one page, a smaller one for the page in front. Lengths and fittings only; quick measurements are not in them. A route without a
+// scale cannot be added in metres, so a quiet line says how many are left out. Export copies the file's table (core/results.js
+// `exportRows`) to the clipboard. The sums are in core/totals.js and the wording in core/totals-text.js.
 
-import { routesTableRows } from '../core/results.js';
+import { exportRows } from '../core/results.js';
 import { pageTotals, projectTotals } from '../core/totals.js';
-import { totalLine, unscaledNote } from '../core/totals-text.js';
+import { panelLine, quietNote, routesText } from '../core/totals-text.js';
+import { fittingParts } from '../core/route-text.js';
 import { copyRows } from './copy.js';
 
 const el = (tag, className, text) => {
@@ -16,15 +16,12 @@ const el = (tag, className, text) => {
   return node;
 };
 
-/** A dense row of the four fitting counts: 90° elbows, 45° elbows, tees (straight), tees (branch). */
+/** The fitting counts as one quiet row, a kind with none left out: "2 × 90°  1 tee (straight)". */
 function counts(t) {
-  const row = el('dl', 'tt-counts');
-  for (const [label, value, title] of [['90°', t.count90, '90° elbows'], ['45°', t.count45, '45° elbows'], ['Tees (straight)', t.teesStraight, 'Tees (straight)'], ['Tees (branch)', t.teesBranch, 'Tees (branch)']]) {
-    const cell = el('div', 'tt-count');
-    cell.title = `${title}: ${value}`;
-    cell.append(el('dt', 'tt-count-label', label), el('dd', 'tt-count-value', String(value)));
-    row.appendChild(cell);
-  }
+  const row = el('div', 'tt-counts');
+  const parts = fittingParts(t);
+  if (!parts.length) row.textContent = 'no fittings';
+  for (const text of parts) row.appendChild(el('span', 'tt-count', text));
   return row;
 }
 
@@ -34,57 +31,38 @@ function counts(t) {
  *           toast: ReturnType<typeof import('./toast.js').createToast> }} deps
  */
 export function createTotalsPanel({ container, store, toast }) {
-  const TIP = 'Totals of routes only. Quick measurements are not included. Added up from exact lengths, so it can differ by 0.01 m from adding the rounded figures.';
-  container.title = TIP;
+  container.title = 'Totals of routes only. Quick measurements are not included. Added up from exact lengths, so it can differ by 0.01 m from adding the rounded figures.';
   const body = el('div', 'tt-body');
-  const copy = el('button', 'btn btn-small rd-copy-all', 'Copy table');
-  copy.type = 'button';
-  copy.setAttribute('aria-label', 'Copy all routes on this page');
-  copy.title = 'Copy all routes on this page as a table, with a total row';
-  const foot = el('div', 'tt-foot');
-  foot.append(el('span', 'tt-note', 'Routes only, not quick measures'), copy);
-  container.append(body, foot);
+  const exportButton = el('button', 'btn btn-small tt-export', 'Export');
+  exportButton.type = 'button';
+  exportButton.title = 'Copies the table to the clipboard, ready to paste into Excel';
+  container.append(body, exportButton);
 
-  copy.addEventListener('click', () => {
-    const page = store.activePage();
-    if (!page?.routes.length) return;
-    const count = page.routes.length;
-    copyRows(routesTableRows(page), { toast, done: `Copied ${count === 1 ? '1 route' : `${count} routes`}.`, title: 'Copy all routes' });
+  exportButton.addEventListener('click', () => {
+    const doc = store.activeDoc();
+    if (doc) copyRows(exportRows(doc), { toast, done: 'Table copied. Paste it into Excel.', title: 'Export' });
   });
 
-  function section(label, t, showNote) {
-    const wrap = el('div', 'tt-section');
-    const head = el('div', 'tt-head');
-    const line = el('span', 'tt-line', totalLine(label, t));
-    line.title = TIP;
-    head.append(line);
-    wrap.append(head, counts(t));
-    const note = showNote && unscaledNote(t);
-    if (note) wrap.appendChild(el('p', 'tt-warn', note));
-    return wrap;
-  }
-
   function render() {
-    const page = store.activePage();
-    const pageSum = page ? pageTotals(page) : { routes: 0, unscaledRoutes: 0 };
-    const all = projectTotals(store.project);
-    container.hidden = !all.routes;
+    const doc = store.activeDoc();
+    const file = doc ? projectTotals({ documents: [doc] }) : { routes: 0 };
+    container.hidden = !file.routes;
     if (container.hidden) return;
-    const sections = [];
-    if (pageSum.routes) {
-      const own = section('Total, this page', pageSum, true);
-      own.dataset.scope = 'page';
-      sections.push(own);
-    }
-    // The second line when it says something more: other pages or files have routes too (also on a page with none).
-    if (all.routes > pageSum.routes) {
-      // Its warning only when it is about routes the line above does not already name.
-      const other = section('All open files', all, all.unscaledRoutes > pageSum.unscaledRoutes);
-      other.dataset.scope = 'all';
-      sections.push(other);
+    const lines = el('div', 'tt-section');
+    lines.dataset.scope = 'file';
+    lines.append(el('div', 'tt-line', panelLine('This file', file)), counts(file));
+    const note = quietNote(file);
+    if (note) lines.appendChild(el('div', 'tt-note', note));
+    const sections = [lines];
+    if (file.pages > 1) {
+      const page = pageTotals(store.activePage());
+      const second = el('div', 'tt-section tt-page');
+      second.dataset.scope = 'page';
+      second.append(el('div', 'tt-line tt-line-small', page.routes ? panelLine('This page', page) : `This page: ${routesText(0)}`));
+      if (page.routes) second.appendChild(counts(page));
+      sections.push(second);
     }
     body.replaceChildren(...sections);
-    copy.disabled = !pageSum.routes;
   }
 
   for (const event of ['page', 'active', 'documents']) store.on(event, render);

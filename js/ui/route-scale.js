@@ -34,7 +34,7 @@ export function ownScaleChip(page, route) {
 export function createRouteScale({ actions }) {
   let close = null;
 
-  function open(anchor, page, route) {
+  function open(anchor, page, route, actions) {
     close?.();
     const pop = h('div', 'rscale-pop');
     pop.setAttribute('role', 'dialog');
@@ -96,8 +96,8 @@ export function createRouteScale({ actions }) {
   }
 
   return {
-    /** The ruler button of a route's row. */
-    button(page, route) {
+    /** The ruler button of a route's row. `rowActions` are the scale actions for the page the route is on (the active page by default). */
+    button(page, route, rowActions = actions) {
       const b = h('button', `route-action route-scale-btn${hasOwnScale(page, route) ? ' has-own' : ''}`);
       b.type = 'button';
       b.title = 'Scale for this route';
@@ -106,7 +106,7 @@ export function createRouteScale({ actions }) {
       b.appendChild(icon('scale'));
       b.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        open(b, page, route);
+        open(b, page, route, rowActions);
       });
       return b;
     },

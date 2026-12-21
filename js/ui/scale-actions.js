@@ -96,13 +96,13 @@ export function createScaleActions({ store, toast, tools, snap }) {
     },
 
     /** A ratio typed in a route's scale popover. */
-    setRouteRatio(routeId, n) {
-      return applyRouteScale(routeId, { n, method: 'ratio' });
+    setRouteRatio(routeId, n, pageIndex = store.activePageIndex, docId = store.activeDocId) {
+      return applyRouteScale(routeId, { n, method: 'ratio', target: { docId, pageIndex } });
     },
 
     /** Takes a route back to the page scale. */
-    useRoutePageScale(routeId) {
-      const target = here();
+    useRoutePageScale(routeId, pageIndex = store.activePageIndex, docId = store.activeDocId) {
+      const target = { docId, pageIndex };
       const name = pageAt(target)?.routes.find((r) => r.id === routeId)?.name;
       const changed = commitAt(target, 'Use page scale', (page) => usePageScale(page, routeId));
       if (changed && name) say(`${name} uses the page scale again.`, target);

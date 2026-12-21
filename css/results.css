@@ -1,4 +1,4 @@
-/* Side panel layout, collapsible sections, the measurements list, the pinned route results and the copy dialog.
+/* Side panel layout, collapsible sections, the measurements list, the routes of other pages, the pinned route results and the copy dialog.
    Uses the variables from app.css. */
 
 /* ---------------------------------------------------------------- panel layout */
@@ -46,50 +46,73 @@
 .measure-note { font-size: 12px; color: var(--muted); }
 .btn-small { height: 26px; padding: 0 10px; font-size: 12.5px; }
 
+/* ---------------------------------------------------------------- routes of other pages */
+.route-group + .route-group { margin-top: 4px; }
+.route-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 3px 0 2px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+}
+button.route-group-head { cursor: pointer; }
+button.route-group-head:hover { color: var(--text); }
+button.route-group-head .route-group-title::before { content: "\25BE\00a0"; content: "\25BE\00a0" / ""; }
+button.route-group-head[aria-expanded="false"] .route-group-title::before { content: "\25B8\00a0"; content: "\25B8\00a0" / ""; }
+.route-group-count { font-weight: 500; font-variant-numeric: tabular-nums; }
+
 /* ---------------------------------------------------------------- pinned route results */
 .panel-details {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex: none;
-  padding: 6px 12px 8px;
+  padding: 5px 12px 6px;
   background: var(--surface);
   border-top: 1px solid var(--border-strong);
   box-shadow: 0 -3px 8px rgba(0, 0, 0, 0.06);
 }
-.rd-hint { margin: 0 0 8px; color: var(--muted); }
+.panel-details[hidden] { display: none; }
+.rd-content { flex: 1 1 auto; min-width: 0; }
+.rd-hint { margin: 0; color: var(--muted); }
 .rd-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .rd-swatch { flex: none; width: 12px; height: 12px; border-radius: 3px; box-shadow: 0 0 0 1px var(--border-strong); }
-.rd-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.rd-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
 .rd-content:empty { display: none; }
-.rd-total { display: flex; align-items: baseline; gap: 8px; margin: 0 0 4px; }
-.rd-big { font-size: 25px; line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
-.rd-sub { color: var(--muted); }
-.rd-warn { color: var(--danger); font-weight: 600; }
-.rd-counts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 0 0 6px; }
-.rd-count { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 1px 2px; text-align: center; background: var(--panel); border: 1px solid var(--border); border-radius: 5px; }
-.rd-count dd, .rd-count dt { margin: 0; }
-.rd-count-value { font-size: 15px; font-weight: 650; line-height: 1.2; }
-.rd-count-label { font-size: 11px; line-height: 1.15; color: var(--muted); }
-.rd-meta { margin: 1px 0 0 18px; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rd-actions { display: flex; gap: 6px; }
-.rd-actions .btn { flex: 1; min-width: 0; padding: 0 8px; }
-.rd-copy { flex: none; }
+.rd-total { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
+.rd-big { font-size: 22px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.rd-sub, .rd-fit, .rd-meta { font-size: 12px; color: var(--muted); }
+.rd-fit .fit-chip { display: inline-block; margin-right: 8px; white-space: nowrap; }
+.rd-meta { flex: none; }
+.rd-actions { display: flex; flex-direction: column; gap: 4px; flex: none; }
+.rd-actions .btn { width: 70px; padding: 0 6px; }
 
 /* ---------------------------------------------------------------- totals, pinned at the very bottom */
 .panel-totals {
+  position: relative;
   flex: none;
-  padding: 6px 12px 7px;
+  padding: 5px 12px 6px;
   background: var(--panel);
   border-top: 2px solid var(--border-strong);
 }
 .panel-totals[hidden] { display: none; }
-.tt-section + .tt-section { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--border); }
+.tt-export { position: absolute; top: 5px; right: 12px; }
+.tt-section:first-child .tt-line { padding-right: 66px; } /* room for Export */
+.tt-page { margin-top: 3px; }
 .tt-line { font-weight: 650; font-variant-numeric: tabular-nums; }
-.tt-counts { display: flex; flex-wrap: wrap; gap: 1px 12px; margin: 1px 0 0; font-size: 12.5px; color: var(--muted); }
-.tt-count { display: flex; gap: 4px; }
-.tt-count dt, .tt-count dd { margin: 0; }
-.tt-count-value { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
-.tt-warn { margin: 2px 0 0; font-size: 12px; line-height: 1.3; color: var(--danger); }
-.tt-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
-.tt-note { font-size: 11.5px; color: var(--muted); }
+.tt-line-small { font-size: 12.5px; }
+.tt-counts { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 12px; color: var(--muted); }
+.tt-note { font-size: 12px; color: var(--muted); }
 
 /* ---------------------------------------------------------------- copy dialog */
 .copy-dialog { width: min(640px, 92vw); }

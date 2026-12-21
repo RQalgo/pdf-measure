@@ -328,7 +328,7 @@ describe('the routes panel', () => {
     for (const p of P) assert.ok(p.x >= v.rect.x && p.x <= v.rect.x + v.rect.width && p.y >= v.rect.y && p.y <= v.rect.y + v.rect.height, 'whole route is in view');
   });
 
-  test('rename by pencil or double-click, Esc cancels, an empty name is refused', async () => {
+  test('rename by pencil or F2, Esc cancels, an empty name is refused', async () => {
     await setup();
     const row = t.page.locator('.route-row').first();
     await row.locator('.route-action').first().click();
@@ -336,13 +336,15 @@ describe('the routes panel', () => {
     await press('Enter');
     assert.equal((await routes())[0].name, 'Riser A');
     assert.equal((await labels()).undo, 'Rename route');
-    await row.locator('.route-name').dblclick();
+    await row.focus();
+    await press('F2');
     await t.page.keyboard.press('Control+a');
     await t.page.keyboard.type('Nope');
     await press('Escape');
     assert.equal((await routes())[0].name, 'Riser A');
     assert.equal(await row.locator('.route-name').innerText(), 'Riser A');
-    await row.locator('.route-name').dblclick();
+    await row.focus();
+    await press('F2');
     await t.page.keyboard.press('Control+a');
     await t.page.keyboard.press('Backspace');
     await press('Enter');
