@@ -1,18 +1,18 @@
 # Where things stand
 
-Updated 2026-12-21, after round 2. Read this first in a new chat, with `docs/WORKFLOW.md`.
+Updated 2026-12-21, after round 3. Read this first in a new chat, with `docs/WORKFLOW.md`.
 
 ## Done
 
 - Live at https://rqalgo.github.io/pdf-measure/ from `main`.
-- Round 1 (tasks 0 to 12) and round 2 (tasks 13 to 18) are merged. Last change: route breakdown (#24) and the plan update (#25).
-- On `main`: 600 unit tests and 641 browser tests pass. The real-drawing acceptance test passed on 2026-12-21.
+- Rounds 1 to 3 (tasks 0 to 20) are merged. Last changes: tee direction (#27) and panel and help (#28).
+- After round 3: 614 unit tests and 648 browser tests pass. The real-drawing acceptance test passed on 2026-12-21.
 
-## Next round (decided, not built)
+## Next round
 
-1. **Tee (straight) says the branch side.** The breakdown reads "tee (straight), branch left" or "branch right", as seen in the direction of travel. User: yes (2026-12-21).
-2. **Quick measurements keep the page scale.** No own scale for them. User: no (2026-12-21). Nothing to build; the guide already says so.
-3. More changes from the user may come with the round's list.
+Nothing decided yet. Known issue to consider, found in review and also on earlier versions: `runsAlong` in `js/core/junctions.js`
+skips a neighbouring point that is a noise point (very close), so a branch at such a corner can count as a tee (branch)
+walked one way and not the other. Fix: look past close points, as `leavesTo` does.
 
 ## Later (in docs/PLAN.md, "Planned for later")
 
@@ -22,11 +22,11 @@ Pipe sizes from the labels next to pipes; one-click route selection; CSV export.
 
 - The build environment can't delete branches on GitHub. About 25 merged branches remain. The user can turn on Settings, General, "Automatically delete head branches" and delete the existing ones by hand.
 - Some old branch commits hold details from the real drawings that were replaced before merging. Deleting those branches removes them from view.
-- Row buttons in the route list are 22 px since #24, so that names keep at least 14 characters at 1280x720.
+- Row buttons in the route list are 22 px since #24. Since #28 a row has three (rename, breakdown, delete); a route's own scale is set from its breakdown.
 
 ## Real-drawing acceptance test
 
-Kept outside the repo. The user attaches Drawing A, Drawing B and the acceptance kit (`accept.mjs`, `A-grid.json`) to the chat for the final test of a round. Run it from the repo root:
+Kept outside the repo. The user attaches Drawing A, Drawing B and the acceptance kit (`accept.mjs`, `A-grid.json`) to the chat for the final test of a round. Since round 3 the kit opens a route's scale from the route's breakdown (the row has no scale button); use the updated kit. Run it from the repo root:
 
 ```
 REAL_DIR=<folder with A.pdf, B.pdf, A-grid.json> node <path>/accept.mjs .

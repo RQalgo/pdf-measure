@@ -65,6 +65,13 @@ review per task; from round 3 the leaner way in `docs/WORKFLOW.md` applies.
 | 17 | Guide and help updated, full test on generated and real drawings | 13 to 16 | Done (#23) |
 | 18 | Breakdown of a route, a page or the file: each straight run and fitting in order, from a button on each route and on the totals | 16 | Done (#24) |
 
+### Third round (user list, 2026-12-21)
+
+| # | Task | Needs | Status |
+|---|---|---|---|
+| 19 | Tee direction: a tee (straight) says which side the branch leaves, a tee (branch) whether the route comes in at the branch or the straight. Placing a tee takes two clicks (where, then which way); automatic tees read it from the joining route; the T symbol points the right way | - | Done (#27) |
+| 20 | Panel and help: totals show this page above this file, in the large style of the selected route; the rounding note leaves the breakdown; a shorter help window; keys F, X, J, + and -, [ and ], Ctrl+O and Ctrl+Shift+O removed; the route scale button moves into the route's breakdown | - | Done (#28) |
+
 ## Decisions
 
 | Date | Decision | Why |
@@ -142,6 +149,7 @@ review per task; from round 3 the leaner way in `docs/WORKFLOW.md` applies.
 | 2026-12-16 | Added to the second round: valves switched off, and an own scale for a single route | User request |
 | 2026-12-21 | Task 18 added: breakdown of a route, page or file | User request |
 | 2026-12-21 | The example length in the app and guide changed to 5600 mm | Kept clearly apart from figures on the real test drawings |
+| 2026-12-21 | Round 3: tasks 19 and 20. Decided with the user: two clicks for every hand-placed tee, also on corners (a branch tee can be fitted two ways); no compatibility work for old save files (a tee without a direction just shows none); removed keys are gone, not just hidden (0/Home, PgUp/PgDn, F2 still work but are not in the help) | User request |
 | 2026-12-21 | Leaner way of working from round 3: a new chat per round, one list per round, design confirmed first, one Sonnet coder per chat, Opus review only for logic and data, tests by scope (docs/WORKFLOW.md, docs/STATE.md) | User: too much usage per round |
 
 ## Final acceptance
@@ -165,6 +173,12 @@ Passed, with the new interface. On Drawing B every printed left-side dimension r
 measuring one of them, and a route in the section, given its own scale by measuring a printed dimension there, got the scale printed for that section.
 Drawing A's grid and the two earlier paper measurements agreed. Save, reload and load gave identical data on both. Routes
 traced along real pipes gave breakdowns that read correctly. The complete suite has 600 unit tests and 641 browser tests,
+all passing.
+
+### Result of the third round, 2026-12-21
+
+Passed. Drawing B's printed dimensions and the section route's own scale (now set from the route's breakdown) read as before; Drawing A's grid and the
+earlier paper measurements agreed; save, reload and load gave identical data on both. The complete suite has 614 unit tests and 648 browser tests,
 all passing.
 
 ## Known limits
