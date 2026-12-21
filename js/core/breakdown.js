@@ -3,9 +3,10 @@
 // hand-placed tees) and the scale of totals.js, so its counts and lengths are the same numbers the totals show.
 
 import { distance, normalizeAngle, polylineLength, segmentAngle } from './geometry.js';
-import { formatMetres, formatPaperMm } from './format.js';
-import { routeFittings } from './junctions.js';
+import { formatMetres, formatPaperMm, roundHalf } from './format.js';
+import { JUNCTION_TOUCH_PT, autoJunctions, routeFittings } from './junctions.js';
 import { metres, ptToMm } from './scale.js';
+import { ownScaleOf, scaleText } from './scale-ops.js';
 
 /**
  * @typedef {{ type: 'run', m: number|null, mm: number, pt: number }
@@ -14,8 +15,9 @@ import { metres, ptToMm } from './scale.js';
  *   A run has `m` (real metres, null without a scale), `mm` (on paper) and `pt` (page points). A fitting has `side`
  *   for elbows and branch tees, as seen on the drawing in the direction of travel.
  * @typedef {{ count90: number, count45: number, teesStraight: number, teesBranch: number }} FittingCounts
- * @typedef {{ name: string, total: number|null, paperMm: number, lengthPt: number, scaleN: number|null, items: BreakdownItem[],
- *   counts: FittingCounts }} RouteBreakdown
+ * @typedef {{ name: string, total: number|null, paperMm: number, lengthPt: number, scaleN: number|null, ownScaleN: number|null,
+ *   items: BreakdownItem[], counts: FittingCounts }} RouteBreakdown
+ *   `ownScaleN` is the ratio when the route has a scale of its own (not the page's), else null.
  */
 
 /** Positions closer than this (page points) along the route are one place. */
@@ -53,8 +55,10 @@ function endNotes(page, route, options, cache) {
   const notes = { start: null, end: null };
   for (const other of page.routes ?? []) {
     if (other === route) continue;
-    for (const tee of fittingsOf(page, other, options, cache).tees) {
-      if (!tee.auto) continue;
+    // The automatic tees, not the counted ones: a tee placed by hand takes the count over, but the route still starts there.
+    const key = `auto:${other.id}`;
+    if (cache && !cache.has(key)) cache.set(key, autoJunctions(page, other, options));
+    for (const tee of cache ? cache.get(key) : autoJunctions(page, other, options)) {
       for (const b of tee.branches) {
         if (b.routeId === route.id && !notes[b.end]) notes[b.end] = `${b.end === 'start' ? 'starts' : 'ends'} on ${other.name}`;
       }
@@ -96,8 +100,10 @@ export function routeBreakdown(page, route, options, cache) {
       side = sideOf(groupTurn(pts, corner.group));
     } else {
       pos = at(tee.index) + distance(pts[Math.min(Math.max(tee.index, 0), pts.length - 1)], tee);
-      // A branch tee that is on no corner is where a closed loop starts: the turn is the loop's own.
-      if (tee.kind === 'branch') side = sideOf(normalizeAngle(segmentAngle(pts.at(-2), pts.at(-1)) - segmentAngle(pts[0], pts[1])));
+      // A branch tee that is on no corner has a turn of this route only where a closed loop starts: the last segment into
+      // the first. Where routes meet three ways (the route just ends there) this route has no turn, so no side is given.
+      const closed = pts.length >= 3 && distance(pts[0], pts.at(-1)) <= JUNCTION_TOUCH_PT;
+      if (tee.kind === 'branch' && closed && tee.index === 0) side = sideOf(normalizeAngle(segmentAngle(pts[0], pts[1]) - segmentAngle(pts.at(-2), pts.at(-1))));
     }
     const item = { type: 'fitting', kind: tee.kind === 'branch' ? 'tee-branch' : 'tee-straight', auto: tee.auto };
     if (tee.kind === 'branch' && side) item.side = side;
@@ -126,7 +132,7 @@ export function routeBreakdown(page, route, options, cache) {
     if (notes.end) items.push({ type: 'note', text: notes.end });
   }
   return {
-    name: route.name, total: n == null ? null : metres(lengthPt, n), paperMm: ptToMm(lengthPt), lengthPt, scaleN: n, items,
+    name: route.name, total: n == null ? null : metres(lengthPt, n), paperMm: ptToMm(lengthPt), lengthPt, scaleN: n, ownScaleN: ownScaleOf(page, route)?.n ?? null, items,
     counts: { count90: fit.count90, count45: fit.count45, teesStraight: fit.teesStraight, teesBranch: fit.teesBranch },
   };
 }
@@ -151,7 +157,8 @@ export function totalText(b) {
  * @param {RouteBreakdown} b @param {{ withName?: boolean }} [options]
  */
 export function breakdownText(b, { withName = false } = {}) {
-  const head = `${withName ? `${b.name}: ` : ''}${totalText(b)}`;
+  const own = b.ownScaleN != null ? ` (own scale ${scaleText(b.ownScaleN)})` : '';
+  const head = `${withName ? `${b.name}${own}: ` : ''}${totalText(b)}`;
   return b.items.length ? `${head} = ${b.items.map((i) => itemText(i, b.scaleN != null)).join(' > ')}` : head;
 }
 
@@ -194,6 +201,21 @@ export function routeSlice(pts, from, to) {
     at += len;
   }
   return out;
+}
+
+/**
+ * A quiet line when the steps as shown (each rounded by itself) do not add up to the total as shown, else null.
+ * @param {RouteBreakdown} b
+ */
+export function roundingNote(b) {
+  const runs = b.items.filter((i) => i.type === 'run');
+  if (runs.length < 2) return null;
+  const scaled = b.scaleN != null;
+  const digits = scaled ? 2 : 1;
+  const units = (v) => Math.round(roundHalf(v, digits) * 10 ** digits);
+  const sum = runs.reduce((acc, r) => acc + units(scaled ? r.m : r.mm), 0);
+  if (sum === units(scaled ? b.total : b.paperMm)) return null;
+  return `Each step is rounded to ${scaled ? '0.01 m' : '0.1 mm'}, so they may not add up exactly.`;
 }
 
 const emptyTotals = () => ({ routes: 0, unscaledRoutes: 0, metres: null, paperMm: 0, count90: 0, count45: 0, teesStraight: 0, teesBranch: 0 });

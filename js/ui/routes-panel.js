@@ -185,7 +185,7 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
     const steps = button('route-action', `Breakdown of ${route.name}`, 'steps');
     steps.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      breakdown.openRoute(docId, pageIndex, route.id);
+      breakdown.openRoute(docId, pageIndex, route.id, steps);
     });
     const summary = routeSummary(page, route);
     const length = document.createElement('span');

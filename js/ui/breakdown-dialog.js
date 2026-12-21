@@ -1,21 +1,24 @@
-// A read-only dialog that writes a route out as its runs and fittings, in order ("6.00 m total = 3.00 m > 90° elbow right >
+// A read-only panel that writes a route out as its runs and fittings, in order ("6.00 m total = 3.00 m > 90° elbow right >
 // ..."), and the same for every route of a page or of a file. It never changes the drawing, the selection or the history.
-// The numbers are recomputed from the store every time the data changes, so they are never stale; if what the dialog is about
-// is gone (route deleted, file closed) it closes. In a single-route dialog, a line that is hovered or focused is marked on
-// the drawing with an overlay layer of its own.
+// It is a dialog that does not block the page: it is docked at the bottom left of the drawing, so the drawing stays in
+// view and can be clicked, undone and edited. The numbers are recomputed from the store every time the data changes, so they
+// are never stale. It closes when what it is about is gone (route deleted), when any file is opened or closed or another file
+// is shown, and, for a page, when another page is shown. In a single-route view a step that is hovered or focused is marked
+// on the drawing with an overlay layer of its own, and a click on it centres the view there (zoom is not changed).
 
-import { breakdownLines, breakdownText, itemSpans, pageBreakdown, fileBreakdown, routeBreakdown, routeSlice, totalText } from '../core/breakdown.js';
+import { breakdownLines, breakdownText, fileBreakdown, itemSpans, pageBreakdown, roundingNote, routeBreakdown, routeSlice, totalText } from '../core/breakdown.js';
 import { fittingParts } from '../core/route-text.js';
-import { ownScaleOf, scaleText } from '../core/scale-ops.js';
+import { scaleText } from '../core/scale-ops.js';
 import { panelLine, quietNote } from '../core/totals-text.js';
 import { svg } from '../view/overlay.js';
-import { afterRelease, guardOpeningClick } from './press.js';
 
 const LAYER = 'breakdown';
 const MARK = '#0b62b5';
 const RUN_WIDTH = 11;
 const FITTING_RADIUS = 13;
 const POINT_STEP = 0.01; // page points, to find the point at a distance along a route
+const DOCK_GAP = 12; // px from the left and bottom edge of the drawing area
+const DOCK_WIDTH = 420;
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -30,23 +33,35 @@ function countsLine(t) {
   return el('p', 'bd-counts', parts.length ? parts.join('   ') : 'no fittings');
 }
 
+/** The point of the route `d` page points along it, and the length of the route. */
+function pointAlong(pts, d) {
+  const total = pts.reduce((sum, p, i) => sum + (i ? Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y) : 0), 0);
+  const from = Math.max(0, Math.min(d, total - POINT_STEP));
+  return routeSlice(pts, from, from + POINT_STEP)[0] ?? null;
+}
+
 /**
  * @param {{ store: ReturnType<typeof import('../core/store.js').createStore>,
  *           overlay: ReturnType<typeof import('../view/overlay.js').createOverlay>,
  *           viewport: ReturnType<typeof import('../view/viewport.js').createViewport> }} deps
  */
 export function createBreakdownDialog({ store, overlay, viewport }) {
-  /** The open dialog: what it is about, its node, and the marked line. @type {{ target: object, dialog: HTMLDialogElement, body: HTMLElement, title: HTMLElement, mark: { route: object, span: object|null }|null } | null} */
+  /**
+   * The open dialog: what it is about, its nodes, the marked step, and the button that opened it (by its label too, because
+   * the list can be redrawn while the dialog is open).
+   * @type {{ target: object, dialog: HTMLDialogElement, body: HTMLElement, title: HTMLElement, opener: HTMLElement|null,
+   *   openerLabel: string|null, mark: { route: object, span: object }|null, stopResize: () => void } | null}
+   */
   let current = null;
-  let result = Promise.resolve();
 
   const pageOf = (target) => store.getDoc(target.docId)?.pages[target.pageIndex] ?? null;
+  const onShow = () => !!current && store.activeDocId === current.target.docId && store.activePageIndex === current.target.pageIndex;
 
   // ---------------------------------------------------------------- the mark on the drawing
 
   function drawMark(g) {
     const m = current?.mark;
-    if (!m || !m.span || store.activeDocId !== current.target.docId || store.activePageIndex !== current.target.pageIndex) return;
+    if (!m || !onShow()) return;
     const pts = m.route.points;
     if (m.span.to > m.span.from) {
       const line = routeSlice(pts, m.span.from, m.span.to).map((p) => viewport.toScreen(p));
@@ -57,9 +72,7 @@ export function createBreakdownDialog({ store, overlay, viewport }) {
       }, g);
       return;
     }
-    const total = m.route.points.reduce((sum, p, i, all) => sum + (i ? Math.hypot(p.x - all[i - 1].x, p.y - all[i - 1].y) : 0), 0);
-    const from = Math.max(0, Math.min(m.span.from, total - POINT_STEP));
-    const at = routeSlice(pts, from, from + POINT_STEP)[0];
+    const at = pointAlong(pts, m.span.from);
     if (!at) return;
     const s = viewport.toScreen(at);
     svg('circle', { class: 'bd-mark', cx: s.x.toFixed(1), cy: s.y.toFixed(1), r: FITTING_RADIUS, fill: MARK, 'fill-opacity': 0.2, stroke: MARK, 'stroke-width': 2.5 }, g);
@@ -71,12 +84,21 @@ export function createBreakdownDialog({ store, overlay, viewport }) {
     overlay.invalidate(LAYER);
   }
 
+  /** Centres the view on a step without changing the zoom. A view change only: no selection, no undo step. */
+  function centreOn(route, span) {
+    if (!onShow()) return;
+    const mid = span.to > span.from ? routeSlice(route.points, span.from, span.to) : [pointAlong(route.points, span.from)];
+    const pts = mid.filter(Boolean);
+    if (!pts.length) return;
+    const at = viewport.toScreen({ x: (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2, y: (Math.min(...pts.map((p) => p.y)) + Math.max(...pts.map((p) => p.y))) / 2 });
+    viewport.panBy(viewport.stageWidth / 2 - at.x, viewport.stageHeight / 2 - at.y);
+  }
+
   // ---------------------------------------------------------------- content
 
   function routeContent(page, route) {
     const b = routeBreakdown(page, route);
-    const own = ownScaleOf(page, route);
-    const heading = `${b.name} \u2014 ${totalText(b)}${own ? `, own scale ${scaleText(own.n)}` : ''}`;
+    const heading = `${b.name} \u2014 ${totalText(b)}${b.ownScaleN != null ? `, own scale ${scaleText(b.ownScaleN)}` : ''}`;
     const body = el('div', 'bd-body');
     body.append(el('p', 'bd-line', breakdownText(b)), countsLine(b.counts));
     const list = el('ol', 'bd-list');
@@ -87,14 +109,23 @@ export function createBreakdownDialog({ store, overlay, viewport }) {
       li.dataset.kind = b.items[i].type;
       if (spans[i]) {
         li.tabIndex = 0;
+        li.title = 'Click to centre the drawing here';
         li.addEventListener('mouseenter', () => setMark(route, spans[i]));
         li.addEventListener('focus', () => setMark(route, spans[i]));
         li.addEventListener('mouseleave', () => setMark(route, null));
         li.addEventListener('blur', () => setMark(route, null));
+        li.addEventListener('click', () => centreOn(route, spans[i]));
+        li.addEventListener('keydown', (ev) => {
+          if (ev.key !== 'Enter' && ev.key !== ' ') return;
+          ev.preventDefault();
+          centreOn(route, spans[i]);
+        });
       }
       list.appendChild(li);
     });
     body.appendChild(list);
+    const rounding = roundingNote(b);
+    if (rounding) body.appendChild(el('p', 'bd-note bd-rounding', rounding));
     if (b.scaleN == null) body.appendChild(el('p', 'bd-note', 'This route has no scale yet, so its lengths are millimetres on paper.'));
     return { heading, body };
   }
@@ -115,9 +146,8 @@ export function createBreakdownDialog({ store, overlay, viewport }) {
 
   function pageContent(page, target) {
     const pb = pageBreakdown(page);
-    const label = target.pageIndex === store.activePageIndex && target.docId === store.activeDocId ? 'This page' : `Page ${target.pageIndex + 1}`;
     const body = el('div', 'bd-body');
-    body.append(routeLines(pb.routes), summary(label, pb.totals));
+    body.append(routeLines(pb.routes), summary('This page', pb.totals));
     return { heading: `Page ${target.pageIndex + 1} \u2014 all routes`, body, empty: !pb.routes.length };
   }
 
@@ -156,74 +186,109 @@ export function createBreakdownDialog({ store, overlay, viewport }) {
     if (!current) return;
     const content = build();
     if (!content) {
-      current.dialog.close();
+      closeNow();
       return;
     }
     const was = document.activeElement;
     const index = was?.classList?.contains('bd-item') ? [...current.body.querySelectorAll('.bd-item')].indexOf(was) : -1;
+    const scroll = current.body.scrollTop;
     current.title.textContent = content.heading;
     current.body.replaceWith(content.body);
     current.body = content.body;
+    current.body.scrollTop = scroll;
     if (index >= 0) current.body.querySelectorAll('.bd-item')[index]?.focus();
     else if (current.mark) setMark(null, null);
   }
 
-  // ---------------------------------------------------------------- opening
-
-  function open(target) {
-    if (current) return result;
-    const run = async () => {
-      await afterRelease();
-      return new Promise((resolve) => {
-        const dialog = el('dialog', 'dialog dialog-wide breakdown-dialog');
-        const title = el('h2');
-        title.id = 'breakdown-title';
-        dialog.setAttribute('aria-labelledby', title.id);
-        const form = el('form');
-        form.setAttribute('method', 'dialog');
-        const close = el('button', 'btn btn-primary', 'Close');
-        close.type = 'submit';
-        const actions = el('div', 'dialog-actions');
-        actions.appendChild(close);
-        current = { target, dialog, body: null, title, mark: null };
-        const content = build();
-        if (!content) {
-          current = null;
-          resolve();
-          return;
-        }
-        title.textContent = content.heading;
-        current.body = content.body;
-        form.append(title, content.body, actions);
-        dialog.appendChild(form);
-        overlay.addLayer(LAYER, drawMark, { z: 24 });
-        dialog.addEventListener('close', () => {
-          overlay.removeLayer(LAYER);
-          dialog.remove();
-          current = null;
-          resolve();
-        });
-        document.body.appendChild(dialog);
-        dialog.showModal();
-        const stopGuard = guardOpeningClick();
-        dialog.addEventListener('close', stopGuard);
-        close.focus();
-      });
-    };
-    result = run();
-    return result;
+  /** Closes the dialog when the file or page it is about is no longer the one on show, and redraws it otherwise. */
+  function followStore(event) {
+    if (!current) return;
+    const { target } = current;
+    const away = event.type === 'documents' ? event.payload?.type !== 'data' && event.payload?.type !== 'move'
+      : event.type === 'active' && (event.payload.docId !== target.docId || (target.kind === 'page' && event.payload.pageIndex !== target.pageIndex));
+    if (away) closeNow();
+    else refresh();
   }
 
-  for (const event of ['page', 'active', 'documents']) store.on(event, refresh);
+  // ---------------------------------------------------------------- opening
+
+  /** Docks the dialog at the bottom left of the drawing area. */
+  function dock(dialog) {
+    const stage = document.getElementById('stage')?.getBoundingClientRect();
+    if (!stage) return;
+    const width = Math.min(DOCK_WIDTH, stage.width - 2 * DOCK_GAP);
+    Object.assign(dialog.style, {
+      left: `${stage.left + DOCK_GAP}px`, bottom: `${window.innerHeight - stage.bottom + DOCK_GAP}px`, width: `${width}px`,
+      maxHeight: `${Math.max(160, stage.height - 2 * DOCK_GAP)}px`,
+    });
+  }
+
+  /** Puts the focus back on the button that opened the dialog, or on its twin if the list was redrawn meanwhile. */
+  function restoreFocus({ opener, openerLabel }) {
+    const target = opener?.isConnected ? opener
+      : [...document.querySelectorAll('button[aria-label]')].find((b) => b.getAttribute('aria-label') === openerLabel);
+    target?.focus();
+  }
+
+  /** Closes at once and cleans up (and, when the person closed it, gives the focus back), so nothing that happens next finds a dialog that is closing. */
+  function closeNow(giveFocusBack = false) {
+    const mine = current;
+    if (!mine) return;
+    current = null;
+    mine.stopResize();
+    overlay.removeLayer(LAYER);
+    mine.dialog.close();
+    mine.dialog.remove();
+    if (giveFocusBack) restoreFocus(mine);
+  }
+
+  function open(target, opener) {
+    closeNow();
+    const dialog = el('dialog', 'dialog breakdown-dialog');
+    const title = el('h2');
+    title.id = 'breakdown-title';
+    dialog.setAttribute('aria-labelledby', title.id);
+    current = { target, dialog, body: null, title, opener: opener ?? null, openerLabel: opener?.getAttribute('aria-label') ?? null, mark: null, stopResize: () => {} };
+    const content = build();
+    if (!content) {
+      current = null;
+      return;
+    }
+    title.textContent = content.heading;
+    current.body = content.body;
+    const close = el('button', 'btn btn-primary', 'Close');
+    close.type = 'button';
+    const actions = el('div', 'dialog-actions');
+    actions.appendChild(close);
+    dialog.append(title, content.body, actions);
+    close.addEventListener('click', () => closeNow(true));
+    // A dialog that does not block the page gets no Esc of its own from the browser.
+    dialog.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Escape') return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      closeNow(true);
+    });
+    const redock = () => dock(dialog);
+    window.addEventListener('resize', redock);
+    current.stopResize = () => window.removeEventListener('resize', redock);
+    overlay.addLayer(LAYER, drawMark, { z: 24 });
+    document.body.appendChild(dialog);
+    dialog.show();
+    dock(dialog);
+    close.focus();
+  }
+
+  for (const event of ['page', 'active', 'documents']) store.on(event, (payload) => followStore({ type: event, payload }));
 
   return {
-    /** The breakdown of one route of a file and page. */
-    openRoute: (docId, pageIndex, routeId) => open({ kind: 'route', docId, pageIndex, routeId }),
+    /** The breakdown of one route of a file and page. `opener` is the button that was pressed, to give the focus back to. */
+    openRoute: (docId, pageIndex, routeId, opener) => open({ kind: 'route', docId, pageIndex, routeId }, opener),
     /** Every route of a page. */
-    openPage: (docId, pageIndex) => open({ kind: 'page', docId, pageIndex }),
+    openPage: (docId, pageIndex, opener) => open({ kind: 'page', docId, pageIndex }, opener),
     /** Every route of a file, by page. */
-    openFile: (docId) => open({ kind: 'file', docId }),
-    close: () => current?.dialog.close(),
+    openFile: (docId, opener) => open({ kind: 'file', docId }, opener),
+    close: () => closeNow(true),
     get isOpen() { return !!current; },
   };
 }

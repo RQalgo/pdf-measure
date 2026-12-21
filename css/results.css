@@ -148,11 +148,24 @@ button.route-group-head[aria-expanded="false"] .route-group-title::before { cont
 .rd-steps { margin-left: auto; }
 .rd-steps:hover, .tt-steps:hover { color: var(--text); background: var(--border); }
 .rd-steps .icon, .tt-steps .icon { width: 15px; height: 15px; }
-.tt-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }
+.tt-row { display: flex; align-items: center; justify-content: flex-start; gap: 4px; min-width: 0; }
+.tt-row .tt-steps { margin-left: -3px; }
 
-.dialog.breakdown-dialog { width: min(560px, calc(100vw - 32px)); }
-.breakdown-dialog::backdrop { background: rgba(27, 31, 36, 0.18); }
-.breakdown-dialog .bd-body { max-height: calc(100vh - 220px); overflow: auto; }
+/* The breakdown dialog does not block the page: it sits at the bottom left of the drawing (placed by script). */
+.dialog.breakdown-dialog {
+  position: fixed;
+  top: auto;
+  right: auto;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.28);
+  z-index: 30;
+}
+.breakdown-dialog h2 { font-size: 14.5px; overflow-wrap: anywhere; }
+.breakdown-dialog .bd-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.breakdown-dialog .dialog-actions { margin-top: 8px; }
 .bd-line { margin: 0 0 4px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .bd-counts, .bd-note { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
 .bd-list, .bd-routes { margin: 0 0 8px; padding: 0; list-style: none; }

@@ -4,13 +4,15 @@
 import { after, afterEach, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { launchApp, openFixtures } from './helpers.mjs';
+import { A4, pdfFile, sheetName } from './files-helpers.mjs';
 import { driver } from './route-helpers.mjs';
 
-const SHOTS = '/home/claude/review/t18';
+const SHOTS = process.env.SHOTS_DIR ?? tmpdir();
 mkdirSync(SHOTS, { recursive: true });
 const t = {};
-const { ev, setScale } = driver(t);
+const { ev, setScale, click, at } = driver(t);
 /** Page points in one real metre at 1:100. */
 const M = (72 / 25.4) * 10;
 
@@ -22,7 +24,6 @@ after(async () => {
   await t.close();
 });
 afterEach(async () => {
-  await t.page.evaluate(() => document.querySelector('dialog.breakdown-dialog')?.close());
   await t.page.setViewportSize({ width: 1280, height: 720 });
   await t.page.evaluate(() => {
     const { store, tools } = window.__app;
@@ -251,7 +252,7 @@ describe('page and file', () => {
     const texts = (await dialog().locator('.bd-route').allInnerTexts()).map(flatten);
     assert.equal(texts[0], `Route 1: ${EXAMPLE_TEXT}`);
     assert.equal(texts[2], 'Route 3: 5.00 m total = 2.00 m > 90° elbow right > 3.00 m');
-    assert.equal(texts[4], 'Route 5: 1.50 m total = 0.50 m > 90° elbow right > 1.00 m');
+    assert.equal(texts[4], 'Route 5 (own scale 1:50): 1.50 m total = 0.50 m > 90° elbow right > 1.00 m');
     assert.equal(flatten(await dialog().locator('.bd-total').innerText()), flatten(await panel.locator('.tt-line').innerText()));
     assert.equal(flatten(await dialog().locator('.bd-counts').innerText()), flatten(await panel.locator('.tt-counts').innerText()));
     await shot('file-1280x720');
@@ -275,7 +276,7 @@ describe('closing and changing underneath', () => {
     assert.equal(await snapshot(), before);
   });
 
-  test('undo while the dialog is open updates the numbers, and undoing the route closes it', async () => {
+  test('Ctrl+Z on the drawing while the dialog is open updates the numbers; undoing the route closes it', async () => {
     await onePage();
     await putRoute(0, 'Route 1', EXAMPLE);
     await settle();
@@ -286,13 +287,25 @@ describe('closing and changing underneath', () => {
     await rowButton('Route 1').click();
     await dialog().waitFor();
     assert.equal(flatten(await dialog().locator('.bd-line').innerText()), '8.00 m total = 3.00 m > 90° elbow right > 2.00 m > 90° elbow left > 3.00 m');
-    // The dialog is modal, so the page's own undo button and keys cannot be reached: the undo comes from the store, as a toast's Undo would.
-    await ev(() => window.__app.store.undo());
+    await click({ x: 700, y: 500 }); // the drawing, away from the route: the dialog does not block it
+    await t.page.keyboard.press('Control+z');
     await t.page.waitForFunction(() => document.querySelector('.bd-line')?.textContent.startsWith('6.00 m total'));
     assert.equal(flatten(await dialog().locator('h2').innerText()), 'Route 1 \u2014 6.00 m total');
-    await ev(() => window.__app.store.undo()); // the route itself goes
+    await t.page.keyboard.press('Control+z'); // the route itself goes
     await dialog().waitFor({ state: 'detached' });
     assert.equal(await ev(() => window.__app.store.activePage().routes.length), 0);
+  });
+
+  test('deleting a route from the list while its dialog is open closes it', async () => {
+    await onePage();
+    await putRoute(0, 'Route 1', EXAMPLE);
+    await putRoute(0, 'Route 2', [[0, 6], [2, 6]]);
+    await settle();
+    await rowButton('Route 1').click();
+    await dialog().waitFor();
+    await rowNamed('Route 1').getByRole('button', { name: 'Delete Route 1' }).click();
+    await dialog().waitFor({ state: 'detached' });
+    assert.deepEqual(await ev(() => window.__app.store.activePage().routes.map((r) => r.name)), ['Route 2']);
   });
 
   test('a route changed from another page of the file while open updates a file breakdown', async () => {
@@ -306,6 +319,196 @@ describe('closing and changing underneath', () => {
     await t.page.waitForFunction(() => document.querySelectorAll('.bd-route').length === 4);
     const panel = t.page.locator('#panel-totals [data-scope=file]');
     assert.equal(flatten(await dialog().locator('.bd-total').innerText()), flatten(await panel.locator('.tt-line').innerText()));
+  });
+
+  test('opening another file with the real file input closes a file, a page and a route dialog', async () => {
+    await threePages();
+    const open = async (button) => {
+      await button.click();
+      await dialog().waitFor();
+    };
+    const second = await pdfFile(sheetName(2), [A4]);
+    for (const button of [
+      () => t.page.locator('#panel-totals [data-scope=file]').getByRole('button', { name: /Breakdown/ }),
+      () => t.page.locator('#panel-totals [data-scope=page]').getByRole('button', { name: /Breakdown/ }),
+      () => rowButton('Route 1'),
+    ]) {
+      await open(button());
+      await t.page.setInputFiles('#file-input', [second]);
+      await dialog().waitFor({ state: 'detached' });
+      await t.page.waitForFunction(() => window.__app.store.project.documents.length === 2);
+      await ev(() => window.__app.whenIdle());
+      // Back to the first file for the next round, and remove the one just opened.
+      await ev(() => {
+        const { store } = window.__app;
+        store.removeDocument(store.project.documents[1].id);
+      });
+      await settle();
+    }
+  });
+
+  test('showing another file by its tab, or another page for a page view, closes the dialog', async () => {
+    await threePages();
+    await t.page.setInputFiles('#file-input', [await pdfFile(sheetName(2), [A4])]);
+    await t.page.waitForFunction(() => window.__app.store.project.documents.length === 2);
+    await ev(() => window.__app.whenIdle());
+    await t.page.locator('#tabs .tab .tab-label').first().click();
+    await t.page.waitForFunction(() => window.__app.store.project.documents[0].id === window.__app.store.activeDocId);
+    await settle();
+    await rowButton('Route 1').click();
+    await dialog().waitFor();
+    await t.page.locator('#tabs .tab .tab-label').nth(1).click();
+    await dialog().waitFor({ state: 'detached' });
+    await t.page.locator('#tabs .tab .tab-label').first().click();
+    await settle();
+    await t.page.locator('#panel-totals [data-scope=page]').getByRole('button', { name: /Breakdown/ }).click();
+    await dialog().waitFor();
+    await t.page.locator('.page-next').click();
+    await dialog().waitFor({ state: 'detached' });
+  });
+
+  test('Esc and Close give the focus back to the button that opened the dialog, even if the list was redrawn', async () => {
+    await onePage();
+    await putRoute(0, 'Route 1', EXAMPLE);
+    await putRoute(0, 'Route 2', [[0, 6], [2, 6]]);
+    await settle();
+    await rowButton('Route 2').click();
+    await dialog().waitFor();
+    await ev(() => { // redraws the list
+      const { store } = window.__app;
+      store.commit(store.activeDocId, 'Rename route', (d) => { d.pages[0].routes[1].color = '#b42318'; });
+    });
+    await t.page.keyboard.press('Escape');
+    await dialog().waitFor({ state: 'detached' });
+    assert.equal(await ev(() => document.activeElement.getAttribute('aria-label')), 'Breakdown of Route 2');
+    await rowButton('Route 1').click();
+    await dialog().waitFor();
+    await dialog().getByRole('button', { name: 'Close' }).click();
+    await dialog().waitFor({ state: 'detached' });
+    assert.equal(await ev(() => document.activeElement.getAttribute('aria-label')), 'Breakdown of Route 1');
+  });
+});
+
+describe('the dialog beside the drawing', () => {
+  test('it is docked at the bottom left of the drawing, about 420 px wide, and does not block the drawing', async () => {
+    await onePage();
+    await putRoute(0, 'Route 1', EXAMPLE);
+    await settle();
+    await rowButton('Route 1').click();
+    await dialog().waitFor();
+    const g = await ev(() => {
+      const d = document.querySelector('dialog.breakdown-dialog').getBoundingClientRect();
+      const s = document.getElementById('stage').getBoundingClientRect();
+      return { dl: d.left - s.left, db: s.bottom - d.bottom, w: d.width, dr: d.right <= s.right, modal: document.querySelector('dialog.breakdown-dialog').matches(':modal') };
+    });
+    assert.equal(g.modal, false);
+    assert.ok(g.dl >= 0 && g.dl <= 20 && g.db >= 0 && g.db <= 20, `docked ${JSON.stringify(g)}`);
+    assert.ok(g.w > 380 && g.w <= 421, `width ${g.w}`);
+    await click({ x: 600, y: 500 });
+    assert.equal(await dialog().count(), 1, 'a click on the drawing leaves it open');
+    await shot('docked-1280x720');
+  });
+
+  test('a click on a step centres the view on it, keeps the zoom, and changes no selection or history', async () => {
+    await onePage();
+    await putRoute(0, 'Route 1', EXAMPLE);
+    await settle();
+    await rowButton('Route 1').click();
+    await dialog().waitFor();
+    await ev(() => {
+      const { viewport } = window.__app;
+      viewport.zoomAt({ x: 0, y: 0 }, 4);
+      viewport.panBy(-200, 0);
+    });
+    const before = await snapshot();
+    const scale = await ev(() => window.__app.viewport.scale);
+    await dialog().locator('.bd-list li').nth(2).click(); // the 2 m run from (3, 0) to (3, 2)
+    const centre = await ev(({ M }) => {
+      const { viewport } = window.__app;
+      const s = viewport.toScreen({ x: 100 + 3 * M, y: 100 + 1 * M });
+      return { dx: s.x - viewport.stageWidth / 2, dy: s.y - viewport.stageHeight / 2, scale: viewport.scale };
+    }, { M });
+    assert.ok(Math.abs(centre.dx) < 1.5 && Math.abs(centre.dy) < 1.5, `centred ${JSON.stringify(centre)}`);
+    assert.equal(centre.scale, scale, 'zoom unchanged');
+    assert.equal(await snapshot(), before, 'no selection or history change');
+  });
+});
+
+describe('the totals buttons', () => {
+  for (const [w, h] of [[1280, 720], [1024, 640], [900, 600]]) {
+    test(`${w}x${h}: no button overlaps Export or another, and a real click on each opens its dialog`, async () => {
+      await t.page.setViewportSize({ width: w, height: h });
+      await threePages();
+      const boxes = await ev(() => [...document.querySelectorAll('#panel-totals button')].map((b) => {
+        const r = b.getBoundingClientRect();
+        return { name: b.getAttribute('aria-label') ?? b.textContent, l: r.left, r: r.right, t: r.top, b: r.bottom };
+      }));
+      assert.ok(boxes.length >= 3, 'Export and two breakdown buttons');
+      for (const a of boxes) for (const c of boxes) {
+        if (a !== c) assert.ok(!(a.l < c.r && c.l < a.r && a.t < c.b && c.t < a.b), `${a.name} overlaps ${c.name}`);
+      }
+      for (const name of ['Breakdown of every route in this file', 'Breakdown of every route on this page']) {
+        const button = t.page.getByRole('button', { name });
+        const box = await button.boundingBox();
+        const top = await ev(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label'), { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+        assert.equal(top, name, 'nothing is on top of the button');
+        await button.click();
+        await dialog().waitFor();
+        await t.page.keyboard.press('Escape');
+        await dialog().waitFor({ state: 'detached' });
+      }
+      if (w === 1280) await shot('totals-1280x720');
+    });
+  }
+});
+
+describe('what the steps say', () => {
+  test('a note says so when the rounded steps do not add up to the rounded total', async () => {
+    await onePage();
+    await putRoute(0, 'Route 1', [[0, 0], [1.004, 0], [1.004, 1.004], [2.008, 1.004]]);
+    await putRoute(0, 'Route 2', EXAMPLE);
+    await settle();
+    await rowButton('Route 1').click();
+    await dialog().waitFor();
+    assert.match(flatten(await dialog().locator('.bd-line').innerText()), /^3\.01 m total = 1\.00 m > 90° elbow right > 1\.00 m > 90° elbow left > 1\.00 m$/);
+    assert.equal(flatten(await dialog().locator('.bd-rounding').innerText()), 'Each step is rounded to 0.01 m, so they may not add up exactly.');
+    await shot('rounding-1280x720');
+    await t.page.keyboard.press('Escape');
+    await rowButton('Route 2').click();
+    await dialog().waitFor();
+    assert.equal(await dialog().locator('.bd-rounding').count(), 0, 'no note when they add up');
+  });
+
+  test('the page and file lists name an own scale after the route name', async () => {
+    await onePage();
+    await putRoute(0, 'Route 1', EXAMPLE);
+    await putRoute(0, 'Route 2', [[0, 6], [2, 6], [2, 8]], { n: 50 });
+    await settle();
+    await t.page.locator('#panel-totals [data-scope=file]').getByRole('button', { name: /Breakdown/ }).click();
+    await dialog().waitFor();
+    assert.deepEqual((await dialog().locator('.bd-route').allInnerTexts()).map(flatten), [
+      `Route 1: ${EXAMPLE_TEXT}`,
+      'Route 2 (own scale 1:50): 2.00 m total = 1.00 m > 90° elbow right > 1.00 m',
+    ]);
+  });
+
+  test('a long route name keeps at least 14 characters in its row at 1280x720', async () => {
+    await onePage();
+    const long = 'Basement Sample Pipe Run A Long Name';
+    await putRoute(0, long, EXAMPLE);
+    await settle();
+    const fit = await ev(() => {
+      const name = document.querySelector('#panel-routes .route-name');
+      const probe = document.createElement('span');
+      probe.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font:${getComputedStyle(name).font}`;
+      probe.textContent = name.textContent.slice(0, 14);
+      document.body.appendChild(probe);
+      const need = probe.getBoundingClientRect().width;
+      probe.remove();
+      return { have: name.clientWidth, need, title: name.title };
+    });
+    assert.ok(fit.have >= fit.need, `the name has ${fit.have}px, 14 characters need ${fit.need}px`);
+    assert.equal(fit.title, long);
   });
 });
 

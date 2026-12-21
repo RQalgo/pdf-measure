@@ -848,10 +848,10 @@ describe('an own scale for one route', () => {
     await addRoute(Q);
   }
 
-  test('each row has a scale button next to rename; the popover says what the route uses', async () => {
+  test('each row has a scale button after rename and the breakdown button; the popover says what the route uses', async () => {
     await twoRoutes();
     const order = await row(0).locator('.route-main > *').evaluateAll((nodes) => nodes.map((n) => n.getAttribute('aria-label') ?? n.className));
-    assert.ok(order.indexOf('Scale for Route 1') === order.indexOf('Rename Route 1') + 1, `scale button follows rename: ${order}`);
+    assert.ok(order.indexOf('Breakdown of Route 1') === order.indexOf('Rename Route 1') + 1 && order.indexOf('Scale for Route 1') === order.indexOf('Rename Route 1') + 2, `breakdown then scale button follow rename: ${order}`);
     assert.equal(await scaleButton(0).getAttribute('title'), 'Scale for this route');
     await scaleButton(0).click();
     assert.equal(await popover().locator('.rscale-state').innerText(), 'Uses the page scale, 1:100');
@@ -959,7 +959,7 @@ describe('an own scale for one route', () => {
     assert.equal((await scaleIds()).entries.sort((a, b) => a - b).join(), '100,200', 'changing the page scale leaves the own one');
   });
 
-  test('the row keeps a wide free area: the name is wider than the buttons and they sit together at the right', async () => {
+  test('the row keeps a wide free area: the name is wider than the buttons and they sit together at the right (four: rename, breakdown, scale, delete)', async () => {
     await twoRoutes();
     await scaleButton(0).click();
     await popover().locator('input[data-field=ratio]').fill('75');
@@ -970,7 +970,7 @@ describe('an own scale for one route', () => {
       return { name: box('.route-name').width, left: Math.min(...btns.map((b) => b.left)), right: Math.max(...btns.map((b) => b.right)), nameRight: box('.route-name').right, row: el.getBoundingClientRect().width };
     });
     assert.ok(g.name > g.right - g.left, `name ${g.name} wider than the buttons ${g.right - g.left}`);
-    assert.ok(g.right - g.left <= 3 * 26 + 2 * 4 + 2, 'the three buttons are in one group');
+    assert.ok(g.right - g.left <= 4 * 22 + 3 * 2 + 2, 'the four buttons are in one group');
     assert.ok(g.left >= g.nameRight, 'buttons come after the name');
     await row(0).click({ position: { x: g.name / 2 + 30, y: 14 } });
     assert.equal(await t.page.evaluate(() => window.__app.store.selection?.id != null), true);

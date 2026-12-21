@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { itemSpans, routeSlice, breakdownLines, breakdownText, fileBreakdown, fileBreakdownText, pageBreakdown, routeBreakdown } from '../../js/core/breakdown.js';
+import { itemSpans, roundingNote, routeSlice, breakdownLines, breakdownText, fileBreakdown, fileBreakdownText, pageBreakdown, routeBreakdown } from '../../js/core/breakdown.js';
 import { pageTotals, projectTotals, routeLengthPt, routeSummary } from '../../js/core/totals.js';
 import { mmToPt } from '../../js/core/scale.js';
 
@@ -10,7 +10,7 @@ const mk = (id, coords, extra = {}) => ({
   id, name: `Route ${id.slice(1)}`, color: '#000', scaleId: 's1', bends: {}, markers: [],
   points: coords.map(([x, y], i) => ({ id: `${id}p${i}`, x: x * M, y: y * M })), ...extra,
 });
-const page = (...routes) => ({ width: 842, height: 595, scales: [{ id: 's1', n: 100 }, { id: 's2', n: 50 }], routes, measures: [] });
+const page = (...routes) => ({ width: 842, height: 595, activeScaleId: 's1', scales: [{ id: 's1', n: 100 }, { id: 's2', n: 50 }], routes, measures: [] });
 const kinds = (b) => b.items.map((i) => (i.type === 'run' ? i.m.toFixed(2) : i.type === 'note' ? i.text : `${i.kind}${i.side ? ` ${i.side}` : ''}`));
 
 test('the example: 3 m, elbow right, 2 m, elbow left, 1 m', () => {
@@ -252,4 +252,75 @@ test('a note has no span', () => {
   const b = routeBreakdown(page(a, c), c);
   const spans = itemSpans(b);
   b.items.forEach((item, i) => assert.equal(spans[i] === null, item.type === 'note'));
+});
+
+const teeOf = (b) => b.items.find((i) => i.type === 'fitting' && i.kind.startsWith('tee'));
+
+test('a tee (branch) at the start of a closed loop: the side is the turn from the last segment into the first', () => {
+  const clockwise = [[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]];
+  const anticlockwise = [[0, 0], [0, 2], [2, 2], [2, 0], [0, 0]];
+  const spur = mk('r2', [[0, 0], [-2, -2]]);
+  for (const [coords, side] of [[clockwise, 'right'], [anticlockwise, 'left']]) {
+    const loop = mk('r1', coords);
+    const b = routeBreakdown(page(loop, spur), loop);
+    const tee = teeOf(b);
+    assert.equal(tee.kind, 'tee-branch');
+    assert.equal(tee.side, side, `${side} for this loop`);
+    assert.ok(b.items.filter((i) => i.type === 'fitting' && i.kind === '90').every((i) => i.side === side), 'the same way as its elbows');
+  }
+  // Drawn mirrored (x to -x), the sides swap.
+  const mirrored = mk('r1', clockwise.map(([x, y]) => [-x, y]));
+  const spurM = mk('r2', [[0, 0], [2, -2]]);
+  assert.equal(teeOf(routeBreakdown(page(mirrored, spurM), mirrored)).side, 'left');
+});
+
+test('a three-way meeting gives no side, and moving the first point does not change that', () => {
+  const meeting = (first) => {
+    const a = mk('r1', [first, [0, 0], [2, 0]]);
+    const b = mk('r2', [[2, 0], [2, 2]]);
+    const c = mk('r3', [[2, 0], [4, -1]]);
+    return [a, b, c];
+  };
+  for (const first of [[0, 3], [0, -3]]) {
+    const routes = meeting(first);
+    const all = routes.map((r) => routeBreakdown(page(...routes), r));
+    const tees = all.map(teeOf).filter(Boolean);
+    assert.equal(tees.length, 1, 'one tee for the meeting');
+    assert.equal(tees[0].kind, 'tee-branch');
+    assert.equal('side' in tees[0], false, 'a route that only ends there has no turn of its own');
+  }
+});
+
+test('a route that starts on another keeps its note when a tee is placed by hand at the junction', () => {
+  const main = mk('r1', [[0, 0], [4, 0]]);
+  const branch = mk('r2', [[2, 0], [2, 3]]);
+  const before = routeBreakdown(page(main, branch), branch);
+  assert.equal(before.items[0].text, 'starts on Route 1');
+  main.markers = [{ id: 'm1', kind: 'tee', pointId: main.points[0].id, t: 0.5 }];
+  const placed = routeBreakdown(page(main, branch), branch);
+  assert.equal(placed.items[0].text, 'starts on Route 1');
+  assert.equal(routeBreakdown(page(main, branch), main).items.filter((i) => i.type === 'fitting' && i.kind.startsWith('tee')).every((i) => !i.auto), true, 'the hand tee is the one counted');
+});
+
+test('a route with its own scale says so after its name in the lists', () => {
+  const own = mk('r1', [[0, 0], [4, 0]], { scaleId: 's2' });
+  const b = routeBreakdown(page(own), own);
+  assert.equal(b.ownScaleN, 50);
+  assert.equal(breakdownText(b, { withName: true }), 'Route 1 (own scale 1:50): 2.00 m total = 2.00 m');
+  assert.equal(breakdownText(b), '2.00 m total = 2.00 m');
+  const shared = mk('r2', [[0, 0], [4, 0]]);
+  assert.equal(routeBreakdown(page(shared), shared).ownScaleN, null);
+});
+
+test('the rounding note appears only when the shown steps do not add up to the shown total', () => {
+  // Three runs of 1.004 m between 90 degree elbows: 1.00 + 1.00 + 1.00 is not the 3.01 shown.
+  const r = mk('r1', [[0, 0], [1.004, 0], [1.004, 1.004], [2.008, 1.004]]);
+  const b = routeBreakdown(page(r), r);
+  assert.equal(b.items.filter((i) => i.type === 'run').length, 3);
+  assert.match(breakdownText(b), /^3\.01 m total = 1\.00 m > /);
+  assert.equal(roundingNote(b), 'Each step is rounded to 0.01 m, so they may not add up exactly.');
+  const even = mk('r2', [[0, 0], [3, 0], [3, 2]]);
+  assert.equal(roundingNote(routeBreakdown(page(even), even)), null);
+  const single = mk('r3', [[0, 0], [1.004, 0]]);
+  assert.equal(roundingNote(routeBreakdown(page(single), single)), null);
 });

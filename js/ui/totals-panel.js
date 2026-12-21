@@ -45,7 +45,7 @@ export function createTotalsPanel({ container, store, toast, breakdown }) {
     if (doc) copyRows(exportRows(doc), { toast, done: 'Table copied. Paste it into Excel.', title: 'Export' });
   });
 
-  /** The fitting counts of a total, with the button that opens its breakdown at the end of the row. */
+  /** The fitting counts of a total, with the button that opens its breakdown at the start of the row (the end is under Export). */
   function countsRow(t, label, open) {
     const row = el('div', 'tt-row');
     const button = el('button', 'tt-steps');
@@ -53,8 +53,8 @@ export function createTotalsPanel({ container, store, toast, breakdown }) {
     button.title = label;
     button.setAttribute('aria-label', label);
     button.appendChild(icon('steps'));
-    button.addEventListener('click', open);
-    row.append(counts(t), button);
+    button.addEventListener('click', () => open(button));
+    row.append(button, counts(t));
     return row;
   }
 
@@ -65,7 +65,7 @@ export function createTotalsPanel({ container, store, toast, breakdown }) {
     if (container.hidden) return;
     const lines = el('div', 'tt-section');
     lines.dataset.scope = 'file';
-    lines.append(el('div', 'tt-line', panelLine('This file', file)), countsRow(file, 'Breakdown of every route in this file', () => breakdown.openFile(store.activeDocId)));
+    lines.append(el('div', 'tt-line', panelLine('This file', file)), countsRow(file, 'Breakdown of every route in this file', (opener) => breakdown.openFile(store.activeDocId, opener)));
     const note = quietNote(file);
     if (note) lines.appendChild(el('div', 'tt-note', note));
     const sections = [lines];
@@ -74,7 +74,7 @@ export function createTotalsPanel({ container, store, toast, breakdown }) {
       const second = el('div', 'tt-section tt-page');
       second.dataset.scope = 'page';
       second.append(el('div', 'tt-line tt-line-small', page.routes ? panelLine('This page', page) : `This page: ${routesText(0)}`));
-      if (page.routes) second.appendChild(countsRow(page, 'Breakdown of every route on this page', () => breakdown.openPage(store.activeDocId, store.activePageIndex)));
+      if (page.routes) second.appendChild(countsRow(page, 'Breakdown of every route on this page', (opener) => breakdown.openPage(store.activeDocId, store.activePageIndex, opener)));
       sections.push(second);
     }
     body.replaceChildren(...sections);

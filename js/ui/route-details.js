@@ -82,7 +82,7 @@ export function createRouteDetails({ container, store, ops, breakdown }) {
     steps.title = `Breakdown of ${route.name}`;
     steps.setAttribute('aria-label', steps.title);
     steps.appendChild(icon('steps'));
-    steps.addEventListener('click', () => breakdown.openRoute(store.activeDocId, store.activePageIndex, route.id));
+    steps.addEventListener('click', () => breakdown.openRoute(store.activeDocId, store.activePageIndex, route.id, steps));
     head.appendChild(steps);
     wrap.appendChild(head);
 
