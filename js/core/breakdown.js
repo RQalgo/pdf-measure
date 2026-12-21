@@ -10,10 +10,11 @@ import { ownScaleOf, scaleText } from './scale-ops.js';
 
 /**
  * @typedef {{ type: 'run', m: number|null, mm: number, pt: number }
- *   | { type: 'fitting', kind: '90'|'45'|'tee-straight'|'tee-branch', side?: 'left'|'right', auto: boolean }
+ *   | { type: 'fitting', kind: '90'|'45'|'tee-straight'|'tee-branch', side?: 'left'|'right', branch?: 'left'|'right'|'ahead'|'behind', auto: boolean }
  *   | { type: 'note', text: string }} BreakdownItem
  *   A run has `m` (real metres, null without a scale), `mm` (on paper) and `pt` (page points). A fitting has `side`
- *   for elbows and branch tees, as seen on the drawing in the direction of travel.
+ *   for elbows and branch tees, as seen on the drawing in the direction of travel. A tee also has `branch` when its third opening
+ *   points a known way: 'left'/'right' on a tee (straight), 'ahead' (inlet at straight) or 'behind' (inlet at branch) on a tee (branch).
  * @typedef {{ count90: number, count45: number, teesStraight: number, teesBranch: number }} FittingCounts
  * @typedef {{ name: string, total: number|null, paperMm: number, lengthPt: number, scaleN: number|null, ownScaleN: number|null,
  *   items: BreakdownItem[], counts: FittingCounts }} RouteBreakdown
@@ -107,6 +108,7 @@ export function routeBreakdown(page, route, options, cache) {
     }
     const item = { type: 'fitting', kind: tee.kind === 'branch' ? 'tee-branch' : 'tee-straight', auto: tee.auto };
     if (tee.kind === 'branch' && side) item.side = side;
+    if (tee.branch) item.branch = tee.branch;
     found.push({ pos, item });
   }
   found.sort((a, b) => a.pos - b.pos);
@@ -139,11 +141,15 @@ export function routeBreakdown(page, route, options, cache) {
 
 const KIND_WORDS = { 90: '90° elbow', 45: '45° elbow', 'tee-straight': 'tee (straight)', 'tee-branch': 'tee (branch)' };
 
-/** One item as words: "3.00 m", "90° elbow right", "tee (straight)", "starts on Route 1". @param {BreakdownItem} item @param {boolean} scaled */
+const INLET_WORDS = { ahead: 'inlet at straight', behind: 'inlet at branch' };
+
+/** One item as words: "3.00 m", "90° elbow right", "tee (straight), branch left", "tee (branch) right, inlet at straight", "starts on Route 1". @param {BreakdownItem} item @param {boolean} scaled */
 export function itemText(item, scaled = true) {
   if (item.type === 'run') return scaled ? formatMetres(item.m) : formatPaperMm(item.mm);
   if (item.type === 'note') return item.text;
-  return item.side ? `${KIND_WORDS[item.kind]} ${item.side}` : KIND_WORDS[item.kind];
+  const base = item.side ? `${KIND_WORDS[item.kind]} ${item.side}` : KIND_WORDS[item.kind];
+  if (!item.branch) return base;
+  return item.kind === 'tee-straight' ? `${base}, branch ${item.branch}` : `${base}, ${INLET_WORDS[item.branch]}`;
 }
 
 /** The total, as "6.00 m total", or "120.0 mm on paper (no scale)" when the route has no scale. @param {RouteBreakdown} b */

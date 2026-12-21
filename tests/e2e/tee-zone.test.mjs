@@ -40,6 +40,15 @@ async function clickNear(p, dx = 0, dy = 0) {
   await t.page.mouse.click(c.x + dx, c.y + dy);
   await t.page.waitForTimeout(WAIT);
 }
+/** Places a tee with two real clicks: one near the route to pin it, one 40 px below to say which way it points. */
+async function placeNear(p, dx = 0, dy = 0) {
+  const c = await at(p);
+  await t.page.mouse.move(c.x + dx, c.y + dy, { steps: 3 });
+  await t.page.mouse.click(c.x + dx, c.y + dy);
+  await t.page.mouse.move(c.x + dx, c.y + dy + 40, { steps: 3 });
+  await t.page.mouse.click(c.x + dx, c.y + dy + 40);
+  await t.page.waitForTimeout(WAIT);
+}
 async function hoverNear(p, dx, dy) {
   const c = await at(p);
   await t.page.mouse.move(c.x + dx, c.y + dy, { steps: 3 });
@@ -80,7 +89,7 @@ describe('a click near a tee means that tee', () => {
 
   test('beside a tee placed by hand, a click removes it and never adds a second one', async () => {
     await junction();
-    await clickNear({ x: 700, y: 200 });
+    await placeNear({ x: 700, y: 200 });
     assert.deepEqual(await markers(), [1, 0]);
     await hoverNear({ x: 700, y: 200 }, 10, 0);
     assert.match(await hint(), /^Click to remove this tee\. Zoom in to place another tee here\.$/);
@@ -90,15 +99,15 @@ describe('a click near a tee means that tee', () => {
 
   test('zoomed in so the symbols are apart, a second tee can be placed', async () => {
     await junction();
-    await clickNear({ x: 700, y: 200 });
+    await placeNear({ x: 700, y: 200 });
     await viewModes.route([{ x: 690, y: 190 }, { x: 740, y: 210 }]);
-    await clickNear({ x: 730, y: 200 });
+    await placeNear({ x: 730, y: 200 });
     assert.deepEqual(await markers(), [2, 0]);
   });
 
   test('away from a tee the selected-route rule still holds', async () => {
     await junction();
-    await clickNear({ x: 650, y: 200 });
+    await placeNear({ x: 650, y: 200 });
     assert.deepEqual(await markers(), [1, 0]);
   });
 
@@ -123,24 +132,24 @@ describe('a tee on another route', () => {
     const b = await neighbour(5);
     await select(b.id);
     await hoverNear({ x: 500, y: b.y }, 0, 0);
-    assert.equal(await hint(), 'Click a route to place a tee. Click a tee to remove it. Esc leaves the tool.');
-    await clickNear({ x: 500, y: b.y });
+    assert.equal(await hint(), 'Click a route to place a tee, then click where its branch points. Click a tee to remove it. Esc leaves the tool.');
+    await placeNear({ x: 500, y: b.y });
     assert.deepEqual(await markers(), [0, 0, 1], 'the tee went on the selected pipe');
   });
 
   test('a hand tee of Route 1 does not take the click from the selected pipe beside it', async () => {
     await junction();
-    await clickNear({ x: 700, y: 200 });
+    await placeNear({ x: 700, y: 200 });
     assert.deepEqual(await markers(), [1, 0]);
     const b = await neighbour(10);
     await select(b.id);
-    await clickNear({ x: 700, y: b.y });
+    await placeNear({ x: 700, y: b.y });
     assert.deepEqual(await markers(), [1, 0, 1]);
   });
 
   test('with nothing selected the zone stays: the click removes the neighbour tee', async () => {
     await junction();
-    await clickNear({ x: 700, y: 200 });
+    await placeNear({ x: 700, y: 200 });
     const b = await neighbour(10);
     await ev(() => window.__app.store.setSelection(null));
     await clickNear({ x: 700, y: b.y });
@@ -153,7 +162,7 @@ describe('a tee on another route', () => {
     assert.equal(await hint(), 'Counted automatically because Route 2 starts here.', 'on the tee itself');
     await hoverNear({ x: 500, y: 200 }, 8, 0);
     assert.match(await hint(), /Zoom in to place another tee here\.$/);
-    await clickNear({ x: 700, y: 200 });
+    await placeNear({ x: 700, y: 200 });
     await hoverNear({ x: 700, y: 200 }, 0, 0);
     assert.equal(await hint(), 'Click to remove this tee.');
   });
