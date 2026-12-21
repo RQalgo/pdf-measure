@@ -54,7 +54,7 @@ async function junction() {
   await t.page.mouse.dblclick(...Object.values(await at({ x: 500, y: 330 })));
   await t.page.waitForTimeout(WAIT);
   await ev(() => document.getElementById('toasts').replaceChildren());
-  await press('f');
+  await t.page.locator('[data-tool=fitting]').click();
 }
 
 describe('a click near a tee means that tee', () => {

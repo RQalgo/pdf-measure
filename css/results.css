@@ -89,9 +89,9 @@ button.route-group-head[aria-expanded="false"] .route-group-title::before { cont
 .rd-swatch { flex: none; width: 12px; height: 12px; border-radius: 3px; box-shadow: 0 0 0 1px var(--border-strong); }
 .rd-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
 .rd-content:empty { display: none; }
-.rd-total { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
-.rd-big { font-size: 22px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
-.rd-sub, .rd-fit, .rd-meta { font-size: 12px; color: var(--muted); }
+.rd-total, .tt-total { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
+.rd-big, .tt-big { font-size: 22px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.rd-sub, .rd-fit, .rd-meta, .tt-sub, .tt-meta { font-size: 12px; color: var(--muted); }
 .rd-fit .fit-chip { display: inline-block; margin-right: 8px; white-space: nowrap; }
 .rd-meta { flex: none; }
 .rd-actions { display: flex; flex-direction: column; gap: 4px; flex: none; }
@@ -106,12 +106,16 @@ button.route-group-head[aria-expanded="false"] .route-group-title::before { cont
   border-top: 2px solid var(--border-strong);
 }
 .panel-totals[hidden] { display: none; }
-.tt-export { position: absolute; top: 5px; right: 12px; }
-.tt-section:first-child .tt-line { padding-right: 66px; } /* room for Export */
-.tt-page { margin-top: 3px; }
-.tt-line { font-weight: 650; font-variant-numeric: tabular-nums; }
-.tt-line-small { font-size: 12.5px; }
-.tt-counts { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 12px; color: var(--muted); }
+.tt-section + .tt-section { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--border); }
+.tt-head { display: flex; align-items: center; gap: 6px; min-height: 22px; margin: -2px 0 -3px; }
+.tt-label { flex: 1 1 auto; font-size: 12px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.tt-tail { display: flex; align-items: center; gap: 6px; flex: none; }
+.tt-export { height: 22px; padding: 0 8px; }
+.tt-empty { font-size: 12px; color: var(--muted); padding: 4px 0; }
+.tt-counts { display: contents; }
+.tt-meta .tt-count::before { content: "\00b7\00a0"; }
+.tt-meta .tt-count { margin-right: 6px; white-space: nowrap; }
+.tt-routes { white-space: nowrap; }
 .tt-note { font-size: 12px; color: var(--muted); }
 
 /* ---------------------------------------------------------------- copy dialog */
@@ -148,8 +152,6 @@ button.route-group-head[aria-expanded="false"] .route-group-title::before { cont
 .rd-steps { margin-left: auto; }
 .rd-steps:hover, .tt-steps:hover { color: var(--text); background: var(--border); }
 .rd-steps .icon, .tt-steps .icon { width: 15px; height: 15px; }
-.tt-row { display: flex; align-items: center; justify-content: flex-start; gap: 4px; min-width: 0; }
-.tt-row .tt-steps { margin-left: -3px; }
 
 /* The breakdown dialog does not block the page: it sits at the bottom left of the drawing (placed by script). */
 .dialog.breakdown-dialog {
@@ -166,6 +168,7 @@ button.route-group-head[aria-expanded="false"] .route-group-title::before { cont
 .breakdown-dialog h2 { font-size: 14.5px; overflow-wrap: anywhere; }
 .breakdown-dialog .bd-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .breakdown-dialog .dialog-actions { margin-top: 8px; }
+.bd-scale { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; font-size: 12.5px; color: var(--muted); }
 .bd-line { margin: 0 0 4px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .bd-counts, .bd-note { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
 .bd-list, .bd-routes { margin: 0 0 8px; padding: 0; list-style: none; }

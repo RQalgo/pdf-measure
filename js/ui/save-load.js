@@ -450,8 +450,9 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
   }
 
   /**
-   * Ctrl+S and Ctrl+O belong to the app everywhere, so the browser's own Save page and Open file never appear. In a field the
-   * field is committed first; in a dialog nothing happens.
+   * Ctrl+S belongs to the app everywhere, so the browser's own Save page never appears. In a field the field is committed first;
+   * in a dialog nothing happens. Ctrl+O and Ctrl+Shift+O have no action (the buttons open files), but the browser's default is
+   * still stopped, so its own Open file cannot replace the app and drop the open files.
    */
   window.addEventListener('keydown', (ev) => {
     if (!(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
@@ -460,9 +461,9 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
     ev.preventDefault();
     ev.stopPropagation();
     if (ev.target?.closest?.('dialog[open]')) return;
+    if (key !== 's') return;
     if (isTypingTarget(ev.target)) ev.target.blur();
-    const run = key === 's' ? () => save({ saveAs: ev.shiftKey }) : ev.shiftKey ? chooseSaveFile : openPdfPicker;
-    setTimeout(run, 0);
+    setTimeout(() => save({ saveAs: ev.shiftKey }), 0);
   }, true);
   waitingButton.addEventListener('click', () => { queue = queue.then(() => showReport(waitingReport())); });
   refreshUi();

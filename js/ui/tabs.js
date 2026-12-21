@@ -221,8 +221,6 @@ export function createTabs({ container, store, tools, onClose }) {
     const next = docs[docs.findIndex((d) => d.id === store.activeDocId) + delta];
     if (next) store.setActive(next.id);
   }
-  for (const key of ['alt+arrowleft', '[']) tools.addShortcut(key, () => step(-1));
-  for (const key of ['alt+arrowright', ']']) tools.addShortcut(key, () => step(1));
 
   // In Windows and Linux browsers Alt+Left and Alt+Right mean back and forward, which would leave the app and drop
   // every open file. Stopped everywhere: in fields, pop-up lists and dialogs too. On a Mac, Option+arrows move by word

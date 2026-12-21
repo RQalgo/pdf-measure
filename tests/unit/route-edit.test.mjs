@@ -474,7 +474,7 @@ describe('planMerge', () => {
   test('different scales are refused with both routes and what each uses, and a missing scale says which route has none', () => {
     const two = planMerge(page, A, B([[100, 0], [100, 50]], { scaleId: 's2' }), options);
     assert.equal(two.ok, false);
-    assert.match(two.reason, /^Route 1 uses the page scale \(1:100\) and Route 2 has its own scale \(1:75\), so they can’t be joined into one length\. Give both the same scale first, with the scale button in the route list\.$/);
+    assert.match(two.reason, /^Route 1 uses the page scale \(1:100\) and Route 2 has its own scale \(1:75\), so they can’t be joined into one length\. Give both the same scale first, with Scale for this route in the route\u2019s breakdown\.$/);
     assert.match(planMerge(page, B([[0, 0], [5, 0]], { scaleId: 's2' }), A, options).reason, /^Route 2 has its own scale \(1:75\) and Route 1 uses the page scale \(1:100\)/);
     const none = planMerge(page, A, B([[100, 0], [100, 50]], { scaleId: null }), options);
     assert.match(none.reason, /^Route 2 has no scale and Route 1 does/);

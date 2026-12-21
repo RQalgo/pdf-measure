@@ -832,7 +832,13 @@ describe('an own scale for one route', () => {
   const P = [{ x: 300, y: 450 }, { x: 300, y: 700 }, { x: 760, y: 700 }, { x: 760, y: 900 }];
   const Q = [{ x: 300, y: 1000 }, { x: 900, y: 1000 }];
   const row = (index = 0) => t.page.locator('.route-row').nth(index);
-  const scaleButton = (index = 0) => row(index).locator('.route-scale-btn');
+  const scaleButton = (index = 0) => ({
+    /** Opens the route's breakdown from its row, then the Scale for this route popover from the dialog. */
+    async click() {
+      await row(index).getByRole('button', { name: /^Breakdown of / }).click();
+      await t.page.locator('.breakdown-dialog .bd-scale button').click();
+    },
+  });
   const popover = () => t.page.locator('.rscale-pop');
   const metresOf = (index) => ev(async (index) => {
     const { routeSummary } = await import('./js/core/totals.js');
@@ -848,11 +854,14 @@ describe('an own scale for one route', () => {
     await addRoute(Q);
   }
 
-  test('each row has a scale button after rename and the breakdown button; the popover says what the route uses', async () => {
+  test('the row has no scale button; the route breakdown has one, and the popover says what the route uses', async () => {
     await twoRoutes();
     const order = await row(0).locator('.route-main > *').evaluateAll((nodes) => nodes.map((n) => n.getAttribute('aria-label') ?? n.className));
-    assert.ok(order.indexOf('Breakdown of Route 1') === order.indexOf('Rename Route 1') + 1 && order.indexOf('Scale for Route 1') === order.indexOf('Rename Route 1') + 2, `breakdown then scale button follow rename: ${order}`);
-    assert.equal(await scaleButton(0).getAttribute('title'), 'Scale for this route');
+    assert.ok(order.indexOf('Breakdown of Route 1') === order.indexOf('Rename Route 1') + 1 && order.indexOf('Delete Route 1') === order.indexOf('Rename Route 1') + 2, `rename, breakdown, delete: ${order}`);
+    assert.equal(await row(0).locator('.route-scale-btn').count(), 0);
+    await row(0).getByRole('button', { name: /^Breakdown of / }).click();
+    assert.equal(await t.page.locator('.breakdown-dialog .bd-scale-state').innerText(), 'Uses the page scale, 1:100');
+    assert.equal(await t.page.locator('.breakdown-dialog .bd-scale button').innerText(), 'Scale for this route');
     await scaleButton(0).click();
     assert.equal(await popover().locator('.rscale-state').innerText(), 'Uses the page scale, 1:100');
     assert.equal(await popover().getByRole('button', { name: 'Use page scale' }).isDisabled(), true);
@@ -959,7 +968,7 @@ describe('an own scale for one route', () => {
     assert.equal((await scaleIds()).entries.sort((a, b) => a - b).join(), '100,200', 'changing the page scale leaves the own one');
   });
 
-  test('the row keeps a wide free area: the name is wider than the buttons and they sit together at the right (four: rename, breakdown, scale, delete)', async () => {
+  test('the row keeps a wide free area: the name is wider than the buttons and they sit together at the right (three: rename, breakdown, delete)', async () => {
     await twoRoutes();
     await scaleButton(0).click();
     await popover().locator('input[data-field=ratio]').fill('75');
@@ -970,7 +979,7 @@ describe('an own scale for one route', () => {
       return { name: box('.route-name').width, left: Math.min(...btns.map((b) => b.left)), right: Math.max(...btns.map((b) => b.right)), nameRight: box('.route-name').right, row: el.getBoundingClientRect().width };
     });
     assert.ok(g.name > g.right - g.left, `name ${g.name} wider than the buttons ${g.right - g.left}`);
-    assert.ok(g.right - g.left <= 4 * 22 + 3 * 2 + 2, 'the four buttons are in one group');
+    assert.ok(g.right - g.left <= 3 * 22 + 2 * 2 + 2, 'the three buttons are in one group');
     assert.ok(g.left >= g.nameRight, 'buttons come after the name');
     await row(0).click({ position: { x: g.name / 2 + 30, y: 14 } });
     assert.equal(await t.page.evaluate(() => window.__app.store.selection?.id != null), true);
@@ -1077,13 +1086,14 @@ describe('an own scale for one route', () => {
     await scaleButton(0).click();
     await popover().locator('input[data-field=ratio]').fill('75');
     await t.page.keyboard.press('Enter');
+    await t.page.locator('.breakdown-dialog').getByRole('button', { name: 'Close' }).click();
     await row(0).locator('.route-name').click();
-    await press('j');
+    await t.page.locator('.rd-merge').click();
     assert.equal((await state()).tool, 'merge');
     await move({ x: 600, y: 1000 });
     await click({ x: 600, y: 1000 });
     assert.equal((await routes()).length, 2);
-    assert.match((await toasts()).join(' '), /Route 1 has its own scale \(1:75\) and Route 2 uses the page scale \(1:100\), so they can’t be joined into one length\. Give both the same scale first, with the scale button in the route list\./);
+    assert.match((await toasts()).join(' '), /Route 1 has its own scale \(1:75\) and Route 2 uses the page scale \(1:100\), so they can’t be joined into one length\. Give both the same scale first, with Scale for this route in the route\u2019s breakdown\./);
     await press('Escape');
   });
 
@@ -1242,7 +1252,13 @@ describe('own scales: review fixes', () => {
   const P = [{ x: 300, y: 450 }, { x: 300, y: 700 }, { x: 760, y: 700 }, { x: 760, y: 900 }];
   const Q = [{ x: 300, y: 1000 }, { x: 900, y: 1000 }];
   const row = (index = 0) => t.page.locator('.route-row').nth(index);
-  const scaleButton = (index = 0) => row(index).locator('.route-scale-btn');
+  const scaleButton = (index = 0) => ({
+    /** Opens the route's breakdown from its row, then the Scale for this route popover from the dialog. */
+    async click() {
+      await row(index).getByRole('button', { name: /^Breakdown of / }).click();
+      await t.page.locator('.breakdown-dialog .bd-scale button').click();
+    },
+  });
   const popover = () => t.page.locator('.rscale-pop');
   const ownRatio = async (index, text) => {
     await scaleButton(index).click();
@@ -1324,7 +1340,7 @@ describe('own scales: review fixes', () => {
     await ownRatio(1, '75');
     assert.equal((await scaleIds_()).entries.length, 3);
     await row(0).locator('.route-name').click();
-    await press('j');
+    await t.page.locator('.rd-merge').click();
     await move({ x: 600, y: 1000 });
     await click({ x: 600, y: 1000 });
     await t.page.waitForTimeout(150);

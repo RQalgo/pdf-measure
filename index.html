@@ -15,7 +15,7 @@
     <header class="topbar">
       <h1 class="app-name">PDF Measure</h1>
       <div class="group">
-        <button type="button" class="btn" id="btn-open" aria-label="Open PDFs" title="Open PDF files (Ctrl+O)">
+        <button type="button" class="btn" id="btn-open" aria-label="Open PDFs" title="Open PDF files">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
           <span class="btn-text">Open PDFs</span>
         </button>
@@ -25,7 +25,7 @@
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3"/><path d="M8 21v-7h8v7"/></svg>
           <span class="btn-text">Save</span>
         </button>
-        <button type="button" class="btn" id="btn-load" data-action="load" disabled aria-label="Load" title="Load a save file (Ctrl+Shift+O)">
+        <button type="button" class="btn" id="btn-load" data-action="load" disabled aria-label="Load" title="Load a save file">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="M7 9l5-5 5 5"/><path d="M4 15v5h16v-5"/></svg>
           <span class="btn-text">Load</span>
         </button>
@@ -52,13 +52,13 @@
         <div class="paper"><canvas id="page-canvas"></canvas></div>
         <div class="progress" id="stage-progress" hidden></div>
         <div class="zoom-controls" id="zoom-controls" role="group" aria-label="Zoom">
-          <button type="button" class="btn btn-icon" id="btn-zoom-in" disabled aria-label="Zoom in" title="Zoom in (+)">
+          <button type="button" class="btn btn-icon" id="btn-zoom-in" disabled aria-label="Zoom in" title="Zoom in">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
           </button>
-          <button type="button" class="btn btn-icon" id="btn-zoom-out" disabled aria-label="Zoom out" title="Zoom out (-)">
+          <button type="button" class="btn btn-icon" id="btn-zoom-out" disabled aria-label="Zoom out" title="Zoom out">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
           </button>
-          <button type="button" class="btn btn-icon" id="btn-zoom-fit" disabled aria-label="Fit page" title="Fit page (0)">
+          <button type="button" class="btn btn-icon" id="btn-zoom-fit" disabled aria-label="Fit page" title="Fit page">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg>
           </button>
         </div>

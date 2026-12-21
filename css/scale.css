@@ -48,7 +48,6 @@
 .sc-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------------------------------------------------------------- routes: own scale */
-.route-scale-btn.has-own { color: var(--accent); }
 .route-own-line { margin: 2px 0 0 26px; }
 .route-scale-chip {
   display: inline-block;
