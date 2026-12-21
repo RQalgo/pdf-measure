@@ -65,6 +65,6 @@ The bottom of the panel shows the selected route, and the totals: **This file**,
 - A route is one line on one sheet and cannot carry on to another.
 - Scanned drawings have no lines to snap to. Trace by hand, with Shift.
 - Very dense drawings can take some seconds to read for snapping and use 2 to 3 GB of memory. Open only a few at a time.
-- Tested in Chromium (Chrome and Edge). Firefox has not been tested.
+- Tested in Chromium, the engine inside Chrome and Edge. Edge itself and Firefox have not been tested.
 - Valves are switched off for now. Valves in old save files are kept, but not shown or counted.
 - Nothing is uploaded. Files stay on your computer.
