@@ -423,6 +423,8 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
     }, true);
   }
 
+  // A file opened or closed replaces the whole list: there is nothing left that a press could have been aimed at.
+  store.on('documents', (e) => { if (e.type === 'add' || e.type === 'remove') lock = null; });
   for (const event of ['page', 'active', 'documents']) store.on(event, render);
   store.on('selection', markSelected);
   render();
