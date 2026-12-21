@@ -67,7 +67,7 @@ describe('placing a tee takes two clicks', () => {
   test('on a corner the second click chooses between the two ways the third opening can go', async () => {
     await setup();
     await placeTee(P[1], { x: 40, y: 0 }); // east: the way the pipe arrived
-    await placeTee(P[2], { x: 0, y: -40 }); // north: back along the leg that leaves (south)
+    await placeTee(P[2], { x: -40, y: 0 }); // west: back along the leg that leaves (east)
     const list = await markers();
     assert.deepEqual(list.map((m) => [m.pointId, m.t, m.branch]), [['q1', 0, 'ahead'], ['q2', 0, 'behind']]);
     const text = await breakdown();
@@ -113,7 +113,7 @@ describe('placing a tee takes two clicks', () => {
     assert.equal((await markers())[0].branch, 'behind');
   });
 
-  test('changing the tool or the page drops the pin', async () => {
+  test('changing the tool or removing the route drops the pin', async () => {
     await setup();
     const c = await at({ x: 350, y: 200 });
     await t.page.mouse.click(c.x, c.y);
@@ -126,6 +126,27 @@ describe('placing a tee takes two clicks', () => {
     await ev(() => { const { store } = window.__app; store.commit(store.activeDocId, 'Remove', (d) => { d.pages[store.activePageIndex].routes.length = 0; }); });
     assert.equal(await stubs(), 0, 'the route is gone, so the pin is too');
     assert.match(await hint(), /There is no route|Click a route|No route/);
+  });
+
+  test('a pinned tee follows its route when the route moves under it (an undo, say)', async () => {
+    await setup();
+    const c = await at({ x: 350, y: 200 });
+    await t.page.mouse.click(c.x, c.y);
+    await ev(() => { const { store } = window.__app; store.commit(store.activeDocId, 'Move', (d) => { const p = d.pages[store.activePageIndex].routes[0].points[0]; p.x = 100; p.y = 100; }); });
+    const spot = await ev(async () => {
+      const { markerPosition } = await import('./js/core/route-edit.js');
+      const { viewport, overlay, store } = window.__app;
+      overlay.flush();
+      const r = store.activePage().routes[0];
+      const s = viewport.toScreen(markerPosition(r, { pointId: r.points[0].id, t: 0.5 }));
+      const m = document.querySelector('[data-layer=fitting] .marker-tee')?.getAttribute('transform') ?? '';
+      const [x, y] = (m.match(/translate\(([-\d.]+)[ ,]+([-\d.]+)\)/) ?? []).slice(1).map(Number);
+      return { s, x, y };
+    });
+    assert.ok(Math.abs(spot.x - spot.s.x) < 1 && Math.abs(spot.y - spot.s.y) < 1, `the ghost is drawn where the tee will go: ${JSON.stringify(spot)}`);
+    await t.page.mouse.move(c.x, c.y + 60, { steps: 3 });
+    await t.page.mouse.click(c.x, c.y + 60);
+    assert.equal((await markers()).length, 1);
   });
 
   test('a tee dragged along its route keeps its branch, and the old stored value is kept when it stops fitting', async () => {

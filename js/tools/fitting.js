@@ -116,6 +116,13 @@ export function createFittingTool() {
       pin = null;
       return false;
     }
+    const at = markerPosition(route, pin.place); // the route may have moved under the pin (an undo, say)
+    if (!at) {
+      pin = null;
+      return false;
+    }
+    pin.place.x = at.x;
+    pin.place.y = at.y;
     pin.route = route;
     pin.shape = teeShapeAt(route, pin.place);
     pin.branch = branchFor(pin.shape.kind, pin.branch) ?? (pin.shape.kind === 'straight' ? 'right' : 'ahead');
@@ -150,9 +157,11 @@ export function createFittingTool() {
   }
 
   const refresh = () => {
-  if (syncPin()) setHover({ type: 'pinned', route: pin.route });
-  else setHover(pointer ? pick(pointer) : { type: 'none' });
-};
+    if (syncPin()) {
+      if (pointer) aim(pointer); // a view or shape change under a still pointer can change which way it points
+      setHover({ type: 'pinned', route: pin.route });
+    } else setHover(pointer ? pick(pointer) : { type: 'none' });
+  };
 
   function draw(g) {
     const { viewport } = ctx;
