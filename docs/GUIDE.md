@@ -4,7 +4,7 @@ Trace pipe routes on a PDF plan and read their lengths, elbows and tees. It runs
 
 ## Opening files and pages
 
-Click **Open PDFs** in the top bar (or Ctrl+O), or drop files on the window. Each file gets a tab. Use the tabs, or `[` and `]`, to change file. A file with more than one page shows a page box in the top bar: type a number, use the arrows, or press PageUp and PageDown. Wheel zooms, middle-button drag pans, `0` fits the page.
+Click **Open PDFs** in the top bar or drop files on the window. Each file gets a tab; click a tab to change file. A file with more than one page shows a page box in the top bar: type a number, use the arrows, or press PageUp and PageDown. Wheel zooms (or use the zoom buttons), middle-button drag pans, `0` fits the page.
 
 ## The scale
 
@@ -19,7 +19,7 @@ Everything depends on it. A page has **one scale**, set in the **Scale** section
 
 **Changing it.** In the open Scale section, choose **Edit** to type another ratio, or **Measure again**. Every route and quick measure on the page that uses it is recalculated, and a message says how many. Undo is in the message.
 
-**Parts at different scales.** A sheet may hold a plan at 1:100 and a detail at 1:20. Give a route in the detail its own scale with the ruler button on its row in the Routes list: type a ratio, or measure a dimension in that detail. "Use page scale" takes it back.
+**Parts at different scales.** A sheet may hold a plan at 1:100 and a detail at 1:20. Give a route in the detail its own scale with **Scale for this route** in the route's breakdown (the list button on its row, or beside the selected route): type a ratio, or measure a dimension in that detail. "Use page scale" takes it back.
 
 ## Tracing
 
@@ -37,11 +37,11 @@ Printed pipe lengths may run between chamber centres or only to the chamber edge
 
 If a route stops a little short of another, a message says "stops just short of Route 1, so no tee is counted" with a **Join** button, which moves the end onto it.
 
-To place a tee yourself, press **F**, click the pipe where the tee goes, then click on the side the third opening points: on a straight pipe the side of the pipe (the dashed stub and the tee follow the pointer before you click), on a corner one of the two ways it can go (continuing the way the pipe arrives, or back along the way it leaves). **Esc** cancels the first click. The breakdown says which: "tee (straight), branch left", or "tee (branch) right, inlet at straight" / "inlet at branch". Tees counted automatically work out their direction from the route that ends on them. Where routes overlap, the **selected route** gets it. Click a tee to remove it. A click close to a tee means that tee, so zoom in to place another one beside it. If a route is selected and you click on it, only its own tees count, so a tee on a neighbouring route never takes the click. Automatic tees cannot be removed by hand: move the branch away.
+To place a tee yourself, choose the **tee tool** in the top bar, click the pipe where the tee goes, then click on the side the third opening points: on a straight pipe the side of the pipe (the dashed stub and the tee follow the pointer before you click), on a corner one of the two ways it can go (continuing the way the pipe arrives, or back along the way it leaves). **Esc** cancels the first click. The breakdown says which: "tee (straight), branch left", or "tee (branch) right, inlet at straight" / "inlet at branch". Tees counted automatically work out their direction from the route that ends on them. Where routes overlap, the **selected route** gets it. Click a tee to remove it. A click close to a tee means that tee, so zoom in to place another one beside it. If a route is selected and you click on it, only its own tees count, so a tee on a neighbouring route never takes the click. Automatic tees cannot be removed by hand: move the branch away.
 
 ## Split and merge
 
-Select a route and press **X** (or **Split**), then click where to cut. To join, select one route, press **J** (or **Merge...**) and click the other. They need the same scale. If the ends do not touch, the pointer label shows the length of the straight piece the join would add. Both can be undone.
+Select a route and press **Split**, then click where to cut. To join, select one route, press **Merge...** and click the other. They need the same scale. If the ends do not touch, the pointer label shows the length of the straight piece the join would add. Both can be undone.
 
 ## Quick measure
 
@@ -49,17 +49,17 @@ Press **M** and click two points to read a distance. Quick measures are listed u
 
 ## Routes, totals and Excel
 
-The **Routes** list holds every route of the file, grouped by page; the page you are on comes first. Click a route to select it (it opens its page if needed), double-click to zoom to it. Rename (the pencil, or F2), colour, own scale and delete are on each row.
+The **Routes** list holds every route of the file, grouped by page; the page you are on comes first. Click a route to select it (it opens its page if needed), double-click to zoom to it. Rename (the pencil, or F2), colour, breakdown and delete are on each row.
 
-The bottom of the panel shows the selected route, and the totals: **This file**, and **This page** as well when routes are on more than one page. They give length, elbows and tees. Routes without a scale are named and left out of the length.
+The bottom of the panel shows the selected route, and the totals: **This page** and, below it, **This file** when routes are on more than one page (otherwise only **This file**). Each shows the length in big type, then the number of routes, elbows and tees; **Export** is on the file block. Routes without a scale are named and left out of the length.
 
-The **list button** (three lines with dots) shows a route's breakdown, for example `6.00 m total = 3.00 m > 90° elbow right > 2.00 m > 90° elbow left > 1.00 m`. Left and right are as seen on the drawing, in the direction of travel. It is on each row, beside the selected route, and beside the counts of **This page** and **This file**; the last two list every route (the file by page) with the same totals. A route with its own scale is named with it. Each step is rounded by itself, so the steps can differ from the total by 0.01 m, and the dialog says so when they do. The dialog sits at the bottom left of the drawing and does not block it: hover a step of a single route to mark that run or fitting, and click it to centre the drawing there. It closes with Esc or Close, when you open, close or switch files, and when its route is deleted.
+The **list button** (three lines with dots) shows a route's breakdown, for example `6.00 m total = 3.00 m > 90° elbow right > 2.00 m > 90° elbow left > 1.00 m`. Left and right are as seen on the drawing, in the direction of travel. It is on each row, beside the selected route, and beside the counts of **This page** and **This file**; the last two list every route (the file by page) with the same totals. A route with its own scale is named with it. The dialog sits at the bottom left of the drawing and does not block it: hover a step of a single route to mark that run or fitting, and click it to centre the drawing there. It closes with Esc or Close, when you open, close or switch files, and when its route is deleted.
 
 **Export** copies a table of the whole file: page, route, length, elbows, tees and scale, listing the routes first and all the totals (each page, then the file) at the end. Paste it into Excel.
 
 ## Saving and loading
 
-**Save** (Ctrl+S) writes one text file for all open PDFs: scales, routes, fittings and quick measures, but no drawing. Chrome and Edge ask where the first time and then overwrite that file. **Load** (Ctrl+Shift+O) reads it back, before or after you open the same PDFs. PDFs are matched by content, so a renamed file still matches, and the app warns if one looks different. A dot on Save means unsaved work.
+**Save** (Ctrl+S) writes one text file for all open PDFs: scales, routes, fittings and quick measures, but no drawing. Chrome and Edge ask where the first time and then overwrite that file. **Load** reads it back, before or after you open the same PDFs. PDFs are matched by content, so a renamed file still matches, and the app warns if one looks different. A dot on Save means unsaved work.
 
 ## Good to know
 

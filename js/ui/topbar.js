@@ -27,7 +27,6 @@ export function createTopbar({ store, tools, openPicker }) {
   tools.on('history', refresh);
   tools.on('change', refresh);
 
-  tools.addShortcut('ctrl+o', openPicker);
   tools.addShortcut('ctrl+z', () => tools.undo());
   tools.addShortcut('ctrl+y', () => tools.redo());
   tools.addShortcut('ctrl+shift+z', () => tools.redo());

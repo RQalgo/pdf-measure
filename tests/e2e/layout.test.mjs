@@ -158,24 +158,28 @@ describe('the drawing area', () => {
 });
 
 describe('tools in the top bar', () => {
-  const buttons = [['select', 'v'], ['trace', 't'], ['measure', 'm'], ['fitting', 'f']];
+  const buttons = [['select', 'v'], ['trace', 't'], ['measure', 'm'], ['fitting', null]];
 
-  test('four tool buttons and the snap switch sit between Redo and the page control, each with the key in its name', async () => {
+  test('four tool buttons and the snap switch sit between Redo and the page control, each with the key in its name (the tee tool has none)', async () => {
     await openFixtures(t, 'a1-landscape-1-100');
     const info = await t.page.evaluate(() => {
       const bar = [...document.querySelectorAll('.topbar button')].filter((b) => b.getClientRects().length).map((b) => b.id || b.dataset.tool);
       return { bar, labels: [...document.querySelectorAll('#topbar-tools button')].map((b) => [b.getAttribute('aria-label'), b.title]) };
     });
     assert.deepEqual(info.bar, ['btn-open', 'btn-save', 'btn-load', 'btn-undo', 'btn-redo', 'select', 'trace', 'measure', 'fitting', 'btn-snap', 'btn-help']);
-    const keys = ['(V)', '(T)', '(M)', '(F)', '(N)'];
+    const keys = ['(V)', '(T)', '(M)', null, '(N)'];
     info.labels.forEach(([label, title], i) => {
+      if (!keys[i]) {
+        assert.doesNotMatch(label + title, /\(/, 'the tee tool names no key');
+        return;
+      }
       assert.ok(label.includes(keys[i]), label);
       assert.ok(title.includes(keys[i]), title);
     });
   });
 
   for (const [id, key] of buttons) {
-    test(`${id}: a click on the button and the key ${key.toUpperCase()} both choose it, and it is the only one that looks active`, async () => {
+    test(`${id}: a click on the button${key ? ` and the key ${key.toUpperCase()}` : ''} chooses it, and it is the only one that looks active`, async () => {
       await openFixtures(t, 'a1-landscape-1-100');
       // go elsewhere first so the choice is a real change
       const other = id === 'select' ? 'trace' : 'select';
@@ -188,7 +192,8 @@ describe('tools in the top bar', () => {
       await t.page.mouse.move(600, 400);
       await t.page.locator(`.tool[data-tool=${other}]`).click();
       await t.page.mouse.move(600, 400);
-      await t.page.keyboard.press(key);
+      if (key) await t.page.keyboard.press(key);
+      else await t.page.locator(`.tool[data-tool=${id}]`).click();
       assert.equal(await tool(), id);
       assert.deepEqual(await pressed(), [id]);
       const bg = await t.page.evaluate((i) => getComputedStyle(document.querySelector(`.tool[data-tool=${i}]`)).backgroundColor, id);

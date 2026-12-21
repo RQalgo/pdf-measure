@@ -6,9 +6,10 @@
 // is shown, and, for a page, when another page is shown. In a single-route view a step that is hovered or focused is marked
 // on the drawing with an overlay layer of its own, and a click on it centres the view there (zoom is not changed).
 
-import { breakdownLines, breakdownText, fileBreakdown, itemSpans, pageBreakdown, roundingNote, routeBreakdown, routeSlice, totalText } from '../core/breakdown.js';
+import { breakdownLines, breakdownText, fileBreakdown, itemSpans, pageBreakdown, routeBreakdown, routeSlice, totalText } from '../core/breakdown.js';
 import { fittingParts } from '../core/route-text.js';
 import { scaleText } from '../core/scale-ops.js';
+import { createRouteScale, routeScaleState } from './route-scale.js';
 import { panelLine, quietNote } from '../core/totals-text.js';
 import { svg } from '../view/overlay.js';
 
@@ -46,9 +47,12 @@ function pointAlong(pts, d) {
 /**
  * @param {{ store: ReturnType<typeof import('../core/store.js').createStore>,
  *           overlay: ReturnType<typeof import('../view/overlay.js').createOverlay>,
- *           viewport: ReturnType<typeof import('../view/viewport.js').createViewport> }} deps
+ *           viewport: ReturnType<typeof import('../view/viewport.js').createViewport>,
+ *           toast: ReturnType<typeof import('./toast.js').createToast>,
+ *           actions: ReturnType<typeof import('./scale-actions.js').createScaleActions> }} deps
  */
-export function createBreakdownDialog({ store, overlay, viewport }) {
+export function createBreakdownDialog({ store, overlay, viewport, toast, actions }) {
+  const routeScale = createRouteScale();
   /**
    * The open dialog: what it is about, its nodes, the marked step, and the button that opened it (by its label too, because
    * the list can be redrawn while the dialog is open).
@@ -102,11 +106,39 @@ export function createBreakdownDialog({ store, overlay, viewport }) {
 
   // ---------------------------------------------------------------- content
 
+  /** The scale actions for the page of the route in the open dialog: it may not be the page on show, and measuring goes there first. */
+  function scaleActionsFor({ docId, pageIndex }) {
+    return {
+      setRouteRatio: (id, n) => actions.setRouteRatio(id, n, pageIndex, docId),
+      useRoutePageScale: (id) => actions.useRoutePageScale(id, pageIndex, docId),
+      startPick: (purpose, id) => {
+        if (!store.getDoc(docId)) {
+          toast.error('That file was closed, so nothing was changed.');
+          return;
+        }
+        closeNow();
+        if (docId !== store.activeDocId || pageIndex !== store.activePageIndex) store.setActive(docId, pageIndex);
+        actions.startPick(purpose, id);
+      },
+    };
+  }
+
+  /** What scale the route uses, and the button that opens the popover to change it. */
+  function scaleRow(page, route) {
+    const row = el('div', 'bd-scale');
+    const button = el('button', 'btn btn-small', 'Scale for this route');
+    button.type = 'button';
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.addEventListener('click', () => routeScale.open(button, page, route, scaleActionsFor(current.target)));
+    row.append(el('span', 'bd-scale-state', routeScaleState(page, route)), button);
+    return row;
+  }
+
   function routeContent(page, route) {
     const b = routeBreakdown(page, route);
     const heading = `${b.name} \u2014 ${totalText(b)}${b.ownScaleN != null ? `, own scale ${scaleText(b.ownScaleN)}` : ''}`;
     const body = el('div', 'bd-body');
-    body.append(el('p', 'bd-line', breakdownText(b)), countsLine(b.counts));
+    body.append(scaleRow(page, route), el('p', 'bd-line', breakdownText(b)), countsLine(b.counts));
     const list = el('ol', 'bd-list');
     list.setAttribute('aria-label', `Steps of ${b.name}`);
     const spans = itemSpans(b);
@@ -130,8 +162,6 @@ export function createBreakdownDialog({ store, overlay, viewport }) {
       list.appendChild(li);
     });
     body.appendChild(list);
-    const rounding = roundingNote(b);
-    if (rounding) body.appendChild(el('p', 'bd-note bd-rounding', rounding));
     if (b.scaleN == null) body.appendChild(el('p', 'bd-note', 'This route has no scale yet, so its lengths are millimetres on paper.'));
     return { heading, body };
   }
@@ -195,6 +225,7 @@ export function createBreakdownDialog({ store, overlay, viewport }) {
       closeNow();
       return;
     }
+    routeScale.close();
     const was = document.activeElement;
     const index = was?.classList?.contains('bd-item') ? [...current.body.querySelectorAll('.bd-item')].indexOf(was) : -1;
     const scroll = current.body.scrollTop;
@@ -267,6 +298,7 @@ export function createBreakdownDialog({ store, overlay, viewport }) {
     const mine = current;
     if (!mine) return;
     current = null;
+    routeScale.close();
     mine.stopResize();
     overlay.removeLayer(LAYER);
     freeToasts();

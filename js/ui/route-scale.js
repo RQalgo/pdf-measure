@@ -1,9 +1,8 @@
-// The scale button of a route row and the small popover it opens: the route's own scale, set by a typed ratio or by
+// The small popover opened by the "Scale for this route" button of the route breakdown dialog (ui/breakdown-dialog.js): the route's own scale, set by a typed ratio or by
 // measuring a dimension, or given up to use the page scale again. A route with its own scale shows a chip with its ratio.
-// Everything goes through `actions`, so each change is one undo step.
+// Everything goes through the `actions` given to `open`, so each change is one undo step.
 
 import { hasOwnScale, nFieldText, ownScaleOf, pageScaleOf, scaleText } from '../core/scale-ops.js';
-import { icon } from './icons.js';
 import { createRatioForm } from './ratio-form.js';
 
 const h = (tag, className, text) => {
@@ -14,7 +13,7 @@ const h = (tag, className, text) => {
 };
 
 /** What the route uses now, in a short sentence. */
-function routeScaleState(page, route) {
+export function routeScaleState(page, route) {
   const own = ownScaleOf(page, route);
   if (own) return `Own scale, ${scaleText(own.n)}`;
   const shared = pageScaleOf(page);
@@ -30,10 +29,10 @@ export function ownScaleChip(page, route) {
   return chip;
 }
 
-/** @param {{ actions: ReturnType<typeof import('./scale-actions.js').createScaleActions> }} deps */
-export function createRouteScale({ actions }) {
+export function createRouteScale() {
   let close = null;
 
+  /** Opens the popover under `anchor`. `actions` are the scale actions for the page the route is on. */
   function open(anchor, page, route, actions) {
     close?.();
     const pop = h('div', 'rscale-pop');
@@ -96,20 +95,7 @@ export function createRouteScale({ actions }) {
   }
 
   return {
-    /** The ruler button of a route's row. `rowActions` are the scale actions for the page the route is on (the active page by default). */
-    button(page, route, rowActions = actions) {
-      const b = h('button', `route-action route-scale-btn${hasOwnScale(page, route) ? ' has-own' : ''}`);
-      b.type = 'button';
-      b.title = 'Scale for this route';
-      b.setAttribute('aria-label', `Scale for ${route.name}`);
-      b.setAttribute('aria-haspopup', 'dialog');
-      b.appendChild(icon('scale'));
-      b.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        open(b, page, route, rowActions);
-      });
-      return b;
-    },
+    open,
     close: () => close?.(),
   };
 }

@@ -43,10 +43,10 @@ export function createRouteDetails({ container, store, ops, breakdown }) {
   const content = el('div', 'rd-content');
   const split = el('button', 'btn btn-small rd-split', 'Split');
   split.type = 'button';
-  split.title = 'Cut this route in two (X)';
+  split.title = 'Cut this route in two';
   const merge = el('button', 'btn btn-small rd-merge', 'Merge\u2026');
   merge.type = 'button';
-  merge.title = 'Join another route onto this one (J)';
+  merge.title = 'Join another route onto this one';
   const actions = el('div', 'rd-actions');
   actions.append(split, merge);
   container.append(content, actions);
@@ -62,7 +62,7 @@ export function createRouteDetails({ container, store, ops, breakdown }) {
     content.replaceChildren(route ? block(page, route, selected) : el('p', 'rd-hint', 'Select a route to see its details.'));
     split.disabled = !selected;
     merge.disabled = !selected || page.routes.length < 2;
-    merge.title = selected && page.routes.length < 2 ? 'There is no other route on this page to join it to.' : 'Join another route onto this one (J)';
+    merge.title = selected && page.routes.length < 2 ? 'There is no other route on this page to join it to.' : 'Join another route onto this one';
   }
 
   function block(page, route, selected) {

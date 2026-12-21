@@ -3,7 +3,7 @@
 // hand-placed tees) and the scale of totals.js, so its counts and lengths are the same numbers the totals show.
 
 import { distance, normalizeAngle, polylineLength, segmentAngle } from './geometry.js';
-import { formatMetres, formatPaperMm, roundHalf } from './format.js';
+import { formatMetres, formatPaperMm } from './format.js';
 import { JUNCTION_TOUCH_PT, autoJunctions, routeFittings } from './junctions.js';
 import { metres, ptToMm } from './scale.js';
 import { ownScaleOf, scaleText } from './scale-ops.js';
@@ -207,21 +207,6 @@ export function routeSlice(pts, from, to) {
     at += len;
   }
   return out;
-}
-
-/**
- * A quiet line when the steps as shown (each rounded by itself) do not add up to the total as shown, else null.
- * @param {RouteBreakdown} b
- */
-export function roundingNote(b) {
-  const runs = b.items.filter((i) => i.type === 'run');
-  if (runs.length < 2) return null;
-  const scaled = b.scaleN != null;
-  const digits = scaled ? 2 : 1;
-  const units = (v) => Math.round(roundHalf(v, digits) * 10 ** digits);
-  const sum = runs.reduce((acc, r) => acc + units(scaled ? r.m : r.mm), 0);
-  if (sum === units(scaled ? b.total : b.paperMm)) return null;
-  return `Each step is rounded to ${scaled ? '0.01 m' : '0.1 mm'}, so they may not add up exactly.`;
 }
 
 const emptyTotals = () => ({ routes: 0, unscaledRoutes: 0, metres: null, paperMm: 0, count90: 0, count45: 0, teesStraight: 0, teesBranch: 0 });

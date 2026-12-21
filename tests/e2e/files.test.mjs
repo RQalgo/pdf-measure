@@ -78,17 +78,13 @@ describe('tabs with many long names', () => {
       return r.left >= strip.left - 1 && r.right <= strip.right + 1;
     }, i);
     assert.equal(await t.page.evaluate(() => { const s = document.querySelector('.tabs-strip'); return s.scrollWidth > s.clientWidth; }), true, 'the strip overflows');
-    for (let i = 0; i < 24; i++) await t.page.keyboard.press('Alt+ArrowRight');
+    await t.page.locator('#tabs [role=tab]').nth(24).click();
     await waitIdle(t);
     assert.equal(await activeName(), sheetName(25));
     assert.equal(await visible(24), true, 'the last tab was scrolled into view');
-    await t.page.keyboard.press('[');
+    await t.page.locator('#tabs [role=tab]').nth(23).click();
     assert.equal(await activeName(), sheetName(24));
     assert.equal(await visible(23), true);
-    await t.page.keyboard.press('Alt+ArrowLeft');
-    assert.equal(await activeName(), sheetName(23));
-    await t.page.keyboard.press(']');
-    assert.equal(await activeName(), sheetName(24));
     // the wheel scrolls the strip sideways
     const before = await t.page.evaluate(() => document.querySelector('.tabs-strip').scrollLeft);
     const box = await t.page.locator('.tabs-strip').boundingBox();
@@ -98,14 +94,11 @@ describe('tabs with many long names', () => {
     await shot('25-files-scrolled');
   });
 
-  test('previous and next stop at the ends, and shortcuts do nothing while typing in a field', async () => {
+  test('shortcuts do nothing while typing in a field', async () => {
     await openSheets(3);
-    await t.page.keyboard.press('[');
-    assert.equal(await activeName(), sheetName(1), 'no wrap round');
     await openFixtures(t, 'mixed-sizes');
     await t.page.locator('#tabs .tab-label', { hasText: 'mixed' }).click();
     await t.page.locator('.page-input').focus();
-    await t.page.keyboard.press(']');
     await t.page.keyboard.press('Alt+ArrowLeft');
     await t.page.keyboard.press('PageDown');
     assert.equal(await activeName(), 'mixed-sizes.pdf', 'file did not change');
@@ -342,7 +335,7 @@ describe('pages', () => {
     assert.equal(await t.page.locator('#status-page').innerText(), 'A3 landscape');
     await t.page.keyboard.press('PageDown');
     assert.equal(await pageIndex(), 0, 'nothing to turn to');
-    await t.page.keyboard.press('[');
+    await t.page.locator('#tabs .tab-label', { hasText: 'Sheets' }).click();
     assert.equal(await activeName(), 'Sheets.pdf');
     assert.equal(await pageIndex(), 2, 'back on the page that was open');
   });

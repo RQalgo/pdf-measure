@@ -853,7 +853,7 @@ describe('review fixes', () => {
     assert.match((await toasts()).join('|'), /The route you are tracing is not included; finish it and save again/);
   });
 
-  test('Ctrl+S and Ctrl+O are always the app\'s: in a field they commit and act, in a dialog nothing happens', async () => {
+  test('Ctrl+S is always the app\'s and Ctrl+O is stopped: in a field Ctrl+S commits and saves, in a dialog nothing happens', async () => {
     await open(files.a);
     await noPickers();
     const prevented = (selector, key, shift = false) => ev(({ selector, key, shift }) => {
@@ -869,8 +869,14 @@ describe('review fixes', () => {
     assert.match(download.suggestedFilename(), /measurements\.pdf-measure\.txt$/);
     assert.equal(await prevented('#panel-scale input', 's'), true);
     assert.equal(await prevented('#panel-scale input', 'o'), true);
-    const [chooser] = await Promise.all([t.page.waitForEvent('filechooser'), (async () => { await field.focus(); await t.page.keyboard.press('Control+o'); })()]);
-    await chooser.setFiles([]);
+    // Ctrl+O runs nothing, but the browser's own Open file is still stopped
+    let chose = false;
+    t.page.once('filechooser', () => { chose = true; });
+    await field.focus();
+    await t.page.keyboard.press('Control+o');
+    await t.page.keyboard.press('Control+Shift+O');
+    await t.page.waitForTimeout(300);
+    assert.equal(chose, false, 'no file chooser opened');
 
     // a dialog: nothing happens, and the browser's own page does not open
     await ev(() => { window.__d = window.__app.dialogs.confirm({ title: 'Test dialog', message: 'x' }); });

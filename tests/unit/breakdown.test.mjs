@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { itemSpans, roundingNote, routeSlice, breakdownLines, breakdownText, fileBreakdown, fileBreakdownText, pageBreakdown, routeBreakdown } from '../../js/core/breakdown.js';
+import { itemSpans, routeSlice, breakdownLines, breakdownText, fileBreakdown, fileBreakdownText, pageBreakdown, routeBreakdown } from '../../js/core/breakdown.js';
 import { pageTotals, projectTotals, routeLengthPt, routeSummary } from '../../js/core/totals.js';
 import { mmToPt } from '../../js/core/scale.js';
 
@@ -312,15 +312,3 @@ test('a route with its own scale says so after its name in the lists', () => {
   assert.equal(routeBreakdown(page(shared), shared).ownScaleN, null);
 });
 
-test('the rounding note appears only when the shown steps do not add up to the shown total', () => {
-  // Three runs of 1.004 m between 90 degree elbows: 1.00 + 1.00 + 1.00 is not the 3.01 shown.
-  const r = mk('r1', [[0, 0], [1.004, 0], [1.004, 1.004], [2.008, 1.004]]);
-  const b = routeBreakdown(page(r), r);
-  assert.equal(b.items.filter((i) => i.type === 'run').length, 3);
-  assert.match(breakdownText(b), /^3\.01 m total = 1\.00 m > /);
-  assert.equal(roundingNote(b), 'Each step is rounded to 0.01 m, so they may not add up exactly.');
-  const even = mk('r2', [[0, 0], [3, 0], [3, 2]]);
-  assert.equal(roundingNote(routeBreakdown(page(even), even)), null);
-  const single = mk('r3', [[0, 0], [1.004, 0]]);
-  assert.equal(roundingNote(routeBreakdown(page(single), single)), null);
-});

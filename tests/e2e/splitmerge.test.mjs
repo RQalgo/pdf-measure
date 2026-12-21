@@ -57,7 +57,13 @@ const splitLabel = () => ev(() => {
 const first = async (read) => (await read()).split(' | ')[0];
 const squash = (text) => text.replace(/\n+/g, '\n');
 const panel = (scope) => t.page.locator(`#panel-totals [data-scope=${scope}]`);
-const oneLine = async (loc) => (await loc.innerText()).replace(/\s+/g, ' ').trim();
+/** A totals block as one line, in the old wording: "This file: 7 routes, 29.99 m 2 × 90° 1 tee (straight) a quiet note". */
+const lineOf = (loc) => loc.evaluate((n) => {
+  const t = (s) => n.querySelector(s)?.textContent.trim();
+  const sub = t('.tt-sub');
+  const head = t('.tt-big') ? `${t('.tt-label')}: ${t('.tt-routes')}, ${t('.tt-big')}${sub ? ` ${sub}` : ''}` : `${t('.tt-label')}: ${t('.tt-empty')}`;
+  return [head, [...n.querySelectorAll('.tt-count')].map((c) => c.textContent).join(' '), t('.tt-note')].filter(Boolean).join(' ').replace(/\s+/g, ' ');
+});
 
 async function setup(points = P, extra = {}) {
   await openFixtures(t, 'a1-landscape-1-100');
@@ -100,7 +106,7 @@ describe('splitting', () => {
   test('the Split button and X: scissors follow the pointer, a click cuts mid-segment, Esc cancels', async () => {
     await setup(P, { markers: [{ id: 'k1', kind: 'tee', pointId: 'q0', t: 0.25 }, { id: 'k2', kind: 'valve', pointId: 'q0', t: 0.75 }] });
     await select({ x: 350, y: 200 });
-    await press('x');
+    await t.page.locator('.rd-split').click();
     assert.equal(await tool(), 'split');
     await move({ x: 260, y: 200 });
     assert.equal(await splitLabel(), 'Split here');
@@ -126,7 +132,7 @@ describe('splitting', () => {
   test('near a corner the cut snaps to it and says so; at an end nothing happens', async () => {
     await setup();
     await select({ x: 350, y: 200 });
-    await press('x');
+    await t.page.locator('.rd-split').click();
     const near6 = await at({ x: 500, y: 200 });
     await t.page.mouse.move(near6.x + 5, near6.y - 4);
     assert.equal(await first(splitLabel), 'Split at this corner');
@@ -142,11 +148,10 @@ describe('splitting', () => {
     assert.equal((await routes())[1].points[0].x, 500);
   });
 
-  test('the X key does nothing with no route selected, and the menu has no split at an end', async () => {
+  test('the Split button is off with no route selected, and the menu has no split at an end', async () => {
     await setup();
-    await press('x');
+    assert.equal(await t.page.locator('.rd-split').isDisabled(), true);
     assert.equal(await tool(), 'select');
-    assert.match((await toasts()).join(' '), /Select a route first/);
     await rightClick({ x: 200, y: 200 });
     assert.equal(await t.page.locator('.menu-action[data-action=split]').isDisabled(), true);
     await press('Escape');
@@ -175,7 +180,7 @@ describe('merging', () => {
         const lenA = len(a);
         const lenB = len(b);
         await select(aEnd === 'end' ? { x: 350, y: 300 } : { x: 350, y: 300 });
-        await press('j');
+        await t.page.locator('.rd-merge').click();
         assert.equal(await tool(), 'merge');
         const jp = bEnd === 'start' ? { x: 650, y: 350 } : { x: 650, y: 350 };
         await move(jp);
@@ -242,7 +247,7 @@ describe('merging', () => {
     await addRoute([{ x: 640, y: 300 }, { x: 640, y: 450 }, { x: 760, y: 450 }], { prefix: 'b' });
     await viewModes.wide([{ x: 300, y: 300 }, { x: 760, y: 450 }]);
     await select({ x: 400, y: 300 });
-    await press('j');
+    await t.page.locator('.rd-merge').click();
     await move({ x: 740, y: 450 }); // on the far part of route 2, near its far end
     const far = await first(mergeLabel);
     assert.equal((await ev(() => window.__app.tools.active.id)), 'merge');
@@ -271,14 +276,14 @@ describe('merging', () => {
       });
     }, idB);
     await select({ x: 350, y: 300 });
-    await press('j');
+    await t.page.locator('.rd-merge').click();
     await move({ x: 650, y: 350 });
     assert.equal(await mergeLabel(), 'Different scales: can’t join');
     assert.equal(await t.page.locator('#stage').evaluate((n) => n.style.cursor), 'not-allowed');
     await click({ x: 650, y: 350 });
     assert.equal((await routes()).length, 2);
     assert.equal(await tool(), 'merge', 'still choosing');
-    assert.match((await toasts()).join(' '), /Route 1 uses the page scale \(1:100\) and Route 2 has its own scale \(1:50\), so they can’t be joined into one length\. Give both the same scale first, with the scale button in the route list\./);
+    assert.match((await toasts()).join(' '), /Route 1 uses the page scale \(1:100\) and Route 2 has its own scale \(1:50\), so they can’t be joined into one length\. Give both the same scale first, with Scale for this route in the route\u2019s breakdown\./);
     await ev((idB) => {
       const { store } = window.__app;
       store.commit(store.activeDocId, 'No scale', (d) => { d.pages[0].routes.find((r) => r.id === idB).scaleId = null; });
@@ -296,7 +301,7 @@ describe('merging', () => {
     await addRoute([{ x: 300, y: 300 }, { x: 600, y: 300 }], { prefix: 'a' });
     await addRoute([{ x: 450, y: 300 }, { x: 450, y: 500 }], { prefix: 'b' });
     await select({ x: 350, y: 300 });
-    await press('j');
+    await t.page.locator('.rd-merge').click();
     await move({ x: 450, y: 420 });
     assert.equal(await mergeLabel(), 'Meet in the middle: can’t join');
     await click({ x: 450, y: 420 });
@@ -322,7 +327,7 @@ describe('merging', () => {
     await rightClick({ x: 500, y: 300 }); // mid-segment of the vertical run
     await t.page.locator('.menu-action[data-action=split]').click();
     assert.equal((await routes()).length, 2);
-    await press('j');
+    await t.page.locator('.rd-merge').click();
     await move({ x: 650, y: 400 });
     assert.match(await mergeLabel(), /^Join Route 2 to Route 1/);
     await click({ x: 650, y: 400 });
@@ -358,7 +363,7 @@ describe('merging', () => {
     assert.deepEqual(parsed, split);
     assert.match(text, /Route "Route 1"/);
     assert.match(text, /Route "Route 2"/);
-    await press('j');
+    await t.page.locator('.rd-merge').click();
     await move({ x: 650, y: 400 });
     await click({ x: 650, y: 400 });
     const merged = await routes();
@@ -377,14 +382,12 @@ describe('merging', () => {
 });
 
 describe('totals at the bottom of the panel', () => {
-  const text = (scope) => panel(scope).innerText();
-
   test('this file, with fittings; no second line while all routes are on one page', async () => {
     await setup(P, { markers: [{ id: 'k1', kind: 'tee', pointId: 'q0', t: 0.5 }, { id: 'k2', kind: 'valve', pointId: 'q1', t: 0.5 }] });
     await addRoute([{ x: 200, y: 600 }, { x: 600, y: 600 }], { prefix: 'b' });
     const lenPt = len(P) + 400;
     const m = (lenPt * 25.4 / 72 * 100) / 1000;
-    assert.equal(await oneLine(panel('file')), `This file: 2 routes, ${m.toFixed(2)} m 2 × 90° 1 tee (straight)`);
+    assert.equal(await lineOf(panel('file')), `This file: 2 routes, ${m.toFixed(2)} m 2 × 90° 1 tee (straight)`);
     assert.equal(await panel('page').count(), 0);
     const box = await t.page.evaluate(() => {
       const totals = document.getElementById('panel-totals').getBoundingClientRect();
@@ -393,7 +396,7 @@ describe('totals at the bottom of the panel', () => {
     });
     assert.ok(Math.abs(box.bottom - box.panelBottom) < 2, 'pinned at the very bottom of the panel');
     await press('Control+z');
-    assert.match(await text('file'), /^This file: 1 route, /);
+    assert.match(await lineOf(panel('file')), /^This file: 1 route, /);
   });
 
   test('two pages, two files, two scales and a route without a scale', async () => {
@@ -443,13 +446,13 @@ describe('totals at the bottom of the panel', () => {
     const page = R(a2.pts, 50);
     const file = R(a1.pts, 100) + page;
     // The file in front (two pages): its routes, the length of those with a scale, and a quiet line for the one without.
-    assert.equal(await oneLine(panel('file')), `This file: 3 routes, ${file.toFixed(2)} m 2 × 90° 1 tee (straight) 1 route without a scale isn\u2019t in the length`);
-    assert.equal(await oneLine(panel('page')), `This page: 2 routes, ${page.toFixed(2)} m 1 × 90°`);
+    assert.equal(await lineOf(panel('file')), `This file: 3 routes, ${file.toFixed(2)} m 2 × 90° 1 tee (straight) 1 route without a scale isn\u2019t in the length`);
+    assert.equal(await lineOf(panel('page')), `This page: 2 routes, ${page.toFixed(2)} m 1 × 90°`);
     // Quick measurements are never in the totals, and the block says so.
     assert.match(await t.page.locator('#panel-totals').getAttribute('title'), /Quick measurements are not included/);
     assert.doesNotMatch(await t.page.locator('#panel-totals').innerText(), /All open files/);
     await goto(1, 0);
-    assert.match(await oneLine(panel('file')), /^This file: 1 route, /, 'the other file has one route and no second line');
+    assert.match(await lineOf(panel('file')), /^This file: 1 route, /, 'the other file has one route and no second line');
     assert.equal(await panel('page').count(), 0);
 
     // The tallest the block gets: both lines and a warning under each. The lists above it must stay usable at 1280 x 720.
@@ -463,7 +466,7 @@ describe('totals at the bottom of the panel', () => {
     }));
     await t.page.screenshot({ path: `${SHOTS}/t12-totals-two-lines-1280x720.png` });
     await t.page.setViewportSize({ width: 1400, height: 800 });
-    assert.ok(layout.totals < 110, `totals block is ${layout.totals}px`);
+    assert.ok(layout.totals < 180, `totals block is ${layout.totals}px`);
     assert.ok(layout.lists >= 150, `${layout.lists}px left for the lists`);
   });
 
@@ -510,7 +513,7 @@ describe('the panel at 1280 x 720 and 1600 x 950', () => {
       assert.ok(layout.totalsBottom <= layout.windowHeight, 'the totals are on screen');
       assert.ok(Math.abs(layout.totalsBottom - layout.panelBottom) < 2, 'and at the very bottom of the panel');
       assert.ok(layout.detailsBottom <= layout.totalsTop + 1, 'the route details are above the totals');
-      assert.ok(layout.totalsHeight < 80, `totals block is ${layout.totalsHeight}px`);
+      assert.ok(layout.totalsHeight < 100, `totals block is ${layout.totalsHeight}px`);
       assert.ok(layout.lists >= (height < 800 ? 170 : 330), `${layout.lists}px left for the lists`);
       assert.equal(layout.horizontal, false);
     });
@@ -529,7 +532,7 @@ describe('review fixes', () => {
     const id = await addRoute(pts, { prefix: 'q' });
     const whole = await total();
     await ev(({ id }) => { window.__app.store.setSelection({ type: 'route', id }); window.__app.routeOps.split(id, 'q2'); }, { id });
-    await press('j');
+    await t.page.locator('.rd-merge').click();
     await click({ x: 670, y: 1000 }); // inside the far end's pick zone at this zoom, but the touching ends win
     assert.equal((await routes()).length, 1);
     near(await total(), whole, 1e-6);
@@ -549,7 +552,7 @@ describe('review fixes', () => {
 
   test('the same guard is on the fitting removal toast and while a route is being traced', async () => {
     await setup(P, { markers: [{ id: 'k1', kind: 'tee', pointId: 'q0', t: 0.5 }] });
-    await press('f');
+    await t.page.locator('[data-tool=fitting]').click();
     await press('1');
     await click({ x: 350, y: 200 }); // removes the tee
     assert.match((await toasts()).join(' '), /removed/);
@@ -580,7 +583,7 @@ describe('review fixes', () => {
     await addRoute([{ x: 300, y: 300 }, { x: 600, y: 300 }], { prefix: 'a' });
     await addRoute([{ x: 600, y: 300 }, { x: 600, y: 500 }], { prefix: 'b' });
     await select({ x: 400, y: 300 });
-    await press('j');
+    await t.page.locator('.rd-merge').click();
     await move({ x: 600, y: 420 });
     assert.equal(await mergeLabel(), 'Join Route 2 to Route 1 | The join adds a 90° elbow.');
     await click({ x: 600, y: 420 });
@@ -594,7 +597,7 @@ describe('review fixes', () => {
     const a = await addRoute([{ x: 300, y: 300 }, { x: 600, y: 300 }], { prefix: 'a' });
     const b = await addRoute([{ x: 300, y: 500 }, { x: 600, y: 500 }], { prefix: 'b' });
     await select({ x: 450, y: 300 });
-    await press('x');
+    await t.page.locator('.rd-split').click();
     await click({ x: 450, y: 400 }); // nowhere near either route
     assert.equal((await routes()).length, 2);
     assert.equal(await tool(), 'split');
@@ -618,7 +621,7 @@ describe('review fixes', () => {
     await addRoute([{ x: 300, y: 300 }, { x: 600, y: 300 }], { prefix: 'a' });
     await addRoute([{ x: 600.3, y: 300.2 }, { x: 600.3, y: 500 }], { prefix: 'b' });
     await select({ x: 400, y: 300 });
-    await press('j');
+    await t.page.locator('.rd-merge').click();
     await move({ x: 600, y: 420 });
     await click({ x: 600, y: 420 });
     assert.match((await toasts()).join(' '), /Closing up the small gap (adds|takes off) 0\.0\d m\./);
@@ -631,7 +634,7 @@ describe('review fixes', () => {
     await addRoute([{ x: 300, y: 300 }, { x: 900, y: 300 }], { prefix: 'a' });
     await addRoute([{ x: 600, y: 312 }, { x: 600, y: 500 }], { prefix: 'b' });
     await select({ x: 400, y: 300 });
-    await press('j');
+    await t.page.locator('.rd-merge').click();
     await move({ x: 600, y: 450 });
     assert.match(await mergeLabel(), /^Join adds /);
   });
@@ -652,6 +655,6 @@ describe('review fixes', () => {
     assert.match(await t.page.locator('#panel-totals').getAttribute('title'), /Added up from exact lengths, so it can differ by 0\.01 m from adding the rounded figures\./);
     assert.equal(await t.page.locator('#panel-totals').isVisible(), true);
     assert.equal(await panel('page').count(), 0, 'one page has routes, so one line');
-    assert.match(await panel('file').innerText(), /^This file: 1 route/);
+    assert.match(await lineOf(panel('file')), /^This file: 1 route/);
   });
 });

@@ -11,7 +11,7 @@ import { fittingParts, lengthText } from '../core/route-text.js';
 import { routeSummary } from '../core/totals.js';
 import { icon } from './icons.js';
 import { deleteRoute } from './route-ops.js';
-import { createRouteScale, ownScaleChip } from './route-scale.js';
+import { ownScaleChip } from './route-scale.js';
 
 const OPEN_LIMIT = 30; // routes on other pages up to which their groups start open
 const SETTLE_MS = 500; // after a click that redraws the list, presses in the panel are ignored this long
@@ -23,13 +23,11 @@ const ZOOM_PADDING = 0.15; // of the route's longer side, and never less than 20
  *           viewport: ReturnType<typeof import('../view/viewport.js').createViewport>,
  *           tools: ReturnType<typeof import('../tools/manager.js').createToolManager>,
  *           toast: ReturnType<typeof import('./toast.js').createToast>,
- *           actions: ReturnType<typeof import('./scale-actions.js').createScaleActions>,
  *           sections: ReturnType<typeof import('./panel-sections.js').createPanelSections>,
  *           breakdown: ReturnType<typeof import('./breakdown-dialog.js').createBreakdownDialog>,
  *           whenShown: () => Promise<unknown> }} deps `whenShown` resolves when the page now being shown is on screen
  */
-export function createRoutesPanel({ container, store, viewport, tools, toast, actions, sections, breakdown, whenShown }) {
-  const routeScale = createRouteScale({ actions });
+export function createRoutesPanel({ container, store, viewport, tools, toast, sections, breakdown, whenShown }) {
   /** Groups that are open or folded by the person, by "docId:pageIndex"; the rest follow the default for the file. */
   const folds = new Map();
   /** The last click that went to another page, so a double-click that lands on the redrawn list still zooms to its route. */
@@ -197,10 +195,10 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
       ev.stopPropagation();
       deleteRoute({ store, tools, toast }, route.id, { pageIndex, docId });
     });
-    // The name takes the free width; the four buttons sit together at the right. The scale button gives
-    // the route a scale of its own; a route that has one shows its ratio on a line of its own.
+    // The name takes the free width; the three buttons sit together at the right. A route with a scale
+    // of its own shows its ratio on a line of its own (it is set in the route's breakdown).
     const chip = ownScaleChip(page, route);
-    main.append(swatch, name, length, pencil, steps, routeScale.button(page, route, rowActions(docId, pageIndex)), trash);
+    main.append(swatch, name, length, pencil, steps, trash);
 
     const fittings = document.createElement('div');
     fittings.className = 'route-fittings';
@@ -259,22 +257,6 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
       const route = store.activePageIndex === pageIndex && page?.routes.find((r) => r.id === routeId);
       if (route) zoomTo(route);
     });
-  }
-
-  /** Scale actions for a row: those of another page change that page, and measuring a dimension goes there first. */
-  function rowActions(docId, pageIndex) {
-    return {
-      setRouteRatio: (id, n) => actions.setRouteRatio(id, n, pageIndex, docId),
-      useRoutePageScale: (id) => actions.useRoutePageScale(id, pageIndex, docId),
-      startPick: (purpose, id) => {
-        if (!store.getDoc(docId)) {
-          toast.error('That file was closed, so nothing was changed.');
-          return;
-        }
-        if (docId !== store.activeDocId || pageIndex !== store.activePageIndex) store.setActive(docId, pageIndex);
-        actions.startPick(purpose, id);
-      },
-    };
   }
 
   function markSelected() {
@@ -348,7 +330,6 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
     const shown = [...container.querySelectorAll(':scope > .route-list, :scope > .route-group')].map((n) => n.outerHTML).join('');
     const was = focusedPlace();
     closePopover?.();
-    routeScale.close();
     const doc = store.activeDoc();
     const here = store.activePageIndex;
     const withRoutes = doc ? Object.keys(doc.pages).map(Number).filter((i) => doc.pages[i].routes.length).sort((a, b) => a - b) : [];

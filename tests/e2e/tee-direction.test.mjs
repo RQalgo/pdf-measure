@@ -48,7 +48,7 @@ async function setup() {
   await setScale(100);
   await viewModes.wide(P);
   await addRoute(P);
-  await press('f');
+  await t.page.locator('[data-tool=fitting]').click();
 }
 
 describe('placing a tee takes two clicks', () => {
@@ -118,7 +118,7 @@ describe('placing a tee takes two clicks', () => {
     const c = await at({ x: 350, y: 200 });
     await t.page.mouse.click(c.x, c.y);
     await press('v');
-    await press('f');
+    await t.page.locator('[data-tool=fitting]').click();
     assert.equal(await stubs(), 0);
     assert.deepEqual(await markers(), []);
     await t.page.mouse.click(c.x, c.y);

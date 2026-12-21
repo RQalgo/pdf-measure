@@ -288,7 +288,7 @@ export function planMerge(page, a, b, { pointer = null, radiusPt, tolPt }) {
     const own = (r) => page.scales.find((x) => x.id === r.scaleId);
     const words = (r) => (r.scaleId === page.activeScaleId ? `uses the page scale (${scaleText(own(r).n)})` : `has its own scale (${scaleText(own(r).n)})`);
     const [sa, sb] = [own(a), own(b)];
-    const hint = 'Give both the same scale first, with the scale button in the route list.';
+    const hint = 'Give both the same scale first, with Scale for this route in the route\u2019s breakdown.';
     const reason = sa && sb
       ? `${a.name} ${words(a)} and ${b.name} ${words(b)}, so they can\u2019t be joined into one length. ${hint}`
       : `${sa ? b.name : a.name} has no scale and ${sa ? a.name : b.name} does, so they can\u2019t be joined into one length. ${hint}`;

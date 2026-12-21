@@ -1,7 +1,7 @@
 // Scale tool: click the two ends of a dimension you know, then say what it is.
 //
 // The same picking is used three ways. 'set' (the default) asks for the real length and makes the page scale from it.
-// 'route' does the same for one route (started from the scale button of its row), so the result goes to that route only.
+// 'route' does the same for one route (started from Scale for this route in the route breakdown), so the result goes to that route only.
 // 'check' (started from the scale panel) asks for the length printed on the drawing and compares it with the page
 // scale. Shift locks the angle. A live line and the length on paper follow the pointer. Esc takes back the first
 // point, and with none left leaves the tool. Dialogs and commits are in ui/scale-actions.js.

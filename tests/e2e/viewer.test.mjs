@@ -158,25 +158,25 @@ describe('zoom controls and keys', () => {
     assert.deepEqual(await t.page.evaluate(() => window.__events.filter((e) => e !== 'move')), []);
   });
 
-  test('keys: + and - zoom, 0 and Home fit', async () => {
+  test('the zoom buttons zoom, 0 and Home fit', async () => {
     await openFixtures(t, 'a1-landscape-1-100');
     const s0 = (await view()).scale;
-    await t.page.keyboard.press('+');
+    await t.page.locator('#btn-zoom-in').click();
     await idle();
     const s1 = (await view()).scale;
     assert.ok(Math.abs(s1 / s0 - 1.25) < 0.001);
-    await t.page.keyboard.press('=');
-    await t.page.keyboard.press('-');
+    await t.page.locator('#btn-zoom-in').click();
+    await t.page.locator('#btn-zoom-out').click();
     await idle();
     assert.ok(Math.abs((await view()).scale / s1 - 1) < 0.001);
-    await t.page.keyboard.press('-');
+    await t.page.locator('#btn-zoom-out').click();
     await idle();
     assert.ok((await view()).scale < s1);
     await t.page.keyboard.press('0');
     await idle();
     assert.equal((await view()).fitted, true);
-    await t.page.keyboard.press('+');
-    await t.page.keyboard.press('+');
+    await t.page.locator('#btn-zoom-in').click();
+    await t.page.locator('#btn-zoom-in').click();
     await idle();
     await t.page.keyboard.press('Home');
     await idle();
@@ -555,7 +555,7 @@ describe('switching page or document', () => {
     const box = await stageBox();
     await t.page.mouse.click(box.x + 300, box.y + 300);
     await t.page.mouse.wheel(0, -100);
-    await t.page.keyboard.press('+');
+    await t.page.keyboard.press('0');
     assert.deepEqual(await t.page.evaluate(() => window.__events), [], 'no tool input while held');
     const v = await view();
     await t.page.waitForTimeout(100);

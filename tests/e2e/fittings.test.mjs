@@ -35,8 +35,8 @@ const labels = () => ev(() => ({ undo: window.__app.store.undoLabel(), redo: win
 const hint = () => t.page.locator('#status-hint').innerText();
 const markers = async (i = 0) => (await routes())[i].markers;
 const DOUBLE_CLICK_WAIT = 560; // past the tool's double-click window
-const useTool = (key) => press(key);
-const fitting = () => press('f');
+const useTool = (key) => press(key); // v, t and m only: the tee tool has no key
+const fitting = () => t.page.locator('[data-tool=fitting]').click();
 
 /** Where every marker of a route is on the page, read through the app's own maths. */
 const positions = (i = 0) => ev(async (i) => {
@@ -67,8 +67,10 @@ const expectedText = ({ d90, d45 }, tees = 0) => [
 ].filter(Boolean).join(' ');
 
 describe('placing, removing and undoing', () => {
-  test('F opens the tool; the ghost follows the route and a click places a tee', async () => {
+  test('the tee button opens the tool, F does nothing; the ghost follows the route and a click places a tee', async () => {
     const id = await setup();
+    await press('f');
+    assert.equal(await ev(() => window.__app.tools.active.id), 'select', 'F is not a key any more');
     await fitting();
     assert.equal(await ev(() => window.__app.tools.active.id), 'fitting');
     assert.equal(await t.page.locator('.fitting-switch').count(), 0, 'there is no switch: the tool places tees only');
@@ -286,7 +288,7 @@ describe('review fixes', () => {
     await t.page.mouse.move(from.x, from.y);
     await t.page.mouse.down();
     await t.page.mouse.move(from.x + 90, from.y, { steps: 6 });
-    await press('f');
+    await t.page.locator('[data-tool=fitting]').click();
     await t.page.mouse.up();
     const a = await symbolScreen(tee.id);
     const b = await trueScreen();

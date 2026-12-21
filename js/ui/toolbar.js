@@ -23,7 +23,7 @@ export function createToolbar({ container, tools }) {
       const button = buttons.get(def.id);
       const available = tools.has(def.id);
       button.disabled = !available;
-      const name = available ? `${def.label} (${def.key.toUpperCase()})` : `${def.label} (not available yet)`;
+      const name = available ? (def.key ? `${def.label} (${def.key.toUpperCase()})` : def.label) : `${def.label} (not available yet)`;
       button.title = name;
       button.setAttribute('aria-label', name);
       button.setAttribute('aria-pressed', String(active === def.id));
@@ -39,7 +39,7 @@ export function createToolbar({ container, tools }) {
     button.addEventListener('click', () => tools.use(def.id));
     container.appendChild(button);
     buttons.set(def.id, button);
-    tools.addShortcut(def.key, () => tools.has(def.id) && tools.use(def.id));
+    if (def.key) tools.addShortcut(def.key, () => tools.has(def.id) && tools.use(def.id));
   }
 
   tools.on('register', refresh);

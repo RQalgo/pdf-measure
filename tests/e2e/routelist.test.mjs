@@ -42,7 +42,13 @@ const rowNamed = (name) => rows().filter({ has: t.page.locator('.route-name', { 
 const groupText = () => heads().allInnerTexts().then((all) => all.map((s) => s.replace(/\s+/g, ' ').trim()));
 const active = () => ev(() => window.__app.store.activePageIndex);
 const toasts = () => ev(() => [...document.querySelectorAll('#toasts .toast')].map((n) => n.textContent));
-const oneLine = async (loc) => (await loc.innerText()).replace(/\s+/g, ' ').trim();
+/** A totals block as one line, in the old wording: "This file: 7 routes, 29.99 m 2 × 90° 1 tee (straight) a quiet note". */
+const lineOf = (loc) => loc.evaluate((n) => {
+  const t = (s) => n.querySelector(s)?.textContent.trim();
+  const sub = t('.tt-sub');
+  const head = t('.tt-big') ? `${t('.tt-label')}: ${t('.tt-routes')}, ${t('.tt-big')}${sub ? ` ${sub}` : ''}` : `${t('.tt-label')}: ${t('.tt-empty')}`;
+  return [head, [...n.querySelectorAll('.tt-count')].map((c) => c.textContent).join(' '), t('.tt-note')].filter(Boolean).join(' ').replace(/\s+/g, ' ');
+});
 const totals = (scope) => t.page.locator(`#panel-totals [data-scope=${scope}]`);
 /** The panel ignores presses for half a second after a click that redraws the list. */
 const settle = () => t.page.waitForTimeout(650);
@@ -151,7 +157,8 @@ describe('the routes of the whole file', () => {
     await settle();
     assert.equal(await ev(() => window.__app.store.activeDoc().pages[1].routes[0].color), '#ff6a00');
     // own scale by ratio
-    await rowNamed('Riser B').getByRole('button', { name: 'Scale for Riser B' }).click();
+    await rowNamed('Riser B').getByRole('button', { name: 'Breakdown of Riser B' }).click();
+    await t.page.locator('.breakdown-dialog .bd-scale button').click();
     await t.page.locator('.rscale-pop input[data-field=ratio]').fill('50');
     await press('Enter');
     await settle();
@@ -173,8 +180,10 @@ describe('the routes of the whole file', () => {
 
   test('"Measure a dimension" for an own scale goes to that page first', async () => {
     await threePages();
-    await rowNamed('Route 4').getByRole('button', { name: 'Scale for Route 4' }).click();
+    await rowNamed('Route 4').getByRole('button', { name: 'Breakdown of Route 4' }).click();
+    await t.page.locator('.breakdown-dialog .bd-scale button').click();
     await t.page.locator('.rscale-pop').getByRole('button', { name: 'Measure a dimension' }).click();
+    assert.equal(await t.page.locator('.breakdown-dialog').count(), 0, 'the dialog closed before the pick');
     assert.equal(await active(), 2);
     assert.equal(await ev(() => window.__app.tools.active.id), 'scale');
   });
@@ -232,12 +241,12 @@ describe('totals and Export', () => {
     await openFixtures(t, 'a1-landscape-1-100');
     await setScale(100);
     await putRoute(0, 'Route 1', L(100));
-    assert.match(await oneLine(totals('file')), /^This file: 1 route, \d+\.\d\d m /);
+    assert.match(await lineOf(totals('file')), /^This file: 1 route, \d+\.\d\d m /);
     assert.equal(await totals('page').count(), 0);
     assert.doesNotMatch(await t.page.locator('#panel-totals').innerText(), /All open files/);
   });
 
-  test('routes on several pages: file line, then a smaller page line; mixed scales and an unscaled route', async () => {
+  test('routes on several pages: the page block, then the file block below it, both like the selected route; mixed scales and an unscaled route', async () => {
     await threePages();
     await putRoute(1, 'Loose', [[10, 10], [82, 10]], { n: null });
     await putRoute(2, 'Detail', L(500), { n: 50 });
@@ -248,18 +257,25 @@ describe('totals and Export', () => {
     });
     assert.equal(file.routes, 7);
     assert.equal(file.unscaledRoutes, 1);
-    assert.equal(await oneLine(totals('file')), `This file: 7 routes, ${file.metres.toFixed(2)} m ${fittings(file)} 1 route without a scale isn’t in the length`);
-    assert.equal(await oneLine(totals('page')), `This page: 2 routes, ${page.metres.toFixed(2)} m ${fittings(page)}`);
-    const sizes = await ev(() => ({ file: getComputedStyle(document.querySelector('#panel-totals .tt-line')).fontSize, page: getComputedStyle(document.querySelector('#panel-totals .tt-line-small')).fontSize }));
-    assert.ok(parseFloat(sizes.page) < parseFloat(sizes.file) && parseFloat(sizes.page) >= 12, 'the page line is smaller, but not under 12px');
+    assert.equal(await lineOf(totals('file')), `This file: 7 routes, ${file.metres.toFixed(2)} m ${fittings(file)} 1 route without a scale isn’t in the length`);
+    assert.equal(await lineOf(totals('page')), `This page: 2 routes, ${page.metres.toFixed(2)} m ${fittings(page)}`);
+    const look = await ev(() => {
+      const size = (sel) => getComputedStyle(document.querySelector(sel)).fontSize;
+      const scopes = [...document.querySelectorAll('#panel-totals [data-scope]')].map((n) => n.dataset.scope);
+      return { scopes, page: size('#panel-totals [data-scope=page] .tt-big'), file: size('#panel-totals [data-scope=file] .tt-big') };
+    });
+    assert.deepEqual(look.scopes, ['page', 'file'], 'this page first, this file below it');
+    assert.deepEqual([look.page, look.file], ['22px', '22px'], 'the same size as the selected route');
+    assert.equal(await totals('file').locator('.tt-export').count(), 1, 'Export is on the file block');
+    assert.equal(await totals('page').locator('.tt-export').count(), 0);
     await shot('totals-mixed-1280x720');
   });
 
   test('no scale anywhere: the paper length and a short prompt, no long sentence', async () => {
     await openFixtures(t, 'a1-landscape-1-100');
     await putRoute(0, 'Route 1', L(100), { n: null });
-    const text = await oneLine(totals('file'));
-    assert.match(text, /^This file: 1 route, \d+\.\d mm on paper /);
+    const text = await lineOf(totals('file'));
+    assert.match(text, /^This file: 1 route, \d+\.\d mm on paper, no scale /);
     assert.match(text, /Set a scale to see lengths in metres$/);
   });
 
@@ -320,7 +336,7 @@ describe('totals and Export', () => {
       return { details: h('panel-details'), totals: h('panel-totals'), lists: document.getElementById('panel-scroll').clientHeight, panel: h('panel'), scale: h('panel-scale') };
     });
     assert.ok(box.details <= 80, `details ${box.details}px`);
-    assert.ok(box.totals <= 100, `totals ${box.totals}px`);
+    assert.ok(box.totals <= 160, `totals ${box.totals}px`);
     assert.ok(box.lists >= 0.5 * box.panel, `lists ${box.lists}px of ${box.panel}px`);
     for (const [w, h] of [[1280, 720], [1600, 950]]) {
       await t.page.setViewportSize({ width: w, height: h });

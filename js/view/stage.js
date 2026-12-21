@@ -337,9 +337,7 @@ export function createStage({ el, viewport, overlay, tools, controls = null, bus
   controls?.querySelector('#btn-zoom-in')?.addEventListener('click', () => zoomBy(ZOOM_STEP));
   controls?.querySelector('#btn-zoom-out')?.addEventListener('click', () => zoomBy(1 / ZOOM_STEP));
   controls?.querySelector('#btn-zoom-fit')?.addEventListener('click', fit);
-  for (const key of ['+', '=']) tools.addShortcut(key, () => zoomBy(ZOOM_STEP));
-  tools.addShortcut('-', () => zoomBy(1 / ZOOM_STEP));
-  // F is already the fitting tool's key, so fit is 0, as in most viewers, and Home.
+  // Fit the page is 0, as in most viewers, and Home. Not in the help.
   for (const key of ['0', 'home']) tools.addShortcut(key, fit);
 
   el.addEventListener('wheel', (ev) => {

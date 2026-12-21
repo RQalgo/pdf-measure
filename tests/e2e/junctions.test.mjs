@@ -194,7 +194,7 @@ describe('placing a tee where routes overlap', () => {
     const id = await setup();
     const other = await addRoute([{ x: 300, y: 206 }, { x: 420, y: 206 }, { x: 420, y: 100 }], { prefix: 'z', color: '#c2410c', name: 'Route 2' });
     await viewModes.wide(A);
-    await press('f');
+    await t.page.locator('[data-tool=fitting]').click();
     return { id, other };
   }
   const rowOf = (id) => t.page.locator(`.route-row[data-route-id="${id}"]`);
@@ -270,7 +270,7 @@ describe('automatic tees on the drawing', () => {
     const { id } = await withJunction();
     assert.deepEqual(await counts(0), [2, 0, 1, 0]);
     await ev((id) => window.__app.store.setSelection({ type: 'route', id }), id);
-    await press('f');
+    await t.page.locator('[data-tool=fitting]').click();
     const c = await at({ x: 350, y: 200 });
     await t.page.mouse.move(c.x, c.y, { steps: 3 });
     assert.equal(await hint(), 'Counted automatically because Route 2 starts here.');
@@ -294,7 +294,7 @@ describe('automatic tees on the drawing', () => {
     const { id } = await withJunction();
     await addRoute([{ x: 500, y: 200 }, { x: 560, y: 150 }], { prefix: 'c', color: '#7c3aed' });
     await ev((id) => window.__app.store.setSelection({ type: 'route', id }), id);
-    await press('f');
+    await t.page.locator('[data-tool=fitting]').click();
     await t.page.waitForTimeout(WAIT);
     await placeTee({ x: 650, y: 400 });
     const tees = (await symbols()).filter((s) => s.routeId === id);
@@ -475,7 +475,7 @@ describe('after the review', () => {
     const branch = (await routes())[1];
     assert.deepEqual(await sel(), { type: 'route', id: branch.id }, 'the new branch is selected');
     const before = await ev(async () => (await import('./js/core/totals.js')).pageTotals(window.__app.store.activePage()).teesStraight);
-    await press('f');
+    await t.page.locator('[data-tool=fitting]').click();
     const c = await at({ x: 350, y: 200 });
     await t.page.mouse.move(c.x, c.y + 3, { steps: 3 });
     await t.page.mouse.click(c.x, c.y + 3);
@@ -504,7 +504,7 @@ describe('after the review', () => {
     await clearToasts();
     assert.deepEqual(await counts(0), [2, 0, 2, 0]);
     await ev(() => window.__app.store.setSelection({ type: 'route', id: window.__app.store.activePage().routes[1].id }));
-    await press('f');
+    await t.page.locator('[data-tool=fitting]').click();
     await press('Escape');
     await press('Delete');
     assert.deepEqual(await toasts(), ['1 tee on Route 1 is no longer counted.']);
@@ -526,7 +526,7 @@ describe('after the review', () => {
     await addRoute([{ x: 400, y: 200 }, { x: 400, y: 300 }], { prefix: 'b' });
     assert.deepEqual(await counts(0), [0, 0, 1, 0]);
     await ev(({ id }) => window.__app.store.setSelection({ type: 'route', id }), { id: (await routes())[0].id });
-    await press('x');
+    await t.page.locator('.rd-split').click();
     const c = await at({ x: 400, y: 200 });
     await t.page.mouse.move(c.x, c.y, { steps: 4 });
     await t.page.mouse.click(c.x, c.y);

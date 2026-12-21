@@ -123,7 +123,7 @@ describe('one route', () => {
     assert.ok(box.x >= panel.x && box.x + box.width <= panel.x + panel.width + 1, 'the row is inside the panel');
     const names = await row.locator('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
     const long = 'A route with a very long name that cannot fit in the panel at all';
-    assert.deepEqual(names, [`Change colour of ${long}`, `Rename ${long}`, `Breakdown of ${long}`, names[3], `Delete ${long}`]);
+    assert.deepEqual(names, [`Change colour of ${long}`, `Rename ${long}`, `Breakdown of ${long}`, `Delete ${long}`]);
     const overflow = await row.evaluate((r) => r.scrollWidth > r.clientWidth);
     assert.equal(overflow, false, 'no horizontal overflow in the row');
     const b = await rowButton(long).boundingBox();
@@ -227,6 +227,9 @@ describe('one route', () => {
   });
 });
 
+/** The total of a block of the totals panel written as the dialog writes it: "This page: 2 routes, 19.40 m". */
+const totalLine = (panel) => panel.evaluate((n) => `${n.querySelector('.tt-label').textContent}: ${n.querySelector('.tt-routes').textContent}, ${n.querySelector('.tt-big').textContent}`);
+
 describe('page and file', () => {
   test('This page lists every route of the page and its numbers equal the totals panel', async () => {
     await threePages();
@@ -237,7 +240,7 @@ describe('page and file', () => {
       `Route 1: ${EXAMPLE_TEXT}`,
       'Route 2: 4.00 m total = 4.00 m',
     ]);
-    assert.equal(flatten(await dialog().locator('.bd-total').innerText()), flatten(await panel.locator('.tt-line').innerText()));
+    assert.equal(flatten(await dialog().locator('.bd-total').innerText()), await totalLine(panel));
     assert.equal(flatten(await dialog().locator('.bd-counts').innerText()), flatten(await panel.locator('.tt-counts').innerText()));
     await shot('page-1280x720');
   });
@@ -253,7 +256,7 @@ describe('page and file', () => {
     assert.equal(texts[0], `Route 1: ${EXAMPLE_TEXT}`);
     assert.equal(texts[2], 'Route 3: 5.00 m total = 2.00 m > 90° elbow right > 3.00 m');
     assert.equal(texts[4], 'Route 5 (own scale 1:50): 1.50 m total = 0.50 m > 90° elbow right > 1.00 m');
-    assert.equal(flatten(await dialog().locator('.bd-total').innerText()), flatten(await panel.locator('.tt-line').innerText()));
+    assert.equal(flatten(await dialog().locator('.bd-total').innerText()), await totalLine(panel));
     assert.equal(flatten(await dialog().locator('.bd-counts').innerText()), flatten(await panel.locator('.tt-counts').innerText()));
     await shot('file-1280x720');
   });
@@ -318,7 +321,7 @@ describe('closing and changing underneath', () => {
     });
     await t.page.waitForFunction(() => document.querySelectorAll('.bd-route').length === 4);
     const panel = t.page.locator('#panel-totals [data-scope=file]');
-    assert.equal(flatten(await dialog().locator('.bd-total').innerText()), flatten(await panel.locator('.tt-line').innerText()));
+    assert.equal(flatten(await dialog().locator('.bd-total').innerText()), await totalLine(panel));
   });
 
   test('opening another file with the real file input closes a file, a page and a route dialog', async () => {
@@ -540,20 +543,14 @@ describe('the totals buttons', () => {
 });
 
 describe('what the steps say', () => {
-  test('a note says so when the rounded steps do not add up to the rounded total', async () => {
+  test('there is no rounding note, even when the shown steps do not add up to the shown total', async () => {
     await onePage();
     await putRoute(0, 'Route 1', [[0, 0], [1.004, 0], [1.004, 1.004], [2.008, 1.004]]);
-    await putRoute(0, 'Route 2', EXAMPLE);
     await settle();
     await rowButton('Route 1').click();
     await dialog().waitFor();
     assert.match(flatten(await dialog().locator('.bd-line').innerText()), /^3\.01 m total = 1\.00 m > 90° elbow right > 1\.00 m > 90° elbow left > 1\.00 m$/);
-    assert.equal(flatten(await dialog().locator('.bd-rounding').innerText()), 'Each step is rounded to 0.01 m, so they may not add up exactly.');
-    await shot('rounding-1280x720');
-    await t.page.keyboard.press('Escape');
-    await rowButton('Route 2').click();
-    await dialog().waitFor();
-    assert.equal(await dialog().locator('.bd-rounding').count(), 0, 'no note when they add up');
+    assert.doesNotMatch(await dialog().innerText(), /rounded/);
   });
 
   test('the page and file lists name an own scale after the route name', async () => {

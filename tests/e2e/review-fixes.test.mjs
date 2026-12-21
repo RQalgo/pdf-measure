@@ -177,7 +177,7 @@ describe('a tee on a corner counts no elbow', () => {
     await press('Escape');
     await t.page.waitForTimeout(100);
     assert.match(await totals(), /\b2 × 90°/);
-    await press('f');
+    await t.page.locator('[data-tool=fitting]').click();
     await placeTee(P[2]);
     await t.page.waitForSelector('.toast');
     assert.equal(await t.page.locator('.toast').first().innerText().then((s) => s.split('\n')[0]), 'Tee (branch) placed. The 90° elbow at this corner is no longer counted.');
@@ -331,7 +331,7 @@ describe('removing a tee', () => {
       store.commit(store.activeDocId, 'Correct', (d) => { d.pages[0].routes[0] = setElbow(d.pages[0].routes[0], 'q1', '90'); });
     });
     await press('Escape');
-    await press('f');
+    await t.page.locator('[data-tool=fitting]').click();
     await click(P[1]);
     await t.page.waitForSelector('.toast');
     assert.equal((await t.page.locator('.toast').first().innerText()).split('\n')[0], 'Tee removed');
