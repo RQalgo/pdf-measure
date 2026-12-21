@@ -338,7 +338,8 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
       return;
     }
     stale = false;
-    if (clickedHere()) lock = { until: performance.now() + SETTLE_MS, pressing: false };
+    const clicked = clickedHere();
+    const shown = [...container.querySelectorAll(':scope > .route-list, :scope > .route-group')].map((n) => n.outerHTML).join('');
     const was = focusedPlace();
     closePopover?.();
     routeScale.close();
@@ -361,6 +362,8 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, ac
     for (const node of container.querySelectorAll(':scope > .route-list, :scope > .route-group')) node.remove();
     container.prepend(...parts);
     markSelected();
+    // Only a list that now looks different can put something else under the pointer.
+    if (clicked && parts.map((n) => n.outerHTML).join('') !== shown) lock = { until: performance.now() + SETTLE_MS, pressing: false };
     restoreFocus(was);
   }
 
