@@ -35,8 +35,8 @@ Technical contracts between modules are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Tasks
 
-Each task is one branch and one pull request, coded by a Sonnet agent, reviewed by a separate Opus
-agent, then squash-merged to `main` and the branch deleted.
+Each task is one branch and one pull request, squash-merged to `main`. Rounds 1 and 2 had one Sonnet agent and one Opus
+review per task; from round 3 the leaner way in `docs/WORKFLOW.md` applies.
 
 | # | Task | Needs | Status |
 |---|---|---|---|
@@ -142,6 +142,7 @@ agent, then squash-merged to `main` and the branch deleted.
 | 2026-12-16 | Added to the second round: valves switched off, and an own scale for a single route | User request |
 | 2026-12-21 | Task 18 added: breakdown of a route, page or file | User request |
 | 2026-12-21 | The example length in the app and guide changed to 5600 mm | Kept clearly apart from figures on the real test drawings |
+| 2026-12-21 | Leaner way of working from round 3: a new chat per round, one list per round, design confirmed first, one Sonnet coder per chat, Opus review only for logic and data, tests by scope (docs/WORKFLOW.md, docs/STATE.md) | User: too much usage per round |
 
 ## Final acceptance
 
