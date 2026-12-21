@@ -204,7 +204,7 @@ test('the ambiguous ratio message does not talk about units, and lengths still d
   const ratio = assert.throws(() => parseRatio('1:1.000'), (e) => e.code === 'ambiguous-dot' && !/unit/i.test(e.message) && /1000/.test(e.message) && /\b1\b/.test(e.message));
   assert.equal(ratio, undefined);
   assert.throws(() => parseRatio('1:141.421'), (e) => /141421/.test(e.message) && /141\.42/.test(e.message) && !/unit/i.test(e.message));
-  assert.throws(() => parseLength('8.400'), (e) => /add a unit such as m/.test(e.message));
+  assert.throws(() => parseLength('5.600'), (e) => /add a unit such as m/.test(e.message));
   assert.equal(parseRatio('1:1,000'), 1000);
 });
 
@@ -233,7 +233,7 @@ test('the preview reads units, and explains anything it cannot read or accept', 
   assert.ok(Math.abs(previewReference(A, along(84), '8.4 m').n - 100) < 1e-9);
   assert.ok(Math.abs(previewReference(A, along(84), "27'6\"").n - 8382 / 84) < 1e-9);
   assert.match(previewReference(A, along(84), 'abc').error, /not a number/);
-  assert.match(previewReference(A, along(84), '8.400').error, /decimal or thousands/);
+  assert.match(previewReference(A, along(84), '5.600').error, /decimal or thousands/);
   assert.match(previewReference(A, along(84), '').error, /Type a length/);
   assert.match(previewReference(A, along(84), '-5').error, /negative/);
   assert.match(previewReference(A, along(5), '8400').error, /too close together/);

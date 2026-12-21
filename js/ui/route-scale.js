@@ -14,7 +14,7 @@ const h = (tag, className, text) => {
 };
 
 /** What the route uses now, in a short sentence. */
-export function routeScaleState(page, route) {
+function routeScaleState(page, route) {
   const own = ownScaleOf(page, route);
   if (own) return `Own scale, ${scaleText(own.n)}`;
   const shared = pageScaleOf(page);

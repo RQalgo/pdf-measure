@@ -7,7 +7,7 @@ import { teesWords } from './route-text.js';
 export const routesText = (n) => `${n} ${n === 1 ? 'route' : 'routes'}`;
 
 /** The length part of a total line: metres, or paper millimetres when nothing in it has a scale. @param {{ metres: number|null, paperMm: number }} t */
-export function totalLengthText(t) {
+function totalLengthText(t) {
   return t.metres != null ? formatMetres(t.metres) : `${formatPaperMm(t.paperMm)} on paper, no scale`;
 }
 

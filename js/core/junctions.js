@@ -47,9 +47,9 @@ const bounds = (pts, pad) => {
 const inside = (b, p) => p.x >= b.minX && p.x <= b.maxX && p.y >= b.minY && p.y <= b.maxY;
 
 /** A branch end within this many points of a counted corner, along the pipe it ends on, counts as being on that corner. */
-export const JUNCTION_CORNER_PT = 3;
+const JUNCTION_CORNER_PT = 3;
 /** An end that runs along the other pipe within this many degrees, instead of leaving it, makes no tee. */
-export const JUNCTION_ALONG_DEG = 15;
+const JUNCTION_ALONG_DEG = 15;
 const SAME_PLACE_EPS = 1e-6;
 const DIRECTION_MIN_PT = 0.5;
 

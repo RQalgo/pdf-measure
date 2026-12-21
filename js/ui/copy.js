@@ -8,7 +8,7 @@ import { rowsToPlain } from '../core/results.js';
  * @param {string} text @param {string} title
  * @returns {Promise<void>} resolves when the dialog is closed
  */
-export function showCopyDialog(text, title) {
+function showCopyDialog(text, title) {
   return new Promise((resolve) => {
     const dialog = document.createElement('dialog');
     dialog.className = 'dialog copy-dialog';
@@ -55,7 +55,7 @@ export function showCopyDialog(text, title) {
  * @param {(string | { text: string })[][]} rows
  * @returns {string}
  */
-export function rowsToHtml(rows) {
+function rowsToHtml(rows) {
   const table = document.createElement('table');
   const body = document.createElement('tbody');
   table.appendChild(body);
@@ -91,14 +91,14 @@ export async function copyRows(rows, { toast, done, title }) {
           'text/html': new Blob([rowsToHtml(rows)], { type: 'text/html' }),
           'text/plain': new Blob([plain], { type: 'text/plain' }),
         })]);
-        toast.success(done);
+        toast.success(done, { keep: true });
         return true;
       } catch {
         // fall through to plain text
       }
     }
     await navigator.clipboard.writeText(plain);
-    toast.success(done);
+    toast.success(done, { keep: true });
     return true;
   } catch {
     await showCopyDialog(plain, title);

@@ -6,7 +6,7 @@ import { distance } from '../core/geometry.js';
 import { routeFittings } from '../core/junctions.js';
 import { svg } from './overlay.js';
 
-export const MIN_ROUTE_SCREEN_PX = 48; // route length on screen below which its fittings are hidden
+const MIN_ROUTE_SCREEN_PX = 48; // route length on screen below which its fittings are hidden
 const INK = '#1b1f24';
 const ACCENT = '#0b62b5';
 const DANGER = '#b42318';
@@ -71,7 +71,7 @@ function angleAt(route, index, viewport) {
  * @param {{ routes: import('../core/model.js').Route[] }} page @param {import('../core/model.js').Route} route
  * @param {{ markerId: string, pointId: string, t: number }|null} preview
  */
-export function shownTees(page, route, preview) {
+function shownTees(page, route, preview) {
   const shown = preview && route.markers.some((m) => m.id === preview.markerId)
     ? { ...route, markers: route.markers.map((m) => (m.id === preview.markerId ? { ...m, pointId: preview.pointId, t: preview.t } : m)) }
     : route;

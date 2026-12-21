@@ -1,61 +1,70 @@
 # PDF Measure: user guide
 
-PDF Measure lets you trace pipe routes on a floor plan PDF and read their lengths, elbow counts, tees and valves. It runs in your browser. Press **?** or **F1** in the app for a list of mouse actions and keys.
+Trace pipe routes on a PDF plan and read their lengths, elbows and tees. It runs in your browser. Press **?** in the app for the list of mouse actions and keys.
 
-## Opening files
+## Opening files and pages
 
-Click **Open PDFs** (or press Ctrl+O), or drop files on the window. You can open several at once; each gets a tab. Use the tabs, or `[` and `]`, to move between files, and PageUp and PageDown for pages. Wheel to zoom at the pointer, middle-button drag or Space and drag to pan, `0` or Home to fit the page.
+Click **Open PDFs** in the top bar (or Ctrl+O), or drop files on the window. Each file gets a tab. Use the tabs, or `[` and `]`, to change file. A file with more than one page shows a page box in the top bar: type a number, use the arrows, or press PageUp and PageDown. Wheel zooms, middle-button drag pans, `0` fits the page.
 
-## Getting the scale right
+## The scale
 
-Nothing is correct until the scale is. The Scale panel gives three ways:
+Everything depends on it. A page has **one scale**, set in the **Scale** section of the side panel. Two ways:
 
-- **Measure a dimension** (the most reliable): click Measure a dimension in the Scale section, click both ends of a dimension printed on the drawing, then type its real length, such as `8400` (mm) or `8.4 m`.
-- **Enter a ratio**, such as 1:100.
-- **Enter a factor**: millimetres on paper equal how many metres.
+- **Measure a dimension** (best): click both ends of a dimension printed on the drawing, then type its real length, such as `5600` (mm) or `5.6 m`.
+- **Type a ratio**, such as 1:100. This is only right if the PDF is still the size it was drawn at. Plots are often shrunk to fit the paper.
 
-Always check it. After setting a scale, press **Check scale** and measure a second printed dimension; the app tells you if it disagrees. A typed ratio is only right if the PDF is the size it was drawn at. Plots are often resized ("fit to page"), so an A1 drawing printed to A3 is not 1:100 any more. A sheet may also mix scales (a plan at 1:100 and a detail at 1:20), and a scan can be slightly stretched. A measured dimension in the same area you are tracing avoids all three. You can add another scale to a page; routes keep the scale they were drawn with.
+**Check it.** Once a scale is set the Scale section folds to one line: click its heading to open it. Then choose **Check** and measure a second printed dimension. The app says if the two disagree. Check a vertical one too: a copy can be stretched one way.
 
-To reuse a scale on other pages or files, use the offers in the Scale panel, or tick "Use this scale for new pages and files". It only applies automatically to sheets of the same size, and it asks you to check it.
+**Other pages and files.** On a page with no scale, the panel offers the scales used elsewhere in this file, grouped, and the scales of other files under "From other files". One click uses it. If that sheet is a different size, the button asks again ("Confirm"), so look at it first. Each page still needs its click.
+
+**Changing it.** In the open Scale section, choose **Edit** to type another ratio, or **Measure again**. Every route and quick measure on the page that uses it is recalculated, and a message says how many. Undo is in the message.
+
+**Parts at different scales.** A sheet may hold a plan at 1:100 and a detail at 1:20. Give a route in the detail its own scale with the ruler button on its row in the Routes list: type a ratio, or measure a dimension in that detail. "Use page scale" takes it back.
 
 ## Tracing
 
-Press T, click along the pipe, and double-click (or press Enter, or right-click) to finish. The length shows as you go. Backspace removes the last corner and Esc cancels. Elbows are counted from the bends; in the Select or Fitting tool, right-click a corner to correct one.
+Press **T**, click along the pipe, and double-click to finish (or press Enter or right-click). The length shows as you go. Backspace removes the last corner, Esc cancels. To change a route, press **V** and click it. Drag a corner, drag a **+** between corners to add one, Alt+click a corner to remove it, Delete removes the route. Ctrl+Z and Ctrl+Y undo and redo.
 
-The length printed on a drawing may run between chamber centres, or only to the chamber edge. Click the same points the drawing measures, or your total will differ from it. In the Select tool, hover a segment of the selected route to see its length beside the pointer (for example "12.50 m of 48.00 m"); **Copy** also lists every segment. Each is rounded on its own, and pieces under a fraction of a millimetre on paper are left out, so the segments can differ from the length by a few hundredths of a metre.
+**Snapping.** The pointer snaps first to the ends, corners and any point along routes you have already drawn, then to the drawing's own lines. Tracing a branch from the middle of another route therefore lands exactly on it. The magnet button, or **N**, switches snapping off and on. Holding **Alt** while you click ignores it for that click. **Shift** locks the direction to 45-degree steps; this also works on scans.
 
-To change a route, press V and click it. Drag a corner to move it, drag a **+** between corners to add one, Delete removes the selection, and double-clicking an end carries on tracing. Ctrl+Z and Ctrl+Y undo and redo.
+Printed pipe lengths may run between chamber centres or only to the chamber edge. Click the same points the drawing measures, or your total will differ.
 
-**Snapping:** when the PDF is a drawing made by CAD, the cursor snaps to pipe lines nearby. N turns snapping on or off, and holding Alt switches it off while held. **Shift** locks the direction to 45-degree steps, which works everywhere, including scans.
+## Elbows and tees
 
-## Fittings
+**Elbows** are counted from the bends in the route. A turn under 15 degrees counts as straight. Nothing is marked on the drawing. To correct one, right-click the corner and choose 90, 45 or not an elbow.
 
-Press F, then 1 for a tee or 2 for a valve, and click the route. Click a fitting to remove it. Elbows are not placed by hand. They are counted for you. Only counts are kept, not extra pipe length.
+**Tees** come in two kinds: *tee (straight)*, where the pipe runs straight through, and *tee (branch)*, where it turns. They are counted for you where a route starts or ends on another route: the route that is passed through gets the tee, and the branch gets nothing. At a corner, the tee replaces the elbow. Three route ends meeting at one point count one tee. Two ends meeting end to end count none; merge them if you want a joint.
 
-Where a route turns at a tee, there is a tee and no elbow. A corner with a tee on it counts no elbow automatically, and the app says so when you place the tee. Remove or move the tee and the elbow is counted again. A valve changes nothing. If you have set a correction at that corner yourself, it wins.
+If a route stops a little short of another, a message says "stops just short of Route 1, so no tee is counted" with a **Join** button, which moves the end onto it.
+
+To place a tee yourself, press **F** and click the pipe. Where routes overlap, the **selected route** gets it. Click a tee to remove it. A click close to a tee means that tee, so zoom in to place another one beside it. If a route is selected and you click on it, only its own tees count, so a tee on a neighbouring route never takes the click. Automatic tees cannot be removed by hand: move the branch away.
 
 ## Split and merge
 
-To cut a route in two, select it, press X (or **Split**) and click where to cut. To join two routes, select one, press J (or **Merge...**) and click the other. They must use the same scale. If their ends do not touch, the label by the pointer shows how much length a straight joining piece adds. Click to accept it, or press Esc. Both can be undone.
+Select a route and press **X** (or **Split**), then click where to cut. To join, select one route, press **J** (or **Merge...**) and click the other. They need the same scale. If the ends do not touch, the pointer label shows the length of the straight piece the join would add. Both can be undone.
 
 ## Quick measure
 
-Press M, click two points, and read the distance. Quick measurements are kept apart from route totals.
+Press **M** and click two points to read a distance. Quick measures are listed under Measurements and are never in the totals. They always use the **page scale**, so measuring inside a detail at another scale reads wrong. Trace a route there instead.
 
-## Totals and Excel
+## Routes, totals and Excel
 
-The panel at the bottom right shows the total for this page, and for all open files when there are routes elsewhere. It includes lengths, 90 and 45 degree elbows, tees and valves. Routes with no scale are left out of the length, and the panel says so. **Copy** (one route) and **Copy table** (all routes on the page, with a total row) put tab-separated text on the clipboard that pastes straight into Excel.
+The **Routes** list holds every route of the file, grouped by page; the page you are on comes first. Click a route to select it (it opens its page if needed), double-click to zoom to it. Rename (the pencil, or F2), colour, own scale and delete are on each row.
+
+The bottom of the panel shows the selected route, and the totals: **This file**, and **This page** as well when routes are on more than one page. They give length, elbows and tees. Routes without a scale are named and left out of the length.
+
+**Export** copies a table of the whole file: page, route, length, elbows, tees and scale, listing the routes first and all the totals (each page, then the file) at the end. Paste it into Excel.
 
 ## Saving and loading
 
-**Save** (Ctrl+S) writes one text file for all open PDFs. It holds your scales, routes, fittings and quick measures, and **no drawing**. To carry on later, open the same PDFs again, then choose **Load** (or drop the text file on the window). PDFs are matched by content, so a renamed file still matches. If you load a save file before opening its PDFs, the measurements wait, shown as "Waiting for n PDFs" at the bottom of the window, and attach when you open each PDF. The app warns if a PDF looks different from the one you saved. Unsaved work is flagged with a dot on Save, and the browser asks before you leave.
+**Save** (Ctrl+S) writes one text file for all open PDFs: scales, routes, fittings and quick measures, but no drawing. Chrome and Edge ask where the first time and then overwrite that file. **Load** (Ctrl+Shift+O) reads it back, before or after you open the same PDFs. PDFs are matched by content, so a renamed file still matches, and the app warns if one looks different. A dot on Save means unsaved work.
 
 ## Good to know
 
-- Lengths are plan lengths only. There is no allowance for risers or drops.
-- One route is one continuous line on one sheet. A route cannot carry on to another sheet.
-- Scanned drawings have nothing to snap to. Trace them by hand, with Shift.
-- Very dense drawings can take some seconds to open and to find lines for snapping, and one can use 2 to 3 GB of memory. Open only a few of those at a time.
-- The window needs to be at least 900 pixels wide; below that it scrolls sideways.
-- Tested in Chromium, the engine inside Chrome and Edge. Firefox has not been tested.
+- Lengths are plan lengths only. Risers and drops are not added.
+- A route is one line on one sheet and cannot carry on to another.
+- Scanned drawings have no lines to snap to. Trace by hand, with Shift.
+- Very dense drawings can take some seconds to read for snapping and use 2 to 3 GB of memory. Open only a few at a time.
+- Tested in Chromium, the engine inside Chrome and Edge. Edge itself and Firefox have not been tested.
+- Valves are switched off for now. Valves in old save files are kept, but not shown or counted.
 - Nothing is uploaded. Files stay on your computer.
