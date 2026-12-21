@@ -7,7 +7,7 @@ import { launchApp, openFixtures } from './helpers.mjs';
 import { driver } from './route-helpers.mjs';
 
 const t = {};
-const { ev, routes, at, click, move, press, setScale, addRoute, viewModes } = driver(t);
+const { ev, routes, at, click, placeTee, move, press, setScale, addRoute, viewModes } = driver(t);
 before(async () => {
   Object.assign(t, await launchApp({ viewport: { width: 1400, height: 800 } }));
 });
@@ -201,7 +201,7 @@ describe('placing a tee where routes overlap', () => {
 
   test('the tee goes to the selected route, whichever is nearer; with none selected, to the nearest', async () => {
     const { id, other } = await overlapping();
-    const clickAt = async (p) => { const c = await at(p); await t.page.mouse.click(c.x, c.y); await t.page.waitForTimeout(WAIT); };
+    const clickAt = async (p) => { await placeTee(p); await t.page.waitForTimeout(WAIT); };
     // Between the two routes, nearer to the first.
     await clickAt({ x: 360, y: 202 });
     assert.deepEqual((await routes()).map((r) => r.markers.length), [1, 0], 'nothing selected: the nearest');
@@ -245,10 +245,10 @@ describe('placing a tee where routes overlap', () => {
   test('removing a tee follows the same preference', async () => {
     const { id, other } = await overlapping();
     const c = await at({ x: 360, y: 202 });
-    await t.page.mouse.click(c.x, c.y); // Route 1 is the nearest and becomes selected
+    await placeTee({ x: 360, y: 202 }); // Route 1 is the nearest and becomes selected
     await t.page.waitForTimeout(WAIT);
     await ev((other) => window.__app.store.setSelection({ type: 'route', id: other }), other);
-    await t.page.mouse.click(c.x, c.y); // the selected Route 2 has no tee here: a tee goes on it, though Route 1 is nearer
+    await placeTee({ x: 360, y: 202 }); // the selected Route 2 has no tee here: a tee goes on it, though Route 1 is nearer
     await t.page.waitForTimeout(WAIT);
     assert.deepEqual((await routes()).map((r) => r.markers.length), [1, 1]);
     await ev((id) => window.__app.store.setSelection({ type: 'route', id }), id);
@@ -296,8 +296,7 @@ describe('automatic tees on the drawing', () => {
     await ev((id) => window.__app.store.setSelection({ type: 'route', id }), id);
     await t.page.locator('[data-tool=fitting]').click();
     await t.page.waitForTimeout(WAIT);
-    const c = await at({ x: 650, y: 400 });
-    await t.page.mouse.click(c.x, c.y);
+    await placeTee({ x: 650, y: 400 });
     const tees = (await symbols()).filter((s) => s.routeId === id);
     assert.deepEqual(tees.map((s) => [s.teeKind, s.auto]).sort(), [['branch', 'true'], ['straight', 'false'], ['straight', 'true']]);
     const style = await ev(() => [...document.querySelectorAll('[data-layer=fittings] .marker')].map((g) => ({

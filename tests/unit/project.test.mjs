@@ -42,7 +42,7 @@ function randomDoc(r, n) {
       page.routes.push(createRoute({
         name: `Route ${k + 1}`, color: '#336699', scaleId: scales.length ? scales[Math.floor(r() * scales.length)].id : null, points,
         bends: r() < 0.5 ? { [points[1].id]: ['90', '45', 'none'][Math.floor(r() * 3)] } : {},
-        markers: r() < 0.6 ? [createMarker({ kind: r() < 0.5 ? 'tee' : 'valve', pointId: points[0].id, t: r() })] : [],
+        markers: r() < 0.6 ? [createMarker({ kind: r() < 0.5 ? 'tee' : 'valve', pointId: points[0].id, t: r(), branch: r() < 0.5 ? undefined : ['left', 'right', 'ahead', 'behind'][Math.floor(r() * 4)] })] : [],
       }));
     }
     for (let k = 0; k < Math.floor(r() * 3); k++) {
@@ -230,6 +230,21 @@ test('damaged data gives a clear message, with a line number when it can', () =>
   assert.match(failure(withData((d) => { d.documents[0].pages['7'] = {}; })).message, /does not exist/);
   assert.match(failure(withData((d) => { d.documents[0].pages[0].routes[0].markers[0].t = 3; })).message, /t must be between/);
   assert.match(failure(withData((d) => { d.documents[0].pages[0].scales[0].n = 0; })).message, /positive number/);
+});
+
+test('a tee\'s branch is saved and read back, and a value that is not one of the four words is refused', () => {
+  const withBranch = (branch) => {
+    const d = sample();
+    d.pages[0].routes[0].markers[0].branch = branch;
+    return serialise(project([d]), { savedAt: AT });
+  };
+  const text = withBranch('behind');
+  assert.match(text, /"branch": ?"behind"/);
+  assert.equal(parse(text).documents[0].pages[0].routes[0].markers[0].branch, 'behind');
+  assert.equal(Object.hasOwn(parse(serialise(project([sample()]), { savedAt: AT })).documents[0].pages[0].routes[0].markers[0], 'branch'), false, 'no branch stays absent');
+  for (const bad of ['up', 'LEFT', 3, null, '']) {
+    assert.match(failure(withData((d) => { d.documents[0].pages[0].routes[0].markers[0].branch = bad; })).message, /branch must be one of/, String(bad));
+  }
 });
 
 test('numbers that are not finite are refused', () => {

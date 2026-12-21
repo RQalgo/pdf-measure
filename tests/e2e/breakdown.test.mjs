@@ -151,7 +151,7 @@ describe('one route', () => {
     await settle();
     await rowButton('Route 1').click();
     await dialog().waitFor();
-    assert.equal(flatten(await dialog().locator('.bd-line').innerText()), '4.00 m total = 2.00 m > tee (straight) > 2.00 m');
+    assert.equal(flatten(await dialog().locator('.bd-line').innerText()), '4.00 m total = 2.00 m > tee (straight), branch right > 2.00 m');
     await shot('route-tee-main-1280x720');
     await t.page.keyboard.press('Escape');
     await dialog().waitFor({ state: 'detached' });

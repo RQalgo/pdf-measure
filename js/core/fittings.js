@@ -44,9 +44,9 @@ export function placementAt(route, pt, { cornerRadiusPt = 0 } = {}) {
   return { pointId: pts[index].id, t, x: at.x, y: at.y, distance: dist };
 }
 
-/** Adds a marker (the fitting tool places tees). @param {Route} route @param {'tee'|'valve'} kind @param {{ pointId: string, t: number }} place @param {string} [id] */
-export function addMarker(route, kind, place, id) {
-  return { ...route, markers: [...route.markers, createMarker({ id, kind, pointId: place.pointId, t: place.t })] };
+/** Adds a marker (the fitting tool places tees). @param {Route} route @param {'tee'|'valve'} kind @param {{ pointId: string, t: number }} place @param {string} [id] @param {import('./tee-branch.js').TeeBranch} [branch] which way a tee's third opening points */
+export function addMarker(route, kind, place, id, branch) {
+  return { ...route, markers: [...route.markers, createMarker({ id, kind, pointId: place.pointId, t: place.t, branch })] };
 }
 
 /** @param {Route} route @param {string} markerId */

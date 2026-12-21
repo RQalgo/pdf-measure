@@ -37,7 +37,7 @@ Printed pipe lengths may run between chamber centres or only to the chamber edge
 
 If a route stops a little short of another, a message says "stops just short of Route 1, so no tee is counted" with a **Join** button, which moves the end onto it.
 
-To place a tee yourself, choose the **tee tool** in the top bar and click the pipe. Where routes overlap, the **selected route** gets it. Click a tee to remove it. A click close to a tee means that tee, so zoom in to place another one beside it. If a route is selected and you click on it, only its own tees count, so a tee on a neighbouring route never takes the click. Automatic tees cannot be removed by hand: move the branch away.
+To place a tee yourself, choose the **tee tool** in the top bar, click the pipe where the tee goes, then click on the side the third opening points: on a straight pipe the side of the pipe (the dashed stub and the tee follow the pointer before you click), on a corner one of the two ways it can go (continuing the way the pipe arrives, or back along the way it leaves). **Esc** cancels the first click. The breakdown says which: "tee (straight), branch left", or "tee (branch) right, inlet at straight" / "inlet at branch". Tees counted automatically work out their direction from the route that ends on them. Where routes overlap, the **selected route** gets it. Click a tee to remove it. A click close to a tee means that tee, so zoom in to place another one beside it. If a route is selected and you click on it, only its own tees count, so a tee on a neighbouring route never takes the click. Automatic tees cannot be removed by hand: move the branch away.
 
 ## Split and merge
 

@@ -6,7 +6,8 @@
  * @typedef {{ id: string, name: string, n: number, method: 'reference'|'ratio'|'factor',
  *             ref: { a: Pt, b: Pt, lengthMm: number } | null }} Scale
  * @typedef {{ id: string, x: number, y: number }} RoutePt
- * @typedef {{ id: string, kind: 'tee'|'valve', pointId: string, t: number }} Marker
+ * @typedef {{ id: string, kind: 'tee'|'valve', pointId: string, t: number, branch?: 'left'|'right'|'ahead'|'behind' }} Marker
+ *   A tee's `branch` is which way its third opening points, relative to the route's direction of travel (see tee-branch.js).
  * @typedef {{ id: string, name: string, color: string, scaleId: string|null, points: RoutePt[],
  *             bends: Record<string, '90'|'45'|'none'>, markers: Marker[] }} Route
  * @typedef {{ id: string, scaleId: string|null, a: Pt, b: Pt }} Measure
@@ -20,6 +21,7 @@
 const SCALE_METHODS = ['reference', 'ratio', 'factor'];
 const BEND_VALUES = ['90', '45', 'none'];
 const MARKER_KINDS = ['tee', 'valve'];
+const BRANCH_VALUES = ['left', 'right', 'ahead', 'behind'];
 
 let idCounter = 0;
 
@@ -68,8 +70,10 @@ export function createRoute({ id, name, color, scaleId = null, points = [], bend
 }
 
 /** @returns {Marker} */
-export function createMarker({ id, kind, pointId, t }) {
-  return { id: id ?? createId('m'), kind, pointId, t };
+export function createMarker({ id, kind, pointId, t, branch }) {
+  const marker = { id: id ?? createId('m'), kind, pointId, t };
+  if (branch !== undefined) marker.branch = branch;
+  return marker;
 }
 
 /** @returns {Measure} */
@@ -189,6 +193,7 @@ export function validatePage(page, where = 'page') {
             bad(`${mw} does not sit on a segment of the route`);
           }
           if (!isNum(m.t) || m.t < 0 || m.t > 1) bad(`${mw} t must be between 0 and 1`);
+          if (m.branch !== undefined && !BRANCH_VALUES.includes(m.branch)) bad(`${mw} branch must be one of ${BRANCH_VALUES.join(', ')}`);
         });
       }
     });
