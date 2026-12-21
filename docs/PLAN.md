@@ -161,7 +161,7 @@ has 528 unit tests and 510 browser tests, all passing.
 ### Result of the second round, 2026-12-21
 
 Passed, with the new interface. On Drawing B every printed left-side dimension read within 1 mm at the page scale set by
-measuring one of them, and a route in the section, given its own scale by measuring a printed dimension there, read 1:75.
+measuring one of them, and a route in the section, given its own scale by measuring a printed dimension there, got the scale printed for that section.
 Drawing A's grid and the two earlier paper measurements agreed. Save, reload and load gave identical data on both. Routes
 traced along real pipes gave breakdowns that read correctly. The complete suite has 600 unit tests and 641 browser tests,
 all passing.
