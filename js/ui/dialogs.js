@@ -16,7 +16,7 @@
 
 /**
  * Reads a number the way Task 3's parseLength does. A comma is a thousands separator only in exact groups of
- * three digits and the first group does not start with 0 ("8,400", "1,234.5"; not "0,500"); anything else with a comma is refused, never guessed ("12,5" is not 12.5).
+ * three digits and the first group does not start with 0 ("5,600", "1,234.5"; not "0,500"); anything else with a comma is refused, never guessed ("12,5" is not 12.5).
  * Returns NaN if it is not a number.
  */
 export function parseNumber(text) {

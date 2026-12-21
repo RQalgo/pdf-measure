@@ -50,8 +50,8 @@ describe('dialogs opened from a click on the drawing take the keyboard', () => {
     const a = await active();
     assert.equal(a.tag, 'INPUT');
     assert.ok(a.inDialog, 'the focus is in the dialog');
-    await t.page.keyboard.type('8400');
-    assert.equal(await t.page.locator('dialog[open] input[type=text]').inputValue(), '8400');
+    await t.page.keyboard.type('5600');
+    assert.equal(await t.page.locator('dialog[open] input[type=text]').inputValue(), '5600');
     await press('Escape');
     await t.page.waitForSelector('dialog[open]', { state: 'detached' });
     assert.equal(await dialogOpen(), 0);
@@ -98,8 +98,8 @@ describe('a slow or double click on the second point', () => {
       await pick(P[1], gap);
       await t.page.waitForTimeout(50);
       assert.ok((await active()).inDialog && (await active()).tag === 'INPUT');
-      await t.page.keyboard.type('8400');
-      assert.equal(await t.page.locator('dialog[open] input[type=text]').inputValue(), '8400');
+      await t.page.keyboard.type('5600');
+      assert.equal(await t.page.locator('dialog[open] input[type=text]').inputValue(), '5600');
       await press('Escape');
       await t.page.waitForSelector('dialog[open]', { state: 'detached' });
     });

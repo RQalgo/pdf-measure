@@ -25,6 +25,7 @@ import { commitRoute } from './route-commit.js';
 
 const ROUTE_HIT_PX = 14; // how near a route the pointer must be to place on it
 const CORNER_SNAP_PX = 9; // a corner this near wins over the nearest point on a segment
+const APART_PX = 3; // nearer than this to a tee, zooming in cannot separate the pointer from it
 const TEE_ZONE_PX = 14; // a click this near a tee's symbol means that tee
 const DOUBLE_CLICK_MS = 500; // a second press at the same place, this soon, is the other half of a double-click
 const DOUBLE_CLICK_PX = 4;
@@ -65,21 +66,24 @@ export function createFittingTool() {
       if (d <= ROUTE_HIT_PX) reach.push({ route, place, d });
     });
     const target = reach.find((r) => r.route.id === selectedId);
-    // A tee symbol near the pointer is what a click means, so a second tee is never placed beside it (or on a branch just
-    // off its end). An automatic tee counts on any route. A hand-placed tee of another route does not take the click from the
-    // selected route where the two overlap. Zooming in moves the symbols apart.
+    // A tee symbol near the pointer is what a click means, so a second tee is never placed beside it (or on a branch just off
+    // its end). With a route selected and the pointer on it, only that route's own tees count, plus an automatic tee that the
+    // selected route makes as the branch: a tee on another route never takes the click. Without that, any route's tee within
+    // the zone does. Zooming in moves the symbols apart.
     let nearTee = null;
+    const counts = (route, tee) => !target || route === target.route || (tee.auto && tee.branches.some((br) => br.routeId === target.route.id));
     for (const route of current.routes) {
       if (!fittingsShown(route, viewport)) continue; // hidden fittings take no clicks
       for (const tee of routeFittings(current, route).tees) {
         const d = distance(screen, viewport.toScreen(tee));
-        if (d > TEE_ZONE_PX || (nearTee && d >= nearTee.d)) continue;
-        const marker = tee.auto || (target && target.route !== route) ? null : activeMarkers(route).find((m) => m.id === tee.markerId);
+        if (d > TEE_ZONE_PX || (nearTee && d >= nearTee.d) || !counts(route, tee)) continue;
+        const marker = tee.auto ? null : activeMarkers(route).find((m) => m.id === tee.markerId);
         if (tee.auto) nearTee = { d, type: 'auto', route, tee };
         else if (marker) nearTee = { d, type: 'marker', route, marker };
       }
     }
-    if (nearTee) return { ...nearTee, inReach: reach.length };
+    // Zooming in only helps when the pointer is some way from the tee: on it, or on a branch's own end, nothing separates them.
+    if (nearTee) return { ...nearTee, apart: nearTee.d >= APART_PX, inReach: reach.length };
     // A tee on a route's own end that is a junction is counted by the passing route: a click there says so instead.
     const placeOn = (route, place) => {
       const joined = junctionTeeAtEnd(current, route, place);
@@ -93,8 +97,9 @@ export function createFittingTool() {
   }
 
   function hintText() {
-    if (hover.type === 'marker') return `Click to remove this tee. ${ZOOM_IN}`;
-    if (hover.type === 'auto') return `${autoTeeNote(hover.tee)} ${ZOOM_IN}`;
+    const more = hover.apart ? ` ${ZOOM_IN}` : '';
+    if (hover.type === 'marker') return `Click to remove this tee.${more}`;
+    if (hover.type === 'auto') return `${autoTeeNote(hover.tee)}${more}`;
     if (hover.type === 'small') return 'Zoom in to place tees here.';
     return HINT;
   }

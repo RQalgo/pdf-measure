@@ -6,9 +6,9 @@
  * @param {{ toast: ReturnType<typeof import('./toast.js').createToast>,
  *           store: ReturnType<typeof import('../core/store.js').createStore>,
  *           tools: ReturnType<typeof import('../tools/manager.js').createToolManager> }} deps
- * @param {string} text @param {{ timeout?: number }} [options]
+ * @param {string} text @param {{ timeout?: number, keep?: boolean }} [options]
  */
-export function toastWithUndo({ toast, store, tools }, text, { timeout = 8000, pollMs = 250 } = {}) {
+export function toastWithUndo({ toast, store, tools }, text, { timeout = 8000, pollMs = 250, keep = false } = {}) {
   const docId = store.activeDocId;
   const step = store.latestStepId(docId);
   if (tools.hasUnsavedWork()) return waitForRoute();
@@ -16,7 +16,7 @@ export function toastWithUndo({ toast, store, tools }, text, { timeout = 8000, p
   let offs = [];
   const closeToast = toast.info(text, {
     timeout,
-    keep: /\bpage \d/i.test(text), // a message that names its page may stay while its Undo still works
+    keep, // true for a change on another page: it stays while its Undo still works
     action: {
       label: 'Undo',
       run: () => {
@@ -48,7 +48,7 @@ export function toastWithUndo({ toast, store, tools }, text, { timeout = 8000, p
       if (!stale && tools.hasUnsavedWork()) return;
       clearInterval(timer);
       closeWaiting();
-      if (!stale) toastWithUndo({ toast, store, tools }, text, { timeout, pollMs });
+      if (!stale) toastWithUndo({ toast, store, tools }, text, { timeout, pollMs, keep });
     }, pollMs);
     return () => {
       clearInterval(timer);

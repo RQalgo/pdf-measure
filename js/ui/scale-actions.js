@@ -15,7 +15,7 @@ import { ScaleError, parseLength, ptToMm } from '../core/scale.js';
 import { openLiveDialog } from './scale-dialog.js';
 import { toastWithUndo } from './undo-toast.js';
 
-const LENGTH_HINT = 'Examples: 8400 (millimetres), 8.4 m, 8,400 mm, 27\'6". With no unit, mm is assumed.';
+const LENGTH_HINT = 'Examples: 5600 (millimetres), 5.6 m, 5,600 mm, 27\'6". With no unit, mm is assumed.';
 const FILE_CLOSED = 'That file was closed while you were working, so nothing was changed.';
 
 /**

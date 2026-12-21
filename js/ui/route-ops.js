@@ -44,7 +44,7 @@ export function deleteRoute({ store, tools, toast }, routeId, { pageIndex = stor
   });
   const note = deletionTeeNote(before, doc.pages[pageIndex]);
   const away = pageIndex !== store.activePageIndex;
-  if (note || away) toastWithUndo({ toast, store, tools }, [away && name ? `Deleted ${name} on page ${pageIndex + 1}.` : '', note].filter(Boolean).join(' '));
+  if (note || away) toastWithUndo({ toast, store, tools }, [away && name ? `Deleted ${name} on page ${pageIndex + 1}.` : '', note].filter(Boolean).join(' '), { keep: away });
 }
 
 /**

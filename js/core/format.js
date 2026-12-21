@@ -33,7 +33,7 @@ export function formatMetres(m, digits = 2) {
   return missing(m) ? MISSING : `${fixed(m, digits)} m`;
 }
 
-/** Whole millimetres with thousands separators: "8,400 mm". @param {number|null|undefined} mm */
+/** Whole millimetres with thousands separators: "5,600 mm". @param {number|null|undefined} mm */
 export function formatMm(mm) {
   return missing(mm) ? MISSING : `${fixed(mm, 0)} mm`;
 }

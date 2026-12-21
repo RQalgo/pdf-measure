@@ -219,7 +219,7 @@ describe('scale from a known dimension', () => {
     await openFixtures(t, 'a1-landscape-1-100');
     const d = dim('a1-landscape-1-100', 'three-bays');
     await pick(d);
-    assert.match(await dialog().locator('.field .hint').innerText(), /8400.*8\.4 m.*27'6"/);
+    assert.match(await dialog().locator('.field .hint').innerText(), /5600.*5\.6 m.*27'6"/);
     await typeLength('25.2 m');
     assert.match(await resultText(), /^This gives 1:(99\.[6-9]|100|100\.[0-4])\./);
     await typeLength('25.200');
@@ -1211,7 +1211,7 @@ describe('a dialog finishes on the page it started on', () => {
     await click(d.b);
     await dialog().waitFor();
     await openFixtures(t, 'a4-rotated-90');
-    await typeLength('8400');
+    await typeLength('5600');
     await typeLength('6000');
     await choose(/^Change scale to 1:/);
     const after = await ev(() => window.__app.store.project.documents.map((x) => x.pages[0].scales.map((s) => s.method)));

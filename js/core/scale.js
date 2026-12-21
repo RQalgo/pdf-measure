@@ -137,22 +137,22 @@ const UNIT_ALIASES = {
 const MM_PER_UNIT = { mm: 1, cm: 10, m: 1000, in: MM_PER_INCH, ft: 12 * MM_PER_INCH };
 
 const badNumber = (text, example) => new ScaleError('bad-number', `"${String(text).trim()}" is not a number I can read. Type something like ${example}.`);
-const LENGTH_EXAMPLE = `8400, 8.4 m or 27'6"`;
+const LENGTH_EXAMPLE = `5600, 5.6 m or 27'6"`;
 const RATIO_EXAMPLE = '1:100';
 
 /**
  * Read a number as typed, refusing anything that could be read two ways instead of guessing.
- * - A dot is the decimal point. Options: with `strictDot`, a dot followed by exactly three digits ("8.400") is refused
+ * - A dot is the decimal point. Options: with `strictDot`, a dot followed by exactly three digits ("5.600") is refused
  *   (`ambiguous-dot`), because it could be thousands.
  * - A comma or space is a thousands separator only with `groups`, only in groups of exactly three digits, and only
- *   when the first group does not start with 0: "8,400" and "1,234.5" are fine; "8,4", "8,40", "0,500" are refused as
+ *   when the first group does not start with 0: "5,600" and "1,234.5" are fine; "5,6", "5,60", "0,500" are refused as
  *   `ambiguous-comma`. Without `groups` any comma is refused.
  * - Anything that is not a finite number is `bad-number`.
  * @param {string} raw
  * @param {{ groups?: boolean, strictDot?: boolean, example?: string, decimalExample?: string, ratio?: boolean }} [o] `ratio` words the dot message for a ratio, where a unit makes no sense
  * @returns {number}
  */
-function parseNumber(raw, { groups = false, strictDot = false, example = LENGTH_EXAMPLE, decimalExample = '8.4 m', ratio = false } = {}) {
+function parseNumber(raw, { groups = false, strictDot = false, example = LENGTH_EXAMPLE, decimalExample = '5.6 m', ratio = false } = {}) {
   const s = raw.trim();
   if (s === '') throw new ScaleError('empty', 'Type a length first.');
   let body = s;
@@ -208,11 +208,11 @@ function tidy(text) {
 
 /**
  * Read a length typed by a person and return it in millimetres, refusing anything that could be read two ways.
- * Accepts "8400", "8,400", "8400mm", "8.4 m", "8.4m", "84 cm", and feet and inches as 27'6", 27' 6", 27 ft 6 in,
+ * Accepts "5600", "5,600", "5600mm", "5.6 m", "5.6m", "56 cm", and feet and inches as 27'6", 27' 6", 27 ft 6 in,
  * 27ft, 5.23 in, 5.23", 6 1/2". A bare number uses `defaultUnit`.
  * - Thousands separators (comma or space, groups of three, first group not starting with 0) are accepted for mm only:
- *   "8,400 m" or "8,4" could be a decimal comma, so they are refused. "0,500" is refused everywhere.
- * - In mm, a dot with exactly three digits ("8.400") is refused as it could be thousands; "8.400 m" is fine.
+ *   "5,600 m" or "5,6" could be a decimal comma, so they are refused. "0,500" is refused everywhere.
+ * - In mm, a dot with exactly three digits ("5.600") is refused as it could be thousands; "5.600 m" is fine.
  * - After feet, inches must be a whole number or fraction under 12; feet before inches must be whole.
  * Codes: `empty`, `bad-number`, `ambiguous-comma`, `ambiguous-dot`, `bad-inches`, `negative`, `zero`, `unknown-unit`.
  * @param {string} text

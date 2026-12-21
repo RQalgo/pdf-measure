@@ -213,7 +213,7 @@ export function previewReference(a, b, lengthText) {
     const { n, shortReference } = nFromReference(a, b, lengthMm);
     if (!(n >= MIN_N && n <= MAX_N)) {
       return {
-        error: `That length gives a scale of ${describeScale(n).text}, which is out of range. Check the length and its unit: 8.4 is 8.4 mm, so write 8.4 m for metres.`,
+        error: `That length gives a scale of ${describeScale(n).text}, which is out of range. Check the length and its unit: 5.6 is 5.6 mm, so write 5.6 m for metres.`,
       };
     }
     const { text, nearest } = describeScale(n);

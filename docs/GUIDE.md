@@ -10,14 +10,14 @@ Click **Open PDFs** in the top bar (or Ctrl+O), or drop files on the window. Eac
 
 Everything depends on it. A page has **one scale**, set in the **Scale** section of the side panel. Two ways:
 
-- **Measure a dimension** (best): click both ends of a dimension printed on the drawing, then type its real length, such as `8400` (mm) or `8.4 m`.
+- **Measure a dimension** (best): click both ends of a dimension printed on the drawing, then type its real length, such as `5600` (mm) or `5.6 m`.
 - **Type a ratio**, such as 1:100. This is only right if the PDF is still the size it was drawn at. Plots are often shrunk to fit the paper.
 
-**Check it.** Choose **Check** and measure a second printed dimension. The app says if the two disagree. Check a vertical one too: a copy can be stretched one way.
+**Check it.** Once a scale is set the Scale section folds to one line: click its heading to open it. Then choose **Check** and measure a second printed dimension. The app says if the two disagree. Check a vertical one too: a copy can be stretched one way.
 
 **Other pages and files.** On a page with no scale, the panel offers the scales used elsewhere in this file, grouped, and the scales of other files under "From other files". One click uses it. If that sheet is a different size, the button asks again ("Confirm"), so look at it first. Each page still needs its click.
 
-**Changing it.** Choose **Edit** to type another ratio, or **Measure again**. Every route and quick measure on the page that uses it is recalculated, and a message says how many. Undo is in the message.
+**Changing it.** In the open Scale section, choose **Edit** to type another ratio, or **Measure again**. Every route and quick measure on the page that uses it is recalculated, and a message says how many. Undo is in the message.
 
 **Parts at different scales.** A sheet may hold a plan at 1:100 and a detail at 1:20. Give a route in the detail its own scale with the ruler button on its row in the Routes list: type a ratio, or measure a dimension in that detail. "Use page scale" takes it back.
 
@@ -25,7 +25,7 @@ Everything depends on it. A page has **one scale**, set in the **Scale** section
 
 Press **T**, click along the pipe, and double-click to finish (or press Enter or right-click). The length shows as you go. Backspace removes the last corner, Esc cancels. To change a route, press **V** and click it. Drag a corner, drag a **+** between corners to add one, Alt+click a corner to remove it, Delete removes the route. Ctrl+Z and Ctrl+Y undo and redo.
 
-**Snapping.** The pointer snaps first to ends and corners of routes you have already drawn, then to the drawing's own lines. Tracing a branch from the middle of another route therefore lands exactly on it. The magnet button, or **N**, switches snapping off and on. Holding **Alt** while you click ignores it for that click. **Shift** locks the direction to 45-degree steps; this also works on scans.
+**Snapping.** The pointer snaps first to the ends, corners and any point along routes you have already drawn, then to the drawing's own lines. Tracing a branch from the middle of another route therefore lands exactly on it. The magnet button, or **N**, switches snapping off and on. Holding **Alt** while you click ignores it for that click. **Shift** locks the direction to 45-degree steps; this also works on scans.
 
 Printed pipe lengths may run between chamber centres or only to the chamber edge. Click the same points the drawing measures, or your total will differ.
 
@@ -37,7 +37,7 @@ Printed pipe lengths may run between chamber centres or only to the chamber edge
 
 If a route stops a little short of another, a message says "stops just short of Route 1, so no tee is counted" with a **Join** button, which moves the end onto it.
 
-To place a tee yourself, press **F** and click the pipe. Where routes overlap, the **selected route** gets it. Click a tee to remove it. A click close to an existing tee always means that tee, so zoom in to place another one beside it. Automatic tees cannot be removed by hand: move the branch away.
+To place a tee yourself, press **F** and click the pipe. Where routes overlap, the **selected route** gets it. Click a tee to remove it. A click close to a tee means that tee, so zoom in to place another one beside it. If a route is selected and you click on it, only its own tees count, so a tee on a neighbouring route never takes the click. Automatic tees cannot be removed by hand: move the branch away.
 
 ## Split and merge
 

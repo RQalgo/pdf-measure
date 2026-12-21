@@ -109,14 +109,14 @@ test('checkScale tolerance is the larger of 1% and 0.5 mm on paper', () => {
 
 test('parseLength: plain numbers and metric units', () => {
   const cases = [
-    ['8400', 8400], ['8,400', 8400], ['8400mm', 8400], ['8400 mm', 8400], ['8.4 m', 8400], ['8.4m', 8400],
-    ['84 cm', 840], ['  8400  ', 8400], ['8 400', 8400], ['1,234,567', 1234567], ['1,234.5', 1234.5],
-    ['0.5', 0.5], ['.5 m', 500], ['8.400 m', 8400], ['8.4 METRES', 8400], ['12 Mm', 12], ['8400.0', 8400], ['8.40', 8.4],
-    ['1.250 m', 1250], ['5.230 in', 5.23 * 25.4], ['8,400 mm', 8400],
+    ['5600', 5600], ['5,600', 5600], ['5600mm', 5600], ['5600 mm', 5600], ['5.6 m', 5600], ['5.6m', 5600],
+    ['56 cm', 560], ['  5600  ', 5600], ['5 600', 5600], ['1,234,567', 1234567], ['1,234.5', 1234.5],
+    ['0.5', 0.5], ['.5 m', 500], ['5.600 m', 5600], ['5.6 METRES', 5600], ['12 Mm', 12], ['5600.0', 5600], ['5.60', 5.6],
+    ['1.250 m', 1250], ['5.230 in', 5.23 * 25.4], ['5,600 mm', 5600],
   ];
   for (const [text, mm] of cases) near(parseLength(text), mm, 1e-9);
-  near(parseLength('8.4', 'm'), 8400);
-  near(parseLength('84', 'cm'), 840);
+  near(parseLength('5.6', 'm'), 5600);
+  near(parseLength('56', 'cm'), 560);
 });
 
 test('parseLength: feet and inches', () => {
@@ -133,21 +133,21 @@ test('parseLength: feet and inches', () => {
 });
 
 test('parseLength: commas and dots that could be read two ways are refused with an example', () => {
-  assert.equal(parseLength('8,400'), 8400);
+  assert.equal(parseLength('5,600'), 5600);
   assert.equal(parseLength('12,345'), 12345);
-  for (const text of ['8,4', '8,40', '8,4000', '0,5', '8,4 m', '12345,6', '0,500', '0,400', '0,500 m', '00,500', '8,400 m', '8,400 cm', '8,400 ft', '8,400 in']) {
+  for (const text of ['5,6', '5,60', '5,6000', '0,5', '5,6 m', '12345,6', '0,500', '0,400', '0,500 m', '00,500', '5,600 m', '5,600 cm', '5,600 ft', '5,600 in']) {
     const e = (() => { try { parseLength(text); } catch (err) { return err; } return null; })();
     assert.equal(e?.code, 'ambiguous-comma', text);
     assert.match(e.message, /for example|use a dot/i, text);
   }
-  assert.equal(code(() => parseLength('8,400', 'm')), 'ambiguous-comma', 'default unit m');
-  assert.equal(code(() => parseLength('8 400 m')), 'ambiguous-comma');
-  for (const text of ['8.400', '8.400 mm', '1.250', '0.500', '8400.000']) assert.equal(code(() => parseLength(text)), 'ambiguous-dot', text);
-  assert.equal(code(() => parseLength('8.400', 'm')), null, 'a dot with three digits is a decimal in metres');
-  for (const text of ['1.234,5', '8,,400', '8,40,0', '1,23,456', ',400', '8,']) {
+  assert.equal(code(() => parseLength('5,600', 'm')), 'ambiguous-comma', 'default unit m');
+  assert.equal(code(() => parseLength('5 600 m')), 'ambiguous-comma');
+  for (const text of ['5.600', '5.600 mm', '1.250', '0.500', '5600.000']) assert.equal(code(() => parseLength(text)), 'ambiguous-dot', text);
+  assert.equal(code(() => parseLength('5.600', 'm')), null, 'a dot with three digits is a decimal in metres');
+  for (const text of ['1.234,5', '5,,600', '5,60,0', '1,23,456', ',400', '8,']) {
     assert.ok(['bad-number', 'ambiguous-comma'].includes(code(() => parseLength(text))), text);
   }
-  for (const text of ['8,,400', '8,40,0', '1,23,456', ',400', '8,']) assert.equal(code(() => parseLength(text)), 'bad-number', text);
+  for (const text of ['5,,600', '5,60,0', '1,23,456', ',400', '8,']) assert.equal(code(() => parseLength(text)), 'bad-number', text);
 });
 
 test('parseLength: feet and inches must be unambiguous', () => {
@@ -167,10 +167,10 @@ test('parseLength refuses numbers that overflow', () => {
 
 test('parseLength rejects nonsense, negatives and zero with a code', () => {
   const cases = [
-    ['', 'empty'], ['   ', 'empty'], ['abc', 'bad-number'], ['m', 'bad-number'], ['8.4.2', 'bad-number'], ['8..4', 'bad-number'],
-    ['5.', 'bad-number'], ['1e5', 'bad-number'], ['8400 parsecs', 'unknown-unit'], ['8 4', 'bad-number'], ['1'.repeat(400), 'bad-number'],
-    ['-8400', 'negative'], ['-8.4 m', 'negative'], ['−8 m', 'negative'], ['0', 'zero'], ['0 m', 'zero'], ['0.00', 'zero'],
-    [`0'0"`, 'zero'], ['--5', 'bad-number'], ['8400 mm mm', 'bad-number'], ['1/0"', 'bad-number'],
+    ['', 'empty'], ['   ', 'empty'], ['abc', 'bad-number'], ['m', 'bad-number'], ['5.6.2', 'bad-number'], ['5..6', 'bad-number'],
+    ['5.', 'bad-number'], ['1e5', 'bad-number'], ['5600 parsecs', 'unknown-unit'], ['5 6', 'bad-number'], ['1'.repeat(400), 'bad-number'],
+    ['-5600', 'negative'], ['-5.6 m', 'negative'], ['−8 m', 'negative'], ['0', 'zero'], ['0 m', 'zero'], ['0.00', 'zero'],
+    [`0'0"`, 'zero'], ['--5', 'bad-number'], ['5600 mm mm', 'bad-number'], ['1/0"', 'bad-number'],
   ];
   for (const [text, expected] of cases) assert.equal(code(() => parseLength(text)), expected, JSON.stringify(text));
   assert.equal(code(() => parseLength(undefined)), 'empty');
