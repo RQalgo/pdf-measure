@@ -30,6 +30,9 @@ const LEADER_PIECES = 6;
 const LEADER_JOIN_PT = 0.6;
 const ARROW = 1.2; // an arrowhead's sides are at most this many text heights long
 const JOINS_PT = 1.5;
+const ALONE_LINES = 200;
+const ALONE_SHARE = 0.4;
+const CLASH_SHARE = 0.2;
 const AGREE = 0.85; // share of the labels at one drawn width that must state the same size; on a page with one line weight they do not
 /** Outside diameters run from a little under the DN (thin plastic) to well over it (small steel pipe). */
 const OD_MIN = 0.85;
@@ -147,7 +150,7 @@ function plausible(w, n, sizes) {
  * between them) give the distance between the walls, a single line its thickness.
  * @returns {{ mid: number, w: number, walls: boolean, score: number }|null} the lower the score, the better the fit
  */
-function pipeAt(lines, { n, sizes, reach }) {
+function pipeAt(lines, { n, sizes, reach, single }, colour) {
   const offs = [];
   let thick = 0;
   let nearest = Infinity;
@@ -159,7 +162,7 @@ function pipeAt(lines, { n, sizes, reach }) {
     } else if (Math.abs(l.off - nearest) <= SAME_LINE_PT) thick = Math.max(thick, l.w);
   }
   let best = null;
-  for (let i = 0; i < offs.length; i++) {
+  for (let i = 0; i < offs.length && !single.has(colour); i++) {
     let min = Infinity;
     let max = 0;
     for (let j = i + 1; j < offs.length; j++) {
@@ -193,7 +196,7 @@ function drawnPipe(evidence, s, options) {
     const x = s.a.x + (s.b.x - s.a.x) * t;
     const y = s.a.y + (s.b.y - s.a.y) * t;
     for (const [colour, lines] of byColour(evidence.beside(x, y, s.ux, s.uy, options.reach + ON_PIPE_PT))) {
-      const pipe = pipeAt(lines, options);
+      const pipe = pipeAt(lines, options, colour);
       if (!pipe) continue;
       const same = votes.find((v) => v.colour === colour && v.walls === pipe.walls && sameWidth(v.w, pipe.w));
       if (same) {
@@ -261,42 +264,93 @@ function leaderTargets(evidence, label, isPipeColour) {
 }
 
 /**
+ * Whether the long lines of a colour mostly stand alone, so that a pipe is one line and never two walls. Kept with the evidence.
  * @param {ReturnType<typeof createEvidence>} evidence
- * @param {{ id: string, stretches: { a: {x:number,y:number}, b: {x:number,y:number}, user?: number }[] }[]} routes in route order
+ */
+function standsAlone(evidence, colour, reach) {
+  evidence.alone ??= new Map();
+  const key = `${colour}/${reach}`;
+  if (evidence.alone.has(key)) return evidence.alone.get(key);
+  const { lines: L } = evidence;
+  const longest = [];
+  for (let o = 0; o < L.length; o += 6) if (L[o + 5] === colour) longest.push({ o, len: Math.hypot(L[o + 2] - L[o], L[o + 3] - L[o + 1]) });
+  longest.sort((a, b) => b.len - a.len);
+  let total = 0;
+  let alone = 0;
+  for (const { o, len } of longest.slice(0, ALONE_LINES)) {
+    const others = evidence.beside((L[o] + L[o + 2]) / 2, (L[o + 1] + L[o + 3]) / 2, (L[o + 2] - L[o]) / len, (L[o + 3] - L[o + 1]) / len, reach);
+    total += len;
+    if (!others.some((l) => l.colour === colour && Math.abs(l.off) > SAME_LINE_PT)) alone += len;
+  }
+  const answer = alone >= ALONE_SHARE * total;
+  evidence.alone.set(key, answer);
+  return answer;
+}
+
+/**
+ * @param {ReturnType<typeof createEvidence>} evidence
+ * @param {{ id: string, n?: number|null, stretches: { a: {x:number,y:number}, b: {x:number,y:number}, user?: number }[] }[]} routes in route order; `n` is
+ *   the scale of a route that does not use the page's
  * @param {{ n?: number|null }} [opts] n: the page scale, 1:n
  * @returns {Map<string, (PipeSize|null)[]>} per route, one entry per stretch; null when there is nothing to go by
  */
 export function guessSizes(evidence, routes, { n = null } = {}) {
+  const first = attempt(evidence, routes, n, new Set());
+  // Two pipes drawn as one line each can pass for the two walls of one pipe. Labels of different sizes on them give it away.
+  return first.single.size ? attempt(evidence, routes, n, first.single).out : first.out;
+}
+
+/** One pass. `single`: colours whose pipes are one line. Returns the sizes, and the colours that turned out to be drawn that way. */
+function attempt(evidence, routes, n, given) {
+  const single = new Set(given);
   const { labels } = evidence;
   const sizes = [...new Set(labels.map((l) => l.dn))];
   const textH = labels.length ? [...labels].map((l) => l.h).sort((a, b) => a - b)[labels.length >> 1] : 8;
-  const reach = n && sizes.length ? Math.max(2, ((Math.max(...sizes.filter((d) => d <= 600), 100) * OD_MAX) / n) * (72 / 25.4)) : 1.5 * textH;
-  const options = { n: n && sizes.length ? n : null, sizes, reach, colour: null };
+  const reachAt = (scale) => (scale && sizes.length ? Math.max(2, ((Math.max(...sizes.filter((d) => d <= 600), 100) * OD_MAX) / scale) * (72 / 25.4)) : 1.5 * textH);
+  const optionsFor = (scale) => ({ n: scale && sizes.length ? scale : null, sizes, reach: reachAt(scale), colour: null, single });
+  const options = optionsFor(n);
+  const { reach } = options;
 
   /** @type {any[]} */
   const all = [];
+  /** @type {Map<string, any[]>} */
+  const byRoute = new Map(routes.map((route) => [route.id, []]));
   for (const route of routes) {
     route.stretches.forEach((s, index) => {
       const len = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y);
-      all.push({ ...s, route: route.id, index, len, ux: len ? (s.b.x - s.a.x) / len : 1, uy: len ? (s.b.y - s.a.y) / len : 0, labels: [] });
+      const stretch = {
+        ...s, route: route.id, index, len, ux: len ? (s.b.x - s.a.x) / len : 1, uy: len ? (s.b.y - s.a.y) / len : 0, labels: [],
+        zoom: n && route.n ? route.n / n : 1, // drawn widths are compared as they would be at the page scale
+      };
+      all.push(stretch);
+      byRoute.get(route.id).push(stretch);
     });
   }
 
   // How the pipes are drawn. The colour most of a route is drawn in decides where lines of other colours run along it.
   for (const route of routes) {
-    const own = all.filter((s) => s.route === route.id);
-    for (const s of own) s.pipe = s.len >= MIN_LINE_PT ? drawnPipe(evidence, s, options) : null;
+    const own = byRoute.get(route.id);
+    const mine = optionsFor(route.n ?? n);
+    const read = (extra = {}) => {
+      for (const s of own) if (!extra.colour || (s.pipe && s.pipe.colour !== extra.colour)) s.pipe = s.len >= MIN_LINE_PT ? drawnPipe(evidence, s, { ...mine, ...extra }) : null;
+    };
+    read();
+    const plain = own.filter((s) => s.pipe?.walls && !single.has(s.pipe.colour) && standsAlone(evidence, s.pipe.colour, mine.reach)).map((s) => s.pipe.colour);
+    if (plain.length) {
+      for (const c of plain) single.add(c);
+      read();
+    }
     const share = new Map();
     for (const s of own) if (s.pipe) share.set(s.pipe.colour, (share.get(s.pipe.colour) ?? 0) + s.len);
     const main = [...share].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-    for (const s of own) if (s.pipe && s.pipe.colour !== main) s.pipe = drawnPipe(evidence, s, { ...options, colour: main });
+    if (main !== null) read({ colour: main });
   }
   const colours = new Set(all.filter((s) => s.pipe).map((s) => s.pipe.colour));
   const isPipeColour = (c) => colours.has(c);
 
   // Which size each drawn width means, from every label on the page that clearly belongs to one pipe, traced or not.
   const widths = [];
-  const learn = (pipe, dn, weight) => widths.push({ w: pipe.w, walls: pipe.walls, colour: pipe.colour, dn, weight });
+  const learn = (pipe, dn, weight, zoom = 1) => widths.push({ w: pipe.w * (pipe.walls ? zoom : 1), walls: pipe.walls, colour: pipe.colour, dn, weight });
 
   /** The pipes beside a label, nearest first: { off, pipe }. */
   function pipesBeside(label) {
@@ -305,7 +359,7 @@ export function guessSizes(evidence, routes, { n = null } = {}) {
     for (const [colour, lines] of byColour(evidence.beside(label.x, label.y, label.ux, label.uy, r, LABEL_PARALLEL_COS))) {
       if (!isPipeColour(colour)) continue;
       for (const l of lines) {
-        const pipe = pipeAt(lines.map((o) => ({ ...o, off: o.off - l.off })), options);
+        const pipe = pipeAt(lines.map((o) => ({ ...o, off: o.off - l.off })), options, colour);
         if (!pipe) continue;
         const mid = l.off + pipe.mid;
         if (!found.some((f) => f.pipe.colour === colour && Math.abs(f.mid - mid) < Math.max(0.6 * f.pipe.w, 0.3))) found.push({ mid, pipe: { ...pipe, colour } });
@@ -317,7 +371,17 @@ export function guessSizes(evidence, routes, { n = null } = {}) {
       const gap = f.mid > 0 ? f.mid - half - label.down : -f.mid - half - label.up;
       f.cost = (Math.max(gap, 0) + 0.25 * Math.abs(f.mid) + 0.1 * label.h) / label.h;
     }
-    return found.filter((f) => f.cost < LABEL_REACH * 0.8).sort((a, b) => a.cost - b.cost);
+    found.sort((a, b) => a.cost - b.cost);
+    return found.filter((f) => f.cost < LABEL_REACH * 0.8);
+  }
+
+  /** Whether a line of a colour that isn't a traced pipe's, long enough to be a pipe, stands clearly nearer to a label than `f`. */
+  function strangerNearer(label, f) {
+    const reachOut = Math.abs(f.mid) - f.pipe.w / 2;
+    const over = (shift) => evidence.beside(label.x + label.ux * shift, label.y + label.uy * shift, label.ux, label.uy, Math.max(0, reachOut) / CLEAR_WINNER, LABEL_PARALLEL_COS)
+      .filter((l) => !isPipeColour(l.colour) && Math.abs(l.off) > 0.45 * label.h);
+    const far = over(-label.half - label.h);
+    return over(label.half + label.h).some((l) => far.some((o) => o.colour === l.colour && Math.abs(o.off - l.off) < 1));
   }
 
   const at = (s, x, y) => ({ along: (x - s.a.x) * s.ux + (y - s.a.y) * s.uy, across: (y - s.a.y) * s.ux - (x - s.a.x) * s.uy });
@@ -337,7 +401,7 @@ export function guessSizes(evidence, routes, { n = null } = {}) {
     }
     if (led) {
       led.s.labels.push({ li, dn: label.dn, cost: 0.1 + led.cost * 0.01, sure: true, leader: true });
-      if (led.s.pipe) learn(led.s.pipe, label.dn, 1);
+      if (led.s.pipe) learn(led.s.pipe, label.dn, 1, led.s.zoom);
       return;
     }
     // Beside the pipe and reading along it.
@@ -359,29 +423,45 @@ export function guessSizes(evidence, routes, { n = null } = {}) {
   };
   claims.sort((a, b) => a.f.cost - b.f.cost);
   const settled = new Map();
+  /** Per colour, how many pairs of walls carry labels of two sizes. */
+  const clashes = new Map();
   for (const c of claims) {
     if (settled.has(c.li)) continue;
-    if ([...settled.values()].some((q) => samePlace(c, q))) {
+    const holder = [...settled.values()].find((q) => samePlace(c, q));
+    if (holder) {
       c.taken = true;
+      // Another size on the same pipe, on its other side or between its walls: either two pipes, or a label that is in doubt.
+      const sides = c.f.mid * (c.label.ux * holder.label.ux + c.label.uy * holder.label.uy > 0 ? 1 : -1) * holder.f.mid;
+      const inside = Math.min(Math.abs(c.f.mid), Math.abs(holder.f.mid)) < c.f.pipe.w / 2;
+      if (holder.label.dn !== c.label.dn && c.f === c.label.beside[0] && c.f.cost < CLEAR_WINNER * holder.f.cost + 0.3) {
+        holder.doubt = true;
+        if (c.f.pipe.walls && (sides < 0 || inside)) clashes.set(c.f.pipe.colour, (clashes.get(c.f.pipe.colour) ?? 0) + 1);
+      }
       continue;
     }
     if (c.f.cost > 2 * c.label.beside[0].cost + 0.3) continue; // a far second choice is no choice
     settled.set(c.li, c);
   }
   for (const label of labels) delete label.beside;
+  for (const [colour, count] of clashes) {
+    const walled = [...settled.values()].filter((c) => c.f.pipe.walls && c.f.pipe.colour === colour).length;
+    if (count >= CLASH_SHARE * walled) single.add(colour);
+  }
   for (const [li, c] of settled) {
     const { label } = c;
     const rivals = claims.filter((q) => q.li === li && q !== c && !q.taken);
-    const sure = !rivals.some((q) => q.f.cost < CLEAR_WINNER * c.f.cost + 0.1);
-    learn(c.f.pipe, label.dn, sure ? 1 : 0.4);
+    const sure = !c.doubt && !rivals.some((q) => q.f.cost < CLEAR_WINNER * c.f.cost + 0.1) && !strangerNearer(label, c.f);
+    let zoom = 1;
     for (const s of all) {
       if (Math.abs(s.ux * label.ux + s.uy * label.uy) < LABEL_PARALLEL_COS) continue;
       const p = at(s, c.x, c.y);
       const overlap = Math.min(p.along + label.half, s.len) - Math.max(p.along - label.half, 0);
       if (Math.abs(p.across) > Math.max(halfOf(s), ON_PIPE_PT) + 0.4 || overlap < Math.min(label.half, 0.6 * s.len)) continue;
       const share = overlap / (2 * label.half);
+      zoom = s.zoom;
       s.labels.push({ li, dn: label.dn, cost: c.f.cost + (1 - Math.min(1, share)) * 2, sure: sure && share > 0.5 });
     }
+    learn(c.f.pipe, label.dn, sure ? 1 : 0.4, zoom);
   }
 
   /** The size a drawn width stands for on this page, when the labels agree. */
@@ -423,7 +503,8 @@ export function guessSizes(evidence, routes, { n = null } = {}) {
   /** @type {Map<string, (PipeSize|null)[]>} */
   const out = new Map();
   for (const route of routes) {
-    const own = all.filter((s) => s.route === route.id);
+    const own = byRoute.get(route.id);
+    for (const s of own) if (s.pipe?.walls) s.pipe = { ...s.pipe, w: s.pipe.w * s.zoom }; // places are settled; from here on only widths are compared
     const known = own.map((s) => {
       if (s.user) return { dn: s.user, how: 'user', why: 'Set by you' };
       const drawn = sizeOfWidth(s.pipe);
@@ -436,7 +517,7 @@ export function guessSizes(evidence, routes, { n = null } = {}) {
         if (fits && score.has(fits.dn)) score.set(fits.dn, score.get(fits.dn) + 1.5);
         const dn = [...score].sort((a, b) => b[1] - a[1])[0][0];
         const label = s.labels.filter((l) => l.dn === dn).sort((a, b) => a.cost - b.cost)[0];
-        const agrees = drawn?.dn === dn;
+        const agrees = drawn?.dn === dn && drawn.weight >= 1; // by other, clear labels: a doubtful one taught this width too, and can't vouch for itself
         if (score.size > 1) return { dn, how: 'guess', why: `Labels on this stretch: ${[...score.keys()].map((d) => `DN ${d}`).join(', ')}`, label: label.li };
         if (label.sure || agrees) return { dn, how: 'label', why: `Label “${labels[label.li].text}”`, label: label.li };
         if (drawn && drawn.weight >= 2) return { dn: drawn.dn, how: 'guess', why: `Drawn as wide as DN ${drawn.dn} pipes` };
@@ -471,7 +552,7 @@ export function guessSizes(evidence, routes, { n = null } = {}) {
     for (const route of routes) {
       const mine = out.get(route.id);
       if (!mine.length || mine.some(Boolean)) continue;
-      const own = all.filter((s) => s.route === route.id);
+      const own = byRoute.get(route.id);
       const others = routes.filter((o) => o !== route && out.get(o.id).some(Boolean)).map((o) => all.filter((s) => s.route === o.id));
       const touches = (p, s) => {
         const q = at(s, p.x, p.y);
@@ -486,5 +567,5 @@ export function guessSizes(evidence, routes, { n = null } = {}) {
       changed = true;
     }
   }
-  return out;
+  return { out, single: new Set([...single].filter((c) => !given.has(c))) };
 }
