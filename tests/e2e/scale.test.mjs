@@ -1039,7 +1039,7 @@ describe('an own scale for one route', () => {
     await press('Escape');
   });
 
-  test('save and reload keep own scales, and the file stays version 1', async () => {
+  test('save and reload keep own scales, and the file is version 2', async () => {
     await twoRoutes();
     await scaleButton(0).click();
     await popover().locator('input[data-field=ratio]').fill('75');
@@ -1048,7 +1048,7 @@ describe('an own scale for one route', () => {
       const { serialise } = await import('./js/core/project.js');
       return serialise(window.__app.store.project, { savedAt: '2026-12-16T00:00:00Z' });
     });
-    assert.match(text, /"version": 1/);
+    assert.match(text, /"version": 2/);
     assert.match(text, /own scale 1:75 \(a typed ratio\)/);
     const before = await ev(() => JSON.stringify(window.__app.store.activePage()));
     await ev(async (text) => {

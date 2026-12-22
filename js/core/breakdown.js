@@ -10,11 +10,12 @@ import { ownScaleOf } from './scale-ops.js';
 
 /**
  * @typedef {{ type: 'run', m: number|null, mm: number, pt: number }
- *   | { type: 'fitting', kind: '90'|'45'|'tee-straight'|'tee-branch', side?: 'left'|'right', branch?: 'left'|'right'|'ahead'|'behind', auto: boolean }
+ *   | { type: 'fitting', kind: '90'|'45'|'tee-straight'|'tee-branch'|'size-change', side?: 'left'|'right', branch?: 'left'|'right'|'ahead'|'behind', auto: boolean }
  *   | { type: 'note', text: string }} BreakdownItem
  *   A run has `m` (real metres, null without a scale), `mm` (on paper) and `pt` (page points). A fitting has `side`
  *   for elbows and branch tees, as seen on the drawing in the direction of travel. A tee also has `branch` when its third opening
  *   points a known way: 'left'/'right' on a tee (straight), 'ahead' (inlet at straight) or 'behind' (inlet at branch) on a tee (branch).
+ *   'size-change' is not a fitting: core/size-rows.js puts it where one run is shown as two rows of different pipe size.
  * @typedef {{ count90: number, count45: number, teesStraight: number, teesBranch: number }} FittingCounts
  * @typedef {{ name: string, total: number|null, paperMm: number, lengthPt: number, scaleN: number|null, ownScaleN: number|null,
  *   items: BreakdownItem[], counts: FittingCounts }} RouteBreakdown
@@ -139,7 +140,7 @@ export function routeBreakdown(page, route, options, cache) {
   };
 }
 
-const KIND_WORDS = { 90: '90° elbow', 45: '45° elbow', 'tee-straight': 'tee (straight)', 'tee-branch': 'tee (branch)' };
+const KIND_WORDS = { 90: '90° elbow', 45: '45° elbow', 'tee-straight': 'tee (straight)', 'tee-branch': 'tee (branch)', 'size-change': 'size change' };
 
 const INLET_WORDS = { ahead: 'inlet at straight', behind: 'inlet at branch' };
 

@@ -10,6 +10,7 @@ import { elbows } from './bends.js';
 import { EPS, boundingBox, distance, pointAt, polylineLength, projectOnPolyline, projectOnSegment } from './geometry.js';
 import { isLoop, joinPartway, JUNCTION_TOUCH_PT } from './junctions.js';
 import { createId, createRoute, createRoutePt } from './model.js';
+import { keepSizes } from './size-rows.js';
 import { nextColor, nextName } from './palette.js';
 import { reverseBranch } from './tee-branch.js';
 import { sameScale, scaleText } from './scale-ops.js';
@@ -65,10 +66,12 @@ export function insertPoint(route, index, pt, id) {
  * Removes a corner. A route needs two points, so this throws for a route that has only two.
  * Markers on the two segments around an inner corner are placed on the segment that joins its neighbours, at the
  * nearest spot. Removing an end drops the markers of the segment that goes with it, except one sitting on the corner next to that end, which stays there.
+ * A pipe size the user set stays on what is left of its part (core/size-rows.js).
  * @param {Route} route @param {string} pointId
+ * @param {object} [sheet] the data of the page the route is on, for the tees other routes make on it
  * @returns {Route}
  */
-export function removePoint(route, pointId) {
+export function removePoint(route, pointId, sheet) {
   const pts = route.points;
   const i = indexOfPoint(route, pointId);
   if (i < 0) throw new RangeError(`No point ${pointId}`);
@@ -99,7 +102,10 @@ export function removePoint(route, pointId) {
       return { ...m, pointId: a.id, t: projectOnSegment(pos, a, c).t };
     });
   }
-  return pruneBends({ ...route, points: pts.filter((q) => q.id !== pointId), markers });
+  const next = pruneBends({ ...route, points: pts.filter((q) => q.id !== pointId), markers });
+  if (i > 0 && i < pts.length - 1) return next;
+  const total = polylineLength(pts);
+  return i === 0 ? keepSizes(sheet, route, next, distance(pts[0], pts[1]), total) : keepSizes(sheet, route, next, 0, total - distance(pts[i - 1], p));
 }
 
 /**
@@ -278,10 +284,11 @@ const JOIN_TOUCH_PT = 0.5;
  * the first. The cut becomes an end of both parts, so an elbow there is no longer counted: `lost` says how many of each
  * kind that cost. A correction made at the cut corner goes with it. Cutting at an end of the route gives null.
  * @param {Route} route @param {string | { pointId: string, t: number }} at
- * @param {{ page?: { routes: Route[] }, id?: string }} [options]
+ * A pipe size the user set on the part that is cut holds for both halves of it.
+ * @param {{ page?: { routes: Route[] }, id?: string, sheet?: object }} [options] `sheet`: the data of the page the route is on
  * @returns {{ first: Route, second: Route, atCorner: boolean, lost: { count90: number, count45: number } } | null}
  */
-export function splitRoute(route, at, { page, id } = {}) {
+export function splitRoute(route, at, { page, id, sheet } = {}) {
   const pts = route.points;
   let index = indexOfPoint(route, typeof at === 'string' ? at : at.pointId);
   let t = typeof at === 'string' ? 0 : Math.min(1, Math.max(0, at.t));
@@ -332,7 +339,13 @@ export function splitRoute(route, at, { page, id } = {}) {
   const a = elbows(first);
   const b = elbows(second);
   const lost = { count90: before.count90 - a.count90 - b.count90, count45: before.count45 - a.count45 - b.count45 };
-  return { first, second, atCorner, lost };
+  const cut = polylineLength(firstPts);
+  return {
+    first: keepSizes(sheet, route, first, 0, cut),
+    second: keepSizes(sheet, route, second, cut, polylineLength(pts)),
+    atCorner,
+    lost,
+  };
 }
 
 /** The same route walked the other way: markers are re-expressed on the segment that now starts at their other end, and a tee's branch is seen from the new direction of travel. */

@@ -622,7 +622,7 @@ describe('files that cannot be loaded', () => {
     await shot('error-not-save-file');
     await clickDialog('OK');
 
-    text = await tryLoad(saved.text.replace('"version": 1', '"version": 7'));
+    text = await tryLoad(saved.text.replace('"version": 2', '"version": 7'));
     assert.match(text, /newer version of PDF Measure/);
     await shot('error-newer-version');
     await clickDialog('OK');

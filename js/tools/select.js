@@ -217,7 +217,7 @@ export function createSelectTool() {
       return;
     }
     const before = activeMarkers(route).length;
-    editRoute('Delete corner', routeId, (r) => removePoint(r, pointId));
+    editRoute('Delete corner', routeId, (r) => removePoint(r, pointId, page()));
     const lost = before - (page().routes.find((r) => r.id === routeId)?.markers.filter(isActiveMarker).length ?? before);
     if (lost > 0) ctx.toast.info(`${lost === 1 ? 'A fitting was' : `${lost} fittings were`} removed with that end of the route.`);
     ctx.store.setSelection({ type: 'route', id: routeId });

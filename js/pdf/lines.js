@@ -21,7 +21,7 @@ import { cleanSegments } from './lines-clean.js';
 
 // Operator numbers of PDF.js 6.5.438 (`pdfjs.OPS`); a test compares them with the library.
 export const OP = {
-  save: 10, restore: 11, transform: 12,
+  setLineWidth: 2, setGState: 9, save: 10, restore: 11, transform: 12,
   stroke: 20, closeStroke: 21, fill: 22, eoFill: 23, fillStroke: 24, eoFillStroke: 25, closeFillStroke: 26, closeEOFillStroke: 27,
   endPath: 28,
   setStrokeColorSpace: 50, setFillColorSpace: 51, setStrokeColor: 52, setStrokeColorN: 53, setFillColor: 54, setFillColorN: 55,
@@ -61,20 +61,42 @@ const yieldToBrowser = () => new Promise((resolve) => {
 
 const abortError = () => new DOMException('Line extraction was cancelled', 'AbortError');
 
+/** "#rrggbb" as a number; anything else (a pattern) counts as black. */
+const colourNumber = (value) => (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? parseInt(value.slice(1), 16) : 0);
+
+/** Keeps how each line was drawn, for reading pipe sizes: x1, y1, x2, y2, drawn width (page points) and colour (0xrrggbb). */
+export function createStyledLines() {
+  let data = new Float32Array(6 << 14);
+  let used = 0;
+  return {
+    add(ax, ay, bx, by, width, colour) {
+      if (used + 6 > data.length) {
+        const bigger = new Float32Array(data.length * 2);
+        bigger.set(data);
+        data = bigger;
+      }
+      data[used] = ax; data[used + 1] = ay; data[used + 2] = bx; data[used + 3] = by; data[used + 4] = width; data[used + 5] = colour;
+      used += 6;
+    },
+    finish: () => data.slice(0, used),
+  };
+}
+
 /**
  * Reads segments out of an operator list.
  * @param {{ fnArray: ArrayLike<number>, argsArray: any[] }} list
  * @param {{ transform: number[], width: number, height: number, isVisible?: (props: any) => boolean,
- *           signal?: AbortSignal, sliceMs?: number }} opts transform = initial viewport matrix (user space to page space)
+ *           signal?: AbortSignal, sliceMs?: number, styled?: ReturnType<typeof createStyledLines> }} opts `styled` also gets every
+ *   segment with its width and colour. transform = initial viewport matrix (user space to page space)
  * @returns {Promise<Float32Array>}
  */
-export async function interpret(list, { transform, width, height, isVisible = () => true, signal, sliceMs = SLICE_MS }) {
+export async function interpret(list, { transform, width, height, isVisible = () => true, signal, sliceMs = SLICE_MS, styled }) {
   const { fnArray, argsArray } = list;
   let out = new Float32Array(1 << 16);
   let count = 0;
 
   const x0 = -PAGE_MARGIN_PT, y0 = -PAGE_MARGIN_PT, x1 = width + PAGE_MARGIN_PT, y1 = height + PAGE_MARGIN_PT;
-  function emit(ax, ay, bx, by) {
+  function emit(ax, ay, bx, by, boxWidth) {
     const dx = bx - ax, dy = by - ay;
     if (!(dx * dx + dy * dy >= MIN_LENGTH_PT * MIN_LENGTH_PT)) return; // also drops NaN
     if ((ax < x0 && bx < x0) || (ax > x1 && bx > x1) || (ay < y0 && by < y0) || (ay > y1 && by > y1)) return;
@@ -86,18 +108,21 @@ export async function interpret(list, { transform, width, height, isVisible = ()
     const o = count * 4;
     out[o] = ax; out[o + 1] = ay; out[o + 2] = bx; out[o + 3] = by;
     count += 1;
+    if (styled) styled.add(ax, ay, bx, by, boxWidth ?? drawWidth, drawColour);
   }
 
   // Graphics state: current matrix and whether stroking and filling are visible. Saved on a stack.
   let m = Float64Array.from(transform);
   let strokeVisible = true, fillVisible = true;
+  let lineWidth = 1, strokeColour = 0, fillColour = 0;
+  let drawWidth = 0, drawColour = 0; // of the path being read
   const base = Float64Array.from(transform);
-  /** @type {Array<{ m: Float64Array, s: boolean, f: boolean }>} */
+  /** @type {Array<{ m: Float64Array, s: boolean, f: boolean, w: number, sc: number, fc: number }>} */
   const stack = [];
-  const push = () => stack.push({ m, s: strokeVisible, f: fillVisible });
+  const push = () => stack.push({ m, s: strokeVisible, f: fillVisible, w: lineWidth, sc: strokeColour, fc: fillColour });
   const pop = () => {
     const top = stack.pop();
-    if (top) ({ m, s: strokeVisible, f: fillVisible } = top);
+    if (top) ({ m, s: strokeVisible, f: fillVisible, w: lineWidth, sc: strokeColour, fc: fillColour } = top);
   };
   // m' = [a b c d e f] x m: the new matrix is applied first, then the old one.
   const concat = (n) => {
@@ -168,6 +193,8 @@ export async function interpret(list, { transform, width, height, isVisible = ()
     if (!stroke && !fill) return;
     const closeAll = CLOSING_OPS.has(paintOp);
     const a = m[0], b = m[1], c = m[2], d = m[3], e = m[4], f = m[5];
+    drawWidth = stroke ? lineWidth * Math.sqrt(Math.abs(a * d - b * c)) : 0;
+    drawColour = stroke ? strokeColour : fillColour;
     let cx = 0, cy = 0, sx = 0, sy = 0; // current point and subpath start, page space
     subLen = 0; subCurve = false; subClosed = false;
     for (let i = 0; i < data.length;) {
@@ -238,6 +265,10 @@ export async function interpret(list, { transform, width, height, isVisible = ()
         if (data) path(data, args[0]);
         break;
       }
+      case OP.setLineWidth: lineWidth = argsArray[i][0]; break;
+      case OP.setGState:
+        for (const [key, value] of argsArray[i][0]) if (key === 'LW') lineWidth = value;
+        break;
       case OP.save: push(); break;
       case OP.restore: pop(); break;
       case OP.transform: concat(argsArray[i]); break;
@@ -278,8 +309,13 @@ export async function interpret(list, { transform, width, height, isVisible = ()
         if (marked.length && marked.pop() === false) hidden -= 1;
         break;
       default:
-        if (STROKE_COLOR_OPS.has(fn)) strokeVisible = true;
-        else if (FILL_COLOR_OPS.has(fn)) fillVisible = true;
+        if (STROKE_COLOR_OPS.has(fn)) {
+          strokeVisible = true;
+          strokeColour = colourNumber(argsArray[i]?.[0]);
+        } else if (FILL_COLOR_OPS.has(fn)) {
+          fillVisible = true;
+          fillColour = colourNumber(argsArray[i]?.[0]);
+        }
     }
   }
   return out.slice(0, count * 4);
@@ -306,8 +342,8 @@ export function thinBoxCentreline(v, n, closed, emit) {
   if (Math.abs(v[0] + v[4] - v[2] - v[6]) > tol || Math.abs(v[1] + v[5] - v[3] - v[7]) > tol) return false;
   const short = Math.min(a, b), long = Math.max(a, b);
   if (short > THIN_MAX_PT || long < THIN_ASPECT * short) return false;
-  if (a <= b) emit((v[0] + v[2]) / 2, (v[1] + v[3]) / 2, (v[6] + v[4]) / 2, (v[7] + v[5]) / 2);
-  else emit((v[2] + v[4]) / 2, (v[3] + v[5]) / 2, (v[0] + v[6]) / 2, (v[1] + v[7]) / 2);
+  if (a <= b) emit((v[0] + v[2]) / 2, (v[1] + v[3]) / 2, (v[6] + v[4]) / 2, (v[7] + v[5]) / 2, short);
+  else emit((v[2] + v[4]) / 2, (v[3] + v[5]) / 2, (v[0] + v[6]) / 2, (v[1] + v[7]) / 2, short);
   return true;
 }
 
@@ -350,10 +386,11 @@ function clean(segments, signal) {
  * Gets the straight line segments of a page.
  * @param {import('pdfjs-dist').PDFPageProxy} page
  * @param {{ signal?: AbortSignal, optionalContent?: any }} [opts] `optionalContent` is the document's
- *   optional content config (`pdf.getOptionalContentConfig()`), or a promise for it; layers it hides are skipped
+ *   optional content config (`pdf.getOptionalContentConfig()`), or a promise for it; layers it hides are skipped.
+ *   `styled` (from `createStyledLines`) also collects every segment with the width and colour it is drawn with
  * @returns {Promise<Float32Array>} x1, y1, x2, y2 per segment, page space
  */
-export async function extract(page, { signal, optionalContent } = {}) {
+export async function extract(page, { signal, optionalContent, styled } = {}) {
   const view = page.getViewport({ scale: 1 });
   const config = optionalContent ? await optionalContent : null;
   if (signal && signal.aborted) throw abortError();
@@ -365,6 +402,7 @@ export async function extract(page, { signal, optionalContent } = {}) {
     height: view.height,
     isVisible: config && typeof config.isVisible === 'function' ? (props) => config.isVisible(props) : undefined,
     signal,
+    styled,
   });
   if (signal && signal.aborted) throw abortError();
   return clean(raw, signal);

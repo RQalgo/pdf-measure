@@ -73,12 +73,14 @@ class PdfSurface {
     );
   }
 
-  text(str, x, y, size, { align = 'left', rgb = [0.15, 0.15, 0.15] } = {}) {
+  /** `up` turns the text to read from the bottom of the page to the top. */
+  text(str, x, y, size, { align = 'left', rgb = [0.15, 0.15, 0.15], up = false } = {}) {
     const width = this.font.widthOfTextAtSize(str, size);
     const x0 = align === 'center' ? x - width / 2 : align === 'right' ? x - width : x;
     const safe = str.replace(/[\\()]/g, (ch) => `\\${ch}`);
     // The flip in the text matrix cancels the page-space flip so letters stand upright.
-    this.ops.push(`BT /F1 ${f(size)} Tf 1 0 0 -1 ${f(x0)} ${f(y)} Tm ${rgbOps(rgb)} rg (${safe}) Tj ET`);
+    const place = up ? `0 -1 -1 0 ${f(x)} ${f(y + x - x0)}` : `1 0 0 -1 ${f(x0)} ${f(y)}`;
+    this.ops.push(`BT /F1 ${f(size)} Tf ${place} Tm ${rgbOps(rgb)} rg (${safe}) Tj ET`);
   }
 
   raw(line) {
@@ -286,6 +288,9 @@ function drawPage(s, spec, { hatch = true } = {}) {
   for (const rg of spec.regions) drawRegion(s, rg, pal);
   for (const d of spec.dimensions) drawDimension(s, d, pal);
   for (const r of spec.routes) drawRoute(s, r);
+  for (const p of spec.pipes ?? []) s.path(p.points, { w: p.w, rgb: p.color });
+  for (const l of spec.leaders ?? []) s.path(l, { w: 0.25, rgb: BLACK });
+  for (const n of spec.notes ?? []) s.text(n.text, n.x, n.y, 9, { align: 'center', up: n.up });
   const t = spec.title;
   s.rect(t.x, t.y, t.width, t.height, { w: 1, rgb: pal.wall });
   t.lines.forEach((line, i) => s.text(line, t.x + 8, t.y + 18 + i * 14, i === 0 ? 10 : 8, { rgb: pal.text }));

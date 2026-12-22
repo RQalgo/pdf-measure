@@ -417,7 +417,7 @@ describe('the Measurements list', () => {
     const { text } = await exportCsv(t.page);
     const lines = csvLines(text).map((l) => l.split(','));
     assert.equal(lines.length, 6, 'a header, the route, its total, an empty row, a header and its one run');
-    assert.equal(lines[2].at(-6), lines[1][3], 'the total is the route alone: the measurement is not in it');
+    assert.equal(lines[2][4], lines[1][3], 'the total is the route alone: the measurement is not in it');
   });
 
   test('the clear toast closes itself when something else has happened since, so Undo cannot undo the wrong thing', async () => {
@@ -478,9 +478,9 @@ describe('route results', () => {
     });
     assert.equal(await exportButton().getAttribute('title'), 'Downloads the table of the whole file as a CSV file, ready for Excel');
     const rows = await exported();
-    assert.deepEqual(rows[1].slice(0, 3).concat(rows[1].slice(5)), ['1', 'Route 1', '5', '1', '1', '2', '0', '100']);
+    assert.deepEqual(rows[1].slice(0, 3).concat(rows[1].slice(5, 10)), ['1', 'Route 1', '5', '1', '1', '2', '0', '100']);
     assert.match(rows[1][3], /^\d+\.\d\d$/);
-    assert.deepEqual(rows[2], ['1', 'Drain 2', '1', '', '25.4', '0', '0', '0', '0', 'none']);
+    assert.deepEqual(rows[2], ['1', 'Drain 2', '1', '', '25.4', '0', '0', '0', '0', 'none', '', '']);
     assert.match((await state()).toasts.join(' '), /Table downloaded as “a1-landscape-1-100 - pipe lengths\.csv”\./);
     assert.equal(await t.page.getByRole('button', { name: /^Copy/ }).count(), 0, 'nothing offers Copy');
   });

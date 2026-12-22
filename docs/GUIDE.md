@@ -55,6 +55,8 @@ The bottom of the panel shows the selected route, and the totals: **This page** 
 
 The **list button** (three lines with dots) shows a route's breakdown. It is on each row, beside the selected route, and beside the counts of **This page** and **This file**. For one route it shows the total and the fittings on one line (`19.64 m total / 7 × 90° / 12 tees (str) / 2 tees (br)`), a small strip of the route drawn straight and to scale with its elbows and tees, and a table of the runs, each with the fitting at its end. The fitting pictures always have the inlet at the left, whatever way the pipe lies on the drawing. Left and right are as seen on the drawing, in the direction of travel. Hover a row to mark that run and fitting, and click it to centre the drawing there. For a page or a file it lists every route with its length and counts; click a route's name to open its table. The ruler icon at the top right changes the route's scale; it is blue when the route has its own scale or none. The dialog sits at the bottom left of the drawing and does not block it. It closes with Esc or Close, when you open, close or switch files, and when its route is deleted.
 
+**Pipe size.** The **DN** column is the app's best guess of each run's size from the drawing, with "~" where it is less sure. Click a size to set it yourself or to go back to the guess.
+
 **Export** downloads a CSV file named after the PDF ("… - pipe lengths.csv") that opens in Excel. It has two tables: first one row per route with its number of runs, length, elbows, tees and scale, followed by the totals (each page, then the file); then, after an empty row, every run of every route with its length, the distance from the start of the route to its end, and the fitting there.
 
 ## Saving and loading
