@@ -59,7 +59,7 @@ test('state, totals, copied tables follow the rule', () => {
   assert.equal(routeSummary(page, r).count90, 1);
   assert.equal(routeSummary(page, r).teesBranch, 1);
   assert.equal(routeSummary(page, r).teesStraight, 0);
-  assert.match(rowsToCsv(exportRows({ pages: { 0: page } })), /1,Route 1,\d+,[\d.]+,1,0,0,1,100\r\n/);
+  assert.match(rowsToCsv(exportRows({ pages: { 0: page } })), /1,Route 1,\d+,[\d.]+,1,0,0,1,100,,\r\n/);
 });
 
 test('split and merge follow the rule, and the notes say so', () => {

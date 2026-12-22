@@ -100,3 +100,16 @@
 .scale-options { margin: 8px 0 0; padding: 0; border: 0; }
 .scale-options legend { padding: 0; margin-bottom: 2px; font-size: 12.5px; color: var(--muted); }
 .scale-option { display: flex; align-items: center; gap: 8px; min-height: 26px; cursor: pointer; }
+
+/* The pipe size popover of the breakdown's DN column. */
+.size-form { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; }
+.size-label { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
+.size-input { width: 100%; min-width: 0; height: 28px; font: inherit; }
+.size-set { height: 28px; }
+.size-error { grid-column: 1 / -1; font-size: 12px; color: var(--danger); }
+.size-error:empty { display: none; }
+.size-back { height: 28px; }
+.size-parts { max-height: 132px; overflow-y: auto; margin: 0; padding: 0; border: 0; font-size: 12px; }
+.size-parts legend { padding: 0; font-weight: 600; }
+.size-part { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; }
+.size-part input { margin: 0; }

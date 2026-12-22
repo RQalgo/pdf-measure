@@ -39,8 +39,8 @@ const rows = () => t.page.locator('#panel-routes .route-row');
 const rowNamed = (name) => rows().filter({ has: t.page.locator('.route-name', { hasText: new RegExp(`^${name}$`) }) });
 const rowButton = (name) => rowNamed(name).getByRole('button', { name: `Breakdown of ${name}` });
 const dialog = () => t.page.locator('dialog.breakdown-dialog');
-/** The table rows of the dialog as "1 | 3.00 | 90° elbow right". */
-const lines = (table = dialog()) => table.locator('.bd-table tbody tr').evaluateAll((all) => all.map((tr) => [...tr.cells].map((c) => c.textContent).join(' | ')));
+/** The table rows of the dialog as "1 | 3.00 | 90° elbow right": the DN column, which pipe-sizes.test.mjs reads, is left out. */
+const lines = (table = dialog()) => table.locator('.bd-table tbody tr').evaluateAll((all) => all.map((tr) => [...tr.cells].filter((c, i) => i !== 2).map((c) => c.textContent).join(' | ')));
 const tableRow = (i) => dialog().locator('.bd-table tbody tr').nth(i);
 const headline = async () => flatten(await dialog().locator('.bd-headline').innerText());
 const title = async () => flatten(await dialog().locator('h2').innerText());
@@ -111,7 +111,7 @@ describe('one route', () => {
     await dialog().waitFor();
     assert.equal(await title(), 'Route 1');
     assert.equal(await headline(), EXAMPLE_LINE);
-    assert.deepEqual(await dialog().locator('.bd-table th').allInnerTexts(), ['Run', 'Length (m)', 'Fitting at its end']);
+    assert.deepEqual(await dialog().locator('.bd-table th').allInnerTexts(), ['Run', 'Length (m)', 'DN', 'Fitting at its end']);
     assert.deepEqual(await lines(), EXAMPLE_ROWS);
     await shot('route-example-1280x720');
     await dialog().getByRole('button', { name: 'Close' }).click();
@@ -218,7 +218,7 @@ describe('one route', () => {
     await rowButton('Route 1').click();
     await dialog().waitFor();
     assert.match(await headline(), /^\d+\.\d mm on paper \/ 1 × 90°$/);
-    assert.deepEqual(await dialog().locator('.bd-table th').allInnerTexts(), ['Run', 'Length (mm)', 'Fitting at its end']);
+    assert.deepEqual(await dialog().locator('.bd-table th').allInnerTexts(), ['Run', 'Length (mm)', 'DN', 'Fitting at its end']);
     assert.match((await lines())[0], /^1 \| \d+\.\d \| 90° elbow right$/);
     assert.equal(await scaleButton().evaluate((b) => b.classList.contains('is-own')), true);
     await shot('route-no-scale-1280x720');
@@ -261,7 +261,7 @@ describe('one route', () => {
       const { store } = window.__app;
       store.commit(store.activeDocId, 'Recolour', (d) => { d.pages[0].routes[0].color = '#b42318'; });
     });
-    assert.equal(await ev(() => document.activeElement.textContent), '31.00End');
+    assert.equal(await ev(() => document.activeElement.textContent), '31.00\u2013End');
     await t.page.keyboard.press('Escape');
     await dialog().waitFor({ state: 'detached' });
     assert.deepEqual(await ev(() => window.__app.overlay.layerIds().includes('breakdown')), false, 'the layer is gone with the dialog');
@@ -528,7 +528,7 @@ describe('the dialog and the drawing on small windows', () => {
         for (let i = 0; i < count; i++) {
           const li = tableRow(i);
           await li.scrollIntoViewIfNeeded();
-          await li.click();
+          await li.locator('td').nth(1).click(); // the DN cell is a button of its own
           const hit = await ev(() => {
             window.__app.overlay.flush();
             const mark = document.querySelector('[data-layer=breakdown] .bd-mark')?.getBoundingClientRect();

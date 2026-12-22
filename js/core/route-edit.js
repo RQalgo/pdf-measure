@@ -10,6 +10,7 @@ import { elbows } from './bends.js';
 import { EPS, boundingBox, distance, pointAt, polylineLength, projectOnPolyline, projectOnSegment } from './geometry.js';
 import { isLoop, joinPartway, JUNCTION_TOUCH_PT } from './junctions.js';
 import { createId, createRoute, createRoutePt } from './model.js';
+import { carrySizes } from './size-rows.js';
 import { nextColor, nextName } from './palette.js';
 import { reverseBranch } from './tee-branch.js';
 import { sameScale, scaleText } from './scale-ops.js';
@@ -41,7 +42,8 @@ export function markerPosition(route, marker) {
 
 /**
  * Adds a corner on the segment that starts at points[index]. The new point goes at `pt`, which may be away from the
- * segment (dragging a midpoint handle). Markers of that segment stay where they are on the drawing.
+ * segment (dragging a midpoint handle). Markers of that segment stay where they are on the drawing, and a pipe size the
+ * user set holds for both sides of the new point.
  * @param {Route} route @param {number} index @param {Pt} pt @param {string} [id]
  * @returns {Route}
  */
@@ -58,13 +60,23 @@ export function insertPoint(route, index, pt, id) {
     const second = projectOnSegment(pos, p, b);
     return first.distance < second.distance - EPS ? { ...m, t: first.t } : { ...m, pointId: p.id, t: second.t };
   });
-  return pruneBends({ ...route, points: [...pts.slice(0, index + 1), p, ...pts.slice(index + 1)], markers });
+  const next = pruneBends({ ...route, points: [...pts.slice(0, index + 1), p, ...pts.slice(index + 1)], markers });
+  const before = polylineLength(pts.slice(0, index + 1));
+  const old = distance(a, b);
+  const grown = distance(a, p) + distance(p, b);
+  // The new point may be away from the old segment (a dragged midpoint): what was on it is stretched over the two new ones.
+  return carrySizes(route, next, (pos) => {
+    if (pos <= before) return pos;
+    if (pos >= before + old) return pos - old + grown;
+    return before + ((pos - before) / old) * grown;
+  });
 }
 
 /**
  * Removes a corner. A route needs two points, so this throws for a route that has only two.
  * Markers on the two segments around an inner corner are placed on the segment that joins its neighbours, at the
  * nearest spot. Removing an end drops the markers of the segment that goes with it, except one sitting on the corner next to that end, which stays there.
+ * A pipe size the user set stays on what is left of the pipe it was set for (core/size-rows.js).
  * @param {Route} route @param {string} pointId
  * @returns {Route}
  */
@@ -99,7 +111,26 @@ export function removePoint(route, pointId) {
       return { ...m, pointId: a.id, t: projectOnSegment(pos, a, c).t };
     });
   }
-  return pruneBends({ ...route, points: pts.filter((q) => q.id !== pointId), markers });
+  const next = pruneBends({ ...route, points: pts.filter((q) => q.id !== pointId), markers });
+  return carrySizes(route, next, placeWithout(pts, i));
+}
+
+/** For `carrySizes`: where a spot `pos` points along `pts` is once point `i` has been removed. */
+function placeWithout(pts, i) {
+  // What was on a removed end piece falls off the route.
+  if (i === 0) return (pos) => pos - distance(pts[0], pts[1]);
+  if (i === pts.length - 1) return (pos) => pos;
+  const [a, p, c] = [pts[i - 1], pts[i], pts[i + 1]];
+  const before = polylineLength(pts.slice(0, i));
+  const [first, second] = [distance(a, p), distance(p, c)];
+  const joined = distance(a, c);
+  const split = projectOnSegment(p, a, c).t; // how far along the joining segment the two old ones meet
+  return (pos) => {
+    if (pos <= before - first) return pos;
+    if (pos >= before + second) return pos - first - second + joined;
+    const share = pos <= before ? split * (1 - (before - pos) / (first || 1)) : split + (1 - split) * ((pos - before) / (second || 1));
+    return before - first + share * joined;
+  };
 }
 
 /**
@@ -277,6 +308,7 @@ const JOIN_TOUCH_PT = 0.5;
  * the original, and every fitting stays where it is on the drawing, on exactly one part: one exactly at the cut goes to
  * the first. The cut becomes an end of both parts, so an elbow there is no longer counted: `lost` says how many of each
  * kind that cost. A correction made at the cut corner goes with it. Cutting at an end of the route gives null.
+ * A pipe size set across the cut holds for both halves.
  * @param {Route} route @param {string | { pointId: string, t: number }} at
  * @param {{ page?: { routes: Route[] }, id?: string }} [options]
  * @returns {{ first: Route, second: Route, atCorner: boolean, lost: { count90: number, count45: number } } | null}
@@ -332,7 +364,13 @@ export function splitRoute(route, at, { page, id } = {}) {
   const a = elbows(first);
   const b = elbows(second);
   const lost = { count90: before.count90 - a.count90 - b.count90, count45: before.count45 - a.count45 - b.count45 };
-  return { first, second, atCorner, lost };
+  const cut = polylineLength(firstPts);
+  return {
+    first: carrySizes(route, first, (pos) => pos),
+    second: carrySizes(route, second, (pos) => pos - cut),
+    atCorner,
+    lost,
+  };
 }
 
 /** The same route walked the other way: markers are re-expressed on the segment that now starts at their other end, and a tee's branch is seen from the new direction of travel. */
@@ -340,7 +378,7 @@ export function reverseRoute(route) {
   const pts = route.points;
   const markers = route.markers.flatMap((m) => {
     const k = indexOfPoint(route, m.pointId);
-    return k < 0 || k >= pts.length - 1 ? [] : [{ ...m, pointId: pts[k + 1].id, t: 1 - m.t, ...(m.branch ? { branch: reverseBranch(m.branch) } : {}) }];
+    return k < 0 || k >= pts.length - 1 ? [] : [{ ...m, pointId: pts[k + 1].id, t: 1 - m.t, ...(m.kind === 'size' ? { from: 1 - m.to, to: 1 - m.from } : {}), ...(m.branch ? { branch: reverseBranch(m.branch) } : {}) }];
   });
   return { ...route, points: [...pts].reverse(), markers };
 }

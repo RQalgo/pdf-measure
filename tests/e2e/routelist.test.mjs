@@ -287,22 +287,22 @@ describe('totals and Export', () => {
     assert.equal(name, 'mixed-sizes - pipe lengths.csv');
     const note = '1 route has no scale and is not in the length (its fittings are counted)';
     assert.equal(text, `\uFEFF${[
-      'Page,Route,Runs,Length (m),Paper length (mm),90° elbows,45° elbows,Tees (straight),Tees (branch),Scale 1:N',
-      '1,Route 1,2,5.00,50.0,1,0,0,0,100',
-      '2,Main,2,4.00,40.0,0,0,1,0,100',
-      '2,"Spur, west",1,3.00,30.0,0,0,0,0,100',
-      '2,Loose,1,,25.4,0,0,0,0,none',
-      '1,"TOTAL, 1 route",2,5.00,50.0,1,0,0,0,',
-      `2,"TOTAL, 3 routes",4,7.00,95.4,0,0,1,0,${note}`,
-      `,"TOTAL, WHOLE FILE, 4 routes",6,12.00,145.4,1,0,1,0,${note}`,
-      ',,,,,,,,,',
-      'Page,Route,Run,Length (m),Paper length (mm),From start (m),Fitting at its end,Direction,Branch / inlet,Note',
-      '1,Route 1,1,3.00,30.0,3.00,90° elbow,Right,,',
-      '1,Route 1,2,2.00,20.0,5.00,End,,,',
-      '2,Main,1,2.00,20.0,2.00,Tee (straight),,Branch right,',
-      '2,Main,2,2.00,20.0,4.00,End,,,',
-      '2,"Spur, west",1,3.00,30.0,3.00,End,,,Starts on Main',
-      '2,Loose,1,,25.4,,End,,,',
+      'Page,Route,Runs,Length (m),Paper length (mm),90° elbows,45° elbows,Tees (straight),Tees (branch),Scale 1:N,,',
+      '1,Route 1,2,5.00,50.0,1,0,0,0,100,,',
+      '2,Main,2,4.00,40.0,0,0,1,0,100,,',
+      '2,"Spur, west",1,3.00,30.0,0,0,0,0,100,,',
+      '2,Loose,1,,25.4,0,0,0,0,none,,',
+      '1,"TOTAL, 1 route",2,5.00,50.0,1,0,0,0,,,',
+      `2,"TOTAL, 3 routes",4,7.00,95.4,0,0,1,0,${note},,`,
+      `,"TOTAL, WHOLE FILE, 4 routes",6,12.00,145.4,1,0,1,0,${note},,`,
+      ',,,,,,,,,,,',
+      'Page,Route,Run,Length (m),Paper length (mm),DN,DN source,From start (m),Fitting at its end,Direction,Branch / inlet,Note',
+      '1,Route 1,1,3.00,30.0,,,3.00,90° elbow,Right,,',
+      '1,Route 1,2,2.00,20.0,,,5.00,End,,,',
+      '2,Main,1,2.00,20.0,,,2.00,Tee (straight),,Branch right,',
+      '2,Main,2,2.00,20.0,,,4.00,End,,,',
+      '2,"Spur, west",1,3.00,30.0,,,3.00,End,,,Starts on Main',
+      '2,Loose,1,,25.4,,,,End,,,',
     ].join('\r\n')}\r\n`);
     assert.match((await toasts()).join(' '), /Table downloaded as “mixed-sizes - pipe lengths\.csv”\./);
   });

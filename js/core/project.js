@@ -14,7 +14,7 @@ import { measureSummary, pageTotals, projectTotals, routeSummary } from './total
 import { totalCountsText, totalLine, unscaledNote } from './totals-text.js';
 
 const SAVE_FORMAT = 'pdf-measure';
-const SAVE_VERSION = 1;
+const SAVE_VERSION = 2; // 2 added the 'size' markers (pipe sizes set by the user)
 const SAVE_SUFFIX = '.pdf-measure.txt';
 
 /** Limits that keep a damaged or hostile file from using up the browser. */
@@ -249,7 +249,7 @@ function copyPage(raw, size, where) {
       id: r.id, name: safeText(r.name), color: r.color, scaleId: r.scaleId ?? null,
       points: Array.isArray(r.points) ? r.points.map((p) => (isObj(p) ? { id: p.id, x: p.x, y: p.y } : p)) : r.points,
       bends,
-      markers: Array.isArray(r.markers) ? r.markers.map((m) => (isObj(m) ? { id: m.id, kind: m.kind, pointId: m.pointId, t: m.t, ...(m.branch === undefined ? {} : { branch: m.branch }) } : m)) : r.markers,
+      markers: Array.isArray(r.markers) ? r.markers.map((m) => (isObj(m) ? { id: m.id, kind: m.kind, pointId: m.pointId, t: m.t, ...(m.branch === undefined ? {} : { branch: m.branch }), ...(m.kind === 'size' ? { dn: m.dn, from: m.from, to: m.to } : {}) } : m)) : r.markers,
     };
   }) : raw.routes;
   page.measures = Array.isArray(raw.measures) ? raw.measures.map((m) => (isObj(m) ? { id: m.id, scaleId: m.scaleId ?? null, a: plainPt(m.a), b: plainPt(m.b) } : m)) : raw.measures;
