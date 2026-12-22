@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { itemSpans, routeSlice, breakdownLines, breakdownText, fileBreakdown, fileBreakdownText, pageBreakdown, routeBreakdown } from '../../js/core/breakdown.js';
+import { itemSpans, routeSlice, fileBreakdown, pageBreakdown, routeBreakdown, runRows } from '../../js/core/breakdown.js';
 import { pageTotals, projectTotals, routeLengthPt, routeSummary } from '../../js/core/totals.js';
 import { mmToPt } from '../../js/core/scale.js';
+import { shortFittingParts } from '../../js/core/route-text.js';
+import { breakdownText } from './breakdown-text.mjs';
 
 /** Page points for one real metre at 1:100. */
 const M = mmToPt(10);
@@ -19,8 +21,6 @@ test('the example: 3 m, elbow right, 2 m, elbow left, 1 m', () => {
   const b = routeBreakdown(page(r), r);
   assert.deepEqual(kinds(b), ['3.00', '90 right', '2.00', '90 left', '1.00']);
   assert.equal(breakdownText(b), '6.00 m total = 3.00 m > 90° elbow right > 2.00 m > 90° elbow left > 1.00 m');
-  assert.equal(breakdownText(b, { withName: true }), 'Route 1: 6.00 m total = 3.00 m > 90° elbow right > 2.00 m > 90° elbow left > 1.00 m');
-  assert.equal(breakdownLines(b), 'Route 1: 6.00 m total\n1. 3.00 m\n2. 90° elbow right\n3. 2.00 m\n4. 90° elbow left\n5. 1.00 m');
   assert.deepEqual(b.counts, { count90: 2, count45: 0, teesStraight: 0, teesBranch: 0 });
   assert.equal(b.scaleN, 100);
 });
@@ -139,7 +139,6 @@ test('a route with its own scale uses it; one without a scale gives paper millim
   assert.equal(bb.scaleN, null);
   assert.equal(bb.items[0].m, null);
   assert.equal(breakdownText(bb), '40.0 mm on paper (no scale) = 20.0 mm > 90° elbow right > 20.0 mm');
-  assert.equal(breakdownLines(bb), 'Route 1: 40.0 mm on paper (no scale)\n1. 20.0 mm\n2. 90° elbow right\n3. 20.0 mm');
   const gone = mk('r1', [[0, 0], [1, 0]], { scaleId: 'missing' });
   assert.equal(routeBreakdown(page(gone), gone).scaleN, null);
 });
@@ -224,13 +223,6 @@ test('the page and file totals equal totals.js, grouped by page, on a page with 
   assert.ok(fb.totals.teesStraight + fb.totals.teesBranch > 0, 'the page has tees');
 });
 
-test('text for a whole file lists the routes under their page', () => {
-  const a = mk('r1', [[0, 0], [3, 0], [3, 2]]);
-  const b = mk('r2', [[0, 0], [1, 0]]);
-  const text = fileBreakdownText(fileBreakdown({ pages: { 0: page(a), 1: page(b) } }));
-  assert.equal(text, 'Page 1\nRoute 1: 5.00 m total = 3.00 m > 90° elbow right > 2.00 m\n\nPage 2\nRoute 2: 1.00 m total = 1.00 m');
-});
-
 test('item spans tile the route and routeSlice cuts the polyline at them', () => {
   const r = mk('r1', [[0, 0], [3, 0], [3, 2], [4, 2]]);
   const b = routeBreakdown(page(r), r);
@@ -302,13 +294,57 @@ test('a route that starts on another keeps its note when a tee is placed by hand
   assert.equal(routeBreakdown(page(main, branch), main).items.filter((i) => i.type === 'fitting' && i.kind.startsWith('tee')).every((i) => !i.auto), true, 'the hand tee is the one counted');
 });
 
-test('a route with its own scale says so after its name in the lists', () => {
+test('a route says whether its scale is its own', () => {
   const own = mk('r1', [[0, 0], [4, 0]], { scaleId: 's2' });
-  const b = routeBreakdown(page(own), own);
-  assert.equal(b.ownScaleN, 50);
-  assert.equal(breakdownText(b, { withName: true }), 'Route 1 (own scale 1:50): 2.00 m total = 2.00 m');
-  assert.equal(breakdownText(b), '2.00 m total = 2.00 m');
+  assert.equal(routeBreakdown(page(own), own).ownScaleN, 50);
   const shared = mk('r2', [[0, 0], [4, 0]]);
   assert.equal(routeBreakdown(page(shared), shared).ownScaleN, null);
 });
 
+// ---- the table: one row per run with the fitting that ends it
+
+const table = (b) => runRows(b).rows.map((r) => [r.number, r.run?.m.toFixed(2) ?? null, r.fitting?.kind ?? null, r.end]);
+
+test('each run takes the fitting that ends it, and the last one says End', () => {
+  const r = mk('r1', [[0, 0], [3, 0], [3, 2], [4, 2]]);
+  const b = routeBreakdown(page(r), r);
+  assert.deepEqual(table(b), [[1, '3.00', '90', null], [2, '2.00', '90', null], [3, '1.00', null, 'End']]);
+  assert.equal(runRows(b).start, null);
+  const [first] = runRows(b).rows;
+  near(first.runSpan.to, 3 * M, 1e-6);
+  assert.equal(first.fittingSpan.from, first.runSpan.to);
+});
+
+test('a fitting with no run before it has a row of its own: at the start of a route, or two at one place', () => {
+  const r = mk('r1', [[0, 0], [4, 0]], { markers: [{ id: 'm1', kind: 'tee', pointId: 'r1p0', t: 0 }, { id: 'm2', kind: 'tee', pointId: 'r1p0', t: 0.5 }, { id: 'm3', kind: 'tee', pointId: 'r1p0', t: 0.5 }] });
+  assert.deepEqual(table(routeBreakdown(page(r), r)), [
+    [null, null, 'tee-straight', null], [1, '2.00', 'tee-straight', null], [null, null, 'tee-straight', null], [2, '2.00', null, 'End'],
+  ]);
+});
+
+test('a fitting at the very end leaves no End row', () => {
+  const r = mk('r1', [[0, 0], [4, 0]], { markers: [{ id: 'm1', kind: 'tee', pointId: 'r1p0', t: 1 }] });
+  assert.deepEqual(table(routeBreakdown(page(r), r)), [[1, '4.00', 'tee-straight', null]]);
+});
+
+test('the start note stands apart and the end note takes the place of End', () => {
+  const main = mk('r1', [[0, 0], [4, 0]]);
+  const starts = mk('r2', [[1, 0], [1, 3]]);
+  const ends = mk('r3', [[2, 3], [2, 0]]);
+  const s = routeBreakdown(page(main, starts, ends), starts);
+  assert.equal(runRows(s).start, 'starts on Route 1');
+  assert.deepEqual(table(s), [[1, '3.00', null, 'End']]);
+  const e = routeBreakdown(page(main, starts, ends), ends);
+  assert.equal(runRows(e).start, null);
+  assert.deepEqual(table(e), [[1, '3.00', null, 'ends on Route 1']]);
+});
+
+test('a route of no length has no rows', () => {
+  const r = mk('r1', [[1, 1], [1, 1]]);
+  assert.deepEqual(runRows(routeBreakdown(page(r), r)), { start: null, rows: [] });
+});
+
+test('the short words of the counts', () => {
+  assert.deepEqual(shortFittingParts({ count90: 7, count45: 2, teesStraight: 12, teesBranch: 1 }), ['7 × 90°', '2 × 45°', '12 tees (str)', '1 tee (br)']);
+  assert.deepEqual(shortFittingParts({ count90: 0, count45: 0, teesStraight: 1, teesBranch: 0 }), ['1 tee (str)']);
+});

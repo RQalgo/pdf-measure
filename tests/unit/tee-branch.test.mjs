@@ -4,7 +4,8 @@ import { routeFittings, junctionTees } from '../../js/core/junctions.js';
 import { addMarker } from '../../js/core/fittings.js';
 import { mergeRoutes, reverseRoute, splitRoute } from '../../js/core/route-edit.js';
 import { branchFor, branchToward, reverseBranch, teeFrame } from '../../js/core/tee-branch.js';
-import { breakdownLines, breakdownText, routeBreakdown } from '../../js/core/breakdown.js';
+import { routeBreakdown } from '../../js/core/breakdown.js';
+import { breakdownText } from './breakdown-text.mjs';
 import { elbows } from '../../js/core/bends.js';
 import { mmToPt } from '../../js/core/scale.js';
 
@@ -95,7 +96,6 @@ test('a hand-placed tee carries its stored branch into the breakdown', () => {
   const r = mk('r1', [[0, 0], [3, 0], [3, 2]], { markers: [tee('a', 'r1p0', 0.5, 'left'), tee('b', 'r1p1', 0, 'behind')] });
   const b = routeBreakdown(page(r), r);
   assert.equal(breakdownText(b), '5.00 m total = 1.50 m > tee (straight), branch left > 1.50 m > tee (branch) right, inlet at branch > 2.00 m');
-  assert.equal(breakdownLines(b).split('\n')[2], '2. tee (straight), branch left');
 });
 
 test('addMarker stores the branch, and leaves the field out when there is none', () => {

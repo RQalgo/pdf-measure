@@ -1,14 +1,17 @@
-// A read-only panel that writes a route out as its runs and fittings, in order ("6.00 m total = 3.00 m > 90° elbow right >
-// ..."), and the same for every route of a page or of a file. It never changes the drawing, the selection or the history.
+// A read-only panel that shows a route as its total, a to-scale strip and a table of its runs and the fitting at the end of
+// each, and, for a page or a file, one line per route that opens its table. It never changes the drawing, the selection or the history.
 // It is a dialog that does not block the page: it is docked at the bottom left of the drawing, so the drawing stays in
 // view and can be clicked, undone and edited. The numbers are recomputed from the store every time the data changes, so they
 // are never stale. It closes when what it is about is gone (route deleted), when any file is opened or closed or another file
-// is shown, and, for a page, when another page is shown. In a single-route view a step that is hovered or focused is marked
+// is shown, and, for a page, when another page is shown. In a single-route view a row that is hovered or focused is marked
 // on the drawing with an overlay layer of its own, and a click on it centres the view there (zoom is not changed).
 
-import { breakdownLines, breakdownText, fileBreakdown, itemSpans, pageBreakdown, routeBreakdown, routeSlice, totalText } from '../core/breakdown.js';
-import { fittingParts } from '../core/route-text.js';
-import { scaleText } from '../core/scale-ops.js';
+import { fileBreakdown, itemSpans, itemText, pageBreakdown, routeBreakdown, routeSlice, runRows } from '../core/breakdown.js';
+import { formatMetres, formatPaperMm } from '../core/format.js';
+import { fittingParts, shortFittingParts } from '../core/route-text.js';
+import { fittingIcon, icon } from './icons.js';
+import { routeStrip } from './route-strip.js';
+import { ownScaleOf, scaleText } from '../core/scale-ops.js';
 import { createRouteScale, routeScaleState } from './route-scale.js';
 import { panelLine, quietNote } from '../core/totals-text.js';
 import { svg } from '../view/overlay.js';
@@ -21,7 +24,8 @@ const POINT_STEP = 0.01; // page points, to find the point at a distance along a
 const DOCK_GAP = 12; // px from the left and bottom edge of the drawing area
 const DOCK_WIDTH = 420; // px at most, and at most DOCK_SHARE of the drawing area
 const DOCK_SHARE = 0.45;
-const DOCK_HEIGHT_SHARE = 0.55; // of the drawing area, at most
+const DOCK_PADDING = 30; // px of the dialog's width that is border and padding
+const LIST_HEIGHT = 500; // px of the page and file views, so that opening a route does not resize them
 const TOAST_MIN_PX = 200; // narrowest the toasts may get beside the dialog before they go above it
 
 const el = (tag, className, text) => {
@@ -30,6 +34,11 @@ const el = (tag, className, text) => {
   if (text !== undefined) node.textContent = text;
   return node;
 };
+
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** "19.64 m total", or "120.0 mm on paper" for a route without a scale. */
+const lengthWords = (b) => (b.scaleN == null ? `${formatPaperMm(b.paperMm)} on paper` : `${formatMetres(b.total)} total`);
 
 /** The counts of a total as one quiet line, for example "2 × 90°  1 tee (straight)". */
 function countsLine(t) {
@@ -54,10 +63,10 @@ function pointAlong(pts, d) {
 export function createBreakdownDialog({ store, overlay, viewport, toast, actions }) {
   const routeScale = createRouteScale();
   /**
-   * The open dialog: what it is about, its nodes, the marked step, and the button that opened it (by its label too, because
+   * The open dialog: what it is about, its nodes, the routes opened in a list, the marked row, and the button that opened it (by its label too, because
    * the list can be redrawn while the dialog is open).
-   * @type {{ target: object, dialog: HTMLDialogElement, body: HTMLElement, title: HTMLElement, opener: HTMLElement|null,
-   *   openerLabel: string|null, mark: { route: object, span: object }|null, stopResize: () => void } | null}
+   * @type {{ target: object, dialog: HTMLDialogElement, content: HTMLElement, openRoutes: Set<string>, opener: HTMLElement|null,
+   *   openerLabel: string|null, mark: { route: object, spans: object[] }|null, stopResize: () => void } | null}
    */
   let current = null;
 
@@ -69,9 +78,12 @@ export function createBreakdownDialog({ store, overlay, viewport, toast, actions
   function drawMark(g) {
     const m = current?.mark;
     if (!m || !onShow()) return;
-    const pts = m.route.points;
-    if (m.span.to > m.span.from) {
-      const line = routeSlice(pts, m.span.from, m.span.to).map((p) => viewport.toScreen(p));
+    for (const span of m.spans) drawSpan(g, m.route.points, span);
+  }
+
+  function drawSpan(g, pts, span) {
+    if (span.to > span.from) {
+      const line = routeSlice(pts, span.from, span.to).map((p) => viewport.toScreen(p));
       if (line.length < 2) return;
       svg('polyline', {
         class: 'bd-mark', points: line.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '), fill: 'none', stroke: MARK,
@@ -79,23 +91,22 @@ export function createBreakdownDialog({ store, overlay, viewport, toast, actions
       }, g);
       return;
     }
-    const at = pointAlong(pts, m.span.from);
+    const at = pointAlong(pts, span.from);
     if (!at) return;
     const s = viewport.toScreen(at);
     svg('circle', { class: 'bd-mark', cx: s.x.toFixed(1), cy: s.y.toFixed(1), r: FITTING_RADIUS, fill: MARK, 'fill-opacity': 0.2, stroke: MARK, 'stroke-width': 2.5 }, g);
   }
 
-  function setMark(route, span) {
+  function setMark(route, spans) {
     if (!current) return;
-    current.mark = span ? { route, span } : null;
+    current.mark = spans ? { route, spans } : null;
     overlay.invalidate(LAYER);
   }
 
-  /** Centres the view on a step without changing the zoom. A view change only: no selection, no undo step. */
-  function centreOn(route, span) {
+  /** Centres the view on a row without changing the zoom. A view change only: no selection, no undo step. */
+  function centreOn(route, spans) {
     if (!onShow()) return;
-    const mid = span.to > span.from ? routeSlice(route.points, span.from, span.to) : [pointAlong(route.points, span.from)];
-    const pts = mid.filter(Boolean);
+    const pts = spans.flatMap((span) => (span.to > span.from ? routeSlice(route.points, span.from, span.to) : [pointAlong(route.points, span.from)])).filter(Boolean);
     if (!pts.length) return;
     const at = viewport.toScreen({ x: (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2, y: (Math.min(...pts.map((p) => p.y)) + Math.max(...pts.map((p) => p.y))) / 2 });
     // The middle of the part of the drawing area that the dialog leaves free, to its right.
@@ -123,47 +134,76 @@ export function createBreakdownDialog({ store, overlay, viewport, toast, actions
     };
   }
 
-  /** What scale the route uses, and the button that opens the popover to change it. */
-  function scaleRow(page, route) {
-    const row = el('div', 'bd-scale');
-    const button = el('button', 'btn btn-small', 'Scale for this route');
+  /** The ruler button that opens the scale popover. It is in the accent colour when the route does not use the page scale. */
+  function scaleButton(page, route) {
+    const button = el('button', 'bd-scale-btn');
     button.type = 'button';
+    button.classList.toggle('is-own', !!ownScaleOf(page, route) || route.scaleId == null);
+    button.setAttribute('aria-label', 'Scale for this route');
     button.setAttribute('aria-haspopup', 'dialog');
+    button.title = `Scale for this route. ${routeScaleState(page, route)}`;
+    button.appendChild(icon('scale'));
     button.addEventListener('click', () => routeScale.open(button, page, route, scaleActionsFor(current.target)));
-    row.append(el('span', 'bd-scale-state', routeScaleState(page, route)), button);
-    return row;
+    return button;
+  }
+
+  /** Marks, and centres on a click, the run and fitting of a row. */
+  function follow(tr, route, spans) {
+    tr.tabIndex = 0;
+    tr.title = 'Click to centre the drawing here';
+    tr.addEventListener('mouseenter', () => setMark(route, spans));
+    tr.addEventListener('focus', () => setMark(route, spans));
+    tr.addEventListener('mouseleave', () => setMark(route, null));
+    tr.addEventListener('blur', () => setMark(route, null));
+    tr.addEventListener('click', () => centreOn(route, spans));
+    tr.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Enter' && ev.key !== ' ') return;
+      ev.preventDefault();
+      centreOn(route, spans);
+    });
+  }
+
+  /** The runs of one route. With `route`, its rows are marked on the drawing. */
+  function runTable(b, route = null) {
+    const table = el('table', 'bd-table');
+    table.setAttribute('aria-label', `Runs of ${b.name}`);
+    const head = table.createTHead().insertRow();
+    for (const text of ['Run', b.scaleN == null ? 'Length (mm)' : 'Length (m)', 'Fitting at its end']) {
+      const th = el('th', '', text);
+      th.scope = 'col';
+      head.appendChild(th);
+    }
+    const body = table.createTBody();
+    const addRow = (kind, cells) => {
+      const tr = body.insertRow();
+      tr.className = 'bd-item';
+      tr.dataset.kind = kind;
+      for (const cell of cells) tr.insertCell().append(cell);
+      return tr;
+    };
+    const { start, rows } = runRows(b);
+    if (start) addRow('note', ['', '', capital(start)]);
+    for (const row of rows) {
+      const length = !row.run ? '\u2013' : b.scaleN == null ? row.run.mm.toFixed(1) : row.run.m.toFixed(2);
+      const words = el('div', 'bd-fit');
+      if (row.fitting) words.append(fittingIcon(row.fitting), el('span', '', capital(itemText(row.fitting))));
+      else if (row.end) words.append(el('span', 'bd-end', capital(row.end)));
+      const tr = addRow(row.run ? 'run' : row.fitting ? 'fitting' : 'note', [String(row.number ?? '\u2013'), length, words]);
+      const spans = [row.runSpan, row.fittingSpan].filter(Boolean);
+      if (route && spans.length) follow(tr, route, spans);
+    }
+    return table;
   }
 
   function routeContent(page, route) {
     const b = routeBreakdown(page, route);
-    const heading = `${b.name} \u2014 ${totalText(b)}${b.ownScaleN != null ? `, own scale ${scaleText(b.ownScaleN)}` : ''}`;
-    const body = el('div', 'bd-body');
-    body.append(scaleRow(page, route), el('p', 'bd-line', breakdownText(b)), countsLine(b.counts));
-    const list = el('ol', 'bd-list');
-    list.setAttribute('aria-label', `Steps of ${b.name}`);
-    const spans = itemSpans(b);
-    breakdownLines(b).split('\n').slice(1).forEach((text, i) => {
-      const li = el('li', 'bd-item', text);
-      li.dataset.kind = b.items[i].type;
-      if (spans[i]) {
-        li.tabIndex = 0;
-        li.title = 'Click to centre the drawing here';
-        li.addEventListener('mouseenter', () => setMark(route, spans[i]));
-        li.addEventListener('focus', () => setMark(route, spans[i]));
-        li.addEventListener('mouseleave', () => setMark(route, null));
-        li.addEventListener('blur', () => setMark(route, null));
-        li.addEventListener('click', () => centreOn(route, spans[i]));
-        li.addEventListener('keydown', (ev) => {
-          if (ev.key !== 'Enter' && ev.key !== ' ') return;
-          ev.preventDefault();
-          centreOn(route, spans[i]);
-        });
-      }
-      list.appendChild(li);
-    });
-    body.appendChild(list);
-    if (b.scaleN == null) body.appendChild(el('p', 'bd-note', 'This route has no scale yet, so its lengths are millimetres on paper.'));
-    return { heading, body };
+    const line = el('p', 'bd-headline');
+    const parts = [lengthWords(b), ...shortFittingParts(b.counts)];
+    parts.forEach((text, i) => line.append(i ? ' ' : '', el('span', '', i < parts.length - 1 ? `${text} /` : text)));
+    const scroll = el('div', 'bd-scroll');
+    scroll.appendChild(runTable(b, route));
+    const width = Math.min(DOCK_WIDTH, (document.getElementById('stage')?.clientWidth ?? 0) * DOCK_SHARE) - DOCK_PADDING;
+    return { heading: b.name, tool: scaleButton(page, route), parts: [line, routeStrip(b, width), scroll] };
   }
 
   function summary(label, totals) {
@@ -174,29 +214,50 @@ export function createBreakdownDialog({ store, overlay, viewport, toast, actions
     return wrap;
   }
 
-  function routeLines(routes) {
+  /** One line per route with its counts under it; the name opens the table of its runs. */
+  function routeList(page, routes) {
     const list = el('ul', 'bd-routes');
-    for (const b of routes) list.appendChild(el('li', 'bd-route', breakdownText(b, { withName: true })));
+    routes.forEach((b, i) => {
+      const id = page.routes[i].id;
+      const li = el('li', 'bd-route');
+      const button = el('button', 'bd-toggle');
+      button.type = 'button';
+      button.dataset.routeId = id;
+      const open = current.openRoutes.has(id);
+      button.setAttribute('aria-expanded', String(open));
+      button.append(el('span', 'bd-toggle-name', b.name), el('span', 'bd-toggle-length', b.scaleN == null ? `${formatPaperMm(b.paperMm)} on paper` : formatMetres(b.total)));
+      const own = b.ownScaleN != null ? [`own scale ${scaleText(b.ownScaleN)}`] : [];
+      const counts = el('p', 'bd-route-counts', [...shortFittingParts(b.counts), ...own].join('   ') || 'no fittings');
+      const table = runTable(b);
+      table.hidden = !open;
+      button.addEventListener('click', () => {
+        table.hidden = !table.hidden;
+        button.setAttribute('aria-expanded', String(!table.hidden));
+        if (table.hidden) current.openRoutes.delete(id);
+        else current.openRoutes.add(id);
+      });
+      li.append(button, counts, table);
+      list.appendChild(li);
+    });
     return list;
   }
 
   function pageContent(page, target) {
     const pb = pageBreakdown(page);
-    const body = el('div', 'bd-body');
-    body.append(routeLines(pb.routes), summary('This page', pb.totals));
-    return { heading: `Page ${target.pageIndex + 1} \u2014 all routes`, body, empty: !pb.routes.length };
+    const scroll = el('div', 'bd-scroll');
+    scroll.appendChild(routeList(page, pb.routes));
+    return { heading: `Page ${target.pageIndex + 1} \u2014 all routes`, parts: [scroll, summary('This page', pb.totals)], empty: !pb.routes.length };
   }
 
   function fileContent(doc) {
     const fb = fileBreakdown(doc);
-    const body = el('div', 'bd-body');
+    const scroll = el('div', 'bd-scroll');
     for (const p of fb.pages) {
       const section = el('section', 'bd-page');
-      section.append(el('h3', '', `Page ${p.number}`), routeLines(p.routes));
-      body.appendChild(section);
+      section.append(el('h3', '', `Page ${p.number}`), routeList(doc.pages[p.number - 1], p.routes));
+      scroll.appendChild(section);
     }
-    body.appendChild(summary('This file', fb.totals));
-    return { heading: 'This file \u2014 all routes', body, empty: !fb.pages.length };
+    return { heading: 'This file \u2014 all routes', parts: [scroll, summary('This file', fb.totals)], empty: !fb.pages.length };
   }
 
   /** What the dialog shows now, or null when what it is about no longer exists. */
@@ -218,23 +279,38 @@ export function createBreakdownDialog({ store, overlay, viewport, toast, actions
     return route ? routeContent(page, route) : null;
   }
 
+  /** The title line and everything under it, above the Close button. */
+  function assemble({ heading, tool, parts }) {
+    const content = el('div', 'bd-content');
+    const head = el('div', 'bd-head');
+    const title = el('h2', '', heading);
+    title.id = 'breakdown-title';
+    head.appendChild(title);
+    if (tool) head.appendChild(tool);
+    content.append(head, ...parts);
+    return content;
+  }
+
+  /** What can hold the focus inside the dialog and is found again after a redraw. */
+  const FOCUSABLE = '.bd-item[tabindex], .bd-toggle, .bd-scale-btn';
+
   function refresh() {
     if (!current) return;
-    const content = build();
-    if (!content) {
+    const built = build();
+    if (!built) {
       closeNow();
       return;
     }
     routeScale.close();
-    const was = document.activeElement;
-    const index = was?.classList?.contains('bd-item') ? [...current.body.querySelectorAll('.bd-item')].indexOf(was) : -1;
-    const scroll = current.body.scrollTop;
-    current.title.textContent = content.heading;
-    current.body.replaceWith(content.body);
-    current.body = content.body;
-    current.body.scrollTop = scroll;
-    if (index >= 0) current.body.querySelectorAll('.bd-item')[index]?.focus();
+    const index = [...current.content.querySelectorAll(FOCUSABLE)].indexOf(document.activeElement);
+    const scroll = current.content.querySelector('.bd-scroll').scrollTop;
+    const content = assemble(built);
+    current.content.replaceWith(content);
+    current.content = content;
+    content.querySelector('.bd-scroll').scrollTop = scroll;
+    if (index >= 0) content.querySelectorAll(FOCUSABLE)[index]?.focus();
     else if (current.mark) setMark(null, null);
+    keepToastsClear(current.dialog.getBoundingClientRect());
   }
 
   /** Closes the dialog when the file or page it is about is no longer the one on show, and redraws it otherwise. */
@@ -250,8 +326,8 @@ export function createBreakdownDialog({ store, overlay, viewport, toast, actions
   // ---------------------------------------------------------------- opening
 
   /**
-   * Docks the dialog at the bottom left of the drawing area. Its size is fixed when it is placed (at most 45% of the width and
-   * 55% of the height of the drawing area) and the body scrolls, so it never grows or shrinks under the pointer.
+   * Docks the dialog at the bottom left of the drawing area, at most 45% of its width. A single route's dialog is as tall as its
+   * table needs (up to 15 runs); the page and file views have one height. Neither is taller than the drawing area: the middle part scrolls.
    */
   function dock(dialog) {
     const stage = document.getElementById('stage')?.getBoundingClientRect();
@@ -259,9 +335,8 @@ export function createBreakdownDialog({ store, overlay, viewport, toast, actions
     const width = Math.min(DOCK_WIDTH, stage.width * DOCK_SHARE);
     Object.assign(dialog.style, {
       left: `${stage.left + DOCK_GAP}px`, bottom: `${window.innerHeight - stage.bottom + DOCK_GAP}px`, width: `${width}px`,
-      height: '', maxHeight: `${stage.height * DOCK_HEIGHT_SHARE}px`,
+      height: current.target.kind === 'route' ? '' : `${LIST_HEIGHT}px`, maxHeight: `${stage.height - 2 * DOCK_GAP}px`,
     });
-    dialog.style.height = `${dialog.offsetHeight}px`;
     keepToastsClear(dialog.getBoundingClientRect());
   }
 
@@ -310,22 +385,19 @@ export function createBreakdownDialog({ store, overlay, viewport, toast, actions
   function open(target, opener) {
     closeNow();
     const dialog = el('dialog', 'dialog breakdown-dialog');
-    const title = el('h2');
-    title.id = 'breakdown-title';
-    dialog.setAttribute('aria-labelledby', title.id);
-    current = { target, dialog, body: null, title, opener: opener ?? null, openerLabel: opener?.getAttribute('aria-label') ?? null, mark: null, stopResize: () => {} };
-    const content = build();
-    if (!content) {
+    dialog.setAttribute('aria-labelledby', 'breakdown-title');
+    current = { target, dialog, content: null, openRoutes: new Set(), opener: opener ?? null, openerLabel: opener?.getAttribute('aria-label') ?? null, mark: null, stopResize: () => {} };
+    const built = build();
+    if (!built) {
       current = null;
       return;
     }
-    title.textContent = content.heading;
-    current.body = content.body;
+    current.content = assemble(built);
     const close = el('button', 'btn btn-primary', 'Close');
     close.type = 'button';
     const actions = el('div', 'dialog-actions');
     actions.appendChild(close);
-    dialog.append(title, content.body, actions);
+    dialog.append(current.content, actions);
     close.addEventListener('click', () => closeNow(true));
     // A dialog that does not block the page gets no Esc of its own from the browser.
     dialog.addEventListener('keydown', (ev) => {
@@ -334,7 +406,10 @@ export function createBreakdownDialog({ store, overlay, viewport, toast, actions
       ev.stopPropagation();
       closeNow(true);
     });
-    const redock = () => dock(dialog);
+    const redock = () => {
+      dock(dialog);
+      refresh(); // the strip's labels are chosen for its width
+    };
     window.addEventListener('resize', redock);
     current.stopResize = () => window.removeEventListener('resize', redock);
     overlay.addLayer(LAYER, drawMark, { z: 24 });

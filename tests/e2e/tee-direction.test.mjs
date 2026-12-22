@@ -30,10 +30,12 @@ afterEach(async () => {
 const P = [{ x: 200, y: 200 }, { x: 500, y: 200 }, { x: 500, y: 400 }, { x: 800, y: 400 }];
 const hint = () => t.page.locator('#status-hint').innerText();
 const markers = async () => (await routes())[0].markers;
+/** The first route's runs and fittings on one line. */
 const breakdown = () => ev(async () => {
-  const { routeBreakdown, breakdownText } = await import('./js/core/breakdown.js');
+  const { routeBreakdown, itemText } = await import('./js/core/breakdown.js');
   const page = window.__app.store.activePage();
-  return breakdownText(routeBreakdown(page, page.routes[0]));
+  const b = routeBreakdown(page, page.routes[0]);
+  return b.items.map((i) => itemText(i)).join(' > ');
 });
 /** The rotation (degrees) of the T of every drawn tee in a layer, in marker order. */
 const rotations = (layer) => ev((layer) => {
@@ -57,7 +59,7 @@ describe('placing a tee takes two clicks', () => {
     await placeTee({ x: 350, y: 200 }, { x: 0, y: 40 }); // below a pipe running east: the right
     await placeTee({ x: 650, y: 400 }, { x: 0, y: -40 }); // above a pipe running east: the left
     assert.deepEqual((await markers()).map((m) => m.branch), ['right', 'left']);
-    assert.match(await breakdown(), /^[\d.]+ m total = [\d.]+ m > tee \(straight\), branch right > .* > 90° elbow right > .* > 90° elbow left > .* > tee \(straight\), branch left > [\d.]+ m$/);
+    assert.match(await breakdown(), /^[\d.]+ m > tee \(straight\), branch right > .* > 90° elbow right > .* > 90° elbow left > .* > tee \(straight\), branch left > [\d.]+ m$/);
     const [right, left] = await rotations('fittings');
     assert.equal(right, 0, 'the stem of the T points down the screen, at the side of the pipe');
     assert.equal(left, -180, 'the stem points up');

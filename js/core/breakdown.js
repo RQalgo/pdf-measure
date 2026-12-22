@@ -6,7 +6,7 @@ import { distance, normalizeAngle, polylineLength, segmentAngle } from './geomet
 import { formatMetres, formatPaperMm } from './format.js';
 import { JUNCTION_TOUCH_PT, autoJunctions, routeFittings } from './junctions.js';
 import { metres, ptToMm } from './scale.js';
-import { ownScaleOf, scaleText } from './scale-ops.js';
+import { ownScaleOf } from './scale-ops.js';
 
 /**
  * @typedef {{ type: 'run', m: number|null, mm: number, pt: number }
@@ -152,29 +152,6 @@ export function itemText(item, scaled = true) {
   return item.kind === 'tee-straight' ? `${base}, branch ${item.branch}` : `${base}, ${INLET_WORDS[item.branch]}`;
 }
 
-/** The total, as "6.00 m total", or "120.0 mm on paper (no scale)" when the route has no scale. @param {RouteBreakdown} b */
-export function totalText(b) {
-  return b.scaleN == null ? `${formatPaperMm(b.paperMm)} on paper (no scale)` : `${formatMetres(b.total)} total`;
-}
-
-/**
- * One line: "6.00 m total = 3.00 m > 90° elbow right > 2.00 m > 90° elbow left > 1.00 m". With `withName`, "Route 2: " comes first.
- * A route without a scale gives its runs in paper millimetres.
- * @param {RouteBreakdown} b @param {{ withName?: boolean }} [options]
- */
-export function breakdownText(b, { withName = false } = {}) {
-  const own = b.ownScaleN != null ? ` (own scale ${scaleText(b.ownScaleN)})` : '';
-  const head = `${withName ? `${b.name}${own}: ` : ''}${totalText(b)}`;
-  return b.items.length ? `${head} = ${b.items.map((i) => itemText(i, b.scaleN != null)).join(' > ')}` : head;
-}
-
-/**
- * For a dialog: the heading line, then one item per line, numbered. @param {RouteBreakdown} b
- */
-export function breakdownLines(b) {
-  return [`${b.name}: ${totalText(b)}`, ...b.items.map((i, k) => `${k + 1}. ${itemText(i, b.scaleN != null)}`)].join('\n');
-}
-
 /**
  * Where each item sits along the route, in page points from its first point: `{ from, to }` for a run, `{ from, to: from }`
  * for a fitting, null for a note. Runs and fittings follow each other, so the spans tile the route. @param {RouteBreakdown} b
@@ -187,6 +164,40 @@ export function itemSpans(b) {
     if (item.type === 'run') at += item.pt;
     return { from, to: at };
   });
+}
+
+/**
+ * @typedef {{ number: number|null, run: BreakdownItem|null, runSpan: {from:number, to:number}|null, fitting: BreakdownItem|null,
+ *   fittingSpan: {from:number, to:number}|null, end: string|null }} RunRow
+ */
+
+/**
+ * The route as a table: one row per run with the fitting that ends it, for the dialog and the CSV file. A fitting with no
+ * run before it gets a row of its own (`run` and `number` null). `end` is what stands in the fitting's place at the end of
+ * the route: "End" after the last run, or "ends on Route 1". `start` is "starts on Route 1", or null.
+ * @param {RouteBreakdown} b @returns {{ start: string|null, rows: RunRow[] }}
+ */
+export function runRows(b) {
+  const spans = itemSpans(b);
+  /** @type {RunRow[]} */
+  const rows = [];
+  let start = null;
+  let endNote = null;
+  let number = 0;
+  const add = (part) => rows.push({ number: null, run: null, runSpan: null, fitting: null, fittingSpan: null, end: null, ...part });
+  b.items.forEach((item, i) => {
+    const last = rows.at(-1);
+    if (item.type === 'note') {
+      if (item.text.startsWith('starts ')) start = item.text;
+      else endNote = item.text;
+    } else if (item.type === 'run') add({ number: ++number, run: item, runSpan: spans[i] });
+    else if (last?.run && !last.fitting) Object.assign(last, { fitting: item, fittingSpan: spans[i] });
+    else add({ fitting: item, fittingSpan: spans[i] });
+  });
+  const last = rows.at(-1);
+  if (last && !last.fitting) last.end = endNote ?? 'End';
+  else if (endNote) add({ end: endNote });
+  return { start, rows };
 }
 
 /** The points of the polyline from `from` to `to` points along it (both clamped), cut exactly at those distances. @param {{ x: number, y: number }[]} pts */
@@ -251,12 +262,4 @@ export function fileBreakdown(doc, options) {
     if (p.totals.metres != null) totals.metres = (totals.metres ?? 0) + p.totals.metres;
   }
   return { pages, totals };
-}
-
-/**
- * The file's breakdowns as text for a dialog: a "Page n" line, then one line per route.
- * @param {ReturnType<typeof fileBreakdown>} file
- */
-export function fileBreakdownText(file) {
-  return file.pages.map((p) => [`Page ${p.number}`, ...p.routes.map((b) => breakdownText(b, { withName: true }))].join('\n')).join('\n\n');
 }

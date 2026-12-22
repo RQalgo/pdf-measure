@@ -19,7 +19,7 @@ Everything depends on it. A page has **one scale**, set in the **Scale** section
 
 **Changing it.** In the open Scale section, choose **Edit** to type another ratio, or **Measure again**. Every route and quick measure on the page that uses it is recalculated, and a message says how many. Undo is in the message.
 
-**Parts at different scales.** A sheet may hold a plan at 1:100 and a detail at 1:20. Give a route in the detail its own scale with **Scale for this route** in the route's breakdown (the list button on its row, or beside the selected route): type a ratio, or measure a dimension in that detail. "Use page scale" takes it back.
+**Parts at different scales.** A sheet may hold a plan at 1:100 and a detail at 1:20. Give a route in the detail its own scale with **Scale for this route**, the ruler icon at the top right of the route's breakdown (the list button on its row, or beside the selected route): type a ratio, or measure a dimension in that detail. "Use page scale" takes it back.
 
 ## Tracing
 
@@ -53,7 +53,7 @@ The **Routes** list holds every route of the file, grouped by page; the page you
 
 The bottom of the panel shows the selected route, and the totals: **This page** and, below it, **This file** when routes are on more than one page (otherwise only **This file**). Each shows the length in big type, then the number of routes, elbows and tees; **Export** is on the file block. Routes without a scale are named and left out of the length.
 
-The **list button** (three lines with dots) shows a route's breakdown, for example `6.00 m total = 3.00 m > 90° elbow right > 2.00 m > 90° elbow left > 1.00 m`. Left and right are as seen on the drawing, in the direction of travel. It is on each row, beside the selected route, and beside the counts of **This page** and **This file**; the last two list every route (the file by page) with the same totals. A route with its own scale is named with it. The dialog sits at the bottom left of the drawing and does not block it: hover a step of a single route to mark that run or fitting, and click it to centre the drawing there. It closes with Esc or Close, when you open, close or switch files, and when its route is deleted.
+The **list button** (three lines with dots) shows a route's breakdown. It is on each row, beside the selected route, and beside the counts of **This page** and **This file**. For one route it shows the total and the fittings on one line (`19.64 m total / 7 × 90° / 12 tees (str) / 2 tees (br)`), a small strip of the route drawn straight and to scale with its elbows and tees, and a table of the runs, each with the fitting at its end. The fitting pictures always have the inlet at the left, whatever way the pipe lies on the drawing. Left and right are as seen on the drawing, in the direction of travel. Hover a row to mark that run and fitting, and click it to centre the drawing there. For a page or a file it lists every route with its length and counts; click a route's name to open its table. The ruler icon at the top right changes the route's scale; it is blue when the route has its own scale or none. The dialog sits at the bottom left of the drawing and does not block it. It closes with Esc or Close, when you open, close or switch files, and when its route is deleted.
 
 **Export** copies a table of the whole file: page, route, length, elbows, tees and scale, listing the routes first and all the totals (each page, then the file) at the end. Paste it into Excel.
 

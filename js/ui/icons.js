@@ -32,3 +32,31 @@ export function icon(name) {
   }
   return svg;
 }
+
+/** The route's way through a fitting and, for a tee, its third opening, as 16x16 paths. The inlet is always at the left centre. */
+function fittingPaths({ kind, side, branch }) {
+  if (kind === 'tee-straight') return ['M1 8H15', branch ? (branch === 'right' ? 'M8 8V15' : 'M8 8V1') : null];
+  if (!side) return ['M1 8H8', null];
+  const down = side === 'right';
+  if (kind === '45') return [down ? 'M1 8H8L13 13' : 'M1 8H8L13 3', null];
+  const route = down ? 'M1 8H8V15' : 'M1 8H8V1';
+  if (kind === '90' || !branch) return [route, null];
+  return [route, branch === 'ahead' ? 'M8 8H15' : down ? 'M8 8V1' : 'M8 8V15'];
+}
+
+/** The small picture of one fitting of a breakdown. Decorative: the words are beside it. @param {{ kind: string, side?: string, branch?: string }} item @returns {SVGSVGElement} */
+export function fittingIcon(item) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', 'bd-icon');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('aria-hidden', 'true');
+  const [route, other] = fittingPaths(item);
+  for (const [d, className] of [[other, 'bd-icon-other'], [route, 'bd-icon-route']]) {
+    if (!d) continue;
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('class', className);
+    svg.appendChild(path);
+  }
+  return svg;
+}

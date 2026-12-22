@@ -158,7 +158,7 @@ describe('the routes of the whole file', () => {
     assert.equal(await ev(() => window.__app.store.activeDoc().pages[1].routes[0].color), '#ff6a00');
     // own scale by ratio
     await rowNamed('Riser B').getByRole('button', { name: 'Breakdown of Riser B' }).click();
-    await t.page.locator('.breakdown-dialog .bd-scale button').click();
+    await t.page.locator('.breakdown-dialog .bd-scale-btn').click();
     await t.page.locator('.rscale-pop input[data-field=ratio]').fill('50');
     await press('Enter');
     await settle();
@@ -181,7 +181,7 @@ describe('the routes of the whole file', () => {
   test('"Measure a dimension" for an own scale goes to that page first', async () => {
     await threePages();
     await rowNamed('Route 4').getByRole('button', { name: 'Breakdown of Route 4' }).click();
-    await t.page.locator('.breakdown-dialog .bd-scale button').click();
+    await t.page.locator('.breakdown-dialog .bd-scale-btn').click();
     await t.page.locator('.rscale-pop').getByRole('button', { name: 'Measure a dimension' }).click();
     assert.equal(await t.page.locator('.breakdown-dialog').count(), 0, 'the dialog closed before the pick');
     assert.equal(await active(), 2);

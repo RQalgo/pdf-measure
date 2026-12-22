@@ -39,7 +39,12 @@ const rows = () => t.page.locator('#panel-routes .route-row');
 const rowNamed = (name) => rows().filter({ has: t.page.locator('.route-name', { hasText: new RegExp(`^${name}$`) }) });
 const rowButton = (name) => rowNamed(name).getByRole('button', { name: `Breakdown of ${name}` });
 const dialog = () => t.page.locator('dialog.breakdown-dialog');
-const lines = () => dialog().locator('.bd-list li').allInnerTexts();
+/** The table rows of the dialog as "1 | 3.00 | 90° elbow right". */
+const lines = (table = dialog()) => table.locator('.bd-table tbody tr').evaluateAll((all) => all.map((tr) => [...tr.cells].map((c) => c.textContent).join(' | ')));
+const tableRow = (i) => dialog().locator('.bd-table tbody tr').nth(i);
+const headline = async () => flatten(await dialog().locator('.bd-headline').innerText());
+const title = async () => flatten(await dialog().locator('h2').innerText());
+const scaleButton = () => dialog().getByRole('button', { name: 'Scale for this route' });
 const shot = (name) => t.page.screenshot({ path: `${SHOTS}/${name}.png` });
 const settle = () => t.page.waitForTimeout(650);
 const flatten = (s) => s.replace(/\s+/g, ' ').trim();
@@ -68,7 +73,8 @@ const putRoute = (pageIndex, name, coords, { n = undefined } = {}) => ev(async (
 }, { pageIndex, name, coords, n, M });
 
 const EXAMPLE = [[0, 0], [3, 0], [3, 2], [4, 2]];
-const EXAMPLE_TEXT = '6.00 m total = 3.00 m > 90° elbow right > 2.00 m > 90° elbow left > 1.00 m';
+const EXAMPLE_LINE = '6.00 m total / 2 × 90°';
+const EXAMPLE_ROWS = ['1 | 3.00 | 90° elbow right', '2 | 2.00 | 90° elbow left', '3 | 1.00 | End'];
 
 async function onePage() {
   await openFixtures(t, 'a1-landscape-1-100');
@@ -97,15 +103,16 @@ describe('one route', () => {
     const before = await snapshot();
     await rowButton('Route 2').click();
     await dialog().waitFor();
-    assert.equal(flatten(await dialog().locator('h2').innerText()), 'Route 2 \u2014 2.00 m total');
+    assert.equal(await title(), 'Route 2');
+    assert.equal(await headline(), '2.00 m total');
     await t.page.keyboard.press('Escape');
     await dialog().waitFor({ state: 'detached' });
     await rowButton('Route 1').click();
     await dialog().waitFor();
-    assert.equal(flatten(await dialog().locator('h2').innerText()), 'Route 1 \u2014 6.00 m total');
-    assert.equal(flatten(await dialog().locator('.bd-line').innerText()), EXAMPLE_TEXT);
-    assert.deepEqual(await lines(), ['1. 3.00 m', '2. 90° elbow right', '3. 2.00 m', '4. 90° elbow left', '5. 1.00 m']);
-    assert.match(await dialog().locator('.bd-counts').innerText(), /2 × 90°/);
+    assert.equal(await title(), 'Route 1');
+    assert.equal(await headline(), EXAMPLE_LINE);
+    assert.deepEqual(await dialog().locator('.bd-table th').allInnerTexts(), ['Run', 'Length (m)', 'Fitting at its end']);
+    assert.deepEqual(await lines(), EXAMPLE_ROWS);
     await shot('route-example-1280x720');
     await dialog().getByRole('button', { name: 'Close' }).click();
     await dialog().waitFor({ state: 'detached' });
@@ -141,7 +148,7 @@ describe('one route', () => {
     assert.equal(await ev(() => document.activeElement.getAttribute('aria-label')), 'Breakdown of Route 1');
     await t.page.keyboard.press('Enter');
     await dialog().waitFor();
-    assert.equal(flatten(await dialog().locator('.bd-line').innerText()), EXAMPLE_TEXT);
+    assert.deepEqual(await lines(), EXAMPLE_ROWS);
   });
 
   test('a branch with a tee, and the route that ends on it', async () => {
@@ -151,40 +158,69 @@ describe('one route', () => {
     await settle();
     await rowButton('Route 1').click();
     await dialog().waitFor();
-    assert.equal(flatten(await dialog().locator('.bd-line').innerText()), '4.00 m total = 2.00 m > tee (straight), branch right > 2.00 m');
+    assert.equal(await headline(), '4.00 m total / 1 tee (str)');
+    assert.deepEqual(await lines(), ['1 | 2.00 | Tee (straight), branch right', '2 | 2.00 | End']);
     await shot('route-tee-main-1280x720');
     await t.page.keyboard.press('Escape');
     await dialog().waitFor({ state: 'detached' });
     await rowButton('Route 2').click();
     await dialog().waitFor();
-    const text = flatten(await dialog().locator('.bd-line').innerText());
-    assert.equal(text, '3.00 m total = starts on Route 1 > 3.00 m');
-    assert.deepEqual(await lines(), ['1. starts on Route 1', '2. 3.00 m']);
+    assert.equal(await headline(), '3.00 m total');
+    assert.deepEqual(await lines(), [' |  | Starts on Route 1', '1 | 3.00 | End']);
+    assert.equal(await dialog().locator('.bd-item[data-kind=note][tabindex]').count(), 0);
     assert.equal(await dialog().locator('.bd-item[data-kind=note]').count(), 1);
   });
 
-  test('a route with its own scale says so and uses it', async () => {
+  test('the icons show the inlet at the left, the way through in the accent colour and the third opening in grey', async () => {
     await onePage();
-    await putRoute(0, 'Route 1', [[0, 0], [4, 0], [4, 2]], { n: 50 });
+    await putRoute(0, 'Route 1', [[0, 0], [4, 0], [4, 3]]);
+    await putRoute(0, 'Route 2', [[2, 0], [2, -3]]); // left of the way Route 1 runs
+    await putRoute(0, 'Route 3', [[4, 0], [6, 0]]); // carries on the way Route 1 arrives at its corner
     await settle();
     await rowButton('Route 1').click();
     await dialog().waitFor();
-    assert.equal(flatten(await dialog().locator('h2').innerText()), 'Route 1 \u2014 3.00 m total, own scale 1:50');
-    assert.equal(flatten(await dialog().locator('.bd-line').innerText()), '3.00 m total = 2.00 m > 90° elbow right > 1.00 m');
-    await shot('route-own-scale-1280x720');
+    const icons = await dialog().locator('.bd-table .bd-icon').evaluateAll((all) => all.map((svg) => [...svg.querySelectorAll('path')].map((p) => `${p.getAttribute('class')} ${p.getAttribute('d')}`)));
+    assert.deepEqual(icons, [
+      ['bd-icon-other M8 8V1', 'bd-icon-route M1 8H15'],
+      ['bd-icon-other M8 8H15', 'bd-icon-route M1 8H8V15'],
+    ]);
+    assert.deepEqual(await lines(), ['1 | 2.00 | Tee (straight), branch left', '2 | 2.00 | Tee (branch) right, inlet at straight', '3 | 3.00 | End']);
   });
 
-  test('a route without a scale shows paper millimetres and says so', async () => {
+  test('a route with its own scale uses it, and the ruler button is in the accent colour and says so', async () => {
+    await onePage();
+    await putRoute(0, 'Route 1', [[0, 0], [4, 0], [4, 2]], { n: 50 });
+    await putRoute(0, 'Route 2', EXAMPLE);
+    await settle();
+    await rowButton('Route 1').click();
+    await dialog().waitFor();
+    assert.equal(await title(), 'Route 1');
+    assert.equal(await headline(), '3.00 m total / 1 × 90°');
+    assert.equal(await scaleButton().getAttribute('title'), 'Scale for this route. Own scale, 1:50');
+    assert.equal(await scaleButton().innerText(), '');
+    const colour = () => scaleButton().evaluate((b) => getComputedStyle(b).color);
+    const accent = await colour();
+    await shot('route-own-scale-1280x720');
+    await scaleButton().click();
+    await t.page.locator('.rscale-pop').waitFor();
+    await t.page.keyboard.press('Escape');
+    assert.equal(await t.page.locator('.rscale-pop').count(), 0);
+    await rowButton('Route 2').click();
+    await dialog().waitFor();
+    assert.equal(await scaleButton().getAttribute('title'), 'Scale for this route. Uses the page scale, 1:100');
+    assert.notEqual(await colour(), accent);
+  });
+
+  test('a route without a scale shows paper millimetres', async () => {
     await onePage();
     await putRoute(0, 'Route 1', [[0, 0], [2, 0], [2, 1]], { n: null });
     await settle();
     await rowButton('Route 1').click();
     await dialog().waitFor();
-    assert.match(flatten(await dialog().locator('h2').innerText()), /^Route 1 \u2014 \d+(\.\d+)? mm on paper \(no scale\)$/);
-    const text = flatten(await dialog().locator('.bd-line').innerText());
-    assert.match(text, /^\d+(\.\d+)? mm on paper \(no scale\) = \d+(\.\d+)? mm > 90° elbow right > \d+(\.\d+)? mm$/);
-    assert.doesNotMatch(text, / m /);
-    assert.match(await dialog().innerText(), /no scale yet, so its lengths are millimetres on paper/);
+    assert.match(await headline(), /^\d+\.\d mm on paper \/ 1 × 90°$/);
+    assert.deepEqual(await dialog().locator('.bd-table th').allInnerTexts(), ['Run', 'Length (mm)', 'Fitting at its end']);
+    assert.match((await lines())[0], /^1 \| \d+\.\d \| 90° elbow right$/);
+    assert.equal(await scaleButton().evaluate((b) => b.classList.contains('is-own')), true);
     await shot('route-no-scale-1280x720');
   });
 
@@ -197,10 +233,10 @@ describe('one route', () => {
     await settle();
     await t.page.locator('#panel-details').getByRole('button', { name: 'Breakdown of Route 1' }).click();
     await dialog().waitFor();
-    assert.equal(flatten(await dialog().locator('.bd-line').innerText()), EXAMPLE_TEXT);
+    assert.deepEqual(await lines(), EXAMPLE_ROWS);
   });
 
-  test('hovering or focusing a line marks that run or fitting on the drawing', async () => {
+  test('hovering or focusing a row marks that run or fitting on the drawing', async () => {
     await onePage();
     await putRoute(0, 'Route 1', EXAMPLE);
     await settle();
@@ -212,15 +248,20 @@ describe('one route', () => {
       return [...document.querySelectorAll('[data-layer=breakdown] .bd-mark')].map((n) => n.tagName);
     });
     assert.deepEqual(await marks(), []);
-    await dialog().locator('.bd-list li').nth(2).hover();
-    assert.deepEqual(await marks(), ['polyline']);
-    await dialog().locator('.bd-list li').nth(1).hover();
-    assert.deepEqual(await marks(), ['circle']);
+    await tableRow(1).hover(); // the second run and the elbow at its end
+    assert.deepEqual(await marks(), ['polyline', 'circle']);
     await shot('route-hover-fitting-1280x720');
+    await tableRow(2).hover();
+    assert.deepEqual(await marks(), ['polyline']);
     await dialog().locator('h2').hover();
     assert.deepEqual(await marks(), []);
-    await dialog().locator('.bd-list li').nth(4).focus();
+    await tableRow(2).focus();
     assert.deepEqual(await marks(), ['polyline']);
+    await ev(() => { // a change elsewhere keeps the focus on the row
+      const { store } = window.__app;
+      store.commit(store.activeDocId, 'Recolour', (d) => { d.pages[0].routes[0].color = '#b42318'; });
+    });
+    assert.equal(await ev(() => document.activeElement.textContent), '31.00End');
     await t.page.keyboard.press('Escape');
     await dialog().waitFor({ state: 'detached' });
     assert.deepEqual(await ev(() => window.__app.overlay.layerIds().includes('breakdown')), false, 'the layer is gone with the dialog');
@@ -231,34 +272,55 @@ describe('one route', () => {
 const totalLine = (panel) => panel.evaluate((n) => `${n.querySelector('.tt-label').textContent}: ${n.querySelector('.tt-routes').textContent}, ${n.querySelector('.tt-big').textContent}`);
 
 describe('page and file', () => {
-  test('This page lists every route of the page and its numbers equal the totals panel', async () => {
+  const toggle = (name) => dialog().getByRole('button', { name: new RegExp(`^${name} `) });
+  const listed = () => dialog().locator('.bd-route').evaluateAll((all) => all.map((li) => [
+    li.querySelector('.bd-toggle-name').textContent, li.querySelector('.bd-toggle-length').textContent, li.querySelector('.bd-route-counts').textContent,
+  ].join(' | ')));
+  const height = async () => (await dialog().boundingBox()).height;
+
+  test('This page lists every route of the page, closed, and its numbers equal the totals panel', async () => {
     await threePages();
     const panel = t.page.locator('#panel-totals [data-scope=page]');
     await panel.getByRole('button', { name: 'Breakdown of every route on this page' }).click();
     await dialog().waitFor();
-    assert.deepEqual((await dialog().locator('.bd-route').allInnerTexts()).map(flatten), [
-      `Route 1: ${EXAMPLE_TEXT}`,
-      'Route 2: 4.00 m total = 4.00 m',
-    ]);
+    assert.deepEqual(await listed(), ['Route 1 | 6.00 m | 2 × 90°', 'Route 2 | 4.00 m | no fittings']);
+    assert.equal(await dialog().locator('.bd-table:visible').count(), 0);
     assert.equal(flatten(await dialog().locator('.bd-total').innerText()), await totalLine(panel));
     assert.equal(flatten(await dialog().locator('.bd-counts').innerText()), flatten(await panel.locator('.tt-counts').innerText()));
+    const before = await height();
+    await toggle('Route 1').click();
+    assert.equal(await toggle('Route 1').getAttribute('aria-expanded'), 'true');
+    assert.deepEqual(await lines(), [...EXAMPLE_ROWS, '1 | 4.00 | End'], 'both tables exist');
+    assert.equal(await dialog().locator('.bd-table:visible').count(), 1);
+    assert.equal(await height(), before, 'the panel keeps its size');
+    assert.equal(await dialog().locator('.bd-strip, .bd-item[tabindex]').count(), 0, 'no strip and nothing to mark');
     await shot('page-1280x720');
   });
 
-  test('This file is grouped by page and its numbers equal the totals panel', async () => {
+  test('This file is grouped by page, keeps opened routes open through a change, and its numbers equal the totals panel', async () => {
     await threePages();
     const panel = t.page.locator('#panel-totals [data-scope=file]');
     await panel.getByRole('button', { name: 'Breakdown of every route in this file' }).click();
     await dialog().waitFor();
     assert.deepEqual((await dialog().locator('.bd-page h3').allInnerTexts()), ['Page 1', 'Page 2', 'Page 3']);
-    assert.equal(await dialog().locator('.bd-route').count(), 5);
-    const texts = (await dialog().locator('.bd-route').allInnerTexts()).map(flatten);
-    assert.equal(texts[0], `Route 1: ${EXAMPLE_TEXT}`);
-    assert.equal(texts[2], 'Route 3: 5.00 m total = 2.00 m > 90° elbow right > 3.00 m');
-    assert.equal(texts[4], 'Route 5 (own scale 1:50): 1.50 m total = 0.50 m > 90° elbow right > 1.00 m');
+    assert.deepEqual(await listed(), [
+      'Route 1 | 6.00 m | 2 × 90°', 'Route 2 | 4.00 m | no fittings', 'Route 3 | 5.00 m | 1 × 90°', 'Route 4 | 5.00 m | no fittings',
+      'Route 5 | 1.50 m | 1 × 90°   own scale 1:50',
+    ]);
     assert.equal(flatten(await dialog().locator('.bd-total').innerText()), await totalLine(panel));
     assert.equal(flatten(await dialog().locator('.bd-counts').innerText()), flatten(await panel.locator('.tt-counts').innerText()));
+    await toggle('Route 3').focus();
+    await t.page.keyboard.press('Enter');
+    await ev(() => {
+      const { store } = window.__app;
+      store.commit(store.activeDocId, 'Recolour', (d) => { d.pages[0].routes[0].color = '#b42318'; });
+    });
+    assert.equal(await toggle('Route 3').getAttribute('aria-expanded'), 'true');
+    assert.equal(await dialog().locator('.bd-table:visible').count(), 1);
+    assert.equal(await ev(() => document.activeElement.querySelector('.bd-toggle-name')?.textContent), 'Route 3');
     await shot('file-1280x720');
+    await toggle('Route 3').click();
+    assert.equal(await dialog().locator('.bd-table:visible').count(), 0);
   });
 });
 
@@ -289,11 +351,11 @@ describe('closing and changing underneath', () => {
     });
     await rowButton('Route 1').click();
     await dialog().waitFor();
-    assert.equal(flatten(await dialog().locator('.bd-line').innerText()), '8.00 m total = 3.00 m > 90° elbow right > 2.00 m > 90° elbow left > 3.00 m');
+    assert.equal(await headline(), '8.00 m total / 2 × 90°');
     await click({ x: 700, y: 500 }); // the drawing, away from the route: the dialog does not block it
     await t.page.keyboard.press('Control+z');
-    await t.page.waitForFunction(() => document.querySelector('.bd-line')?.textContent.startsWith('6.00 m total'));
-    assert.equal(flatten(await dialog().locator('h2').innerText()), 'Route 1 \u2014 6.00 m total');
+    await t.page.waitForFunction(() => document.querySelector('.bd-headline')?.textContent.startsWith('6.00 m total'));
+    assert.equal(await headline(), EXAMPLE_LINE);
     await t.page.keyboard.press('Control+z'); // the route itself goes
     await dialog().waitFor({ state: 'detached' });
     assert.equal(await ev(() => window.__app.store.activePage().routes.length), 0);
@@ -425,7 +487,7 @@ describe('the dialog beside the drawing', () => {
     });
     const before = await snapshot();
     const scale = await ev(() => window.__app.viewport.scale);
-    await dialog().locator('.bd-list li').nth(2).click(); // the 2 m run from (3, 0) to (3, 2)
+    await tableRow(1).click(); // the 2 m run from (3, 0) to (3, 2)
     const centre = await ev(({ M }) => {
       const { viewport } = window.__app;
       const s = viewport.toScreen({ x: 100 + 3 * M, y: 100 + 1 * M });
@@ -457,14 +519,14 @@ describe('the dialog and the drawing on small windows', () => {
         return { w: d.width, h: d.height, sw: s.width, sh: s.height };
       });
       assert.ok(g.w <= 420.5 && g.w <= 0.45 * g.sw + 0.5, `width ${g.w} of ${g.sw}`);
-      assert.ok(g.h <= 0.55 * g.sh + 0.5, `height ${g.h} of ${g.sh}`);
-      const count = await dialog().locator('.bd-list li').count();
-      assert.equal(count, 21);
+      assert.ok(g.h <= g.sh - 24 + 0.5, `height ${g.h} of ${g.sh}`);
+      const count = await dialog().locator('.bd-table tbody tr').count();
+      assert.equal(count, 11);
       for (const zoomed of [false, true]) {
         if (zoomed) await ev(() => window.__app.viewport.zoomAt({ x: 300, y: 200 }, 3));
         const before = await dialog().evaluate((d) => { const r = d.getBoundingClientRect(); return [r.width, r.height, r.top]; });
         for (let i = 0; i < count; i++) {
-          const li = dialog().locator('.bd-list li').nth(i);
+          const li = tableRow(i);
           await li.scrollIntoViewIfNeeded();
           await li.click();
           const hit = await ev(() => {
@@ -473,7 +535,7 @@ describe('the dialog and the drawing on small windows', () => {
             const d = document.querySelector('dialog.breakdown-dialog').getBoundingClientRect();
             return { mark: mark && [mark.left, mark.top, mark.right, mark.bottom], d: [d.left, d.top, d.right, d.bottom], size: [d.width, d.height, d.top] };
           });
-          assert.ok(hit.mark, `step ${i + 1} is marked`);
+          assert.ok(hit.mark, `row ${i + 1} is marked`);
           const [ml, mt, mr, mb] = hit.mark;
           const [dl, dt, dr, db] = hit.d;
           assert.ok(!(ml < dr && dl < mr && mt < db && dt < mb), `step ${i + 1} (${zoomed ? 'zoomed' : 'fit'}) mark ${hit.mark.map(Math.round)} is under the dialog ${hit.d.map(Math.round)}`);
@@ -543,27 +605,15 @@ describe('the totals buttons', () => {
 });
 
 describe('what the steps say', () => {
-  test('there is no rounding note, even when the shown steps do not add up to the shown total', async () => {
+  test('there is no rounding note, even when the shown runs do not add up to the shown total', async () => {
     await onePage();
     await putRoute(0, 'Route 1', [[0, 0], [1.004, 0], [1.004, 1.004], [2.008, 1.004]]);
     await settle();
     await rowButton('Route 1').click();
     await dialog().waitFor();
-    assert.match(flatten(await dialog().locator('.bd-line').innerText()), /^3\.01 m total = 1\.00 m > 90° elbow right > 1\.00 m > 90° elbow left > 1\.00 m$/);
+    assert.equal(await headline(), '3.01 m total / 2 × 90°');
+    assert.deepEqual(await lines(), ['1 | 1.00 | 90° elbow right', '2 | 1.00 | 90° elbow left', '3 | 1.00 | End']);
     assert.doesNotMatch(await dialog().innerText(), /rounded/);
-  });
-
-  test('the page and file lists name an own scale after the route name', async () => {
-    await onePage();
-    await putRoute(0, 'Route 1', EXAMPLE);
-    await putRoute(0, 'Route 2', [[0, 6], [2, 6], [2, 8]], { n: 50 });
-    await settle();
-    await t.page.locator('#panel-totals [data-scope=file]').getByRole('button', { name: /Breakdown/ }).click();
-    await dialog().waitFor();
-    assert.deepEqual((await dialog().locator('.bd-route').allInnerTexts()).map(flatten), [
-      `Route 1: ${EXAMPLE_TEXT}`,
-      'Route 2 (own scale 1:50): 2.00 m total = 1.00 m > 90° elbow right > 1.00 m',
-    ]);
   });
 
   test('a long route name keeps at least 14 characters in its row at 1280x720', async () => {
@@ -592,8 +642,8 @@ describe('rows of another page', () => {
     const before = await snapshot();
     await rowButton('Route 5').click();
     await dialog().waitFor();
-    assert.equal(flatten(await dialog().locator('h2').innerText()), 'Route 5 \u2014 1.50 m total, own scale 1:50');
-    assert.equal(flatten(await dialog().locator('.bd-line').innerText()), '1.50 m total = 0.50 m > 90° elbow right > 1.00 m');
+    assert.equal(await title(), 'Route 5');
+    assert.deepEqual(await lines(), ['1 | 0.50 | 90° elbow right', '2 | 1.00 | End']);
     assert.equal(await ev(() => window.__app.store.activePageIndex), 0, 'still on page 1');
     await shot('other-page-route-1280x720');
     await t.page.keyboard.press('Escape');
@@ -601,6 +651,68 @@ describe('rows of another page', () => {
     assert.equal(await snapshot(), before);
     await rowButton('Route 3').click();
     await dialog().waitFor();
-    assert.equal(flatten(await dialog().locator('.bd-line').innerText()), '5.00 m total = 2.00 m > 90° elbow right > 3.00 m');
+    assert.equal(await headline(), '5.00 m total / 1 × 90°');
+  });
+});
+
+describe('a long route', () => {
+  /** A staircase of 22 runs with three branches: tees (straight) and, on the first corner, a tee (branch). */
+  async function longRoute() {
+    await onePage();
+    const stairs = Array.from({ length: 23 }, (_, i) => [Math.ceil(i / 2) * 1.6, Math.floor(i / 2) * 1.1]);
+    await putRoute(0, 'Sample riser', stairs);
+    await putRoute(0, 'Branch', [[0.8, 0], [0.8, -1]]);
+    await putRoute(0, 'Corner branch', [[1.6, 0], [3, 0]]);
+    await settle();
+    await rowButton('Sample riser').click();
+    await dialog().waitFor();
+  }
+  const geometry = () => ev(() => {
+    const box = (s) => document.querySelector(s).getBoundingClientRect();
+    const scroll = document.querySelector('.bd-scroll');
+    const shown = [...scroll.querySelectorAll('tbody tr')].filter((tr) => tr.getBoundingClientRect().bottom <= scroll.getBoundingClientRect().bottom + 0.5);
+    return {
+      shown: shown.length, sideways: scroll.scrollWidth > scroll.clientWidth, scrolls: scroll.scrollHeight > scroll.clientHeight,
+      head: box('.bd-table th').top - box('.bd-scroll').top, close: box('.breakdown-dialog .dialog-actions button').bottom <= box('dialog.breakdown-dialog').bottom,
+      headline: box('.bd-headline').height, height: box('dialog.breakdown-dialog').height, stage: box('#stage').height,
+    };
+  });
+
+  test('15 rows show, only the table scrolls, its header stays and Close is in view', async () => {
+    await t.page.setViewportSize({ width: 1920, height: 1080 });
+    await longRoute();
+    assert.equal((await lines()).length, 23, '22 runs, one of them cut in two by a tee');
+    let g = await geometry();
+    assert.deepEqual([g.shown, g.scrolls, g.sideways, g.close], [15, true, false, true]);
+    assert.ok(g.headline < 24, 'the totals are on one line');
+    await dialog().locator('.bd-scroll').evaluate((n) => { n.scrollTop = n.scrollHeight; });
+    g = await geometry();
+    assert.ok(Math.abs(g.head) < 1, `the header stays at the top: ${g.head}`);
+    await shot('long-route-1920x1080');
+  });
+
+  test('a low drawing area caps the panel and the table shrinks', async () => {
+    await t.page.setViewportSize({ width: 900, height: 600 });
+    await longRoute();
+    const g = await geometry();
+    assert.ok(g.height <= g.stage - 24 + 0.5 && g.shown < 15, JSON.stringify(g));
+    assert.deepEqual([g.scrolls, g.sideways, g.close], [true, false, true]);
+    await shot('long-route-900x600');
+  });
+
+  test('the strip draws the route to scale with its fittings, round distances that do not touch, and a legend of what is there', async () => {
+    await longRoute();
+    const strip = dialog().locator('.bd-strip svg');
+    assert.equal(await strip.getAttribute('role'), 'img');
+    assert.match(await strip.getAttribute('aria-label'), /^Sample riser to scale, [\d.]+ m: 20 × 90°, 1 tee \(straight\), 1 tee \(branch\)$/);
+    assert.deepEqual(await dialog().locator('.bd-legend span').allInnerTexts(), ['elbow', 'tee (str)', 'tee (br)']);
+    assert.deepEqual([await strip.locator('circle').count(), await strip.locator('.bd-strip-tee-straight').count(), await strip.locator('.bd-strip-tee-branch').count()], [20, 1, 1]);
+    const labels = await strip.locator('text').evaluateAll((all) => all.map((n) => { const r = n.getBoundingClientRect(); return { text: n.textContent, l: r.left, r: r.right }; }));
+    assert.ok(labels.length >= 3 && labels.length <= 6, labels.map((l) => l.text).join());
+    assert.equal(labels[0].text, '0');
+    assert.match(labels.at(-1).text, / m$/);
+    for (let i = 1; i < labels.length; i++) assert.ok(labels[i].l > labels[i - 1].r, `${labels[i - 1].text} touches ${labels[i].text}`);
+    const first = Number((await strip.locator('.bd-strip-tee-straight').getAttribute('x1')).replace('%', ''));
+    assert.ok(Math.abs(first - (0.8 / 29.7) * 100) < 0.05, `the first tee is 0.8 m along: ${first}%`);
   });
 });

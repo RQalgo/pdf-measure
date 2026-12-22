@@ -26,3 +26,8 @@ export function fittingParts({ count90, count45, teesStraight, teesBranch }) {
   if (teesBranch) parts.push(teesWords(teesBranch, 'branch'));
   return parts;
 }
+
+/** The same counts in the short words of the breakdown dialog: ["7 × 90°", "1 × 45°", "12 tees (str)", "1 tee (br)"]. @param {Parameters<typeof fittingParts>[0]} summary */
+export function shortFittingParts(summary) {
+  return fittingParts(summary).map((part) => part.replace('(straight)', '(str)').replace('(branch)', '(br)'));
+}
