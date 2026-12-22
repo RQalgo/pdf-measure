@@ -1,12 +1,13 @@
 # Where things stand
 
-Updated 2026-12-22, after round 4. Read this first in a new chat, with `docs/WORKFLOW.md`.
+Updated 2026-12-22, after round 5. Read this first in a new chat, with `docs/WORKFLOW.md`.
 
 ## Done
 
 - Stable: https://rqalgo.github.io/pdf-measure/ from `main`. Dev: https://rqalgo.github.io/pdf-measure/dev/ from `dev`, with a DEV label.
-- Rounds 1 to 4 (tasks 0 to 24) are merged. Last changes: tee count (#29); breakdown table, CSV export and joined corners (#30).
-- After round 4: 640 unit tests and 654 browser tests pass. The real-drawing acceptance test passed on 2026-12-22.
+- Rounds 1 to 4 (tasks 0 to 24) are on `main` and `dev`. Round 5 (tasks 25 and 26) is on `dev` only: cleaner screen (#32), pipe size column (#33).
+- 690 unit tests and 676 browser tests pass. The real-drawing acceptance test passed on 2026-12-22.
+- Save files from `dev` are version 2 (sizes set by hand). `main` refuses them until `dev` is merged.
 
 ## Next round
 
@@ -14,12 +15,12 @@ No list yet. All work goes to `dev`; the user says when `dev` is merged into `ma
 
 ## Later (in docs/PLAN.md, "Planned for later")
 
-Pipe sizes from the labels next to pipes; one-click route selection (vector PDFs first), then one-click tees; speed.
+Pipe sizes, next steps (inches, scans, more drawings to tune on, length per size); one-click route selection (vector PDFs first), then one-click tees; speed.
 
 ## Housekeeping
 
 - Merged branches are deleted by GitHub automatically. The ruleset "Keep dev" protects `dev` from that. The old merged branches are gone.
-- Some old commits hold details from the real drawings that were replaced before merging. Deleting the branches did not remove them: they can still be reached through the merged pull requests. Only GitHub Support can remove them.
+- Some old commits hold details from the real drawings that were replaced before merging (in round 5: a few label texts, on the first version of the branch of #33). Deleting the branches did not remove them: they can still be reached through the merged pull requests. Only GitHub Support can remove them.
 - Publishing needs two repository settings: Pages source "GitHub Actions", and `dev` allowed in the `github-pages` environment. Until `dev` is first merged into `main`, the workflow is on `dev` only, so a direct change to `main` is published by the next push to `dev`.
 - Row buttons in the route list are 22 px since #24. Since #28 a row has three (rename, breakdown, delete); a route's own scale is set from its breakdown.
 
