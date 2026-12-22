@@ -125,15 +125,22 @@ function passOnRoute(route, p, towards, end, self) {
   return { i: hit.i, x: hit.x, y: hit.y, k, loopStart };
 }
 
+/** The nearest point of `pts` before (`step` -1) or after (1) the one at `k` that is more than a noise distance from it, or undefined. */
+function nextPoint(pts, k, step) {
+  for (let j = k + step; j >= 0 && j < pts.length; j += step) if (distance(pts[k], pts[j]) >= DIRECTION_MIN_PT) return pts[j];
+  return undefined;
+}
+
 /**
  * True when the end segment from `p` to `towards` runs along the pipe at the place instead of leaving it: it points
  * within the angle of the way the pipe goes on, from the place, in either direction (at a corner, along either leg).
+ * Points very close to a corner are looked past, as `leavesTo` does, so the answer doesn't depend on the way it was drawn.
  */
 function runsAlong(pts, i, k, towards, p, loopStart) {
   const mine = segmentAngle(p, towards);
   let ways;
-  if (loopStart) ways = [pts.at(-2), pts[1]];
-  else if (k >= 0) ways = [pts[k - 1], pts[k + 1]];
+  if (loopStart) ways = [nextPoint(pts, pts.length - 1, -1), nextPoint(pts, 0, 1)];
+  else if (k >= 0) ways = [nextPoint(pts, k, -1), nextPoint(pts, k, 1)];
   else ways = [pts[i], pts[i + 1]];
   const at = loopStart ? pts[0] : k >= 0 ? pts[k] : p;
   return ways.some((w) => w && distance(at, w) >= DIRECTION_MIN_PT && Math.abs(normalizeAngle(mine - segmentAngle(at, w))) <= JUNCTION_ALONG_DEG);

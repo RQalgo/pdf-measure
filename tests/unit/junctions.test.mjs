@@ -152,6 +152,41 @@ test('a branch end that runs along the other route is no junction; one that leav
   assert.deepEqual(fit(page(cornerMain, mk('r10', [[50, 0], [50, 30]])), cornerMain), [1, 0, 0, 0], 'along its second leg: no tee');
 });
 
+test('at a corner made of two points very close together, a branch counts the same whichever way either route is drawn', () => {
+  const corner = [[0, 0], [49.8, 0], [50, 0.2], [50, 50]]; // the two corner points are 0.28 pt apart
+  const flip = (pts) => [...pts].reverse();
+  const cases = [
+    ['along the first leg', [[49.8, 0], [20, 0]], [1, 0, 0, 0]],
+    ['along the second leg', [[50, 0.2], [50, 30]], [1, 0, 0, 0]],
+    ['along the first leg, from the other point', [[50, 0.2], [20, 0.2]], [1, 0, 0, 0]],
+    ['along the second leg, from the other point', [[49.8, 0], [49.8, 30]], [1, 0, 0, 0]],
+    ['leaving', [[50, 0.2], [80, 0.2]], [0, 0, 0, 1]],
+  ];
+  for (const [what, branch, want] of cases) {
+    for (const main of [corner, flip(corner)]) {
+      for (const pts of [branch, flip(branch)]) {
+        const a = mk('r1', main);
+        assert.deepEqual(fit(page(a, mk('r2', pts)), a), want, `${what}, main from ${main[0]}, branch from ${pts[0]}`);
+      }
+    }
+  }
+});
+
+test('a loop that starts at two points very close together: a branch along it makes no tee, one that leaves does', () => {
+  const loops = [
+    [[0, 0], [0.2, 0], [50, 0], [50, 50], [0, 50], [0, 0]],
+    [[0, 0], [50, 0], [50, 50], [0, 50], [0, 0.2], [0, 0]],
+  ];
+  const tees = (main, branch) => { const a = mk('r1', main); const f = routeFittings(page(a, mk('r2', branch)), a); return f.teesStraight + f.teesBranch; };
+  for (const loop of loops) {
+    for (const main of [loop, [...loop].reverse()]) {
+      assert.equal(tees(main, [[0, 0], [30, 0]]), 0, 'along one leg');
+      assert.equal(tees(main, [[0, 0], [0, 30]]), 0, 'along the other leg');
+      assert.equal(tees(main, [[0, 0], [-30, 0]]), 1, 'leaving');
+    }
+  }
+});
+
 test('a branch ending within 3 pt along the main of a counted corner is that corner', () => {
   const a = mk('r1', [[0, 0], [100, 0], [100, 100]]);
   const near = mk('r2', [[97.5, 0], [97.5, -40]]);

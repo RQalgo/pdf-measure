@@ -1,6 +1,6 @@
 # Where things stand
 
-Updated 2026-12-21, after round 3. Read this first in a new chat, with `docs/WORKFLOW.md`.
+Updated 2026-12-22, during round 4. Read this first in a new chat, with `docs/WORKFLOW.md`.
 
 ## Done
 
@@ -8,15 +8,15 @@ Updated 2026-12-21, after round 3. Read this first in a new chat, with `docs/WOR
 - Rounds 1 to 3 (tasks 0 to 20) are merged. Last changes: tee direction (#27) and panel and help (#28).
 - After round 3: 614 unit tests and 648 browser tests pass. The real-drawing acceptance test passed on 2026-12-21.
 
-## Next round
+## Round 4 (in progress)
 
-Nothing decided yet. Known issue to consider, found in review and also on earlier versions: `runsAlong` in `js/core/junctions.js`
-skips a neighbouring point that is a noise point (very close), so a branch at such a corner can count as a tee (branch)
-walked one way and not the other. Fix: look past close points, as `leavesTo` does.
+- Task 21, tee count at a corner made of two close points: fixed (`runsAlong` in `js/core/junctions.js`).
+- Task 22, readable breakdown and detailed Export: examples are with the user. No code before they choose. CSV is not part of it.
+- The complete suite and the real-drawing test run once, after task 22.
 
 ## Later (in docs/PLAN.md, "Planned for later")
 
-Pipe sizes from the labels next to pipes; one-click route selection; CSV export.
+Pipe sizes from the labels next to pipes; one-click route selection (vector PDFs first), then one-click tees; CSV export; speed.
 
 ## Housekeeping
 
