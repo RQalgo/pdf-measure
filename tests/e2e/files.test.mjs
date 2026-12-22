@@ -233,7 +233,7 @@ describe('closing', () => {
     assert.equal(await t.page.locator('#drop-area').isVisible(), true);
     assert.equal(await t.page.locator('#tabs .tabs-empty').isVisible(), true);
     assert.equal(await t.page.locator('.tabs-list-button').isVisible(), false);
-    assert.equal(await t.page.locator('#status-page').innerText(), 'No file open');
+    assert.equal(await t.page.locator('#live').isVisible(), false);
     assert.equal(await t.page.locator('#page-control').isVisible(), false);
     assert.equal(await t.page.locator('#btn-zoom-in').isDisabled(), true);
     assert.equal(await t.page.evaluate(() => window.__app.openPdfCount()), 0);
@@ -253,12 +253,12 @@ describe('pages', () => {
     await openPages();
     assert.equal(await input().inputValue(), '1');
     assert.match(await t.page.locator('#page-control').innerText(), /Page[\s\S]*of 14/);
-    assert.equal(await t.page.locator('#status-page').innerText(), 'A4 portrait');
+    assert.match(await t.page.locator('.sc-sheet').innerText(), /^A4, 210 × 297 mm/);
     assert.equal(await t.page.locator('.page-prev').isDisabled(), true);
     await t.page.locator('.page-next').click();
     assert.equal(await pageIndex(), 1);
     assert.equal(await input().inputValue(), '2');
-    assert.match(await t.page.locator('#status-page').innerText(), /A3 landscape/);
+    assert.match(await t.page.locator('.sc-sheet').innerText(), /^A3, 420 × 297 mm/);
     await t.page.keyboard.press('PageDown');
     await t.page.keyboard.press('PageDown');
     assert.equal(await pageIndex(), 3);
@@ -290,7 +290,7 @@ describe('pages', () => {
     await t.page.keyboard.press('Enter');
     assert.equal(await pageIndex(), 8, 'not changed');
     assert.equal(await input().getAttribute('aria-invalid'), 'true');
-    assert.match(await t.page.locator('#status-hint').innerText(), /from 1 to 14/);
+    assert.match(await t.page.locator('#status-hint').innerText(), /^Pages 1 to 14$/);
     await input().fill('x');
     await t.page.keyboard.press('Enter');
     assert.equal(await pageIndex(), 8);
@@ -304,27 +304,7 @@ describe('pages', () => {
     assert.equal(await t.page.locator('.page-next').isDisabled(), true);
   });
 
-  test('the page list shows each page with its size and a mark where there are measurements', async () => {
-    await openPages();
-    await addMeasure(2);
-    await t.page.locator('.page-list').click();
-    const items = t.page.locator('.menu [role=option]');
-    assert.equal(await items.count(), 14);
-    assert.equal(await items.nth(0).innerText(), 'Page 1 · A4 portrait');
-    assert.equal(await items.nth(1).innerText(), 'Page 2 · A3 landscape');
-    assert.equal(await items.nth(0).getAttribute('aria-selected'), 'true');
-    assert.equal(await items.nth(2).locator('.menu-mark.on').count(), 1);
-    assert.equal(await t.page.locator('.menu .menu-mark.on').count(), 1, 'only that page is marked');
-    await shot('page-list');
-    await t.page.keyboard.press('End');
-    await t.page.keyboard.press('Enter');
-    assert.equal(await pageIndex(), 13);
-    await t.page.locator('.page-list').click();
-    await items.nth(1).click();
-    assert.equal(await pageIndex(), 1);
-  });
-
-  test('single-page files show only their size, and each file remembers its page', async () => {
+  test('single-page files have no page control, and each file remembers its page', async () => {
     await openPages();
     await t.page.locator('.page-next').click();
     await t.page.locator('.page-next').click();
@@ -332,7 +312,7 @@ describe('pages', () => {
     await waitIdle(t);
     assert.equal(await activeName(), 'Single.pdf');
     assert.equal(await t.page.locator('#page-control').isVisible(), false);
-    assert.equal(await t.page.locator('#status-page').innerText(), 'A3 landscape');
+    assert.match(await t.page.locator('.sc-sheet').innerText(), /^A3, 420 × 297 mm/);
     await t.page.keyboard.press('PageDown');
     assert.equal(await pageIndex(), 0, 'nothing to turn to');
     await t.page.locator('#tabs .tab-label', { hasText: 'Sheets' }).click();
@@ -631,7 +611,7 @@ describe('Alt+Left and Alt+Right', () => {
     assert.equal(await cancelled('Alt+ArrowLeft'), true, 'in the page box');
     assert.equal(await cancelled('Alt+ArrowRight'), true);
     await t.page.keyboard.press('Escape');
-    await t.page.locator('.page-list').click();
+    await t.page.locator('.tab').click({ button: 'right' });
     assert.equal(await cancelled('Alt+ArrowLeft'), true, 'in a pop-up list');
     await t.page.keyboard.press('Escape');
     await t.page.evaluate(() => { window.__app.dialogs.prompt({ title: 'Test', fields: [{ name: 'x', label: 'X' }] }); });

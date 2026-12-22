@@ -25,11 +25,7 @@ const DUPLICATE_PX = 4; // a press this close (on screen) to the one before, soo
 const LABEL_OFFSET_PX = 18;
 const DOUBLE_CLICK_MS = 500;
 
-const HINTS = {
-  idle: 'Click to start a route. Hold Shift to lock to 45° steps. Esc leaves the tool.',
-  first: 'Click the next corner. Backspace or Esc cancels.',
-  drawing: 'Click to add a corner. Double-click, Enter or right-click finishes. Backspace removes the last corner. Esc cancels.',
-};
+const HINTS = { draw: 'Click along the pipe', finish: 'Right-click to finish' };
 
 export function createTraceTool() {
   let ctx = null;
@@ -90,7 +86,7 @@ export function createTraceTool() {
   function hint() {
     ctx.tools.notifyHistory();
     ctx.routesLayer.setDimmed(!!draft);
-    ctx.status.hint(!draft || draft.points.length === 0 ? HINTS.idle : draft.points.length === 1 ? HINTS.first : HINTS.drawing);
+    ctx.status.hint(canFinish() ? HINTS.finish : HINTS.draw);
   }
 
   // ---------------------------------------------------------------- finishing and discarding

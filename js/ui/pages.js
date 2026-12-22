@@ -1,18 +1,13 @@
-// Page control in the top bar: previous and next, a box to type a page number, "of 14" and a list of pages with
-// their sizes. A single-page file shows nothing here (the status bar has its size). Also:
+// Page control in the top bar: previous and next, a box to type a page number and "of 14". A single-page file shows
+// nothing here. Also:
 //   - PageUp and PageDown go to the previous and next page
 //   - undo or redo that changes a page that is not on screen shows that page, so the change is seen
-
-import { showMenu } from './menu.js';
-import { pageSizeLabel } from './names.js';
-
-const hasData = (page) => page.routes.length > 0 || page.measures.length > 0;
 
 /**
  * @param {{ container: HTMLElement, store: ReturnType<typeof import('../core/store.js').createStore>,
  *           tools: ReturnType<typeof import('../tools/manager.js').createToolManager>,
  *           toast: ReturnType<typeof import('./toast.js').createToast>,
- *           status: { hint: (text: string) => void } }} deps
+ *           status: ReturnType<typeof import('./status.js').createStatus> }} deps
  */
 export function createPages({ container, store, tools, toast, status }) {
   const el = (tag, className, text) => {
@@ -41,9 +36,7 @@ export function createPages({ container, store, tools, toast, status }) {
   input.setAttribute('aria-label', 'Page number');
   input.title = 'Type a page number and press Enter';
   const total = el('span', 'page-total');
-  const list = button('page-list', 'List of pages', '');
-  list.setAttribute('aria-haspopup', 'listbox');
-  group.append(el('span', 'page-word', 'Page'), prev, input, total, next, list);
+  group.append(el('span', 'page-word', 'Page'), prev, input, total, next);
   container.replaceChildren(group);
 
   function refresh() {
@@ -60,7 +53,6 @@ export function createPages({ container, store, tools, toast, status }) {
     next.disabled = index === doc.pageCount - 1;
     prev.title = 'Previous page (PageUp)';
     next.title = 'Next page (PageDown)';
-    list.title = 'List of pages';
   }
 
   function go(index) {
@@ -73,28 +65,12 @@ export function createPages({ container, store, tools, toast, status }) {
   tools.addShortcut('pageup', () => go(store.activePageIndex - 1));
   tools.addShortcut('pagedown', () => go(store.activePageIndex + 1));
 
-  list.addEventListener('click', () => {
-    const doc = store.activeDoc();
-    if (!doc) return;
-    showMenu({
-      label: 'Pages',
-      role: 'listbox',
-      className: 'menu-pages',
-      at: { rect: list.getBoundingClientRect() },
-      returnFocus: list,
-      items: Array.from({ length: doc.pageCount }, (_, i) => ({
-        label: `Page ${i + 1} · ${pageSizeLabel(doc.pages[i].width, doc.pages[i].height)}`,
-        mark: hasData(doc.pages[i]) ? 'Has routes or measurements' : undefined,
-        current: i === store.activePageIndex,
-        run: () => go(i),
-      })),
-    });
-  });
-
   // Typing a page number: Enter goes there, Esc or leaving the box puts the current number back.
   input.addEventListener('focus', () => input.select());
+  let hintBefore = null; // the hint that a "bad number" message replaced
   input.addEventListener('blur', () => {
-    status.hint('');
+    if (hintBefore !== null) status.hint(hintBefore);
+    hintBefore = null;
     input.value = String(store.activePageIndex + 1);
     input.removeAttribute('aria-invalid');
   });
@@ -110,7 +86,8 @@ export function createPages({ container, store, tools, toast, status }) {
         go(n - 1);
       } else {
         input.setAttribute('aria-invalid', 'true');
-        status.hint(`Enter a page from 1 to ${doc?.pageCount}.`);
+        hintBefore ??= status.text;
+        status.hint(`Pages 1 to ${doc?.pageCount}`);
         input.select();
       }
     }

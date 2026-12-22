@@ -37,14 +37,14 @@ describe('the shell', () => {
         return {
           scroll: [document.documentElement.scrollWidth, document.documentElement.scrollHeight],
           inner: [innerWidth, innerHeight],
-          topbar: box('.topbar'), tabs: box('.tabs'), stage: box('#stage'), panel: box('#panel'), status: box('.statusbar'),
+          topbar: box('.topbar'), tabs: box('.tabs'), stage: box('#stage'), panel: box('#panel'),
         };
       });
       assert.ok(m.scroll[0] <= m.inner[0] && m.scroll[1] <= m.inner[1], 'the page does not scroll');
       assert.ok(Math.abs(m.panel.w - 300) <= 1, `right panel is about 300 px wide (${m.panel.w})`);
       assert.ok(m.stage.w > 600 && m.stage.h > 450, `the stage gets the rest (${m.stage.w}x${m.stage.h})`);
       assert.ok(Math.abs(m.stage.x + m.stage.w - m.panel.x) <= 1 && m.stage.x === 0, 'the drawing starts at the left edge');
-      assert.ok(Math.abs(m.status.y + m.status.h - m.inner[1]) <= 1, 'status bar sits at the bottom');
+      assert.ok(Math.abs(m.stage.y + m.stage.h - m.inner[1]) <= 1, 'the drawing reaches the bottom: there is no bar under it');
       assert.ok(m.topbar.h < 50 && m.tabs.y >= m.topbar.h - 1);
     });
   }
@@ -57,7 +57,7 @@ describe('the shell', () => {
     assert.match(text, /Open PDF files/);
     assert.match(text, /stay on this computer/i);
     assert.equal(await t.page.locator('#drop-area').isVisible(), true);
-    assert.match(await t.page.locator('#status-page').innerText(), /No file open/);
+    assert.equal(await t.page.locator('#live').isVisible(), false, 'nothing to say yet');
   });
 
   test('panel sections exist as empty containers with ids', async () => {
@@ -191,7 +191,7 @@ describe('opening files', () => {
     let s = await appState(t);
     assert.deepEqual(s.documents.map((d) => d.name), ['a4-rotated-90.pdf', 'mixed-sizes.pdf']);
     assert.equal(s.activeDocId, s.documents[0].id, 'the first file is shown');
-    assert.match(await t.page.locator('#status-page').innerText(), /^A4 landscape$/);
+    assert.match(await t.page.locator('.sc-sheet').innerText(), /^A4, 297 × 210 mm/);
     const tabs = t.page.locator('#tabs [role=tab]');
     assert.equal(await tabs.count(), 2);
     assert.equal(await tabs.nth(0).getAttribute('aria-selected'), 'true');
@@ -202,8 +202,7 @@ describe('opening files', () => {
     assert.ok(Math.abs(s.canvas.width / s.canvas.height - 595.28 / 841.89) < 0.01);
     assert.equal(await t.page.locator('#page-control .page-input').inputValue(), '1');
     assert.match(await t.page.locator('#page-control').innerText(), /of 3/);
-    assert.match(await t.page.locator('#status-zoom').innerText(), /^\d+%$/);
-    assert.match(await t.page.locator('#status-scale').innerText(), /not set/);
+    assert.match(await t.page.locator('#h-scale .section-summary').innerText(), /not set/);
   });
 
   test('closing a tab removes the file; one with measurements asks first', async () => {

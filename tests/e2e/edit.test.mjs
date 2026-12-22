@@ -100,7 +100,7 @@ describe('moving a corner', () => {
     const labelNow = await ev(() => { window.__app.overlay.flush(); return document.querySelector('[data-layer=routes] .labels text').textContent; });
     const labelBefore = await ev(() => { const r = window.__app.store.activePage().routes[0]; return r.points.length; });
     assert.ok(labelNow.includes(' m') && labelBefore === 4);
-    assert.match(await t.page.locator('#status-hint').innerText(), /Release/);
+    assert.equal(await t.page.locator('#status-hint').innerText(), '', 'the select tool shows no hint');
     await t.page.mouse.up();
     const after = await routes();
     assert.ok(near(after[0].points[1], target, 0.1), JSON.stringify(after[0].points[1]));
@@ -241,7 +241,7 @@ describe('continuing a route', () => {
     await click({ x: 650, y: 400 });
     await dblclick(P[3]);
     assert.equal((await state()).tool, 'trace');
-    assert.match(await t.page.locator('#status-hint').innerText(), /Double-click, Enter/);
+    assert.equal(await t.page.locator('#status-hint').innerText(), 'Click along the pipe');
     await click({ x: 800, y: 520 });
     await press('Enter');
     let [r] = await routes();
@@ -387,7 +387,7 @@ describe('look', () => {
   test('the length label is hidden when the route is tiny on screen', async () => {
     await setup();
     await ev(() => window.__app.viewport.fit());
-    await ev(() => { const { viewport } = window.__app; viewport.zoomAt({ x: 100, y: 100 }, 0.3); });
+    await ev(() => { const { viewport } = window.__app; viewport.zoomAt({ x: 100, y: 100 }, 0.2); });
     const small = await ev(() => { window.__app.overlay.flush(); return document.querySelectorAll('[data-layer=routes] .label').length; });
     assert.equal(small, 0);
   });

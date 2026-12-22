@@ -1,4 +1,4 @@
-// A small pop-up list: used for the tab right-click menu, the list of open files and the list of pages.
+// A small pop-up list: used for the tab right-click menu, and the list of open files.
 // Arrow keys move, Enter picks, Esc closes. It closes when the user clicks elsewhere or the window changes.
 
 /**

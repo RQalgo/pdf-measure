@@ -17,7 +17,8 @@ const CLEAR_LABEL = 'Clear measurements';
  *           store: ReturnType<typeof import('../core/store.js').createStore>,
  *           viewport: ReturnType<typeof import('../view/viewport.js').createViewport>,
  *           toast: ReturnType<typeof import('./toast.js').createToast>,
- *           sections?: { open: (bodyId: string) => void } }} deps
+ *           sections: ReturnType<typeof import('./panel-sections.js').createPanelSections>,
+ *           tools: ReturnType<typeof import('../tools/manager.js').createToolManager> }} deps
  */
 export function createMeasuresPanel({ container, store, viewport, toast, sections, tools }) {
   /** @type {HTMLElement|null} */
@@ -92,8 +93,6 @@ export function createMeasuresPanel({ container, store, viewport, toast, section
   function markSelected() {
     const sel = store.selection;
     const id = sel?.type === 'measure' ? sel.id : null;
-    // A selected measurement is never left hidden in a collapsed section.
-    if (id) sections?.open(container.id);
     if (!list) return;
     for (const li of list.children) {
       const on = li.dataset.measureId === id;
@@ -110,6 +109,7 @@ export function createMeasuresPanel({ container, store, viewport, toast, section
     foot?.remove();
     list = null;
     foot = null;
+    sections.setSummary(container.id, measures.length ? `(${measures.length})` : '');
     if (!measures.length) return;
     list = document.createElement('ul');
     list.className = 'measure-list';
@@ -132,6 +132,7 @@ export function createMeasuresPanel({ container, store, viewport, toast, section
 
   for (const event of ['page', 'active', 'documents']) store.on(event, render);
   store.on('selection', markSelected);
+  sections.onToggle(container.id, (open) => open && markSelected()); // a row selected while hidden scrolls into view
   render();
   return { render };
 }

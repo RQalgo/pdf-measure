@@ -38,17 +38,6 @@ const CORNER_SNAP_PX = 8; // while dragging a fitting, a corner this close takes
 const DRAG_START_PX = 3;
 const MIN_SEGMENT_FOR_MID_PX = 30;
 
-const HINTS = {
-  none: 'Click a route to select it. Press T to trace a new one.',
-  route: 'Drag a corner to move it, or drag a + to add one. Delete removes the route. Double-click an end to carry on tracing.',
-  point: 'Drag to move the corner. Delete removes it. Alt+click on any corner removes it. Double-click an end to carry on tracing.',
-  marker: 'Drag to slide it along the route. Delete removes it.',
-  measure: 'Drag an end to move it. Delete removes the measurement.',
-  drag: 'Release to place it. Hold Shift to lock the angle. Esc cancels.',
-  joinedPoint: ' Routes joined here move together: hold Ctrl (or Cmd) while dragging to move only this one.',
-  joinedDrag: ' Joined routes move too: hold Ctrl (or Cmd) to move only this one.',
-};
-
 export function createSelectTool() {
   let ctx = null;
   let stageEl = null;
@@ -210,15 +199,6 @@ export function createSelectTool() {
     label.moveTo(Math.max(label.width / 2 + 2, cx), cy);
   }
 
-  function hint() {
-    const sel = ctx.store.selection;
-    const joinedHere = (gesture) => movingRoutes(gesture, false).length > 1;
-    let text = sel?.type === 'measure' ? HINTS.measure : sel?.type === 'marker' ? HINTS.marker : sel?.type === 'route' ? HINTS.route : HINTS.none;
-    if (sel?.type === 'point') text = HINTS.point + (joinedHere({ kind: 'corner', routeId: sel.routeId, pointId: sel.id }) ? HINTS.joinedPoint : '');
-    if (press?.dragging) text = HINTS.drag + ((press.kind === 'corner' || press.kind === 'mid') && joinedHere(press) ? HINTS.joinedDrag : '');
-    ctx.status.hint(text);
-  }
-
   /** Changes one route of the active page as a single undo step. */
   function editRoute(label, routeId, fn) {
     const { store } = ctx;
@@ -378,7 +358,6 @@ export function createSelectTool() {
     ctx.fittingsLayer.setRoutesPreview(null);
     ctx.overlay.invalidate('handles');
     ctx.tools.notifyHistory();
-    hint();
   }
 
   // ---------------------------------------------------------------- drawing the handles
@@ -463,7 +442,6 @@ export function createSelectTool() {
         window.addEventListener(type, onModifier);
         cleanups.push(() => window.removeEventListener(type, onModifier));
       }
-      cleanups.push(ctx.store.on('selection', hint));
       cleanups.push(ctx.store.on('active', () => {
         press = null;
         ctx.routesLayer.setPreview(null);
@@ -474,7 +452,6 @@ export function createSelectTool() {
         ctx.fittingsLayer.setRoutesPreview(null);
         setHover(null);
       }));
-      hint();
     },
 
     deactivate() {
@@ -493,7 +470,6 @@ export function createSelectTool() {
       cleanups = [];
       ctx.overlay.removeLayer('handles');
       stageEl.style.cursor = '';
-      ctx.status.hint('');
     },
 
     pointerDown(e) {
@@ -534,7 +510,6 @@ export function createSelectTool() {
         press.dragging = true;
         if (press.kind === 'measure-end') ctx.measuresLayer.setDimmed(true);
         else if (press.kind !== 'marker') ctx.routesLayer.setDimmed(true);
-        hint();
       }
       updateDrag(e);
     },
@@ -587,7 +562,6 @@ export function createSelectTool() {
         const at = pts.findIndex((p) => p.id === done.pointId);
         if (at === 0 || at === pts.length - 1) reportNearMiss(ctx, done.routeId, [at === 0 ? 'start' : 'end']);
       }
-      hint(); // the same point stays selected, but what is joined to it may have changed
       setHover(hitTest(e.screen));
     },
 

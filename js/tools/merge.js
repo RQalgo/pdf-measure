@@ -117,7 +117,7 @@ export function createMergeTool(ops) {
       };
       stageEl.addEventListener('pointerleave', out);
       cleanups.push(() => stageEl.removeEventListener('pointerleave', out));
-      ctx.status.hint('Point at the route to join to this one, then click. Point near an end to choose it. Esc cancels.');
+      ctx.status.hint('Click the route to join');
     },
 
     /** Starts joining other routes to this one. */

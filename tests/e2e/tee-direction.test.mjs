@@ -86,7 +86,7 @@ describe('placing a tee takes two clicks', () => {
     await t.page.mouse.click(c.x, c.y);
     assert.deepEqual(await markers(), []);
     assert.deepEqual(await labels(), { undo: 'Add route' });
-    assert.match(await hint(), /Click on the side the branch leaves. Esc cancels./);
+    assert.match(await hint(), /^Click the branch side$/);
     assert.equal(await stubs(), 1);
     await t.page.mouse.move(c.x, c.y + 50, { steps: 4 });
     assert.deepEqual(await rotations('fitting'), [0]);
@@ -97,16 +97,16 @@ describe('placing a tee takes two clicks', () => {
     assert.equal(await ev(() => window.__app.tools.active.id), 'fitting', 'the first Esc only drops the pin');
     assert.equal(await stubs(), 0);
     assert.deepEqual(await markers(), []);
-    assert.match(await hint(), /Click a route to place a tee/);
+    assert.match(await hint(), /^Click a route$/);
     await press('Escape');
     assert.equal(await ev(() => window.__app.tools.active.id), 'select');
   });
 
-  test('on a corner the hint asks where the third opening points, and a pointer on the tee keeps the last choice', async () => {
+  test('on a corner the hint asks for the branch side, and a pointer on the tee keeps the last choice', async () => {
     await setup();
     const c = await at(P[1]);
     await t.page.mouse.click(c.x, c.y);
-    assert.match(await hint(), /Click where the third opening points/);
+    assert.match(await hint(), /^Click the branch side$/);
     await t.page.mouse.move(c.x, c.y - 50, { steps: 4 }); // behind
     await t.page.mouse.move(c.x + 2, c.y - 1, { steps: 4 }); // back on the tee
     assert.deepEqual(await rotations('fitting'), [90], 'still behind: the stem points back down the incoming leg (west)');
@@ -127,7 +127,7 @@ describe('placing a tee takes two clicks', () => {
     assert.equal(await stubs(), 1);
     await ev(() => { const { store } = window.__app; store.commit(store.activeDocId, 'Remove', (d) => { d.pages[store.activePageIndex].routes.length = 0; }); });
     assert.equal(await stubs(), 0, 'the route is gone, so the pin is too');
-    assert.match(await hint(), /There is no route|Click a route|No route/);
+    assert.match(await hint(), /^(No routes? .*|Click a route)$/);
   });
 
   test('a pinned tee follows its route when the route moves under it (an undo, say)', async () => {

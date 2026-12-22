@@ -22,6 +22,7 @@
 }
 .section-toggle::after { content: "\25BE"; content: "\25BE" / ""; font-size: 11px; }
 .panel-section.collapsed .section-toggle::after { content: "\25B8"; content: "\25B8" / ""; }
+#h-measurements .section-summary { margin-left: 4px; color: inherit; }
 .section-toggle:hover { color: var(--text); }
 
 /* ---------------------------------------------------------------- measurements list */

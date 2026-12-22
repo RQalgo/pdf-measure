@@ -1,4 +1,4 @@
-/* Scale section, route scale popover, scale dialogs and the "no scale" status. Uses the variables from app.css. */
+/* Scale section, route scale popover, scale dialogs. Uses the variables from app.css. */
 :root { --warn: #8a5a00; --warn-bg: #fff6e0; --warn-border: #e0b252; --ok: #1a6b3c; --ok-bg: #e8f5ec; }
 
 /* ---------------------------------------------------------------- panel: the scale */
@@ -90,14 +90,6 @@
 .scale-result[data-tone="error"] { color: var(--danger); border-color: var(--danger); }
 .scale-result[data-tone="info"] { color: var(--muted); }
 .scale-dialog .dialog-actions { flex-wrap: wrap; }
-
-/* ---------------------------------------------------------------- status bar */
-.status-unscaled { color: var(--warn); font-weight: 600; }
-.status-unscaled .num { color: var(--warn); }
-
-/* ---------------------------------------------------------------- status bar */
-.status-unscaled { color: var(--warn); font-weight: 600; }
-.status-unscaled .num { color: var(--warn); }
 
 /* ---------------------------------------------------------------- unlikely scale warning */
 .sc-warn-box:empty { display: none; }

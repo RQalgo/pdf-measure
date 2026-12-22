@@ -19,19 +19,11 @@ const MIN_SEPARATION_PX = 3; // a press this close to the first point is the sec
 const LABEL_OFFSET_PX = 18;
 const COLOR = '#0b62b5';
 
+// Shown until the first point is clicked.
 const HINTS = {
-  set: {
-    first: 'Click one end of a dimension you know the length of. Hold Shift to lock the angle. Esc leaves the tool.',
-    second: 'Click the other end. Hold Shift to lock the angle. Esc takes back the first point.',
-  },
-  route: {
-    first: 'Scale for one route: click one end of a dimension you know the length of. Hold Shift to lock the angle. Esc leaves the tool.',
-    second: 'Click the other end. Hold Shift to lock the angle. Esc takes back the first point.',
-  },
-  check: {
-    first: 'Checking the scale: click one end of a second dimension with a printed length. Esc leaves the tool.',
-    second: 'Click the other end of that dimension. Esc takes back the first point.',
-  },
+  set: 'Click both ends of a known length',
+  route: 'Click both ends of a known length',
+  check: 'Click both ends of a second known length',
 };
 
 /** @param {ReturnType<typeof import('../ui/scale-actions.js').createScaleActions>} actions */
@@ -77,7 +69,7 @@ export function createScaleTool(actions) {
   }
 
   function hint() {
-    ctx.status.hint(HINTS[purpose][a ? 'second' : 'first']);
+    ctx.status.hint(a ? '' : HINTS[purpose]);
   }
 
   function reset() {

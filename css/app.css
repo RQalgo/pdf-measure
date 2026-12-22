@@ -14,7 +14,6 @@
   --stage-bg: #dcdfe3;
   --topbar-h: 44px;
   --tabs-h: 34px;
-  --status-h: 28px;
   --panel-w: 300px;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
@@ -36,8 +35,8 @@ html { overflow-x: auto; overflow-y: hidden; }
 
 .app {
   display: grid;
-  grid-template-rows: var(--topbar-h) var(--tabs-h) minmax(0, 1fr) var(--status-h);
-  grid-template-columns: minmax(0, 1fr); /* a long hint must never widen the grid and push the side panel out */
+  grid-template-rows: var(--topbar-h) var(--tabs-h) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr); /* a long file name must never widen the grid and push the side panel out */
   height: 100%;
   min-width: 900px;
 }
@@ -116,21 +115,21 @@ html { overflow-x: auto; overflow-y: hidden; }
 .tabs-strip::-webkit-scrollbar { display: none; }
 .tabs-empty { align-self: center; color: var(--muted); }
 .tabs-list-button {
+  display: inline-flex;
   flex: none;
+  align-items: center;
+  justify-content: center;
   align-self: center;
-  min-width: 34px;
+  width: 28px;
   height: 24px;
   margin-left: 4px;
-  padding: 0 8px 0 6px;
-  font: inherit;
-  font-size: 12.5px;
+  padding: 0;
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 4px;
   cursor: pointer;
 }
-.tabs-list-button::after { content: "\25BE"; margin-left: 4px; color: var(--muted); }
 .tabs-list-button:hover { background: var(--accent-tint); }
 .tab {
   position: relative;
@@ -276,6 +275,32 @@ html { overflow-x: auto; overflow-y: hidden; }
 }
 .stage:not(.has-page) .zoom-controls { display: none; }
 
+/* Live information: one quiet line over the top right of the drawing. It takes no clicks, except on the link, and is
+   not there at all while it has nothing to say. It stays right of the docked breakdown (at most 45% of the width). */
+.live {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(55% - 24px);
+  padding: 2px 10px;
+  font-size: 12.5px;
+  white-space: nowrap;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  pointer-events: none;
+}
+.live:not(:has(> :not([hidden], :empty))) { display: none; }
+.live > * { flex: none; }
+.live > :empty { display: none; }
+.live > .live-hint { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.live-busy { color: var(--accent); }
+
 /* A thin bar along the top of the stage while a picture is being drawn. It never blocks input. */
 .progress {
   position: absolute;
@@ -359,27 +384,6 @@ body.dragging::after {
 .panel-body { padding: 2px 12px 12px; }
 .panel-body:empty::before { content: attr(data-empty); color: var(--muted); }
 
-/* ---------------------------------------------------------------- status bar */
-.statusbar {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 0 12px;
-  font-size: 12.5px;
-  color: var(--muted);
-  background: var(--surface);
-  border-top: 1px solid var(--border);
-  white-space: nowrap;
-  min-width: 0;
-  overflow: hidden;
-}
-.statusbar > :not(.status-hint) { flex: none; }
-.status-item .num { color: var(--text); }
-.status-busy { color: var(--accent); }
-#status-page { color: var(--text); }
-
-.status-hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; }
-
 /* ---------------------------------------------------------------- page control (top bar) */
 .page-group { display: inline-flex; align-items: center; gap: 2px; }
 .page-word, .page-total { color: var(--muted); }
@@ -403,9 +407,6 @@ body.dragging::after {
 }
 .page-btn:hover:not(:disabled) { background: var(--accent-tint); border-color: var(--border-strong); }
 .page-btn:disabled { color: var(--muted); opacity: 0.45; cursor: default; }
-/* the page list looks like the file list button in the tab row */
-.page-list { min-width: 34px; margin-left: 4px; background: var(--surface); border-color: var(--border-strong); }
-.page-list::after { content: "\25BE"; font-size: 12px; color: var(--muted); }
 .page-input {
   height: 28px;
   padding: 0 4px;
@@ -423,7 +424,7 @@ body.dragging::after {
   position: fixed;
   /* over the drawing, bottom right, clear of the side panel and the zoom buttons */
   right: calc(var(--panel-w) + 12px + 30px + 12px);
-  bottom: calc(var(--status-h) + 12px);
+  bottom: 12px;
   z-index: 50;
   display: flex;
   flex-direction: column;
