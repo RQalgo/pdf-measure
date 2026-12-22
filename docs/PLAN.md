@@ -175,6 +175,7 @@ review per task; from round 3 the leaner way in `docs/WORKFLOW.md` applies.
 | 2026-12-21 | Round 3: tasks 19 and 20. Decided with the user: two clicks for every hand-placed tee, also on corners (a branch tee can be fitted two ways); no compatibility work for old save files (a tee without a direction just shows none); removed keys are gone, not just hidden (0/Home, PgUp/PgDn, F2 still work but are not in the help) | User request |
 | 2026-12-21 | Leaner way of working from round 3: a new chat per round, one list per round, design confirmed first, one Sonnet coder per chat, Opus review only for logic and data, tests by scope (docs/WORKFLOW.md, docs/STATE.md) | User: too much usage per round |
 | 2026-12-22 | Planned for later: one-click route selection starts with vector PDFs only; tees go back to one click once it is in; speed improvements added | User request |
+| 2026-12-22 | All changes go to a `dev` branch, published at `/dev/` with a DEV label; `main` stays the stable site and takes `dev` only when the user says so | User request: try changes live without affecting the stable version |
 
 ## Final acceptance
 
