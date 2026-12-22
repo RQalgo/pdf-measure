@@ -4,14 +4,13 @@ Updated 2026-12-22, after round 4. Read this first in a new chat, with `docs/WOR
 
 ## Done
 
-- Live at https://rqalgo.github.io/pdf-measure/ from `main`.
+- Stable: https://rqalgo.github.io/pdf-measure/ from `main`. Dev: https://rqalgo.github.io/pdf-measure/dev/ from `dev`, with a DEV label.
 - Rounds 1 to 4 (tasks 0 to 24) are merged. Last changes: tee count (#29); breakdown table, CSV export and joined corners (#30).
 - After round 4: 640 unit tests and 654 browser tests pass. The real-drawing acceptance test passed on 2026-12-22.
 
 ## Next round
 
-Nothing decided yet. The user wants the bigger planned changes kept off the live site until approved, with a stable and a dev version both online. A `dev` branch
-published under `/dev/` was proposed; it is not set up.
+No list yet. All work goes to `dev`; the user says when `dev` is merged into `main` (docs/WORKFLOW.md, "Dev and stable").
 
 ## Later (in docs/PLAN.md, "Planned for later")
 
@@ -19,8 +18,9 @@ Pipe sizes from the labels next to pipes; one-click route selection (vector PDFs
 
 ## Housekeeping
 
-- The build environment can't delete branches on GitHub. About 25 merged branches remain. The user can turn on Settings, General, "Automatically delete head branches" and delete the existing ones by hand.
-- Some old branch commits hold details from the real drawings that were replaced before merging. Deleting those branches removes them from view.
+- Merged branches are deleted by GitHub automatically. The ruleset "Keep dev" protects `dev` from that. The old merged branches are gone.
+- Some old commits hold details from the real drawings that were replaced before merging. Deleting the branches did not remove them: they can still be reached through the merged pull requests. Only GitHub Support can remove them.
+- Publishing needs two repository settings: Pages source "GitHub Actions", and `dev` allowed in the `github-pages` environment. Until `dev` is first merged into `main`, the workflow is on `dev` only, so a direct change to `main` is published by the next push to `dev`.
 - Row buttons in the route list are 22 px since #24. Since #28 a row has three (rename, breakdown, delete); a route's own scale is set from its breakdown.
 
 ## Real-drawing acceptance test

@@ -14,7 +14,19 @@ Agreed with the user on 2026-12-21 to cut usage per round. This replaces the ear
    - Once at the end of the round, run the complete suite and the real-drawing acceptance test.
    - A test that fails without the fix is required for logic bugs; for small interface fixes, a check is enough.
    - Screenshots at several window sizes only when the layout changes.
-7. **Merge.** The lead squash-merges with `tools/pr.sh merge`, then updates `docs/PLAN.md` (decisions, changes, results) and `docs/STATE.md`.
+7. **Merge into `dev`.** The lead squash-merges with `tools/pr.sh merge`, then updates `docs/PLAN.md` (decisions, changes, results) and `docs/STATE.md`.
+
+## Dev and stable
+
+Agreed with the user on 2026-12-22.
+
+- Every change, small fixes included, goes to `dev`. Branches start from `dev` and pull requests go to `dev`. No permission is needed to merge there.
+- **Nothing goes to `main` until the user says so.** Then everything in `dev` goes live together, with `tools/pr.sh release "<title>" <bodyfile>`. First tell the user about anything in `dev` that isn't ready.
+- An urgent fix straight to `main` needs the user's approval each time. Merge `main` back into `dev` afterwards.
+- Each push to either branch publishes both (`.github/workflows/site.yml`, `tools/build-site.sh`): `main` at `/`, `dev` at `/dev/`.
+- The DEV label is added while building, to the dev copy only. Never put it in the source.
+- Both versions share one web address, so anything stored in the browser (nothing is today) must use a different name in each.
+- If the save file format changes, raise `SAVE_VERSION`, so the stable version refuses a newer file instead of losing data from it.
 
 ## Rules for the coder
 
@@ -33,7 +45,7 @@ The repo is public. The user's real drawings (called **Drawing A** and **Drawing
 ## Setting up a new workspace
 
 ```
-git clone https://github.com/RQalgo/pdf-measure && cd pdf-measure
+git clone -b dev https://github.com/RQalgo/pdf-measure && cd pdf-measure
 npm install                 # pdf-lib and playwright, for tests only
 npm run fixtures            # generated test drawings in tests/fixtures/out (not committed)
 npm run test:unit
