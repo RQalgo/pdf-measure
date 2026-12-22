@@ -241,6 +241,7 @@ window.addEventListener('beforeunload', (ev) => {
 // For tests and debugging in the browser console.
 window.__app = {
   ...ctx,
+  sizes,
   stage,
   topbar,
   saveLoad,

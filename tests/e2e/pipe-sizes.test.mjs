@@ -69,8 +69,8 @@ describe('pipe sizes', () => {
     await cells().first().waitFor();
     assert.deepEqual(await values(), ['150', '100']);
     const text = await rows();
-    assert.match(text[0], /^1 \| 10\.58 \| 150 \| Size change$/);
-    assert.match(text[1], /^2 \| 21\.17 \| 100 \| End$/);
+    assert.match(text[0], /^1a \| 10\.58 \| 150 \| Size change$/);
+    assert.match(text[1], /^1b \| 21\.17 \| 100 \| End$/);
     assert.equal(await dialog().locator('.bd-table th').nth(2).textContent(), 'DN');
     assert.equal(await cells().first().getAttribute('title'), 'Label \u201cDN 150 TEST\u201d');
     assert.equal(await dialog().locator('.bd-table caption').count(), 0, 'nothing here is a guess');
@@ -192,8 +192,6 @@ describe('pipe sizes', () => {
   });
 
   test('a set size is saved, loaded and exported', async () => {
-    const log = (m) => process.stderr.write(`STEP ${m}\n`);
-    log('start');
     await open();
     await trace(MAIN);
     await breakdownOf('Route 1');
@@ -204,8 +202,8 @@ describe('pipe sizes', () => {
 
     const table = csvLines((await exportCsv(t.page)).text);
     assert.ok(table.includes('Page,Route,Run,Length (m),DN,DN source,From start (m),Fitting at its end,Direction,Branch / inlet,Note'), table.join('\n'));
-    assert.ok(table.includes('1,Route 1,1,10.58,150,label,10.58,Size change,,,'));
-    assert.ok(table.includes('1,Route 1,2,21.17,80,set by you,31.75,End,,,'));
+    assert.ok(table.includes('1,Route 1,1a,10.58,150,label,10.58,Size change,,,'));
+    assert.ok(table.includes('1,Route 1,1b,21.17,80,set by you,31.75,End,,,'));
 
     await ev(() => { window.showSaveFilePicker = undefined; });
     const [download] = await Promise.all([t.page.waitForEvent('download'), t.page.locator('#btn-save').click()]);
@@ -300,5 +298,60 @@ describe('pipe sizes', () => {
     await breakdownOf('Route 1');
     await cells().first().waitFor();
     assert.deepEqual(await values(), ['125']);
+  });
+
+  test('turning the page while its lines are being read does not leave Export waiting', async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const sheet = doc.addPage([800, 600]);
+    for (let i = 0; i < 150_000; i++) {
+      const x = 50 + (i % 300) * 2.3, y = 50 + Math.floor(i / 300) * 0.9;
+      sheet.drawLine({ start: { x, y }, end: { x: x + 1.8, y }, thickness: 0.2 });
+    }
+    sheet.drawLine({ start: { x: 100, y: 560 }, end: { x: 700, y: 560 }, thickness: 2 });
+    sheet.drawText('DN 125', { x: 380, y: 565, size: 9, font });
+    doc.addPage([800, 600]);
+    // The page is turned just after the reading of its lines has started.
+    await ev(() => {
+      const { sizes, store } = window.__app;
+      const capture = sizes.capture;
+      window.__turned = false;
+      sizes.capture = (...args) => {
+        sizes.capture = capture;
+        setTimeout(() => { store.setActive(store.activeDocId, 1); window.__turned = true; }, 20);
+        return capture(...args);
+      };
+    });
+    await openFixtures(t, { name: 'two-pages.pdf', buffer: Buffer.from(await doc.save()) });
+    await t.page.waitForFunction(() => window.__turned);
+    await waitIdle(t);
+    // A route on the page that was left, without going back to it (which would read it again).
+    await ev(async () => {
+      const { createRoute, createRoutePt } = await import('./js/core/model.js');
+      const { store } = window.__app;
+      const points = [[100, 40], [700, 40]].map(([x, y]) => createRoutePt({ x, y }));
+      store.commit(store.activeDocId, 'Add route', (d) => { d.pages[0].routes.push(createRoute({ name: 'Route 1', color: '#4f46e5', scaleId: null, points })); });
+    });
+    const [download] = await Promise.all([t.page.waitForEvent('download', { timeout: 60_000 }), t.page.locator('.tt-export').click()]);
+    assert.match(await readFile(await download.path(), 'utf8'), /,125,label,/);
+  });
+
+  test('an export that fails says so and can be tried again', async () => {
+    await open();
+    await trace(MAIN);
+    await ev(() => {
+      window.__createObjectURL = URL.createObjectURL;
+      URL.createObjectURL = () => { throw new Error('made up'); };
+    });
+    try {
+      await t.page.locator('.tt-export').click();
+      await t.page.getByText('The table could not be exported. Try again.').waitFor();
+      assert.equal(await t.page.locator('.tt-export').isEnabled(), true);
+      const logged = t.problems.splice(0);
+      assert.equal(logged.length, 1);
+      assert.match(logged[0], /^console warning: Export failed: Error: made up/, 'the cause is logged');
+    } finally {
+      await ev(() => { URL.createObjectURL = window.__createObjectURL; });
+    }
   });
 });

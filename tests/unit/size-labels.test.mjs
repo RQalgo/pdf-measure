@@ -64,3 +64,15 @@ test('a second line under a label makes its block taller on that side', () => {
   assert.equal(label.up, 5);
   assert.ok(label.down > 15);
 });
+
+test('longer numbers, other things than pipes and long texts give no size', () => {
+  assert.equal(sizeInText('1,200\u00d8'), null, 'not 200');
+  assert.equal(sizeInText('1,200mm DIA'), null);
+  assert.equal(sizeInText('\u00d812,000'), null);
+  assert.equal(sizeInText('\u00d8100, SAMPLE'), 100);
+  assert.equal(sizeInText('DIA 100'), 100);
+  assert.equal(sizeInText('DIA. 80 TEST'), 80);
+  assert.equal(sizeInText('MEDIA 100'), null);
+  for (const text of ['REBAR \u00d816', '\u00d812 BOLTS', '150\u00d8 HOLE', '\u00d8100x5', '100\u00d8x5', 'DN100\u00d75']) assert.equal(sizeInText(text), null, text);
+  assert.equal(sizeInText(`${'A '.repeat(100)}DN 100`), null);
+});

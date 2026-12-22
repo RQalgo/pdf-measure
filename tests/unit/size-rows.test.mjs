@@ -6,6 +6,7 @@ import { removeMarker } from '../../js/core/fittings.js';
 import { createRoute } from '../../js/core/model.js';
 import { insertPoint, mergeRoutes, movePoint, removePoint, reverseRoute, splitRoute } from '../../js/core/route-edit.js';
 import { setSize, sizedBreakdown, stretchesOf, pageSizes } from '../../js/core/size-rows.js';
+import { exportRows } from '../../js/core/results.js';
 import { activeMarkers, hiddenValveCount } from '../../js/core/valves.js';
 import { evidence, label, line } from './size-helpers.mjs';
 
@@ -57,7 +58,7 @@ test('two labelled sizes at one of the user\u2019s points split the run, and the
   const total = b.items.filter((i) => i.type === 'run').reduce((sum, i) => sum + i.m, 0);
   assert.ok(Math.abs(total - b.total) < 1e-9);
   assert.deepEqual(b.counts, routeBreakdown(pageOf(straight()), straight()).counts, 'a size change is not a fitting');
-  assert.deepEqual(runRows(b).rows.map((r) => r.number), [1, 2]);
+  assert.deepEqual(runRows(b).rows.map((r) => r.number), ['1a', '1b']);
 });
 
 /** Sets a size on a part of a row, or with no part on the whole row, the way the popover does. */
@@ -150,7 +151,8 @@ test('the size stays with its pipe through every edit of the route', () => {
     return Math.round(r.points[i].x + m.t * (r.points[i + 1].x - r.points[i].x));
   };
   assert.equal(at(route), 450);
-  assert.equal(at(insertPoint(route, 1, { x: 400, y: 100 }, 'n')), 450, 'a corner added');
+  const cornered = insertPoint(route, 1, { x: 400, y: 100 }, 'n');
+  assert.deepEqual(cornered.markers.map((marker) => at({ ...cornered, markers: [marker] })), [350, 500], 'a corner added: both sides keep it');
   assert.equal(at(removePoint(route, 'p2')), 450, 'a corner removed');
   assert.equal(at(movePoint(route, 'p3', { x: 1200, y: 100 })), 450);
   assert.equal(at(reverseRoute(route)), 450);
@@ -159,4 +161,65 @@ test('the size stays with its pipe through every edit of the route', () => {
   const tail = mk([[900, 100], [900, 400]], { id: 'q', name: 'Route 2' });
   assert.equal(at(mergeRoutes(route, { ...tail, id: 'r2' }).route), 450);
   assert.deepEqual(removeMarker(route, 'a').markers, []);
+});
+
+const userDns = (route, ev = evidence([])) => pageSizes(ev, pageOf(route), 100).get(route.id).sizes.map((s) => (s?.how === 'user' ? s.dn : null));
+const whole = (route, dn) => setSize(route, [{ from: 0, to: 600 }], dn);
+const short = () => mk([[0, 100], [600, 100]]);
+
+test('a new corner leaves the size the user set on both sides of it', () => {
+  const route = whole(short(), 80);
+  for (const pt of [{ x: 200, y: 100 }, { x: 300, y: 100 }, { x: 300, y: 200 }]) {
+    const cut = insertPoint(route, 0, pt, 'n');
+    assert.deepEqual(userDns(cut), [80, 80], `corner at ${pt.x},${pt.y}`);
+    assert.equal(cut.markers.length, 2, 'each side has its own marker');
+  }
+});
+
+test('a tee that appears later does not take the size from either side of it', () => {
+  const tee = { id: 't', kind: 'tee', pointId: 'p0', t: 0.4 };
+  const route = whole(short(), 80);
+  assert.deepEqual(userDns({ ...route, markers: [...route.markers, tee] }), [80, 80]);
+  const branch = mk([[200, 100], [200, 400]], { id: 'b' });
+  const found = pageSizes(evidence([]), pageOf(route, { ...branch, id: 'r2' }), 100).get('r1');
+  assert.deepEqual(found.sizes.map((s) => s?.dn), [80, 80]);
+});
+
+test('that size stops at the route\u2019s own points and at a part with its own size', () => {
+  const tee = { id: 't', kind: 'tee', pointId: 'p1', t: 0.5 };
+  const route = setSize(straight({ markers: [tee] }), [{ from: 0, to: 300 }], 50);
+  assert.deepEqual(userDns(route), [50, null, null, null]);
+  const both = setSize(setSize(straight({ markers: [tee] }), [{ from: 300, to: 450 }], 80), [{ from: 450, to: 600 }], 65);
+  assert.deepEqual(userDns(both), [null, 80, 65, null]);
+});
+
+test('setting the size a part already has changes nothing', () => {
+  const route = whole(short(), 80);
+  assert.equal(whole(route, 80), route);
+  assert.notEqual(whole(route, 65), route);
+  const bare = short();
+  assert.equal(whole(bare, null), bare);
+});
+
+test('a run split by size keeps one number with a letter for each row', () => {
+  const route = setSize(setSize(straight(), [{ from: 0, to: 300 }], 100), [{ from: 300, to: 900 }], 50);
+  assert.deepEqual(runRows(sized(route, evidence([]))).rows.map((r) => r.number), ['1a', '1b']);
+  assert.deepEqual(runRows(routeBreakdown(pageOf(route), route)).rows.map((r) => r.number), [1]);
+  const table = exportRows({ pages: { 0: pageOf(route) } }, { sizesOf: () => pageSizes(evidence([]), pageOf(route), 100) });
+  assert.equal(table[1][2], '1', 'one run in the summary');
+  assert.equal(table.at(-1)[2], '1b');
+});
+
+test('a route of 1,000 points is worked out quickly', () => {
+  const route = mk(Array.from({ length: 1000 }, (_, i) => [i * 3, 100 + (Math.floor((i + 1) / 2) % 2) * 3]));
+  const page = pageOf(route);
+  const parts = stretchesOf(route, routeBreakdown(page, route));
+  const set = setSize(route, parts, 80);
+  const entry = pageSizes(evidence([]), pageOf(set), 100).get(route.id);
+  const b = routeBreakdown(pageOf(set), set);
+  const t = performance.now();
+  stretchesOf(set, b);
+  sizedBreakdown(b, entry);
+  setSize(set, parts, 65);
+  assert.ok(performance.now() - t < 100, `${Math.round(performance.now() - t)} ms`);
 });

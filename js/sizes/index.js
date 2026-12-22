@@ -56,7 +56,7 @@ export function createSizes({ open }) {
   const evidence = new Map();
   /** The sizes last worked out per page, kept when the evidence is dropped. @type {Map<string, { signature: string, value: ReturnType<typeof pageSizes> }>} */
   const results = new Map();
-  /** Reads under way along with snapping. @type {Map<string, Promise<void>>} */
+  /** Reads under way along with snapping; `end` settles `under`. @type {Map<string, { under: Promise<void>, end: () => void }>} */
   const captures = new Map();
   /** One per document, to stop its reads when it is closed. @type {Map<string, AbortController>} */
   const controllers = new Map();
@@ -85,7 +85,7 @@ export function createSizes({ open }) {
   function sizesFor(docId, pageIndex, page) {
     const key = keyOf(docId, pageIndex);
     const n = pageScaleOf(page)?.n ?? null;
-    const signature = JSON.stringify([n, page.routes.map((r) => [r.id, r.points, r.bends, r.markers])]);
+    const signature = JSON.stringify([n, page.scales, page.routes.map((r) => [r.id, r.scaleId, r.points, r.bends, r.markers])]);
     const last = results.get(key);
     if (last?.signature === signature) return last.value;
     const read = evidence.get(key);
@@ -121,18 +121,19 @@ export function createSizes({ open }) {
 
     /**
      * For a page that is being read for snapping: `styled` collects its lines, then `done` reads its text (the page must
-     * stay open until that resolves), or `cancel` gives up.
+     * stay open until that resolves), or `cancel` gives up. Call `cancel` as soon as that read is abandoned: PDF.js calls on
+     * a closed page may never settle, and `ensure` waits for this.
      */
     capture(docId, pageIndex) {
       const key = keyOf(docId, pageIndex);
       const styled = createStyledLines();
       let finish;
       const under = new Promise((resolve) => { finish = resolve; });
-      captures.set(key, under);
       const end = () => {
-        if (captures.get(key) === under) captures.delete(key);
+        if (captures.get(key)?.end === end) captures.delete(key);
         finish();
       };
+      captures.set(key, { under, end });
       return {
         styled,
         async done(page, optionalContent, signal) {
@@ -161,8 +162,10 @@ export function createSizes({ open }) {
       for (const i of pageIndexes) {
         if (signal.aborted) break;
         let value = sizesFor(docId, i, pages[i]);
-        if (!value) {
-          await captures.get(keyOf(docId, i));
+        const capture = captures.get(keyOf(docId, i));
+        if (!value && capture) {
+          await unlessAborted(capture.under, signal);
+          if (signal.aborted) break;
           value = sizesFor(docId, i, pages[i]);
         }
         if (!value) {
@@ -181,7 +184,8 @@ export function createSizes({ open }) {
       controllers.get(docId)?.abort();
       controllers.delete(docId);
       const prefix = `${docId}\u0000`;
-      for (const map of [evidence, results, captures]) for (const key of [...map.keys()]) if (key.startsWith(prefix)) map.delete(key);
+      for (const [key, capture] of captures) if (key.startsWith(prefix)) capture.end();
+      for (const map of [evidence, results]) for (const key of [...map.keys()]) if (key.startsWith(prefix)) map.delete(key);
     },
 
     on: emitter.on,

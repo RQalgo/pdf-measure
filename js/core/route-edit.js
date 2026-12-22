@@ -10,7 +10,7 @@ import { elbows } from './bends.js';
 import { EPS, boundingBox, distance, pointAt, polylineLength, projectOnPolyline, projectOnSegment } from './geometry.js';
 import { isLoop, joinPartway, JUNCTION_TOUCH_PT } from './junctions.js';
 import { createId, createRoute, createRoutePt } from './model.js';
-import { keepSizes } from './size-rows.js';
+import { keepSizes, splitSizes } from './size-rows.js';
 import { nextColor, nextName } from './palette.js';
 import { reverseBranch } from './tee-branch.js';
 import { sameScale, scaleText } from './scale-ops.js';
@@ -42,11 +42,13 @@ export function markerPosition(route, marker) {
 
 /**
  * Adds a corner on the segment that starts at points[index]. The new point goes at `pt`, which may be away from the
- * segment (dragging a midpoint handle). Markers of that segment stay where they are on the drawing.
+ * segment (dragging a midpoint handle). Markers of that segment stay where they are on the drawing, and a pipe size the
+ * user set holds for both sides of the new point.
  * @param {Route} route @param {number} index @param {Pt} pt @param {string} [id]
+ * @param {object} [sheet] the data of the page the route is on, for the tees other routes make on it
  * @returns {Route}
  */
-export function insertPoint(route, index, pt, id) {
+export function insertPoint(route, index, pt, id, sheet) {
   const pts = route.points;
   if (!Number.isInteger(index) || index < 0 || index >= pts.length - 1) throw new RangeError(`No segment ${index}`);
   const a = pts[index];
@@ -59,7 +61,8 @@ export function insertPoint(route, index, pt, id) {
     const second = projectOnSegment(pos, p, b);
     return first.distance < second.distance - EPS ? { ...m, t: first.t } : { ...m, pointId: p.id, t: second.t };
   });
-  return pruneBends({ ...route, points: [...pts.slice(0, index + 1), p, ...pts.slice(index + 1)], markers });
+  const next = pruneBends({ ...route, points: [...pts.slice(0, index + 1), p, ...pts.slice(index + 1)], markers });
+  return splitSizes(sheet, route, next, index);
 }
 
 /**
@@ -283,8 +286,8 @@ const JOIN_TOUCH_PT = 0.5;
  * the original, and every fitting stays where it is on the drawing, on exactly one part: one exactly at the cut goes to
  * the first. The cut becomes an end of both parts, so an elbow there is no longer counted: `lost` says how many of each
  * kind that cost. A correction made at the cut corner goes with it. Cutting at an end of the route gives null.
- * @param {Route} route @param {string | { pointId: string, t: number }} at
  * A pipe size the user set on the part that is cut holds for both halves of it.
+ * @param {Route} route @param {string | { pointId: string, t: number }} at
  * @param {{ page?: { routes: Route[] }, id?: string, sheet?: object }} [options] `sheet`: the data of the page the route is on
  * @returns {{ first: Route, second: Route, atCorner: boolean, lost: { count90: number, count45: number } } | null}
  */

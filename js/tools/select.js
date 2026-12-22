@@ -271,7 +271,7 @@ export function createSelectTool() {
    */
   function routesMovedTo(on, { kind, routeId, pointId, index, newId }, target, alone) {
     if (kind === 'mid') {
-      const inserted = [insertPoint(on.routes.find((r) => r.id === routeId), index, target, newId)];
+      const inserted = [insertPoint(on.routes.find((r) => r.id === routeId), index, target, newId, on)];
       return alone ? inserted : carryBranches(on, inserted);
     }
     const joined = joinedPoints(on, routeId, pointId);

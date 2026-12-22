@@ -5,17 +5,28 @@
 // they are not read, but the block they form together says where the label sits.
 
 const SYMBOL = '[ØøΦφ∅⌀]';
+// A comma next to a number makes it part of a longer one ("1,200"), which is not read.
+const END = '(?![\\d.]|,\\d)';
 const PATTERNS = [
-  new RegExp(`${SYMBOL}\\s*(\\d{2,4})(?![\\d.])`),
-  /(?:^|[^A-Z])DN\s*(\d{2,4})(?![\d.])/i,
-  new RegExp(`(?:^|[^\\d.])(\\d{2,4})\\s*(?:mm)?\\s*${SYMBOL}`, 'i'),
-  /(?:^|[^\d.])(\d{2,4})\s*(?:mm)?\s*DIA(?![A-Z])/i,
+  new RegExp(`${SYMBOL}\\s*(\\d{2,4})${END}`),
+  new RegExp(`(?:^|[^A-Z])DN\\s*(\\d{2,4})${END}`, 'i'),
+  new RegExp(`(?:^|[^\\d.,])(\\d{2,4})\\s*(?:mm)?\\s*${SYMBOL}`, 'i'),
+  /(?:^|[^\d.,])(\d{2,4})\s*(?:mm)?\s*DIA(?![A-Z])/i,
+  new RegExp(`(?:^|[^A-Z])DIA\\.?\\s*(\\d{2,4})${END}`, 'i'),
 ];
+/** Texts that give a diameter of something that is not a pipe. */
+const NOT_PIPE = /REBAR|BOLT|HOLE/i;
+/** "Ø100x5": a size run into another number is a section or a fitting, not the size of the pipe. */
+const RUN_ON = new RegExp(`(?:(?:${SYMBOL}|DN|DIA)\\s*\\d{2,4}|\\d{2,4}(?:mm)?(?:${SYMBOL}|DIA))[x×]\\d`, 'i');
+/** A label is short: the rest of a long text is not looked at. */
+const MAX_TEXT = 200;
 const MIN_DN = 10;
 const MAX_DN = 2400;
 
 /** The size a text states, in mm, or null. @param {string} text */
-export function sizeInText(text) {
+export function sizeInText(full) {
+  const text = full.slice(0, MAX_TEXT);
+  if (NOT_PIPE.test(text) || RUN_ON.test(text)) return null;
   // "1234mm DIA. x 5678mm" is a tank or an opening, not a pipe
   if (/\d\s*(?:mm)?\s*DIA(?![A-Z])[^\d]{0,8}[x×]\s*\d{3}/i.test(text)) return null;
   for (const pattern of PATTERNS) {

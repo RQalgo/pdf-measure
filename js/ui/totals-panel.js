@@ -60,6 +60,9 @@ export function createTotalsPanel({ container, store, toast, breakdown, sizes })
       if (!store.getDoc(id)) return; // closed meanwhile
       downloadText(rowsToCsv(exportRows({ pages }, { sizesOf: (i) => found.get(i) })), name, 'text/csv');
       toast.success(`Table downloaded as \u201c${name}\u201d.`, { keep: true });
+    } catch (err) {
+      console.warn('Export failed:', err);
+      toast.error('The table could not be exported. Try again.');
     } finally {
       exportButton.disabled = false;
       exportButton.textContent = 'Export';

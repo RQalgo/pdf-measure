@@ -119,6 +119,9 @@ export function createSnap({ extract = extractLines } = {}) {
       let read = false;
       try {
         taken = capture?.() ?? null;
+        // A read that is abandoned may never come back (the copy of the page is closed), so the capture ends right then.
+        if (signal.aborted) taken?.cancel();
+        else if (taken) signal.addEventListener('abort', taken.cancel, { once: true });
         segments = await extract(source.page, { signal, optionalContent: source.optionalContent, styled: taken?.styled });
         read = true;
       } finally {

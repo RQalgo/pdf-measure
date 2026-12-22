@@ -113,11 +113,11 @@ export function exportRows(doc, { sizesOf = () => null } = {}) {
   const pageRuns = new Map();
   for (const { number, page } of pages) {
     const sizes = sizesOf(number - 1);
-    const breakdowns = pageBreakdown(page).routes.map((b, i) => sizedBreakdown(b, sizes?.get(page.routes[i].id)));
+    const plain = pageBreakdown(page).routes;
     page.routes.forEach((route, i) => {
       const r = routeResult(page, route);
-      const cells = runCells(String(number), breakdowns[i], paper);
-      const count = breakdowns[i].items.filter((item) => item.type === 'run').length;
+      const cells = runCells(String(number), sizedBreakdown(plain[i], sizes?.get(route.id)), paper);
+      const count = plain[i].items.filter((item) => item.type === 'run').length; // sizes split rows, not runs
       pageRuns.set(number, (pageRuns.get(number) ?? 0) + count);
       rows.push(line(String(number), asText(r.name), count, r.summary, r.scale ? plainN(r.scale.n) : 'none'));
       runs.push(...cells);

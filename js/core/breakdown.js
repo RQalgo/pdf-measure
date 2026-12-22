@@ -168,9 +168,12 @@ export function itemSpans(b) {
 }
 
 /**
- * @typedef {{ number: number|null, run: BreakdownItem|null, runSpan: {from:number, to:number}|null, fitting: BreakdownItem|null,
+ * @typedef {{ number: number|string|null, run: BreakdownItem|null, runSpan: {from:number, to:number}|null, fitting: BreakdownItem|null,
  *   fittingSpan: {from:number, to:number}|null, end: string|null }} RunRow
  */
+
+/** a, b, ... z, aa, ab, ... for 0, 1, ... */
+const letters = (i) => (i < 26 ? '' : letters(Math.floor(i / 26) - 1)) + String.fromCharCode(97 + (i % 26));
 
 /**
  * The route as a table: one row per run with the fitting that ends it, for the dialog and the CSV file. A fitting with no
@@ -191,7 +194,11 @@ export function runRows(b) {
     if (item.type === 'note') {
       if (item.text.startsWith('starts ')) start = item.text;
       else endNote = item.text;
-    } else if (item.type === 'run') add({ number: ++number, run: item, runSpan: spans[i] });
+    } else if (item.type === 'run') {
+      // The rows one run is split into (a change of pipe size) share its number: 2a, 2b.
+      if (!item.piece) number += 1;
+      add({ number: item.piece == null ? number : `${number}${letters(item.piece)}`, run: item, runSpan: spans[i] });
+    }
     else if (last?.run && !last.fitting) Object.assign(last, { fitting: item, fittingSpan: spans[i] });
     else add({ fitting: item, fittingSpan: spans[i] });
   });

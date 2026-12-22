@@ -57,7 +57,7 @@ The **list button** (three lines with dots) shows a route's breakdown. It is on 
 
 **Pipe size.** The **DN** column is the app's best guess of each run's size from the drawing, with "~" where it is less sure. Click a size to set it yourself or to go back to the guess.
 
-**Export** downloads a CSV file named after the PDF ("… - pipe lengths.csv") that opens in Excel. It has two tables: first one row per route with its number of runs, length, elbows, tees and scale, followed by the totals (each page, then the file); then, after an empty row, every run of every route with its length, the distance from the start of the route to its end, and the fitting there.
+**Export** downloads a CSV file named after the PDF ("… - pipe lengths.csv") that opens in Excel. It has two tables: first one row per route with its number of runs, length, elbows, tees and scale, followed by the totals (each page, then the file); then, after an empty row, every run of every route with its length, the distance from the start of the route to its end, and the fitting there. Each run also has its size (**DN**) and where that came from (**DN source**: set by you, label or guess). A run that changes size has one row for each size, numbered 1a, 1b.
 
 ## Saving and loading
 
