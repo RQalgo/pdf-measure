@@ -114,3 +114,63 @@ test('a detail at another scale is compared by real width, not by width on paper
   const routes = [stretched('s', [[0, 100], [600, 100]]), stretched('l', [[0, 300], [600, 300]]), { ...stretched('detail', [[0, 600], [600, 600]]), n: 20 }];
   assert.equal(guessSizes(ev, routes, { n: 100 }).get('detail')[0].dn, 50);
 });
+
+/** A leader from the end of a label at (x, y) to a tip, with an arrowhead there. */
+const pointing = (dn, x, y, tx, ty, service = null) => {
+  const dir = ty > y ? 1 : -1;
+  const b = ty - 6 * dir;
+  const ink = (...at) => line(...at, 0.3, INK);
+  return {
+    label: { ...label(dn, x, y), service },
+    lines: [ink(x + 16, y, tx, y), ink(tx, y, tx, ty), ink(tx, ty, tx - 1, b), ink(tx - 1, b, tx + 1, b), ink(tx + 1, b, tx, ty)],
+  };
+};
+const walls = (y, w, colour, x2 = 900) => [line(0, y - w / 2, x2, y - w / 2, 0.3, colour), line(0, y + w / 2, x2, y + w / 2, 0.3, colour)];
+const page = (pipes, notes) => evidence([...pipes, ...notes.flatMap((p) => p.lines)], notes.map((p) => p.label));
+
+test('a label with a leader goes to the pipe it points at, not to the one it is printed beside', () => {
+  const [RED, BLUE] = [0xcc2200, 0x0022cc];
+  const ev = page([...walls(100, 5, RED), ...walls(200, 3, BLUE)], [pointing(150, 100, 190, 300, 100), pointing(50, 500, 110, 700, 200), pointing(150, 700, 60, 800, 100)]);
+  const both = sizes(ev, [stretched('red', [[0, 100], [900, 100]]), stretched('blue', [[0, 200], [900, 200]])]);
+  assert.deepEqual(both, { red: ['150 label'], blue: ['50 label'] });
+  assert.deepEqual(sizes(ev, [stretched('red', [[0, 100], [900, 100]])]), { red: ['150 label'] }, 'whatever else is traced');
+});
+
+test('labels on pipes that are not traced teach the drawn widths, and a label further along counts', () => {
+  const ev = page([...walls(100, 5), ...walls(200, 5), ...walls(300, 2)], [pointing(150, 100, 60, 200, 100), pointing(50, 100, 260, 200, 300), pointing(50, 400, 260, 500, 300)]);
+  const out = guessSizes(ev, [stretched('other', [[0, 200], [900, 200]]), stretched('part', [[600, 300], [900, 300]])]);
+  assert.deepEqual([out.get('other')[0].dn, out.get('other')[0].how], [150, 'guess']);
+  assert.equal(out.get('part')[0].dn, 50);
+  assert.match(out.get('part')[0].why, /further along/);
+});
+
+test('where two pipes cross under a tip, the service named in the label picks the colour', () => {
+  const [RED, BLUE] = [0xcc2200, 0x0022cc];
+  const pipes = [...walls(100, 5, RED), ...walls(104, 5, BLUE), ...walls(300, 5, RED), ...walls(400, 5, BLUE)];
+  const notes = [pointing(80, 100, 60, 200, 102, 'SUP'), pointing(100, 400, 140, 500, 102, 'RET'), pointing(80, 100, 260, 200, 300, 'SUP'), pointing(80, 300, 260, 400, 300, 'SUP'),
+    pointing(100, 100, 360, 200, 400, 'RET'), pointing(100, 300, 360, 400, 400, 'RET')];
+  assert.deepEqual(sizes(page(pipes, notes), [stretched('red', [[0, 100], [900, 100]]), stretched('blue', [[0, 104], [900, 104]])]), { red: ['80 label'], blue: ['100 label'] });
+});
+
+test('insulation around a pipe is not taken for its wall', () => {
+  const insulated = (y, w) => [...walls(y, w), ...walls(y, w + 2)];
+  const ev = page([...insulated(100, 3.2), ...insulated(108, 3.2), ...insulated(300, 1.2)], [pointing(150, 100, 60, 200, 100), pointing(50, 100, 260, 200, 300)]);
+  const out = sizes(ev, [stretched('a', [[0, 100], [900, 100]]), stretched('beside', [[0, 108], [900, 108]]), stretched('small', [[300, 300], [900, 300]])], { n: 150 });
+  assert.equal(out.a[0], '150 label');
+  assert.match(out.beside[0], /^150/);
+  assert.match(out.small[0], /^50/);
+});
+
+test('a width that fits two sizes takes the one next to it on the route', () => {
+  const v = (x, y1, y2, w) => [line(x - w / 2, y1, x - w / 2, y2, 0.3), line(x + w / 2, y1, x + w / 2, y2, 0.3)];
+  const pipes = [...walls(100, 0.72, PIPE, 300), ...v(300, 100, 300, 0.72), ...walls(500, 0.72), ...walls(600, 0.72), ...walls(700, 3.24)];
+  const notes = [pointing(32, 100, 60, 200, 100), pointing(25, 100, 460, 200, 500), pointing(25, 100, 560, 200, 600), pointing(32, 400, 560, 500, 600), pointing(150, 100, 660, 200, 700)];
+  assert.deepEqual(sizes(page(pipes, notes), [stretched('r', [[0, 100], [300, 100], [300, 300]])], { n: 150 }).r[1].split(' ')[0], '32');
+});
+
+test('a leader at the very end of a pipe finds the pipe, not the short lines across its end', () => {
+  const v = [line(299, 100, 299, 400, 0.3), line(301, 100, 301, 400, 0.3)];
+  const across = [98, 100, 102].map((y) => line(296, y, 304, y, 0.3));
+  const ev = page([...v, ...across, ...walls(600, 5)], [pointing(50, 100, 40, 300, 100), pointing(150, 100, 560, 200, 600)]);
+  assert.deepEqual(sizes(ev, [stretched('r', [[300, 100], [300, 400]])]), { r: ['50 label'] });
+});

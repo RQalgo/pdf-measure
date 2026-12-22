@@ -1,12 +1,13 @@
 # Where things stand
 
-Updated 2026-12-22, after round 5. Read this first in a new chat, with `docs/WORKFLOW.md`.
+Updated 2026-12-22, after round 6. Read this first in a new chat, with `docs/WORKFLOW.md`.
 
 ## Done
 
 - Stable: https://rqalgo.github.io/pdf-measure/ from `main`. Dev: https://rqalgo.github.io/pdf-measure/dev/ from `dev`, with a DEV label.
 - Rounds 1 to 4 (tasks 0 to 24) are on `main` and `dev`. Round 5 (tasks 25 and 26) is on `dev` only: cleaner screen (#32), pipe size column (#33).
 - 690 unit tests and 676 browser tests pass. The real-drawing acceptance test passed on 2026-12-22.
+- Round 6 (task 27) is on `dev` only: pipe sizes for drawings that label with leaders. Checked on four real drawings; C and D are private like A and B.
 - Save files from `dev` are version 2 (sizes set by hand). `main` refuses them until `dev` is merged.
 
 ## Next round
