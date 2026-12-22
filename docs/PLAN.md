@@ -88,7 +88,7 @@ review per task; from round 3 the leaner way in `docs/WORKFLOW.md` applies.
 
 | # | Task | Needs | Status |
 |---|---|---|---|
-| 21 | Tee count at a corner, or a loop's start, made of two points very close together: a branch that runs along the pipe no longer counts as a tee when the route is drawn one way and not the other | - | In review |
+| 21 | Tee count at a corner, or a loop's start, made of two points very close together: a branch that runs along the pipe no longer counts as a tee when the route is drawn one way and not the other | - | Done (#29) |
 | 22 | A breakdown that stays readable on a long route, and the same detail in Export on one sheet | - | Examples with the user |
 
 ## Decisions
@@ -205,4 +205,6 @@ all passing.
 
 - After closing a very dense drawing, the browser may take a while to give its memory back.
 - A very dense drawing can use 2 to 3 GB of memory while open. Open only a few of those at a time.
+- A branch on a curve drawn as many points about 1 pt apart or less, or on a corner made of three or more points that spread over more than 1 pt, can
+  still count as a tee when the route is drawn one way and not the other. Corners of one or two points don't have this.
 - Tested in Chromium (Chrome and Edge use the same engine). Firefox has not been tested.

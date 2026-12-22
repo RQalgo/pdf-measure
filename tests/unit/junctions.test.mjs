@@ -172,6 +172,21 @@ test('at a corner made of two points very close together, a branch counts the sa
   }
 });
 
+test('a corner made of a few close points: the legs are those beyond all of them, whichever way the route is drawn', () => {
+  const cases = [
+    ['three points, a branch leaving at 45 degrees', [[0, 0], [50, 0], [50.3, 0.1], [50.4, 0.4], [50.4, 50]], [[50, 0], [80, 30]], 1],
+    ['points 0.7 pt apart, a branch along the second leg', [[0, 0], [49.5, 0], [50, 0.5], [50, 50]], [[50, 0.5], [50, 30]], 0],
+    ['a loop that closes with a small gap, a branch along it', [[0, 0], [50, 0], [50, 50], [0, 50], [0, 0.31], [-0.12, -0.28]], [[0, 0], [0, 30]], 0],
+  ];
+  for (const [what, main, branch, want] of cases) {
+    for (const pts of [main, [...main].reverse()]) {
+      const a = mk('r1', pts);
+      const f = routeFittings(page(a, mk('r2', branch)), a);
+      assert.equal(f.teesStraight + f.teesBranch, want, `${what}, main from ${pts[0]}`);
+    }
+  }
+});
+
 test('a loop that starts at two points very close together: a branch along it makes no tee, one that leaves does', () => {
   const loops = [
     [[0, 0], [0.2, 0], [50, 0], [50, 50], [0, 50], [0, 0]],

@@ -10,7 +10,7 @@ Updated 2026-12-22, during round 4. Read this first in a new chat, with `docs/WO
 
 ## Round 4 (in progress)
 
-- Task 21, tee count at a corner made of two close points: fixed (`runsAlong` in `js/core/junctions.js`).
+- Task 21, tee count at a corner made of two close points: merged (#29), reviewed. What is left is under Known limits in docs/PLAN.md.
 - Task 22, readable breakdown and detailed Export: examples are with the user. No code before they choose. CSV is not part of it.
 - The complete suite and the real-drawing test run once, after task 22.
 
