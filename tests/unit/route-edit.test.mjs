@@ -577,13 +577,28 @@ describe('joinedPoints and movePoints', () => {
     assert.deepEqual(ids(page, 'b', 'b0'), []);
   });
 
-  test('0.9 pt away joins and ends up exactly equal; 1.1 pt away stays; only the nearest point of a route', () => {
+  test('0.9 pt away joins and ends up exactly equal; 1.1 pt away stays; a corner of two close points keeps its shape', () => {
     const page = { routes: [main(), r('b', [[100.9, 0], [200, 0]]), r('c', [[101.1, 0], [200, 50]]), r('d', [[99.2, 0], [100.3, 0], [100, -90]])] };
-    assert.deepEqual(ids(page, 'a', 'a1'), ['b0', 'd1']);
+    assert.deepEqual(ids(page, 'a', 'a1'), ['b0', 'd0', 'd1']);
     const out = moved(page, 'a', 'a1', { x: 7, y: 8 });
     assert.deepEqual(out.map((x) => x.id), ['a', 'b', 'd']);
     assert.deepEqual(out[1].points[0], { id: 'b0', x: 7, y: 8 });
-    assert.deepEqual(out[2].points[0], page.routes[3].points[0]);
+    const [d0, d1] = out[2].points;
+    assert.deepEqual([d1.x, d1.y], [7, 8]);
+    assert.ok(Math.abs(d0.x - 5.9) < 1e-9 && d0.y === 8, 'still 1.1 pt before the other');
+  });
+
+  test('a route that passes the place twice moves there both times', () => {
+    const twice = r('a', [[0, 0], [100, 0], [200, 0], [200, 100], [100, 100], [100, 0]]);
+    const page = { routes: [twice, r('b', [[100, 0], [100, -50]])] };
+    assert.deepEqual(ids(page, 'b', 'b0'), ['a1', 'a5']);
+    assert.deepEqual(ids(page, 'a', 'a5'), ['a1', 'b0']);
+  });
+
+  test('dragging one of two close points of a route leaves its neighbour', () => {
+    const page = { routes: [r('a', [[0, 0], [99.6, 0], [100, 0.7], [100, 100]]), r('b', [[100, 0], [200, 0]])] };
+    assert.deepEqual(ids(page, 'a', 'a1'), ['b0']);
+    assert.deepEqual(ids(page, 'b', 'b0'), ['a1', 'a2']);
   });
 
   test('routes of other pages are not looked at', () => {

@@ -287,7 +287,7 @@ export function createSelectTool() {
   /** The points a corner drag moves, the dragged one first. `alone` (Ctrl or Cmd) leaves the other routes where they are. */
   function movingPoints(alone) {
     const { routeId, pointId } = press;
-    const joined = joinedPoints(page(), routeId, pointId);
+    const joined = page() ? joinedPoints(page(), routeId, pointId) : []; // the file can be closed during a drag
     return [{ routeId, pointId }, ...(alone ? joined.filter((j) => j.routeId === routeId) : joined)];
   }
 
@@ -333,6 +333,7 @@ export function createSelectTool() {
     }
     const target = dragTarget(e);
     press.target = target;
+    press.last = e;
     press.moving = press.kind === 'corner' ? movingPoints(e.ctrl) : null;
     press.routes = press.kind === 'corner'
       ? movePoints(page(), press.moving, target)
@@ -341,6 +342,15 @@ export function createSelectTool() {
     ctx.fittingsLayer.setRoutesPreview(press.routes);
     ctx.overlay.invalidate('handles');
     return true;
+  }
+
+  /** Ctrl or Cmd pressed or let go during a corner drag shows its effect at once, without waiting for the pointer to move. */
+  function onModifier(ev) {
+    if ((ev.key !== 'Control' && ev.key !== 'Meta') || !press?.dragging || press.kind !== 'corner' || !press.last) return;
+    const { last } = press;
+    const radiusPt = SNAP_RADIUS_PX / ctx.viewport.scale;
+    const snap = ctx.snap.query(last.page, radiusPt, { enabled: !last.alt, ...snapOptions(ev) });
+    updateDrag({ ...last, snap, ctrl: ev.ctrlKey || ev.metaKey, original: ev });
   }
 
   function endPress() {
@@ -434,6 +444,10 @@ export function createSelectTool() {
       };
       stageEl.addEventListener('pointerleave', leave);
       cleanups.push(() => stageEl.removeEventListener('pointerleave', leave));
+      for (const type of ['keydown', 'keyup']) {
+        window.addEventListener(type, onModifier);
+        cleanups.push(() => window.removeEventListener(type, onModifier));
+      }
       cleanups.push(ctx.store.on('selection', hint));
       cleanups.push(ctx.store.on('active', () => {
         press = null;

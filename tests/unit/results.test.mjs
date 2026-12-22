@@ -92,7 +92,7 @@ test('export: fittings in words, start and end notes, and a fitting with no run 
 });
 
 test('CSV: commas and CRLF after a byte order mark; fields with a comma, quote or line break are quoted', () => {
-  assert.equal(rowsToCsv([['a', 'b,c', 'say "hi"', 'two\nlines'], [], ['90°', '']]), '\uFEFFa,"b,c","say ""hi""","two\nlines"\r\n\r\n90°,\r\n');
+  assert.equal(rowsToCsv([['a', 'b,c', 'say "hi"', 'two\nlines'], [], ['90°', '']]), '\uFEFFa,"b,c","say ""hi""","two\nlines"\r\n,,,\r\n90°,,,\r\n', 'every row has the same number of fields');
 });
 
 test('the file is named after the PDF, without what a file name cannot hold', () => {

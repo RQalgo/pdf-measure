@@ -110,11 +110,18 @@ export function movePoint(route, pointId, pt) {
 }
 
 /**
- * The other points that move with a dragged corner or end: on every other route of the page, its point nearest to where
- * the dragged one is, when within JUNCTION_TOUCH_PT. A route that only passes by in the middle of a segment has none.
- * Where one of these (or the dragged point) is an end of a closed loop, the loop's other end comes too, so it stays closed.
+ * @typedef {{ routeId: string, pointId: string, dx?: number, dy?: number }} PointRef
+ *   `dx`, `dy` keep a point that far from the place the others go to; left out, it goes exactly there.
+ */
+
+/**
+ * The other points that move with a dragged corner or end: on every route of the page, each time it passes within
+ * JUNCTION_TOUCH_PT of where the dragged one is. A route that only passes by in the middle of a segment has none.
+ * Where another route has a few neighbouring points there (one corner drawn as two or three points), the nearest goes to the place
+ * and the rest keep their distance to it, so the corner keeps its shape. The dragged point's own neighbours stay: they are
+ * dragged one by one. The two ends of a closed loop always go together, so it stays closed.
  * @param {{ routes: Route[] }} page @param {string} routeId @param {string} pointId
- * @returns {{ routeId: string, pointId: string }[]} without the dragged point itself
+ * @returns {PointRef[]} without the dragged point itself
  */
 export function joinedPoints(page, routeId, pointId) {
   const at = page.routes.find((r) => r.id === routeId)?.points.find((p) => p.id === pointId);
@@ -122,27 +129,38 @@ export function joinedPoints(page, routeId, pointId) {
   const out = [];
   for (const route of page.routes) {
     const pts = route.points;
-    let hit = null;
-    if (route.id === routeId) hit = at;
-    else {
-      for (const p of pts) if (distance(p, at) <= JUNCTION_TOUCH_PT && (!hit || distance(p, at) < distance(hit, at))) hit = p;
-      if (hit) out.push({ routeId: route.id, pointId: hit.id });
+    const visits = [];
+    pts.forEach((p, i) => {
+      if (distance(p, at) > JUNCTION_TOUCH_PT) return;
+      if (visits.at(-1)?.at(-1) === pts[i - 1] && i > 0) visits.at(-1).push(p);
+      else visits.push([p]);
+    });
+    const refs = [];
+    for (const visit of visits) {
+      if (visit.includes(at)) continue;
+      const lead = visit.reduce((a, b) => (distance(b, at) < distance(a, at) ? b : a));
+      for (const p of visit) refs.push(p === lead ? { routeId: route.id, pointId: p.id } : { routeId: route.id, pointId: p.id, dx: p.x - lead.x, dy: p.y - lead.y });
     }
-    if (hit && isLoop(pts) && (hit === pts[0] || hit === pts.at(-1))) out.push({ routeId: route.id, pointId: (hit === pts[0] ? pts.at(-1) : pts[0]).id });
+    if (isLoop(pts)) {
+      const moves = (p) => p === at || refs.some((r) => r.pointId === p.id);
+      const [first, last] = [pts[0], pts.at(-1)];
+      if (moves(first) !== moves(last)) refs.push({ routeId: route.id, pointId: (moves(first) ? last : first).id });
+    }
+    out.push(...refs);
   }
   return out;
 }
 
 /**
  * Moves several points to one place. Returns the routes that changed, in the order they are first named.
- * @param {{ routes: Route[] }} page @param {{ routeId: string, pointId: string }[]} refs @param {Pt} pt
+ * @param {{ routes: Route[] }} page @param {PointRef[]} refs @param {Pt} pt
  * @returns {Route[]}
  */
 export function movePoints(page, refs, pt) {
   const moved = new Map();
-  for (const { routeId, pointId } of refs) {
+  for (const { routeId, pointId, dx = 0, dy = 0 } of refs) {
     const route = moved.get(routeId) ?? page.routes.find((r) => r.id === routeId);
-    moved.set(routeId, movePoint(route, pointId, pt));
+    moved.set(routeId, movePoint(route, pointId, { x: pt.x + dx, y: pt.y + dy }));
   }
   return [...moved.values()];
 }

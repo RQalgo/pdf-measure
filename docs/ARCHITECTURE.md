@@ -484,8 +484,8 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
   `chooseSnap` decides between a route hit and a drawing hit: the nearer wins, the route with a bonus of 2 px of the 10 px radius (never more than half its own distance); a pointer on a drawing line
   (within half a pixel) keeps the drawing unless the route is as close; a drawing end or crossing that lies on the route that was hit wins over the plain place along it and is placed exactly on the route.
   With Shift (`core/constrain.js`) a locked direction that passes within about 4 px of a route corner or end ends exactly on it (`snap.routeCorners`), and the result's `joins` names the route, also while locked.
-- Joined corners: dragging a corner or end also moves, to the same target, the nearest point of every other route of the page within `JUNCTION_TOUCH_PT` of it, and both ends of a closed loop
-  (`joinedPoints` and `movePoints` in `core/route-edit.js`), as one undo step. Nothing is stored about the join. Ctrl or Cmd, read on every move and at release, leaves the other routes where they are.
+- Joined corners: dragging a corner or end also moves, to the same target, every point the page's routes have within `JUNCTION_TOUCH_PT` of it (neighbouring points of one corner keep their distance to each other), and both ends of a closed loop
+  (`joinedPoints` and `movePoints` in `core/route-edit.js`), as one undo step. Nothing is stored about the join. Ctrl or Cmd, followed when it is pressed or let go as well as on every move, leaves the other routes where they are.
 - Near misses (`nearMiss` in `core/junctions.js`, `ui/near-miss.js`): when finishing, extending or moving an end leaves it more than 1 pt but within 10 px of another route's pipe (not beside that route's own end),
   a toast says "Route 5 stops just short of Route 1, so no tee is counted." with a Join button that moves the end onto the route as one undo step. Deleting a route (`deleteRoute` in `ui/route-ops.js`, used by the
   panel and the select tool) says how many tees the others lost, with Undo.

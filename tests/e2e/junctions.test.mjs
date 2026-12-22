@@ -603,6 +603,31 @@ describe('joined corners', () => {
     });
   }
 
+  test('pressing or letting go of Ctrl without moving the mouse changes what is shown, and that is what is placed', async () => {
+    await joined();
+    const before = await pts();
+    const shown = () => ev(async () => { await window.__app.whenIdle(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return document.querySelectorAll('[data-layer=routes] g[data-state=draft]').length; });
+    await dragCorner({ x: 700, y: 200 });
+    assert.equal(await shown(), 2);
+    await t.page.keyboard.down('Control');
+    assert.equal(await shown(), 1);
+    await t.page.keyboard.up('Control');
+    assert.equal(await shown(), 2);
+    await t.page.keyboard.down('Control');
+    await release();
+    const [a, b] = await pts();
+    assert.deepEqual(a, before[0]);
+    assert.deepEqual(b[0], moved);
+  });
+
+  test('closing the file during a corner drag ends it without an error', async () => {
+    await joined();
+    await dragCorner({ x: 300, y: 200 });
+    await ev(() => { const s = window.__app.store; s.removeDocument(s.activeDocId); });
+    await t.page.mouse.up();
+    assert.deepEqual(t.problems, []);
+  });
+
   test('Ctrl held during the drag takes only the selected route off the corner', async () => {
     await joined();
     const before = await pts();

@@ -295,7 +295,7 @@ describe('totals and Export', () => {
       '1,"TOTAL, 1 route",2,5.00,50.0,1,0,0,0,',
       `2,"TOTAL, 3 routes",4,7.00,95.4,0,0,1,0,${note}`,
       `,"TOTAL, WHOLE FILE, 4 routes",6,12.00,145.4,1,0,1,0,${note}`,
-      '',
+      ',,,,,,,,,',
       'Page,Route,Run,Length (m),Paper length (mm),From start (m),Fitting at its end,Direction,Branch / inlet,Note',
       '1,Route 1,1,3.00,30.0,3.00,90° elbow,Right,,',
       '1,Route 1,2,2.00,20.0,5.00,End,,,',

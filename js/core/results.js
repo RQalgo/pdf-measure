@@ -34,7 +34,8 @@ export function rowsToCsv(rows) {
     if (typeof c !== 'string' && /^[=+\-@]/.test(text)) text = `'${text}`;
     return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
-  return `\uFEFF${rows.map((row) => `${row.map(field).join(',')}\r\n`).join('')}`;
+  const width = Math.max(0, ...rows.map((row) => row.length));
+  return `\uFEFF${rows.map((row) => `${row.map(field).join(',')}${','.repeat(width - Math.max(1, row.length))}\r\n`).join('')}`;
 }
 
 /** The name of the downloaded table: the PDF's name without ".pdf", with what a file name cannot hold replaced. */

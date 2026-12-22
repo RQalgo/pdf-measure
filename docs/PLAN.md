@@ -36,8 +36,7 @@ Technical contracts between modules are in [ARCHITECTURE.md](ARCHITECTURE.md).
    - **Then: tees back to one click.** With the pipes recognised, a tee takes its direction from the pipe that joins there,
      so the second click goes. It stays only where the direction can't be read: scans, no pipe drawn at the tee, or more
      than one possible pipe.
-3. **CSV export.** The Export button copies the table to the clipboard now. Later it downloads a CSV file.
-4. **Speed.** Measure first (`npm run bench`, `tests/bench/snap-bench.mjs`), then take the largest cost. PDF.js parsing, line
+3. **Speed.** Measure first (`npm run bench`, `tests/bench/snap-bench.mjs`), then take the largest cost. PDF.js parsing, line
    clean-up and the snap index already run in workers; drawing the page runs on the main thread. To consider:
    - drawing pages in a worker (OffscreenCanvas), so zoom and pan never wait for a dense sheet;
    - drawing a dense sheet as tiles, shared between several workers;
@@ -89,7 +88,9 @@ review per task; from round 3 the leaner way in `docs/WORKFLOW.md` applies.
 | # | Task | Needs | Status |
 |---|---|---|---|
 | 21 | Tee count at a corner, or a loop's start, made of two points very close together: a branch that runs along the pipe no longer counts as a tee when the route is drawn one way and not the other | - | Done (#29) |
-| 22 | A breakdown that stays readable on a long route, and the same detail in Export on one sheet | - | Examples with the user |
+| 22 | Breakdown as a table of runs, each with the fitting at its end, under a totals line and a strip to scale; up to 15 rows, then the table scrolls and Close stays in view; the scale is behind a ruler icon | - | Done (#30) |
+| 23 | Export downloads one CSV file: a summary, then every run of every route | 22 | Done (#30) |
+| 24 | Dragging a corner where routes are joined moves it on all of them; Ctrl moves only the selected route | - | Done (#30) |
 
 ## Decisions
 
@@ -151,6 +152,9 @@ review per task; from round 3 the leaner way in `docs/WORKFLOW.md` applies.
 | 2026-12-21 | Messages about a page or file disappear when the page or file changes, unless they still apply there; the same message is not shown twice | A message about page 1 stayed on page 2 |
 | 2026-12-21 | Breakdown: elbows and tees on a route say left or right as seen in the direction of travel on the drawing. A tee where the route doesn't turn says no side. Runs are measured between fittings; corners that are not elbows don't split a run | User request |
 | 2026-12-21 | The breakdown is a panel docked on the drawing, not a blocking dialog; clicking a step moves the view to it | The marks it highlights must stay visible |
+| 2026-12-22 | Breakdown: every run is listed, with no grouping of repeats. The symbol of a fitting always has the inlet at the left, whatever the drawing shows | User's choice from drawn examples |
+| 2026-12-22 | Export is a plain CSV download with no formatting, and replaces copying. Summary first, one list of all runs below it | User's choice |
+| 2026-12-22 | A joined corner moves on every route that has a point there. A branch that ends in the middle of another route's straight piece is not a shared corner, so it isn't carried along | The other route has no point there to move |
 
 ## Changes to the plan
 
@@ -201,10 +205,16 @@ Passed. Drawing B's printed dimensions and the section route's own scale (now se
 earlier paper measurements agreed; save, reload and load gave identical data on both. The complete suite has 614 unit tests and 648 browser tests,
 all passing.
 
+### Result of the fourth round, 2026-12-22
+
+Passed. Drawing B's printed dimensions and its section scale, Drawing A's grid and the two earlier paper measurements read as before; save, reload and
+load gave identical data on both; the runs in the exported CSV add up to each route's length. 633 unit tests and 653 browser tests, all passing.
+
 ## Known limits
 
 - After closing a very dense drawing, the browser may take a while to give its memory back.
 - A very dense drawing can use 2 to 3 GB of memory while open. Open only a few of those at a time.
 - A branch on a curve drawn as many points about 1 pt apart or less, or on a corner made of three or more points that spread over more than 1 pt, can
   still count as a tee when the route is drawn one way and not the other. Corners of one or two points don't have this.
+- In the exported CSV, lengths are rounded to 0.01 m, so adding up the runs can differ slightly from the route's total. Excel may read a route name such as 1-2 or 0012 as a date or a number.
 - Tested in Chromium (Chrome and Edge use the same engine). Firefox has not been tested.
