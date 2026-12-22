@@ -2,11 +2,12 @@
 // and the runs of a breakdown given a size each, split where the user put a point at a change of size. Pure.
 //
 // A part is a stretch: the piece of a run between two of the user's own points (or fittings). A size the user sets is kept on
-// the route as a marker `{ kind: 'size', pointId, t, dn }` in the middle of a part, so it moves with the pipe through every
-// edit, and holds for that part.
+// the route as a marker `{ kind: 'size', pointId, t, dn, from, to }`: `from` and `to` are the extent it was set for, as
+// fractions of its segment, and `t` is their middle. It sizes the parts whose middle lies in that extent, so it moves with
+// the pipe through every edit and both halves keep it when a tee appears on it later. Extents never overlap.
 
 import { itemSpans, routeBreakdown } from './breakdown.js';
-import { distance, pointAt, polylineLength } from './geometry.js';
+import { distance, pointAt } from './geometry.js';
 import { createMarker } from './model.js';
 import { guessSizes } from './pipe-sizes.js';
 
@@ -129,57 +130,31 @@ function rowSize(parts) {
   return { dn, how, why };
 }
 
-/** The size markers of a route with how far along it each one sits, in that order. */
-function sizeMarkers(route, along = alongOf(route.points)) {
+/**
+ * The extents of the route that the user sized, as page points along it, in order.
+ * @returns {{ marker: import('./model.js').Marker, from: number, to: number, dn: number }[]}
+ */
+function sizedExtents(route, along = alongOf(route.points)) {
   const index = new Map(route.points.map((p, i) => [p.id, i]));
   return (route.markers ?? []).filter((m) => m.kind === 'size').flatMap((marker) => {
     const i = index.get(marker.pointId);
-    return i === undefined || i >= along.length - 1 ? [] : [{ marker, pos: along[i] + marker.t * (along[i + 1] - along[i]) }];
-  }).sort((x, y) => x.pos - y.pos);
-}
-
-/** Whether `pos` falls on a part; a place where two parts meet belongs to the second. `end` is the route's length. */
-const inPart = (pos, { from, to }, end) => pos >= from - EPS_PT && (pos < to - EPS_PT || to >= end - EPS_PT);
-
-/** The markers of `sizeMarkers` that lie on a part. */
-function markersOn(markers, part, end) {
-  const out = [];
-  for (let k = firstWhere(0, markers.length, (i) => markers[i].pos >= part.from - EPS_PT); k < markers.length && inPart(markers[k].pos, part, end); k++) out.push(markers[k]);
-  return out;
+    if (i === undefined || i >= along.length - 1) return [];
+    const len = along[i + 1] - along[i];
+    return [{ marker, from: along[i] + marker.from * len, to: along[i] + marker.to * len, dn: marker.dn }];
+  }).sort((x, y) => x.from - y.from);
 }
 
 const middleOf = (s) => (s.from + s.to) / 2;
+const overlap = (a, b) => Math.min(a.to, b.to) - Math.max(a.from, b.from);
 
-/**
- * The size the user set on each stretch: from the marker on it that is nearest its middle. A stretch without one takes the
- * size of the nearest stretch that has one with none of the route's own points between them, so a size still covers the
- * whole pipe between two points when a tee has since cut it.
- */
+/** The size the user set on each stretch: that of the extent its middle lies in. */
 function userSizes(route, stretches) {
-  const along = alongOf(route.points);
-  const markers = sizeMarkers(route, along);
-  const end = along.at(-1);
-  const out = stretches.map((s) => {
-    const off = (m) => Math.abs(m.pos - middleOf(s));
-    const on = markersOn(markers, s, end);
-    return on.length ? on.reduce((a, b) => (off(b) < off(a) ? b : a)).marker.dn : undefined;
+  const extents = sizedExtents(route);
+  return stretches.map((s) => {
+    const middle = middleOf(s);
+    const found = extents[firstWhere(0, extents.length, (i) => extents[i].to >= middle - EPS_PT)];
+    return found && found.from <= middle + EPS_PT ? found.dn : undefined;
   });
-  const atPoint = (pos) => along[firstWhere(0, along.length, (k) => along[k] > pos - MIN_PART_PT)] < pos + MIN_PART_PT;
-  const own = [...out];
-  let first = 0;
-  stretches.forEach((s, last) => {
-    if (last < stretches.length - 1 && !atPoint(s.to)) return;
-    const sized = [];
-    for (let i = first; i <= last; i++) if (own[i]) sized.push(i);
-    let k = 0; // the nearest sized stretch only moves forwards
-    for (let i = first; sized.length && i <= last; i++) {
-      const off = (j) => Math.abs(middleOf(stretches[sized[j]]) - middleOf(stretches[i]));
-      while (k + 1 < sized.length && off(k + 1) < off(k)) k += 1;
-      out[i] = own[sized[k]];
-    }
-    first = last + 1;
-  });
-  return out;
 }
 
 /**
@@ -225,79 +200,51 @@ export function sizedBreakdown(b, entry) {
   return { ...b, items };
 }
 
-/** `route` with one size marker more in the middle of each of `sized`: `{ from, to, dn }`. */
-function withSizes(route, sized) {
-  if (!sized.length) return route;
+/** `route` with a marker for each of `extents` (`{ from, to, dn }` along it), one per segment an extent reaches into. */
+function withSizes(route, extents) {
+  if (!extents.length) return route;
   const along = alongOf(route.points);
-  const added = sized.map((p) => {
-    const { index, t } = placeAt(along, middleOf(p));
-    return createMarker({ kind: 'size', pointId: route.points[index].id, t, dn: p.dn });
+  const added = extents.flatMap((extent) => {
+    const out = [];
+    for (let i = firstWhere(0, along.length - 1, (k) => along[k + 1] > extent.from); i < along.length - 1 && along[i] < extent.to; i++) {
+      const piece = { from: Math.max(extent.from, along[i]), to: Math.min(extent.to, along[i + 1]) };
+      if (piece.to - piece.from < MIN_STRETCH_PT) continue;
+      const len = along[i + 1] - along[i];
+      const from = Math.max(0, (piece.from - along[i]) / len);
+      const to = Math.min(1, (piece.to - along[i]) / len);
+      out.push(createMarker({ kind: 'size', pointId: route.points[i].id, t: (from + to) / 2, dn: extent.dn, from, to }));
+    }
+    return out;
   });
   return { ...route, markers: [...route.markers, ...added] };
 }
 
 /**
- * The route with the size of some parts set, or given back to the app (`dn` null): their markers are replaced by one in the
- * middle of each. The route itself is returned when that would change nothing.
+ * The route with the size of some parts set, or given back to the app (`dn` null): exactly those stretches are cut out of
+ * the extents sized before, and each gets an extent of its own. The route itself is returned when that would change nothing.
  * @param {import('./model.js').Route} route @param {Span[]} parts of a run of `sizedBreakdown` @param {number|null} dn
  */
 export function setSize(route, parts, dn) {
-  const along = alongOf(route.points);
-  const markers = sizeMarkers(route, along);
-  const found = parts.map((p) => markersOn(markers, p, along.at(-1)));
-  if (found.every((on) => (dn == null ? !on.length : on.length === 1 && on[0].marker.dn === dn))) return route;
-  const gone = new Set(found.flat().map((m) => m.marker.id));
+  const extents = sizedExtents(route);
+  const reaches = (a, b) => overlap(a, b) >= MIN_STRETCH_PT;
+  const covered = (p) => extents.reduce((sum, e) => sum + (e.dn === dn ? Math.max(0, overlap(e, p)) : 0), 0) > p.to - p.from - MIN_STRETCH_PT;
+  if (dn == null ? !parts.some((p) => extents.some((e) => reaches(e, p))) : parts.every(covered)) return route;
+  const hit = extents.filter((e) => parts.some((p) => reaches(e, p)));
+  const left = parts.reduce((kept, p) => kept.flatMap((e) => (reaches(e, p)
+    ? [{ ...e, to: p.from }, { ...e, from: p.to }].filter((rest) => rest.to - rest.from >= MIN_STRETCH_PT)
+    : [e])), hit);
+  const gone = new Set(hit.map((e) => e.marker.id));
   const bare = { ...route, markers: route.markers.filter((m) => !gone.has(m.id)) };
-  return dn == null ? bare : withSizes(bare, parts.map((p) => ({ from: p.from, to: p.to, dn })));
-}
-
-/** The stretches of a route on its page, with the size the user set on each. */
-function userStretches(page, route) {
-  const context = { scales: [], ...page, routes: [route, ...(page?.routes ?? []).filter((r) => r.id !== route.id)] };
-  const stretches = stretchesOf(route, routeBreakdown(context, route));
-  return { stretches, user: userSizes(route, stretches) };
-}
-
-const withoutSizes = (route) => ({ ...route, markers: route.markers.filter((m) => m.kind !== 'size') });
-
-/**
- * After part of a route has been cut away: `next` is what is left of `route` from `lo` to `hi` points along it. Every part
- * with a size set by the user that reaches into what is left keeps it there; a part that is gone takes its size with it.
- * @param {{ routes?: import('./model.js').Route[], scales?: object[] }|null} page the page the route is on, for the tees
- *   other routes make on it
- * @param {import('./model.js').Route} route @param {import('./model.js').Route} next @param {number} lo @param {number} hi
- */
-export function keepSizes(page, route, next, lo, hi) {
-  if (!route.markers.some((m) => m.kind === 'size')) return next;
-  const { stretches, user } = userStretches(page, route);
-  return withSizes(withoutSizes(next), stretches.flatMap((s, i) => {
-    const from = Math.max(s.from, lo);
-    const to = Math.min(s.to, hi);
-    return user[i] && to - from > Math.min(MIN_PART_PT, s.to - s.from) - EPS_PT ? [{ from: from - lo, to: to - lo, dn: user[i] }] : [];
-  }));
+  return withSizes(bare, [...left, ...(dn == null ? [] : parts.map((p) => ({ from: p.from, to: p.to, dn })))]);
 }
 
 /**
- * After a corner has been added: `next` is `route` with a new point inside segment `index`. Every part of `next` takes the
- * size the user set on the part of `route` it comes from, so both sides of the new point keep it.
- * @param {Parameters<typeof keepSizes>[0]} page
- * @param {import('./model.js').Route} route @param {import('./model.js').Route} next @param {number} index
+ * After an edit that changes the route's segments: `next` gets the sized extents of `route`, each end moved to where
+ * `place` says that spot of `route` now is along `next`. What falls off either end of `next` is gone.
+ * @param {import('./model.js').Route} route @param {import('./model.js').Route} next @param {(pos: number) => number} place
  */
-export function splitSizes(page, route, next, index) {
+export function carrySizes(route, next, place) {
   if (!route.markers.some((m) => m.kind === 'size')) return next;
-  const old = userStretches(page, route);
-  const before = alongOf(route.points);
-  const after = alongOf(next.points);
-  // The new point may be away from the old segment (a dragged midpoint): the two new segments share its length in proportion.
-  const share = (before[index + 1] - before[index]) / (after[index + 2] - after[index] || 1);
-  const origin = (pos) => {
-    if (pos <= after[index]) return pos;
-    if (pos >= after[index + 2]) return pos - after[index + 2] + before[index + 1];
-    return before[index] + (pos - after[index]) * share;
-  };
-  const bare = withoutSizes(next);
-  return withSizes(bare, userStretches(page, bare).stretches.flatMap((s) => {
-    const k = old.stretches.findIndex((o) => inPart(origin(middleOf(s)), o, before.at(-1)));
-    return old.user[k] ? [{ from: s.from, to: s.to, dn: old.user[k] }] : [];
-  }));
+  const bare = { ...next, markers: next.markers.filter((m) => m.kind !== 'size') };
+  return withSizes(bare, sizedExtents(route).map((e) => ({ from: place(e.from), to: place(e.to), dn: e.dn })));
 }

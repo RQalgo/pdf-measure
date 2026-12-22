@@ -249,7 +249,7 @@ function copyPage(raw, size, where) {
       id: r.id, name: safeText(r.name), color: r.color, scaleId: r.scaleId ?? null,
       points: Array.isArray(r.points) ? r.points.map((p) => (isObj(p) ? { id: p.id, x: p.x, y: p.y } : p)) : r.points,
       bends,
-      markers: Array.isArray(r.markers) ? r.markers.map((m) => (isObj(m) ? { id: m.id, kind: m.kind, pointId: m.pointId, t: m.t, ...(m.branch === undefined ? {} : { branch: m.branch }), ...(m.kind === 'size' ? { dn: m.dn } : {}) } : m)) : r.markers,
+      markers: Array.isArray(r.markers) ? r.markers.map((m) => (isObj(m) ? { id: m.id, kind: m.kind, pointId: m.pointId, t: m.t, ...(m.branch === undefined ? {} : { branch: m.branch }), ...(m.kind === 'size' ? { dn: m.dn, from: m.from, to: m.to } : {}) } : m)) : r.markers,
     };
   }) : raw.routes;
   page.measures = Array.isArray(raw.measures) ? raw.measures.map((m) => (isObj(m) ? { id: m.id, scaleId: m.scaleId ?? null, a: plainPt(m.a), b: plainPt(m.b) } : m)) : raw.measures;

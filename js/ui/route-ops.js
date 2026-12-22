@@ -70,7 +70,7 @@ export function createRouteOps({ store, tools, toast }) {
       const current = page();
       const original = route(routeId);
       if (!original) return false;
-      const out = splitRoute(original, at, { page: fileRoutes(store.activeDoc()), sheet: current });
+      const out = splitRoute(original, at, { page: fileRoutes(store.activeDoc()) });
       if (!out) {
         toast.info('That is the end of the route, so there is nothing to split. Click further along it.');
         return false;

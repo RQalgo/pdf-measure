@@ -15,7 +15,7 @@ const PATTERNS = [
   new RegExp(`(?:^|[^A-Z])DIA\\.?\\s*(\\d{2,4})${END}`, 'i'),
 ];
 /** Texts that give a diameter of something that is not a pipe. */
-const NOT_PIPE = /REBAR|BOLT|HOLE/i;
+const NOT_PIPE = /\b(?:REBARS?|BOLTS?|HOLES?)\b/i;
 /** "Ø100x5": a size run into another number is a section or a fitting, not the size of the pipe. */
 const RUN_ON = new RegExp(`(?:(?:${SYMBOL}|DN|DIA)\\s*\\d{2,4}|\\d{2,4}(?:mm)?(?:${SYMBOL}|DIA))[x×]\\d`, 'i');
 /** A label is short: the rest of a long text is not looked at. */

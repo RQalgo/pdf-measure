@@ -217,7 +217,7 @@ export function createSelectTool() {
       return;
     }
     const before = activeMarkers(route).length;
-    editRoute('Delete corner', routeId, (r) => removePoint(r, pointId, page()));
+    editRoute('Delete corner', routeId, (r) => removePoint(r, pointId));
     const lost = before - (page().routes.find((r) => r.id === routeId)?.markers.filter(isActiveMarker).length ?? before);
     if (lost > 0) ctx.toast.info(`${lost === 1 ? 'A fitting was' : `${lost} fittings were`} removed with that end of the route.`);
     ctx.store.setSelection({ type: 'route', id: routeId });
@@ -271,7 +271,7 @@ export function createSelectTool() {
    */
   function routesMovedTo(on, { kind, routeId, pointId, index, newId }, target, alone) {
     if (kind === 'mid') {
-      const inserted = [insertPoint(on.routes.find((r) => r.id === routeId), index, target, newId, on)];
+      const inserted = [insertPoint(on.routes.find((r) => r.id === routeId), index, target, newId)];
       return alone ? inserted : carryBranches(on, inserted);
     }
     const joined = joinedPoints(on, routeId, pointId);

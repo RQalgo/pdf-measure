@@ -428,11 +428,14 @@ test('an older file with two scales on a page loads with every length unchanged:
 });
 
 test('a size set by the user is saved and read back; a bad one is refused', () => {
-  const pages = (dn) => `{"format":"pdf-measure","version":2,"documents":[{"name":"a.pdf","byteLength":1,"fingerprint":"${'a'.repeat(64)}","pageCount":1,"pageSizes":[[100,100]],"pages":{"0":{"scales":[],"activeScaleId":null,"routes":[{"id":"r","name":"r","color":"#000","scaleId":null,"points":[{"id":"a","x":0,"y":0},{"id":"b","x":9,"y":9}],"bends":{},"markers":[{"id":"m","kind":"size","pointId":"a","t":0.5,"dn":${dn}}]}],"measures":[]}}}]}`;
+  const pages = (dn, from = 0.25, to = 1) => `{"format":"pdf-measure","version":2,"documents":[{"name":"a.pdf","byteLength":1,"fingerprint":"${'a'.repeat(64)}","pageCount":1,"pageSizes":[[100,100]],"pages":{"0":{"scales":[],"activeScaleId":null,"routes":[{"id":"r","name":"r","color":"#000","scaleId":null,"points":[{"id":"a","x":0,"y":0},{"id":"b","x":9,"y":9}],"bends":{},"markers":[{"id":"m","kind":"size","pointId":"a","t":0.5,"dn":${dn},"from":${from},"to":${to}}]}],"measures":[]}}}]}`;
   const loaded = parse(withData(() => pages(150)));
-  const marker = { id: 'm', kind: 'size', pointId: 'a', t: 0.5, dn: 150 };
+  const marker = { id: 'm', kind: 'size', pointId: 'a', t: 0.5, dn: 150, from: 0.25, to: 1 };
   assert.deepEqual(loaded.documents[0].pages[0].routes[0].markers, [marker]);
   const again = parse(serialise({ documents: loaded.documents }, { savedAt: AT }));
   assert.deepEqual(again.documents[0].pages[0].routes[0].markers, [marker]);
   for (const dn of ['9', '2401', '50.5', '"50"', 'null']) assert.equal(failure(withData(() => pages(dn))).code, 'damaged', dn);
+  for (const [from, to] of [[-0.1, 1], [0, 1.1], [0.6, 1], [0, 0.4], ['"0"', 1], [0, 'null']]) {
+    assert.equal(failure(withData(() => pages(150, from, to))).code, 'damaged', `${from} to ${to}`);
+  }
 });

@@ -70,6 +70,7 @@ test('longer numbers, other things than pipes and long texts give no size', () =
   assert.equal(sizeInText('1,200mm DIA'), null);
   assert.equal(sizeInText('\u00d812,000'), null);
   assert.equal(sizeInText('\u00d8100, SAMPLE'), 100);
+  assert.equal(sizeInText('\u00d8100 TO MANHOLE'), 100);
   assert.equal(sizeInText('DIA 100'), 100);
   assert.equal(sizeInText('DIA. 80 TEST'), 80);
   assert.equal(sizeInText('MEDIA 100'), null);

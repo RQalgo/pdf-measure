@@ -125,25 +125,25 @@ test('removing an end point keeps a set size while its part survives', () => {
   const gone = setSize(route, [{ from: 100, to: 300 }], 80);
   assert.deepEqual(removePoint(gone, 'p0').markers.filter((m) => m.kind === 'size'), [], 'the part went with the point');
   // A hair-long first segment is no part of its own: the point goes, the part and its size stay.
-  const lost = mk([[0, 100], [0.5, 100], [600, 100]]);
-  const onEnd = { ...lost, markers: [{ id: 's', kind: 'size', pointId: 'p0', t: 0.4, dn: 40 }] };
+  const onEnd = setSize(mk([[0, 100], [0.5, 100], [600, 100]]), [{ from: 0, to: 600 }], 40);
   assert.deepEqual(removePoint(onEnd, 'p0').markers.map((m) => [m.pointId, m.dn]), [['p1', 40]]);
 });
 
-test('of two sizes in one part the one nearest the middle counts', () => {
-  const route = mk([[0, 100], [900, 100]], { markers: [{ id: 'a', kind: 'size', pointId: 'p0', t: 0.1, dn: 20 }, { id: 'b', kind: 'size', pointId: 'p0', t: 0.6, dn: 25 }] });
+test('a part takes the size of the extent its middle lies in', () => {
+  const route = mk([[0, 100], [900, 100]], { markers: [sizeOn(0, 0.2, 20), sizeOn(0.2, 0.8, 25)] });
   assert.deepEqual(rows(route, evidence(oneLine)), ['900 25 user']);
+  assert.deepEqual(rows({ ...route, markers: [sizeOn(0, 0.2, 20)] }, evidence(oneLine)), ['900 -']);
 });
 
 test('a size marker is never counted, drawn or taken for a fitting', () => {
-  const route = straight({ markers: [{ id: 'a', kind: 'size', pointId: 'p0', t: 0.5, dn: 20 }] });
+  const route = straight({ markers: [sizeOn(0, 1, 20)] });
   assert.deepEqual(activeMarkers(route), []);
   assert.equal(hiddenValveCount({ pages: { 0: pageOf(route) } }), 0);
   assert.deepEqual(routeBreakdown(pageOf(route), route), routeBreakdown(pageOf(straight()), straight()));
 });
 
 test('the size stays with its pipe through every edit of the route', () => {
-  const route = straight({ markers: [{ id: 'a', kind: 'size', pointId: 'p1', t: 0.5, dn: 80 }] });
+  const route = straight({ markers: [{ ...sizeOn(0, 1, 80, 'p1'), id: 'a' }] });
   const at = (r) => {
     const m = r.markers.find((x) => x.kind === 'size');
     if (!m) return null;
@@ -163,9 +163,18 @@ test('the size stays with its pipe through every edit of the route', () => {
   assert.deepEqual(removeMarker(route, 'a').markers, []);
 });
 
-const userDns = (route, ev = evidence([])) => pageSizes(ev, pageOf(route), 100).get(route.id).sizes.map((s) => (s?.how === 'user' ? s.dn : null));
+const userDns = (route, ev = evidence([]), others = []) => pageSizes(ev, pageOf(route, ...others), 100).get(route.id).sizes.map((s) => (s?.how === 'user' ? s.dn : null));
 const whole = (route, dn) => setSize(route, [{ from: 0, to: 600 }], dn);
 const short = () => mk([[0, 100], [600, 100]]);
+/** A branch leaving the straight pipe at x. */
+const branchAt = (x) => ({ ...mk([[x, 100], [x, 400]], { id: 'b' }), id: `branch${x}`, name: `Branch ${x}` });
+const sizeOn = (from, to, dn, pointId = 'p0') => ({ id: `s${dn}${pointId}${from}`, kind: 'size', pointId, t: (from + to) / 2, dn, from, to });
+/** The extents of a route as x positions along a level pipe: [from, to, dn]. */
+const extents = (route) => route.markers.filter((m) => m.kind === 'size').map((m) => {
+  const i = route.points.findIndex((p) => p.id === m.pointId);
+  const x = (f) => Math.round(route.points[i].x + f * (route.points[i + 1].x - route.points[i].x));
+  return [...[x(m.from), x(m.to)].sort((a, b) => a - b), m.dn]; // a reversed pipe runs right to left
+}).sort((a, b) => a[0] - b[0]);
 
 test('a new corner leaves the size the user set on both sides of it', () => {
   const route = whole(short(), 80);
@@ -176,21 +185,81 @@ test('a new corner leaves the size the user set on both sides of it', () => {
   }
 });
 
-test('a tee that appears later does not take the size from either side of it', () => {
-  const tee = { id: 't', kind: 'tee', pointId: 'p0', t: 0.4 };
-  const route = whole(short(), 80);
-  assert.deepEqual(userDns({ ...route, markers: [...route.markers, tee] }), [80, 80]);
-  const branch = mk([[200, 100], [200, 400]], { id: 'b' });
-  const found = pageSizes(evidence([]), pageOf(route, { ...branch, id: 'r2' }), 100).get('r1');
-  assert.deepEqual(found.sizes.map((s) => s?.dn), [80, 80]);
+test('setting the row after a tee leaves the row before it with its label', () => {
+  const route = short();
+  const others = [branchAt(300)];
+  const ev = evidence([line(0, 100, 600, 100, 1)], [label(100, 150, 93)]);
+  const set = setSize(route, [{ from: 300, to: 600 }], 80);
+  const { sizes } = pageSizes(ev, pageOf(set, ...others), 100).get('r1');
+  assert.deepEqual([sizes[0].dn, sizes[0].how, sizes[1].dn, sizes[1].how], [100, 'label', 80, 'user']);
 });
 
-test('that size stops at the route\u2019s own points and at a part with its own size', () => {
-  const tee = { id: 't', kind: 'tee', pointId: 'p1', t: 0.5 };
-  const route = setSize(straight({ markers: [tee] }), [{ from: 0, to: 300 }], 50);
-  assert.deepEqual(userDns(route), [50, null, null, null]);
-  const both = setSize(setSize(straight({ markers: [tee] }), [{ from: 300, to: 450 }], 80), [{ from: 450, to: 600 }], 65);
-  assert.deepEqual(userDns(both), [null, 80, 65, null]);
+test('both halves keep a size when a branch is traced onto its run, and each half can then be changed alone', () => {
+  const route = whole(short(), 80);
+  const others = [branchAt(300)];
+  assert.deepEqual(userDns(route, evidence([]), others), [80, 80]);
+  const changed = setSize(route, [{ from: 300, to: 600 }], 50);
+  assert.deepEqual(userDns(changed, evidence([]), others), [80, 50]);
+  assert.deepEqual(extents(changed), [[0, 300, 80], [300, 600, 50]]);
+  const back = setSize(route, [{ from: 300, to: 600 }], null);
+  assert.deepEqual(userDns(back, evidence([]), others), [80, null]);
+  assert.deepEqual(extents(back), [[0, 300, 80]]);
+});
+
+test('setting the middle of an extent leaves it on both sides', () => {
+  assert.deepEqual(extents(setSize(whole(short(), 80), [{ from: 200, to: 400 }], 50)), [[0, 200, 80], [200, 400, 50], [400, 600, 80]]);
+});
+
+test('reverse, split, merge and removing a corner keep the extents', () => {
+  const route = mk([[0, 100], [600, 100]], { markers: [sizeOn(0.25, 0.75, 80)] });
+  assert.deepEqual(extents(reverseRoute(mk([[0, 100], [600, 100]], { markers: [sizeOn(0, 0.25, 80)] }))), [[0, 150, 80]]);
+  assert.deepEqual(extents(route), [[150, 450, 80]]);
+  const { first, second } = splitRoute(route, { pointId: 'p0', t: 0.5 });
+  assert.deepEqual([extents(first), extents(second)], [[[150, 300, 80]], [[300, 450, 80]]]);
+  const tail = mk([[600, 100], [900, 100]], { id: 'q', markers: [sizeOn(0, 0.5, 50, 'q0')] });
+  assert.deepEqual(extents(mergeRoutes(route, { ...tail, id: 'r2' }).route), [[150, 450, 80], [600, 750, 50]]);
+  const cornered = insertPoint(route, 0, { x: 300, y: 100 }, 'n');
+  assert.deepEqual(extents(cornered), [[150, 300, 80], [300, 450, 80]]);
+  assert.deepEqual(extents(removePoint(cornered, 'n')), [[150, 300, 80], [300, 450, 80]]);
+});
+
+test('every sized spot keeps its size through any run of edits', () => {
+  let seed = 7;
+  const random = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  const spots = Array.from({ length: 180 }, (_, i) => i * 5 + 2.5);
+  const sizeAt = (routes, x) => routes.flatMap((r) => extents(r)).find(([from, to]) => x >= from && x <= to)?.[2] ?? null;
+  for (let round = 0; round < 50; round++) {
+    let routes = [mk([0, 50, 250, 400, 600, 900].map((x) => [x, 100]))];
+    for (const [from, to, dn] of [[50, 250, 80], [250, 400, 50], [600, 900, 100]]) routes = [setSize(routes[0], [{ from, to }], dn)];
+    const before = spots.map((x) => sizeAt(routes, x));
+    for (let step = 0; step < 12; step++) {
+      const k = random(routes.length);
+      const route = routes[k];
+      const i = random(route.points.length - 1);
+      const [a, b] = [route.points[i], route.points[i + 1]];
+      const x = Math.round((a.x + b.x) / 2 / 5) * 5;
+      const inside = x > Math.min(a.x, b.x) && x < Math.max(a.x, b.x);
+      const op = random(5);
+      if (op === 0 && inside) routes[k] = insertPoint(route, i, { x, y: 100 });
+      else if (op === 1 && inside) {
+        const { first, second } = splitRoute(route, { pointId: a.id, t: (x - a.x) / (b.x - a.x) });
+        routes.splice(k, 1, first, second);
+      } else if (op === 2) routes[k] = reverseRoute(route);
+      else if (op === 3 && routes.length > 1) {
+        const x1 = (r) => Math.min(r.points[0].x, r.points.at(-1).x);
+        const sorted = [...routes].sort((p, q) => x1(p) - x1(q)).map((r) => (r.points[0].x > r.points.at(-1).x ? reverseRoute(r) : r));
+        routes = [mergeRoutes(sorted[0], sorted[1]).route, ...sorted.slice(2)];
+      } else if (inside) routes[k] = { ...route, markers: [...route.markers, { id: `tee${round}.${step}`, kind: 'tee', pointId: a.id, t: (x - a.x) / (b.x - a.x) }] };
+      assert.deepEqual(spots.map((spot) => sizeAt(routes, spot)), before, `round ${round}, step ${step}, edit ${op}`);
+    }
+    for (const route of routes) {
+      const { stretches, sizes } = pageSizes(evidence([]), pageOf(route), 100).get(route.id);
+      stretches.forEach((part, i) => {
+        const x = (part.a.x + part.b.x) / 2;
+        assert.equal(sizes[i]?.how === 'user' ? sizes[i].dn : null, sizeAt([route], x), `round ${round}: the part at ${x}`);
+      });
+    }
+  }
 });
 
 test('setting the size a part already has changes nothing', () => {
