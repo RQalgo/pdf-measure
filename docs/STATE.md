@@ -6,7 +6,7 @@ Updated 2026-12-22, after round 4. Read this first in a new chat, with `docs/WOR
 
 - Live at https://rqalgo.github.io/pdf-measure/ from `main`.
 - Rounds 1 to 4 (tasks 0 to 24) are merged. Last changes: tee count (#29); breakdown table, CSV export and joined corners (#30).
-- After round 4: 633 unit tests and 653 browser tests pass. The real-drawing acceptance test passed on 2026-12-22.
+- After round 4: 640 unit tests and 654 browser tests pass. The real-drawing acceptance test passed on 2026-12-22.
 
 ## Next round
 

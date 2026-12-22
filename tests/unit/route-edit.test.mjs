@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { elbows } from '../../js/core/bends.js';
 import { polylineLength } from '../../js/core/geometry.js';
 import {
-  appendPoint, chooseEnds, endPairs, insertPoint, joinedPoints, markerPosition, meetInMiddle, mergeRoutes, movePoint, movePoints, planMerge, prependPoint, pruneBends,
+  appendPoint, carryBranches, chooseEnds, endPairs, insertPoint, joinedPoints, markerPosition, meetInMiddle, mergeRoutes, movePoint, movePoints, planMerge, prependPoint, pruneBends,
   removePoint, reverseRoute, splitRoute,
 } from '../../js/core/route-edit.js';
+import { routeFittings } from '../../js/core/junctions.js';
 
 const route = (pts, extra = {}) => ({
   id: 'r1', name: 'Route 1', color: '#000', scaleId: null,
@@ -605,5 +606,67 @@ describe('joinedPoints and movePoints', () => {
     const pages = [{ routes: [main()] }, { routes: [r('b', [[100, 0], [200, 0]])] }];
     assert.deepEqual(ids(pages[0], 'a', 'a1'), []);
     assert.deepEqual(moved(pages[0], 'a', 'a1', { x: 1, y: 1 }).map((x) => x.id), ['a']);
+  });
+});
+
+describe('carryBranches', () => {
+  const r = (id, pts) => ({ ...route(pts), id, points: pts.map(([x, y], i) => ({ id: `${id}${i}`, x, y })) });
+  const xy = (x) => x.points.map((p) => [p.x, p.y].map((v) => Math.round(v * 1e6) / 1e6));
+  const main = () => r('a', [[0, 0], [100, 0], [100, 100]]);
+  const drag = (page, id, pt, routeId = 'a') => carryBranches(page, movePoints(page, [{ routeId, pointId: id }], pt), [{ routeId, pointId: id }]);
+
+  test('a branch partway along a moved pipe keeps its share of the length, its other end stays and the tee is still counted', () => {
+    const page = { routes: [main(), r('b', [[25, 0], [25, -60]]), r('c', [[50, 80], [50, 0]]), r('d', [[300, 0], [300, 50]])] };
+    const copy = structuredClone(page);
+    const out = drag(page, 'a1', { x: 100, y: 40 });
+    assert.deepEqual(out.map((x) => x.id), ['a', 'b', 'c']);
+    assert.deepEqual(xy(out[1]), [[25, 10], [25, -60]]);
+    assert.deepEqual(xy(out[2]), [[50, 80], [50, 20]]);
+    assert.deepEqual(page, copy);
+    assert.equal(routeFittings({ routes: out }, out[0]).teesStraight, routeFittings(page, page.routes[0]).teesStraight);
+  });
+
+  test('a branch on a piece that did not move stays exactly, and so does one that only runs along the pipe or stops short of it', () => {
+    const page = { routes: [r('a', [[0, 0], [100, 0], [100, 100], [200, 100]]), r('b', [[150, 100.4], [150, 160]]), r('c', [[20, 0], [60, 0]]), r('d', [[50, 1.5], [50, 60]])] };
+    assert.deepEqual(drag(page, 'a0', { x: 0, y: 50 }).map((x) => x.id), ['a']);
+  });
+
+  test('a branch 0.6 pt off the pipe keeps that distance; the close points at its end move together', () => {
+    const page = { routes: [main(), r('b', [[50, 0.6], [50.4, 0.9], [50.4, 60]])] };
+    assert.deepEqual(xy(drag(page, 'a0', { x: 0, y: 20 })[1]), [[50, 10.6], [50.4, 10.9], [50.4, 60]]);
+  });
+
+  test('an end just beside a dragged corner, too far from it to share it, follows as well', () => {
+    const page = { routes: [main(), r('b', [[99.1, -0.9], [99.1, -60]])] };
+    const out = drag(page, 'a1', { x: 140, y: 40 });
+    assert.deepEqual(out.map((x) => x.id), ['a', 'b']);
+    assert.equal(routeFittings({ routes: out }, out[0]).teesStraight + routeFittings({ routes: out }, out[0]).teesBranch, 1);
+  });
+
+  test('branches of a branch follow, and two pipes that both move give one place', () => {
+    const page = { routes: [r('c', [[50, 40], [90, 40]]), r('b', [[50, 0], [50, 80]]), main()] };
+    const out = drag(page, 'a0', { x: 0, y: 20 });
+    assert.deepEqual(out.map((x) => x.id), ['a', 'b', 'c']);
+    assert.deepEqual(xy(out[1]), [[50, 10], [50, 80]]);
+    assert.deepEqual(xy(out[2]), [[50, 45], [90, 40]]);
+  });
+
+  test('the dragged end itself is not pulled back, a loop stays closed, and a ring of routes ends', () => {
+    const page = { routes: [main(), r('b', [[50, 0], [50, 60]])] };
+    assert.deepEqual(drag(page, 'b0', { x: 70, y: 10 }, 'b').map(xy), [[[70, 10], [50, 60]]]);
+    const loop = { routes: [main(), r('l', [[50, 0], [80, -40], [20, -40], [50, 0]])] };
+    const l = drag(loop, 'a0', { x: 0, y: 20 })[1];
+    assert.deepEqual([xy(l)[0], xy(l)[3]], [[50, 10], [50, 10]]);
+    const ring = { routes: [r('a', [[0, 0], [60, 0]]), r('b', [[50, -10], [50, 60]]), r('c', [[60, 50], [0, 50]]), r('d', [[10, 60], [10, 0]])] };
+    ring.routes[0].points[1].x = 50; // a ends on b, b's other end is free, c starts past b, d ends on a
+    for (const x of drag(ring, 'a0', { x: 0, y: 30 })) for (const p of x.points) assert.ok(Number.isFinite(p.x) && Math.abs(p.y) < 200);
+  });
+
+  test('a new corner pulled out of a pipe takes the branches on both sides of it along', () => {
+    const page = { routes: [main(), r('b', [[25, 0], [25, -60]]), r('c', [[75, 0], [75, -60]])] };
+    const out = carryBranches(page, [insertPoint(page.routes[0], 0, { x: 50, y: 40 }, 'new')]);
+    assert.deepEqual(out.slice(1).map((x) => xy(x)[0]), [[25, 20], [75, 20]]);
+    const end = carryBranches(page, [insertPoint(page.routes[0], 0, { x: -30, y: 40 }, 'new')]);
+    for (const x of end) for (const p of x.points) assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y));
   });
 });

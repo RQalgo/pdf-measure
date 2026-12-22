@@ -164,10 +164,10 @@ button.route-group-head[aria-expanded="false"] .route-group-title::before { cont
 .bd-strip { flex: none; margin: 0 0 6px; }
 .bd-strip svg { display: block; width: 100%; height: 56px; overflow: visible; }
 .bd-strip text { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
-.bd-strip-line { stroke: var(--text); stroke-width: 2; }
+.bd-strip-line { stroke: var(--accent); stroke-width: 4; }
 .bd-strip-elbow { fill: var(--accent); }
 .bd-strip-tee-straight { stroke: #6b7280; stroke-width: 2; }
-.bd-strip-tee-branch { stroke: #b45309; stroke-width: 2; }
+.bd-strip-tee-branch { stroke: #b45309; stroke-width: 3; }
 .bd-legend { display: flex; flex-wrap: wrap; column-gap: 12px; margin: 0; font-size: 11px; color: var(--muted); }
 .bd-legend span::before { content: ""; display: inline-block; margin-right: 4px; }
 .bd-legend .elbow::before { width: 6px; height: 6px; background: var(--accent); border-radius: 50%; }
@@ -180,12 +180,12 @@ button.route-group-head[aria-expanded="false"] .route-group-title::before { cont
 .bd-scroll:has(.bd-routes) { flex-grow: 1; }
 .bd-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; line-height: 16px; font-variant-numeric: tabular-nums; }
 .bd-table th { position: sticky; top: 0; height: 20px; padding: 0 6px; font-size: 11.5px; font-weight: 600; text-align: left; color: var(--muted); background: var(--surface); box-shadow: inset 0 -1px var(--border-strong); }
-.bd-table td { height: 20px; padding: 2px 6px; vertical-align: middle; }
+.bd-table td { height: 20px; padding: 2px 6px; vertical-align: middle; box-shadow: inset 0 -1px #dfe3e7; }
 .bd-table th:nth-child(1) { width: 26px; }
 .bd-table th:nth-child(2) { width: 70px; }
 .bd-table :is(th, td):nth-child(2) { text-align: right; padding-right: 14px; white-space: nowrap; }
 .bd-fit { display: flex; align-items: center; gap: 6px; }
-.bd-icon { flex: none; width: 16px; height: 16px; fill: none; stroke-width: 2; }
+.bd-icon { flex: none; width: 16px; height: 16px; fill: none; stroke-width: 2.4; }
 .bd-icon-route { stroke: var(--accent); }
 .bd-icon-other { stroke: #9ca3af; }
 .bd-end { margin-left: 22px; }

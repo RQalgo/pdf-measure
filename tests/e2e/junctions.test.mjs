@@ -620,6 +620,49 @@ describe('joined corners', () => {
     assert.deepEqual(b[0], moved);
   });
 
+  test('a branch partway along a pipe follows when a corner of the pipe moves or a + is pulled out of it; Ctrl leaves it; one undo step', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await setScale(100);
+    const spur = [{ x: 350, y: 200 }, { x: 350, y: 500 }];
+    await viewModes.wide([...main, ...spur]);
+    await addRoute(main, { prefix: 'm' });
+    await addRoute(spur, { prefix: 's', color: '#c2410c' });
+    const before = await pts();
+    const fittings = [await counts(0), await counts(1)];
+    await dragCorner({ x: 250, y: 200 });
+    assert.match(await hintNow(), /Joined routes move too/);
+    await release();
+    const [a, b] = await pts();
+    assert.deepEqual(a[1], moved);
+    assert.deepEqual(b, [[380, 170], [350, 500]]);
+    assert.deepEqual([await counts(0), await counts(1)], fittings);
+    await press('Control+z');
+    assert.deepEqual(await pts(), before);
+
+    await dragCorner({ x: 250, y: 200 }, { ctrl: true });
+    await release();
+    assert.deepEqual((await pts())[1], before[1]);
+    await press('Control+z');
+    assert.deepEqual(await pts(), before);
+
+    await click({ x: 250, y: 200 });
+    const long = [{ x: 500, y: 300 }, { x: 420, y: 300 }]; // the + of the second piece: nothing is joined there
+    const top = [{ x: 350, y: 200 }, { x: 350, y: 140 }];
+    for (const [[from, to], follows] of [[long, false], [top, true]]) {
+      const [p, q] = [await at(from), await at(to)];
+      await t.page.mouse.move(p.x, p.y);
+      await t.page.mouse.down();
+      await t.page.mouse.move(q.x, q.y, { steps: 6 });
+      await t.page.mouse.up();
+      const now = await pts();
+      assert.equal(now[0].length, 4);
+      assert.deepEqual(now[1], follows ? [[350, 140], [350, 500]] : before[1]);
+      await press('Control+z');
+      assert.deepEqual(await pts(), before);
+      await click({ x: 250, y: 200 });
+    }
+  });
+
   test('closing the file during a corner drag ends it without an error', async () => {
     await joined();
     await dragCorner({ x: 300, y: 200 });

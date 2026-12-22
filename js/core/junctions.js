@@ -126,6 +126,18 @@ function passOnRoute(route, p, towards, end, self) {
 }
 
 /**
+ * Where an end of `route` joins `pipe` partway along one of its straight pieces, or null: not within the touch distance of a
+ * corner or an end of the pipe (that is a shared corner), and not when the end runs along it. The same test that counts tees. `i` is the piece, which starts at points[i].
+ * @param {Route} pipe @param {Route} route @param {'start'|'end'} end @returns {{ i: number }|null}
+ */
+export function joinPartway(pipe, route, end) {
+  const p = end === 'start' ? route.points[0] : route.points.at(-1);
+  const pass = p && passOnRoute(pipe, p, leavesTo(route.points, end), end, pipe.id === route.id);
+  if (!pass || pass.loopStart || (pass.k >= 0 && distance(p, pipe.points[pass.k]) <= JUNCTION_TOUCH_PT)) return null;
+  return { i: pass.i };
+}
+
+/**
  * The direction (degrees) the pipe goes on in from the place `at`, walking `pts` from index `k` back (`step` -1) or on (1):
  * that of the first segment that gets further than the touch distance from the place. Points closer than that are the place
  * itself (a corner drawn as two or three points), and a line drawn to one of them points nowhere useful. Null when there is none.

@@ -90,7 +90,7 @@ review per task; from round 3 the leaner way in `docs/WORKFLOW.md` applies.
 | 21 | Tee count at a corner, or a loop's start, made of two points very close together: a branch that runs along the pipe no longer counts as a tee when the route is drawn one way and not the other | - | Done (#29) |
 | 22 | Breakdown as a table of runs, each with the fitting at its end, under a totals line and a strip to scale; up to 15 rows, then the table scrolls and Close stays in view; the scale is behind a ruler icon | - | Done (#30) |
 | 23 | Export downloads one CSV file: a summary, then every run of every route | 22 | Done (#30) |
-| 24 | Dragging a corner where routes are joined moves it on all of them; Ctrl moves only the selected route | - | Done (#30) |
+| 24 | Dragging a corner where routes are joined moves it on all of them, and branches partway along a moved pipe follow; Ctrl moves only the selected route | - | Done (#30) |
 
 ## Decisions
 
@@ -154,7 +154,7 @@ review per task; from round 3 the leaner way in `docs/WORKFLOW.md` applies.
 | 2026-12-21 | The breakdown is a panel docked on the drawing, not a blocking dialog; clicking a step moves the view to it | The marks it highlights must stay visible |
 | 2026-12-22 | Breakdown: every run is listed, with no grouping of repeats. The symbol of a fitting always has the inlet at the left, whatever the drawing shows | User's choice from drawn examples |
 | 2026-12-22 | Export is a plain CSV download with no formatting, and replaces copying. Summary first, one list of all runs below it | User's choice |
-| 2026-12-22 | A joined corner moves on every route that has a point there. A branch that ends in the middle of another route's straight piece is not a shared corner, so it isn't carried along | The other route has no point there to move |
+| 2026-12-22 | A joined corner moves on every route that has a point there. A branch joined partway along a straight pipe follows when that pipe moves, keeping its share of the pipe's length; dragging the branch's own end still takes it off | User request |
 
 ## Changes to the plan
 
@@ -208,7 +208,7 @@ all passing.
 ### Result of the fourth round, 2026-12-22
 
 Passed. Drawing B's printed dimensions and its section scale, Drawing A's grid and the two earlier paper measurements read as before; save, reload and
-load gave identical data on both; the runs in the exported CSV add up to each route's length. 633 unit tests and 653 browser tests, all passing.
+load gave identical data on both; the runs in the exported CSV add up to each route's length. 640 unit tests and 654 browser tests, all passing.
 
 ## Known limits
 
