@@ -195,9 +195,9 @@ describe('a tee on a corner counts no elbow', () => {
     await setScale(100);
     await addRoute(P, { markers: [{ id: 'mt', kind: 'tee', pointId: 'q1', t: 0 }] });
     await press('Escape');
-    const text = await ev(async () => { const { exportRows, rowsToPlain } = await import('./js/core/results.js'); return rowsToPlain(exportRows(window.__app.store.activeDoc())); });
-    assert.match(text.split('\n')[1], /^1\tRoute 1\t/);
-    assert.match(text.split('\n')[1], /\t1\t0\t0\t1\t\d+$/, 'one 90 elbow, no 45, no straight tee, one branch tee');
+    const text = await ev(async () => { const { exportRows, rowsToCsv } = await import('./js/core/results.js'); return rowsToCsv(exportRows(window.__app.store.activeDoc())); });
+    assert.match(text.split('\r\n')[1], /^1,Route 1,/);
+    assert.match(text.split('\r\n')[1], /,1,0,0,1,\d+$/, 'one 90 elbow, no 45, no straight tee, one branch tee');
   });
 });
 

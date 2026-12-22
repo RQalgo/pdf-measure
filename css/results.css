@@ -1,4 +1,4 @@
-/* Side panel layout, collapsible sections, the measurements list, the routes of other pages, the pinned route results and the copy dialog.
+/* Side panel layout, collapsible sections, the measurements list, the routes of other pages, the pinned route results and the breakdown dialog.
    Uses the variables from app.css. */
 
 /* ---------------------------------------------------------------- panel layout */
@@ -117,21 +117,6 @@ button.route-group-head[aria-expanded="false"] .route-group-title::before { cont
 .tt-meta .tt-count { margin-right: 6px; white-space: nowrap; }
 .tt-routes { white-space: nowrap; }
 .tt-note { font-size: 12px; color: var(--muted); }
-
-/* ---------------------------------------------------------------- copy dialog */
-.copy-dialog { width: min(640px, 92vw); }
-.copy-text {
-  display: block;
-  width: 100%;
-  padding: 8px;
-  font: 12.5px/1.4 ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
-  color: var(--text);
-  background: var(--panel);
-  border: 1px solid var(--border-strong);
-  border-radius: 5px;
-  resize: vertical;
-  tab-size: 14;
-}
 
 /* ---------------------------------------------------------------- breakdown buttons and dialog */
 .rd-steps, .tt-steps {

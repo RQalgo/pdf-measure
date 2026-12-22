@@ -345,12 +345,10 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
   hidden on a measurement under 40 px unless selected or hovered, and fade while a route or measurement is drawn or dragged.
 - Select tool: a measurement is selected by clicking its line (it wins over a route band underneath), either end can be dragged (snap and Shift), Delete removes it.
   Each is one undo step ("Move measurement end", "Delete measurement").
-- `core/results.js` (pure): `routeResult`, `straightRuns` (stretches between turns of 15 degrees or more; a swept bend counts once; elbow corrections do not
-  change it), `routeCopyText(page, route, { fileName, pageNumber })` (header `Item`, `Value`, `Unit`) and `routesTableText(page)` (route, length m, paper mm, 90, 45,
-  tees, valves, scale). Numbers are plain: point, no thousands separator. A route with no scale is copied as paper mm, labelled, with the metres cell empty in the table.
+- `core/results.js` (pure): `routeResult` and the Export table (see "Export" under Task 10). Numbers are plain: point, no thousands separator.
 - Panel: `index.html` wraps the three sections in `#panel-scroll` and adds `#panel-details`, pinned under it, so the selected route's results are always on screen.
   `ui/panel-sections.js` makes section headings collapse buttons (headings are sticky); `ui/measures-panel.js` fills `#panel-measurements`; `ui/route-details.js`
-  fills `#panel-details`; `ui/copy.js` copies with `navigator.clipboard` and falls back to a dialog with the text selected when the browser refuses.
+  fills `#panel-details`;
   Styles are in `css/results.css`.
 ## Added in Task 10
 
@@ -425,7 +423,7 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
   `elbows()` counts no elbow for a group, automatically, if any of its points has a tee and no correction decides; `BendInfo.tee` says so. Nothing is stored, so removing or moving the tee brings the
   elbow back, and split, merge, reverse, totals, copied tables, the save summary and elbow tags (`elbowTags`, `elbowState.autoKind`) all follow from `elbows()`. A correction at the corner wins.
   `elbow-words.js` has the toast sentences `teePlacedNote` and `teeRemovedNote`.
-- Straight runs are gone from `core/results.js`. A route's copy rows end with one `Segment n` row per stretch between clicked points (`lengthSummary` is exported from `core/totals.js`). In the select tool,
+- In the select tool,
   hovering a segment of the selected route draws "segment of total" beside the pointer (layer `handles`).
 - Dialogs opened by a click on the drawing wait for the press to end (`ui/press.js` `afterRelease()`, used by `dialogs.js` and `scale-dialog.js`), so the rest of the click cannot take the focus. `dialogs.prompt`
   takes `focusField` (the scale pencil puts the cursor in the number) and `className`.
@@ -522,7 +520,7 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
 - **Copy is gone**, with segment rows (`routeCopyRows`, `routeCopyText`), their tests and the "Copy all routes" button. Hovering a piece of the selected route still shows its length.
 - **Route details** (`ui/route-details.js`, `#panel-details`): one compact block, about 70 px: name and own-scale chip, the length in big type and only the fittings the route has (`fittingParts`, "no fittings" otherwise), with Split and Merge in a column at the right. A route last selected on another page is never shown (the memory is per page).
 - **Totals** (`ui/totals-panel.js`, `#panel-totals`): laid out like the selected route block: a label line (`This page` / `This file`) with the breakdown button (and Export on the file block), the length in 22px type, then `2 routes · 1 × 90° · 1 tee (straight)`. When routes are on more than one page (`file.pages > 1`) the `This page` block comes first and `This file` below it; a page without routes shows "No routes on this page". The block is redrawn only when the totals change, so a click on Export is not lost to a redraw. Routes without a scale: one quiet line ("1 route without a scale isn't in the length"); with no scale at all the paper length and "Set a scale to see lengths in metres". "All open files" is gone; `projectTotals` stays for the file's totals (`{ documents: [doc] }`) and the save summary.
-- **Export** replaces "Copy table", in the same place. `core/results.js` `exportRows(doc)` is the one pure function behind it: `Page, Route, Length (m), [Paper length (mm) only if a route has no scale], 90° elbows, 45° elbows, Tees (straight), Tees (branch), Scale 1:N`, one row per route of the file, a `TOTAL, n routes` row per page when routes are on several pages and a file total row last (`TOTAL, WHOLE FILE, n routes` when there are several pages). Cells are strings or `{ text }` for names. `ui/copy.js` is unchanged: the clipboard gets HTML (names as text, `mso-number-format`) and plain text (apostrophe before names starting with `= + - @`), and a dialog when the browser refuses. The toast reads "Table copied. Paste it into Excel." A CSV download needs only a new writer over `exportRows`.
+- **Export** downloads one CSV file of the file in front. `core/results.js` `exportRows(doc)` gives the rows: a summary (`Page, Route, Runs, Length (m), [Paper length (mm) only if a route has no scale], 90° elbows, 45° elbows, Tees (straight), Tees (branch), Scale 1:N`, one row per route, a `TOTAL, n routes` row per page when routes are on several pages, the file total last), an empty row, then every run (`Page, Route, Run, Length (m), [Paper length (mm)], From start (m), Fitting at its end, Direction, Branch / inlet, Note`), paired by `runRows` as in the breakdown dialog. "From start" is where the run ends. Cells are strings or `{ text }` for names and notes. `rowsToCsv` writes CRLF with a byte order mark and an apostrophe before names starting with `= + - @`; `csvFileName` gives "<PDF name> - pipe lengths.csv"; `downloadText` (`ui/save-io.js`) saves it.
 - The help lists the routes list actions and the Export step.
 
 ## Changed in Task 17

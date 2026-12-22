@@ -1,18 +1,17 @@
 // End-to-end tests for Task 16: the Routes section lists every route of the file, page by page; the totals cover the file and
-// the page; Export copies one table for the whole file. Real clicks and typing; routes are put into the store for set-up only.
+// the page; Export downloads one table for the whole file. Real clicks and typing; routes are put into the store for set-up only.
 
 import { after, afterEach, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { launchApp, openFixtures } from './helpers.mjs';
 import { A4, pdfFile, sheetName } from './files-helpers.mjs';
-import { driver } from './route-helpers.mjs';
+import { driver, exportCsv } from './route-helpers.mjs';
 
 const SHOTS = '/tmp/pdfm-shots';
 const t = {};
 const { ev, click, dblclick, press, setScale, move } = driver(t);
 before(async () => {
   Object.assign(t, await launchApp({ viewport: { width: 1280, height: 720 } }));
-  await t.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
 });
 after(async () => {
   assert.deepEqual(t.problems, [], 'no console errors or failed requests');
@@ -232,11 +231,6 @@ describe('the routes of the whole file', () => {
 });
 
 describe('totals and Export', () => {
-  const clip = async () => {
-    await t.page.waitForFunction(() => [...document.querySelectorAll('#toasts .toast')].some((n) => /^Table copied/.test(n.textContent)));
-    return ev(() => navigator.clipboard.readText());
-  };
-
   test('a file with routes on one page has one total line', async () => {
     await openFixtures(t, 'a1-landscape-1-100');
     await setScale(100);
@@ -279,45 +273,56 @@ describe('totals and Export', () => {
     assert.match(text, /Set a scale to see lengths in metres$/);
   });
 
-  test('Export copies the whole file: page column, routes first, an empty row, a total per page, a total for the file', async () => {
-    await threePages();
+  test('Export downloads the whole file as CSV: a summary with its totals, then every run', async () => {
+    await openFixtures(t, 'mixed-sizes');
+    for (const i of [0, 1]) await setScale(100, i);
+    const M = (72 / 25.4) * 10; // page points in one metre at 1:100
+    const at = (list) => list.map(([x, y]) => [100 + x * M, 100 + y * M]);
+    await putRoute(0, 'Route 1', at([[0, 0], [3, 0], [3, 2]]));
+    await putRoute(1, 'Main', at([[0, 0], [4, 0]]));
+    await putRoute(1, 'Spur, west', at([[2, 0], [2, 3]]));
     await putRoute(1, 'Loose', [[10, 10], [82, 10]], { n: null });
-    await t.page.getByRole('button', { name: 'Export', exact: true }).click();
-    const lines = (await clip()).split('\n').map((l) => l.split('\t'));
-    assert.deepEqual(lines[0], ['Page', 'Route', 'Length (m)', 'Paper length (mm)', '90° elbows', '45° elbows', 'Tees (straight)', 'Tees (branch)', 'Scale 1:N']);
-    assert.deepEqual(lines.map((l) => `${l[0]}|${l[1]}`).slice(1), [
-      '1|Route 1', '1|Route 2', '2|Route 3', '2|Loose', '3|Route 4', '3|Route 5',
-      '|',
-      '1|TOTAL, 2 routes', '2|TOTAL, 2 routes', '3|TOTAL, 2 routes',
-      '|TOTAL, WHOLE FILE, 6 routes',
-    ]);
-    assert.deepEqual(lines[4].slice(2, 4).concat(lines[4].at(-1)), ['', '25.4', 'none']);
-    assert.ok(lines[7].every((c) => c === ''), 'one empty row between the routes and the totals');
-    assert.match(lines.at(-1).at(-1), /^1 route has no scale/);
-    assert.match((await toasts()).join(' '), /Table copied\. Paste it into Excel\./);
-    const html = await ev(async () => {
-      const [item] = await navigator.clipboard.read();
-      return (await item.getType('text/html')).text();
-    });
-    assert.match(html, /<td style="mso-number-format:&quot;\\@&quot;">Route 1<\/td>/);
+    await settle();
+    const { name, text } = await exportCsv(t.page);
+    assert.equal(name, 'mixed-sizes - pipe lengths.csv');
+    const note = '1 route has no scale and is not in the length (its fittings are counted)';
+    assert.equal(text, `\uFEFF${[
+      'Page,Route,Runs,Length (m),Paper length (mm),90° elbows,45° elbows,Tees (straight),Tees (branch),Scale 1:N',
+      '1,Route 1,2,5.00,50.0,1,0,0,0,100',
+      '2,Main,2,4.00,40.0,0,0,1,0,100',
+      '2,"Spur, west",1,3.00,30.0,0,0,0,0,100',
+      '2,Loose,1,,25.4,0,0,0,0,none',
+      '1,"TOTAL, 1 route",2,5.00,50.0,1,0,0,0,',
+      `2,"TOTAL, 3 routes",4,7.00,95.4,0,0,1,0,${note}`,
+      `,"TOTAL, WHOLE FILE, 4 routes",6,12.00,145.4,1,0,1,0,${note}`,
+      '',
+      'Page,Route,Run,Length (m),Paper length (mm),From start (m),Fitting at its end,Direction,Branch / inlet,Note',
+      '1,Route 1,1,3.00,30.0,3.00,90° elbow,Right,,',
+      '1,Route 1,2,2.00,20.0,5.00,End,,,',
+      '2,Main,1,2.00,20.0,2.00,Tee (straight),,Branch right,',
+      '2,Main,2,2.00,20.0,4.00,End,,,',
+      '2,"Spur, west",1,3.00,30.0,3.00,End,,,Starts on Main',
+      '2,Loose,1,,25.4,,End,,,',
+    ].join('\r\n')}\r\n`);
+    assert.match((await toasts()).join(' '), /Table downloaded as “mixed-sizes - pipe lengths\.csv”\./);
   });
 
   test('saved and loaded again, the list, totals and table are the same', async () => {
     await threePages();
     await putRoute(1, 'Loose', [[10, 10], [82, 10]], { n: null });
     const before = await ev(async () => {
-      const { exportRows, rowsToPlain } = await import('./js/core/results.js');
+      const { exportRows, rowsToCsv } = await import('./js/core/results.js');
       const { store } = window.__app;
-      return { table: rowsToPlain(exportRows(store.activeDoc())), names: Object.values(store.activeDoc().pages).flatMap((p) => p.routes.map((r) => r.name)) };
+      return { table: rowsToCsv(exportRows(store.activeDoc())), names: Object.values(store.activeDoc().pages).flatMap((p) => p.routes.map((r) => r.name)) };
     });
     const after = await ev(async () => {
       const { serialise, parse } = await import('./js/core/project.js');
-      const { exportRows, rowsToPlain } = await import('./js/core/results.js');
+      const { exportRows, rowsToCsv } = await import('./js/core/results.js');
       const { store } = window.__app;
       const doc = store.activeDoc();
       const loaded = parse(serialise(store.project)).documents[0];
       store.replaceDocumentData(doc.id, Object.fromEntries(Object.entries(loaded.pages).map(([k, p]) => [k, p])));
-      return { table: rowsToPlain(exportRows(store.activeDoc())), names: Object.values(store.activeDoc().pages).flatMap((p) => p.routes.map((r) => r.name)) };
+      return { table: rowsToCsv(exportRows(store.activeDoc())), names: Object.values(store.activeDoc().pages).flatMap((p) => p.routes.map((r) => r.name)) };
     });
     assert.deepEqual(after, before);
     assert.equal(await rows().count(), 6);
