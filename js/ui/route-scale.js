@@ -4,7 +4,6 @@
 
 import { hasOwnScale, nFieldText, ownScaleOf, pageScaleOf, scaleText } from '../core/scale-ops.js';
 import { createRatioForm } from './ratio-form.js';
-import { openPopover } from './popover.js';
 
 const h = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -30,18 +29,21 @@ export function ownScaleChip(page, route) {
   return chip;
 }
 
-/** @param {{ onClose?: () => void }} [deps] */
-export function createRouteScale({ onClose } = {}) {
+export function createRouteScale() {
   let close = null;
-  let shown = null;
 
   /** Opens the popover under `anchor`. `actions` are the scale actions for the page the route is on. */
   function open(anchor, page, route, actions) {
     close?.();
-    let shut; // closes the popover; set once it is on the page
     const pop = h('div', 'rscale-pop');
     pop.setAttribute('role', 'dialog');
     pop.setAttribute('aria-label', `Scale for ${route.name}`);
+    const shut = () => {
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('keydown', onKey, true);
+      pop.remove();
+      close = null;
+    };
     const own = ownScaleOf(page, route);
 
     const measure = h('button', 'btn sc-measure', 'Measure a dimension');
@@ -53,7 +55,7 @@ export function createRouteScale({ onClose } = {}) {
     const form = createRatioForm({
       value: own ? nFieldText(own.n) : '',
       original: own ? nFieldText(own.n) : null,
-      onSame: () => shut(),
+      onSame: shut,
       onSet: (n) => {
         shut();
         actions.setRouteRatio(route.id, n);
@@ -70,12 +72,24 @@ export function createRouteScale({ onClose } = {}) {
     });
     pop.append(h('p', 'rscale-title', route.name), h('p', 'rscale-state', routeScaleState(page, route)), measure, form.el, back);
 
-    shown = pop;
-    shut = openPopover(anchor, pop, onClose);
-    close = () => {
-      shut();
-      close = null;
+    const onDown = (ev) => {
+      if (!pop.contains(ev.target) && !anchor.contains(ev.target)) shut();
     };
+    // The popover owns Escape while it is open. Delete and Backspace outside a field must not reach the tools.
+    const onKey = (ev) => {
+      if (ev.key === 'Escape') {
+        ev.stopPropagation();
+        shut();
+        anchor.focus();
+      } else if (!(ev.target instanceof HTMLInputElement) && (ev.key === 'Delete' || ev.key === 'Backspace')) ev.stopPropagation();
+    };
+    const rect = anchor.getBoundingClientRect();
+    pop.style.top = `${rect.bottom + 4}px`;
+    pop.style.left = `${Math.max(8, Math.min(rect.right - 230, window.innerWidth - 238))}px`;
+    document.body.appendChild(pop);
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('keydown', onKey, true);
+    close = shut;
     form.input.focus();
     form.input.select();
   }
@@ -83,6 +97,5 @@ export function createRouteScale({ onClose } = {}) {
   return {
     open,
     close: () => close?.(),
-    get isOpen() { return !!shown?.isConnected; },
   };
 }

@@ -182,18 +182,16 @@ button.route-group-head[aria-expanded="false"] .route-group-title::before { cont
 .bd-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; line-height: 16px; font-variant-numeric: tabular-nums; }
 .bd-table th { position: sticky; top: 0; height: 20px; padding: 0 6px; font-size: 11.5px; font-weight: 600; text-align: left; color: var(--muted); background: var(--surface); box-shadow: inset 0 -1px var(--border-strong); }
 .bd-table td { height: 20px; padding: 2px 6px; vertical-align: middle; box-shadow: inset 0 -1px #dfe3e7; }
-.bd-table th:nth-child(1) { width: 20px; }
-.bd-table th:nth-child(2) { width: 64px; }
-.bd-table th:nth-child(3) { width: 34px; }
-.bd-table :is(th, td) { padding-left: 3px; padding-right: 3px; }
-.bd-table :is(th, td):nth-child(2) { text-align: right; padding-right: 8px; white-space: nowrap; }
-.bd-table :is(th, td):nth-child(3) { padding: 0; white-space: nowrap; }
-.bd-table caption { caption-side: bottom; padding: 4px 6px; font-size: 11.5px; text-align: left; color: var(--muted); }
-.bd-dn, .bd-dn-wait { display: inline-block; min-width: 100%; padding: 1px 2px; font: inherit; line-height: 16px; text-align: left; white-space: nowrap; }
-.bd-dn { color: inherit; background: none; border: 1px solid transparent; border-radius: 4px; cursor: pointer; }
-.bd-dn:hover { background: var(--surface); border-color: var(--border-strong); }
-.bd-dn.is-guess { color: var(--muted); }
-.bd-dn.is-user { color: var(--accent); font-weight: 650; }
+.bd-table th:nth-child(1) { width: 26px; }
+.bd-table th:nth-child(2) { width: 66px; }
+.bd-table th:nth-child(3) { width: 48px; }
+.bd-table :is(th, td):nth-child(2) { text-align: right; white-space: nowrap; }
+.bd-table :is(th, td):nth-child(2) { padding-left: 0; padding-right: 10px; }
+.bd-table :is(th, td):nth-child(3) { padding-left: 0; padding-right: 4px; }
+.bd-table th:nth-child(3) { padding-left: 5px; }
+.bd-dn { display: block; margin: -1px 0; box-sizing: border-box; width: 100%; height: 18px; padding: 0 4px; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 3px; }
+.bd-dn:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.bd-dn[aria-invalid] { border-color: var(--danger); }
 .bd-fit { display: flex; align-items: center; gap: 6px; }
 .bd-icon { flex: none; width: 16px; height: 16px; fill: none; stroke-width: 2.4; }
 .bd-icon-route { stroke: var(--accent); }

@@ -10,12 +10,11 @@ import { ownScaleOf } from './scale-ops.js';
 
 /**
  * @typedef {{ type: 'run', m: number|null, mm: number, pt: number }
- *   | { type: 'fitting', kind: '90'|'45'|'tee-straight'|'tee-branch'|'size-change', side?: 'left'|'right', branch?: 'left'|'right'|'ahead'|'behind', auto: boolean }
+ *   | { type: 'fitting', kind: '90'|'45'|'tee-straight'|'tee-branch', side?: 'left'|'right', branch?: 'left'|'right'|'ahead'|'behind', auto: boolean }
  *   | { type: 'note', text: string }} BreakdownItem
  *   A run has `m` (real metres, null without a scale), `mm` (on paper) and `pt` (page points). A fitting has `side`
  *   for elbows and branch tees, as seen on the drawing in the direction of travel. A tee also has `branch` when its third opening
  *   points a known way: 'left'/'right' on a tee (straight), 'ahead' (inlet at straight) or 'behind' (inlet at branch) on a tee (branch).
- *   'size-change' is not a fitting: core/size-rows.js puts it where one run is shown as two rows of different pipe size.
  * @typedef {{ count90: number, count45: number, teesStraight: number, teesBranch: number }} FittingCounts
  * @typedef {{ name: string, total: number|null, paperMm: number, lengthPt: number, scaleN: number|null, ownScaleN: number|null,
  *   items: BreakdownItem[], counts: FittingCounts }} RouteBreakdown
@@ -140,7 +139,7 @@ export function routeBreakdown(page, route, options, cache) {
   };
 }
 
-const KIND_WORDS = { 90: '90° elbow', 45: '45° elbow', 'tee-straight': 'tee (straight)', 'tee-branch': 'tee (branch)', 'size-change': 'size change' };
+const KIND_WORDS = { 90: '90° elbow', 45: '45° elbow', 'tee-straight': 'tee (straight)', 'tee-branch': 'tee (branch)' };
 
 const INLET_WORDS = { ahead: 'inlet at straight', behind: 'inlet at branch' };
 
@@ -168,12 +167,9 @@ export function itemSpans(b) {
 }
 
 /**
- * @typedef {{ number: number|string|null, run: BreakdownItem|null, runSpan: {from:number, to:number}|null, fitting: BreakdownItem|null,
+ * @typedef {{ number: number|null, run: BreakdownItem|null, runSpan: {from:number, to:number}|null, fitting: BreakdownItem|null,
  *   fittingSpan: {from:number, to:number}|null, end: string|null }} RunRow
  */
-
-/** a, b, ... z, aa, ab, ... for 0, 1, ... */
-const letters = (i) => (i < 26 ? '' : letters(Math.floor(i / 26) - 1)) + String.fromCharCode(97 + (i % 26));
 
 /**
  * The route as a table: one row per run with the fitting that ends it, for the dialog and the CSV file. A fitting with no
@@ -194,11 +190,7 @@ export function runRows(b) {
     if (item.type === 'note') {
       if (item.text.startsWith('starts ')) start = item.text;
       else endNote = item.text;
-    } else if (item.type === 'run') {
-      // The rows one run is split into (a change of pipe size) share its number: 2a, 2b.
-      if (!item.piece) number += 1;
-      add({ number: item.piece == null ? number : `${number}${letters(item.piece)}`, run: item, runSpan: spans[i] });
-    }
+    } else if (item.type === 'run') add({ number: ++number, run: item, runSpan: spans[i] });
     else if (last?.run && !last.fitting) Object.assign(last, { fitting: item, fittingSpan: spans[i] });
     else add({ fitting: item, fittingSpan: spans[i] });
   });

@@ -197,7 +197,7 @@ describe('a tee on a corner counts no elbow', () => {
     await press('Escape');
     const text = await ev(async () => { const { exportRows, rowsToCsv } = await import('./js/core/results.js'); return rowsToCsv(exportRows(window.__app.store.activeDoc())); });
     assert.match(text.split('\r\n')[1], /^1,Route 1,/);
-    assert.match(text.split('\r\n')[1], /,1,0,0,1,\d+,,$/, 'one 90 elbow, no 45, no straight tee, one branch tee');
+    assert.match(text.split('\r\n')[1], /,1,0,0,1,\d+,$/, 'one 90 elbow, no 45, no straight tee, one branch tee');
   });
 });
 

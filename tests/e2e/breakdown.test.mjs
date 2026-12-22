@@ -39,7 +39,7 @@ const rows = () => t.page.locator('#panel-routes .route-row');
 const rowNamed = (name) => rows().filter({ has: t.page.locator('.route-name', { hasText: new RegExp(`^${name}$`) }) });
 const rowButton = (name) => rowNamed(name).getByRole('button', { name: `Breakdown of ${name}` });
 const dialog = () => t.page.locator('dialog.breakdown-dialog');
-/** The table rows of the dialog as "1 | 3.00 | 90° elbow right": the DN column, which pipe-sizes.test.mjs reads, is left out. */
+/** The table rows of the dialog as "1 | 3.00 | 90° elbow right"; the DN fields are left out. */
 const lines = (table = dialog()) => table.locator('.bd-table tbody tr').evaluateAll((all) => all.map((tr) => [...tr.cells].filter((c, i) => i !== 2).map((c) => c.textContent).join(' | ')));
 const tableRow = (i) => dialog().locator('.bd-table tbody tr').nth(i);
 const headline = async () => flatten(await dialog().locator('.bd-headline').innerText());
@@ -261,7 +261,7 @@ describe('one route', () => {
       const { store } = window.__app;
       store.commit(store.activeDocId, 'Recolour', (d) => { d.pages[0].routes[0].color = '#b42318'; });
     });
-    assert.equal(await ev(() => document.activeElement.textContent), '31.00\u2013End');
+    assert.equal(await ev(() => document.activeElement.textContent), '31.00End');
     await t.page.keyboard.press('Escape');
     await dialog().waitFor({ state: 'detached' });
     assert.deepEqual(await ev(() => window.__app.overlay.layerIds().includes('breakdown')), false, 'the layer is gone with the dialog');
@@ -528,7 +528,7 @@ describe('the dialog and the drawing on small windows', () => {
         for (let i = 0; i < count; i++) {
           const li = tableRow(i);
           await li.scrollIntoViewIfNeeded();
-          await li.locator('td').nth(1).click(); // the DN cell is a button of its own
+          await li.locator('td').nth(1).click(); // the DN field is a control of its own
           const hit = await ev(() => {
             window.__app.overlay.flush();
             const mark = document.querySelector('[data-layer=breakdown] .bd-mark')?.getBoundingClientRect();
@@ -714,5 +714,81 @@ describe('a long route', () => {
     for (let i = 1; i < labels.length; i++) assert.ok(labels[i].l > labels[i - 1].r, `${labels[i - 1].text} touches ${labels[i].text}`);
     const first = Number((await strip.locator('.bd-strip-tee-straight').getAttribute('x1')).replace('%', ''));
     assert.ok(Math.abs(first - (0.8 / 29.7) * 100) < 0.05, `the first tee is 0.8 m along: ${first}%`);
+  });
+});
+
+describe('the DN field', () => {
+  const field = (i) => dialog().locator('.bd-dn').nth(i);
+  const stored = () => ev(() => window.__app.store.activePage().routes.map((r) => r.markers.filter((m) => m.kind === 'size').map((m) => m.dn)));
+  const start = async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await setScale(100);
+    await putRoute(0, 'Main', [[2 * M, 2 * M], [6 * M, 2 * M], [6 * M, 5 * M], [9 * M, 5 * M]]);
+    await settle();
+    await rowButton('Main').click();
+  };
+
+  test('is empty until typed in; Enter goes to the next run; each size is one undo step', async () => {
+    await start();
+    assert.deepEqual(await dialog().locator('.bd-dn').evaluateAll((all) => all.map((f) => f.value)), ['', '', '']);
+    const before = await headline();
+    await field(0).click();
+    await t.page.keyboard.type('150');
+    await t.page.keyboard.press('Enter');
+    await t.page.keyboard.type('100');
+    await t.page.keyboard.press('Tab');
+    assert.deepEqual(await stored(), [[150, 100]]);
+    assert.equal(await headline(), before);
+    await shot('dn-field');
+    await dialog().getByRole('button', { name: 'Close' }).click();
+    await rowButton('Main').click();
+    assert.deepEqual(await dialog().locator('.bd-dn').evaluateAll((all) => all.map((f) => f.value)), ['150', '100', '']);
+    await t.page.getByRole('button', { name: /^Undo/ }).click();
+    assert.deepEqual(await stored(), [[150]]);
+    assert.equal(await field(1).inputValue(), '');
+  });
+
+  test('clicking or typing in it does not move the drawing or use a tool key', async () => {
+    await start();
+    const view = () => ev(() => JSON.stringify(window.__app.viewport.toScreen({ x: 0, y: 0 })) + window.__app.tools.active?.name);
+    const before = await view();
+    await field(2).click();
+    await t.page.keyboard.type('65 t');
+    assert.equal(await view(), before);
+    assert.equal(await t.page.locator('.bd-mark').count() > 0, true, 'its run is marked on the drawing');
+    await t.page.keyboard.press('Escape');
+    assert.equal(await field(2).inputValue(), '', 'Esc takes back what was typed');
+    assert.equal(await dialog().count(), 1);
+    await t.page.keyboard.press('Escape');
+    assert.equal(await dialog().count(), 0);
+  });
+
+  test('a size that is not a whole number from 10 to 2400 is refused; an emptied field clears the size', async () => {
+    await start();
+    await field(0).fill('80');
+    await field(0).press('Enter');
+    await field(0).fill('abc');
+    await field(0).press('Tab');
+    assert.equal(await field(0).getAttribute('aria-invalid'), 'true');
+    assert.deepEqual(await stored(), [[80]]);
+    await field(0).fill('');
+    await field(0).press('Tab');
+    assert.deepEqual(await stored(), [[]]);
+  });
+
+  test('works in the breakdown of a page and of the file', async () => {
+    await start();
+    await dialog().getByRole('button', { name: 'Close' }).click();
+    for (const [name, dn] of [[/every route on this page/, '50'], [/every route in this file/, '40']]) {
+      const button = t.page.getByRole('button', { name });
+      if (!(await button.count())) continue;
+      await button.first().click();
+      await dialog().locator('.bd-toggle').first().click();
+      await field(1).fill(dn);
+      await field(1).press('Enter');
+      assert.deepEqual(await stored(), [[Number(dn)]]);
+      await dialog().getByRole('button', { name: 'Close' }).click();
+    }
+    assert.deepEqual(await stored(), [[40]]);
   });
 });

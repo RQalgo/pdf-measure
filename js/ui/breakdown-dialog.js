@@ -1,22 +1,20 @@
 // A read-only panel that shows a route as its total, a to-scale strip and a table of its runs and the fitting at the end of
-// each, and, for a page or a file, one line per route that opens its table. It never changes the drawing, the selection or the history.
+// each, and, for a page or a file, one line per route that opens its table. The only thing that can be changed in it, besides the
+// route's scale, is the DN of a run: an optional field in its row. It never changes the drawing or the selection.
 // It is a dialog that does not block the page: it is docked at the bottom left of the drawing, so the drawing stays in
 // view and can be clicked, undone and edited. The numbers are recomputed from the store every time the data changes, so they
 // are never stale. It closes when what it is about is gone (route deleted), when any file is opened or closed or another file
 // is shown, and, for a page, when another page is shown. In a single-route view a row that is hovered or focused is marked
 // on the drawing with an overlay layer of its own, and a click on it centres the view there (zoom is not changed).
-// The DN column holds the pipe size of each run (core/size-rows.js); a click on a cell sets it. It shows "…" until the page
-// has been read (sizes/index.js).
 
 import { fileBreakdown, itemSpans, itemText, pageBreakdown, routeBreakdown, routeSlice, runRows } from '../core/breakdown.js';
 import { formatMetres, formatPaperMm } from '../core/format.js';
-import { metres, ptToMm } from '../core/scale.js';
+import { DN_MAX, DN_MIN, isDn } from '../core/model.js';
+import { runSize, setRunSize } from '../core/run-size.js';
 import { fittingParts, shortFittingParts } from '../core/route-text.js';
 import { fittingIcon, icon } from './icons.js';
 import { routeStrip } from './route-strip.js';
 import { ownScaleOf, scaleText } from '../core/scale-ops.js';
-import { setSize, sizedBreakdown } from '../core/size-rows.js';
-import { createSizePopover } from './size-pop.js';
 import { createRouteScale, routeScaleState } from './route-scale.js';
 import { panelLine, quietNote } from '../core/totals-text.js';
 import { svg } from '../view/overlay.js';
@@ -63,30 +61,18 @@ function pointAlong(pts, d) {
  *           overlay: ReturnType<typeof import('../view/overlay.js').createOverlay>,
  *           viewport: ReturnType<typeof import('../view/viewport.js').createViewport>,
  *           toast: ReturnType<typeof import('./toast.js').createToast>,
- *           actions: ReturnType<typeof import('./scale-actions.js').createScaleActions>,
- *           sizes: ReturnType<typeof import('../sizes/index.js').createSizes> }} deps
+ *           actions: ReturnType<typeof import('./scale-actions.js').createScaleActions> }} deps
  */
-export function createBreakdownDialog({ store, overlay, viewport, toast, actions, sizes }) {
-  // Sizes that arrive while a popover is open are drawn when it closes: a redraw would take it away.
-  const onClose = () => {
-    if (!current?.stale) return;
-    current.stale = false;
-    setTimeout(refresh);
-  };
-  const routeScale = createRouteScale({ onClose });
-  const sizePopover = createSizePopover({
-    onClose: () => {
-      setMark(null, null); // the part that was marked
-      onClose();
-    },
-  });
+export function createBreakdownDialog({ store, overlay, viewport, toast, actions }) {
+  const routeScale = createRouteScale();
   /**
    * The open dialog: what it is about, its nodes, the routes opened in a list, the marked row, and the button that opened it (by its label too, because
-   * the list can be redrawn while the dialog is open), and the pages whose sizes it still waits for.
+   * the list can be redrawn while the dialog is open).
    * @type {{ target: object, dialog: HTMLDialogElement, content: HTMLElement, openRoutes: Set<string>, opener: HTMLElement|null,
-   *   openerLabel: string|null, mark: { route: object, spans: object[] }|null, waiting: Set<number>, stale: boolean, stopResize: () => void } | null}
+   *   openerLabel: string|null, mark: { route: object, spans: object[] }|null, stopResize: () => void } | null}
    */
   let current = null;
+  let typing = false; // while a DN field stores what was typed
 
   const pageOf = (target) => store.getDoc(target.docId)?.pages[target.pageIndex] ?? null;
   const onShow = () => !!current && store.activeDocId === current.target.docId && store.activePageIndex === current.target.pageIndex;
@@ -181,65 +167,62 @@ export function createBreakdownDialog({ store, overlay, viewport, toast, actions
     });
   }
 
-  /** The sizes of the routes of a page, or null while it is being read: the dialog is redrawn when it has been. */
-  function pageSizesOf(pageIndex, page) {
+  /** The field for the pipe size of a run. Enter goes on to the next one; an empty field means no size. */
+  function sizeField({ pageIndex, route, row, onFocus }) {
     const { docId } = current.target;
-    const found = sizes.sizesFor(docId, pageIndex, page);
-    if (!found && !current.waiting.has(pageIndex)) {
-      current.waiting.add(pageIndex);
-      sizes.ensure(docId, [pageIndex], store.getDoc(docId).pages);
-    }
-    return found;
-  }
-
-  function setRowSize(pageIndex, routeId, parts, dn) {
-    const { docId } = current.target;
-    store.commit(docId, dn == null ? 'Use the guessed pipe size' : 'Set pipe size', (draft) => {
-      const { routes } = draft.pages[pageIndex];
-      const i = routes.findIndex((r) => r.id === routeId);
-      if (i >= 0) routes[i] = setSize(routes[i], parts, dn);
+    const input = el('input', 'bd-dn');
+    Object.assign(input, { type: 'text', inputMode: 'numeric', maxLength: 4, autocomplete: 'off', placeholder: '\u2013', title: 'Pipe size (DN), optional' });
+    input.setAttribute('aria-label', `DN of run ${row.number} of ${route.name}, optional`);
+    let saved = String(runSize(route, row.runSpan) ?? '');
+    input.value = saved;
+    input.addEventListener('focus', () => {
+      input.select();
+      onFocus?.(true);
     });
-  }
-
-  /** The length of a piece of a route (page points) as the table writes it. */
-  const spanWords = (pt, n) => (n == null ? formatPaperMm(ptToMm(pt)) : formatMetres(metres(pt, n)));
-
-  /** The DN cell of a row with a run. `ref` says whose route it is; `ref.read` is false while the page is being read. */
-  function sizeCell(row, ref) {
-    if (!ref.read) return el('span', 'bd-dn-wait', '\u2026');
-    const { size = null, parts = [] } = row.run;
-    const guess = size?.how === 'guess';
-    const button = el('button', 'bd-dn', size ? `${guess ? '~' : ''}${size.dn}` : '\u2013');
-    button.type = 'button';
-    button.classList.toggle('is-guess', guess);
-    button.classList.toggle('is-user', size?.how === 'user');
-    button.title = size ? size.why : 'Nothing to go by. Click to set the size';
-    button.setAttribute('aria-label', `Pipe size of run ${row.number}: ${size ? `${guess ? 'about ' : ''}DN ${size.dn}` : 'not known'}. Change`);
-    button.setAttribute('aria-haspopup', 'dialog');
-    // The cell is not part of the row's own click and keys, which centre the drawing.
-    button.addEventListener('click', (ev) => {
+    input.addEventListener('blur', () => onFocus?.(false));
+    input.addEventListener('click', (ev) => ev.stopPropagation()); // a click on the row centres the drawing
+    input.addEventListener('input', () => input.removeAttribute('aria-invalid'));
+    input.addEventListener('change', () => {
+      const text = input.value.trim();
+      const dn = text === '' ? null : Number(text);
+      if (dn !== null && !isDn(dn)) {
+        input.setAttribute('aria-invalid', 'true');
+        toast.error(`DN must be a whole number from ${DN_MIN} to ${DN_MAX}. It was not changed.`);
+        return;
+      }
+      if (!store.getDoc(docId)) return;
+      typing = true; // only this field changed: the table stays, and with it the place in it
+      try {
+        store.commit(docId, 'Set pipe size', (doc) => {
+          const { routes } = doc.pages[pageIndex];
+          const i = routes.findIndex((r) => r.id === route.id);
+          if (i >= 0 && runSize(routes[i], row.runSpan) !== dn) routes[i] = setRunSize(routes[i], row.runSpan, dn);
+        });
+      } finally {
+        typing = false;
+      }
+      saved = String(dn ?? '');
+      input.value = saved;
+    });
+    input.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && input.value !== saved) {
+        ev.preventDefault();
+        input.value = saved;
+        input.removeAttribute('aria-invalid');
+      } else if (ev.key === 'Enter') {
+        ev.preventDefault();
+        const fields = [...input.closest('table').querySelectorAll('.bd-dn')];
+        const next = fields[fields.indexOf(input) + 1];
+        if (next) next.focus();
+        else input.blur();
+      } else if (ev.key === 'Escape') return; // closes the dialog
       ev.stopPropagation();
-      sizePopover.open(button, {
-        title: `${ref.name}, run ${row.number}`,
-        size,
-        parts: parts.map((p) => ({ length: spanWords(p.to - p.from, ref.scaleN), size: p.size })),
-        onPoint: (index) => setMark(ref.route, index === null ? [row.runSpan] : [parts[index]]),
-        onSet: (dn, index) => setRowSize(ref.pageIndex, ref.routeId, index === null ? parts : [parts[index]], dn),
-      });
     });
-    button.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter' || ev.key === ' ') ev.stopPropagation();
-    });
-    return button;
+    return input;
   }
 
-  /**
-   * The runs of one route, with their sizes. With `route`, its rows are marked on the drawing.
-   * @param {{ pageIndex: number, route: object, sizes: Map<string, object>|null }} of the page's route that `plain` is the breakdown of
-   */
-  function runTable(plain, of, route = null) {
-    const b = sizedBreakdown(plain, of.sizes?.get(of.route.id));
-    const ref = { pageIndex: of.pageIndex, routeId: of.route.id, route: of.route, name: b.name, scaleN: b.scaleN, read: !!of.sizes };
+  /** The runs of a route of page `pageIndex`. With `marked`, its rows are marked on the drawing. */
+  function runTable(b, route, pageIndex, marked = false) {
     const table = el('table', 'bd-table');
     table.setAttribute('aria-label', `Runs of ${b.name}`);
     const head = table.createTHead().insertRow();
@@ -261,14 +244,13 @@ export function createBreakdownDialog({ store, overlay, viewport, toast, actions
     for (const row of rows) {
       const length = !row.run ? '\u2013' : b.scaleN == null ? row.run.mm.toFixed(1) : row.run.m.toFixed(2);
       const words = el('div', 'bd-fit');
-      if (row.fitting?.kind === 'size-change') words.append(el('span', 'bd-end', capital(itemText(row.fitting)))); // not a fitting, so no icon
-      else if (row.fitting) words.append(fittingIcon(row.fitting), el('span', '', capital(itemText(row.fitting))));
+      if (row.fitting) words.append(fittingIcon(row.fitting), el('span', '', capital(itemText(row.fitting))));
       else if (row.end) words.append(el('span', 'bd-end', capital(row.end)));
-      const tr = addRow(row.run ? 'run' : row.fitting ? 'fitting' : 'note', [String(row.number ?? '\u2013'), length, row.run ? sizeCell(row, ref) : '', words]);
       const spans = [row.runSpan, row.fittingSpan].filter(Boolean);
-      if (route && spans.length) follow(tr, route, spans);
+      const size = row.run ? sizeField({ pageIndex, route, row, onFocus: marked ? (on) => setMark(route, on ? spans : null) : null }) : '';
+      const tr = addRow(row.run ? 'run' : row.fitting ? 'fitting' : 'note', [String(row.number ?? '\u2013'), length, size, words]);
+      if (marked && spans.length) follow(tr, route, spans);
     }
-    if (table.querySelector('.bd-dn.is-guess')) table.createCaption().textContent = '~ is a best guess.';
     return table;
   }
 
@@ -278,8 +260,7 @@ export function createBreakdownDialog({ store, overlay, viewport, toast, actions
     const parts = [lengthWords(b), ...shortFittingParts(b.counts)];
     parts.forEach((text, i) => line.append(i ? ' ' : '', el('span', '', i < parts.length - 1 ? `${text} /` : text)));
     const scroll = el('div', 'bd-scroll');
-    const { pageIndex } = current.target;
-    scroll.appendChild(runTable(b, { pageIndex, route, sizes: pageSizesOf(pageIndex, page) }, route));
+    scroll.appendChild(runTable(b, route, current.target.pageIndex, true));
     const width = Math.min(DOCK_WIDTH, (document.getElementById('stage')?.clientWidth ?? 0) * DOCK_SHARE) - DOCK_PADDING;
     return { heading: b.name, tool: scaleButton(page, route), parts: [line, routeStrip(b, width), scroll] };
   }
@@ -294,7 +275,6 @@ export function createBreakdownDialog({ store, overlay, viewport, toast, actions
 
   /** One line per route with its counts under it; the name opens the table of its runs. */
   function routeList(page, routes, pageIndex) {
-    const found = pageSizesOf(pageIndex, page);
     const list = el('ul', 'bd-routes');
     routes.forEach((b, i) => {
       const id = page.routes[i].id;
@@ -307,7 +287,7 @@ export function createBreakdownDialog({ store, overlay, viewport, toast, actions
       button.append(el('span', 'bd-toggle-name', b.name), el('span', 'bd-toggle-length', b.scaleN == null ? `${formatPaperMm(b.paperMm)} on paper` : formatMetres(b.total)));
       const own = b.ownScaleN != null ? [`own scale ${scaleText(b.ownScaleN)}`] : [];
       const counts = el('p', 'bd-route-counts', [...shortFittingParts(b.counts), ...own].join('   ') || 'no fittings');
-      const table = runTable(b, { pageIndex, route: page.routes[i], sizes: found });
+      const table = runTable(b, page.routes[i], pageIndex);
       table.hidden = !open;
       button.addEventListener('click', () => {
         table.hidden = !table.hidden;
@@ -371,17 +351,16 @@ export function createBreakdownDialog({ store, overlay, viewport, toast, actions
   }
 
   /** What can hold the focus inside the dialog and is found again after a redraw. */
-  const FOCUSABLE = '.bd-item[tabindex], .bd-toggle, .bd-scale-btn, .bd-dn';
+  const FOCUSABLE = '.bd-item[tabindex], .bd-dn, .bd-toggle, .bd-scale-btn';
 
   function refresh() {
-    if (!current) return;
+    if (!current || typing) return;
     const built = build();
     if (!built) {
       closeNow();
       return;
     }
     routeScale.close();
-    sizePopover.close();
     const index = [...current.content.querySelectorAll(FOCUSABLE)].indexOf(document.activeElement);
     const scroll = current.content.querySelector('.bd-scroll').scrollTop;
     const content = assemble(built);
@@ -454,7 +433,6 @@ export function createBreakdownDialog({ store, overlay, viewport, toast, actions
     if (!mine) return;
     current = null;
     routeScale.close();
-    sizePopover.close();
     mine.stopResize();
     overlay.removeLayer(LAYER);
     freeToasts();
@@ -467,7 +445,7 @@ export function createBreakdownDialog({ store, overlay, viewport, toast, actions
     closeNow();
     const dialog = el('dialog', 'dialog breakdown-dialog');
     dialog.setAttribute('aria-labelledby', 'breakdown-title');
-    current = { target, dialog, content: null, openRoutes: new Set(), opener: opener ?? null, openerLabel: opener?.getAttribute('aria-label') ?? null, mark: null, waiting: new Set(), stale: false, stopResize: () => {} };
+    current = { target, dialog, content: null, openRoutes: new Set(), opener: opener ?? null, openerLabel: opener?.getAttribute('aria-label') ?? null, mark: null, stopResize: () => {} };
     const built = build();
     if (!built) {
       current = null;
@@ -501,11 +479,6 @@ export function createBreakdownDialog({ store, overlay, viewport, toast, actions
   }
 
   for (const event of ['page', 'active', 'documents']) store.on(event, (payload) => followStore({ type: event, payload }));
-  sizes.on('ready', ({ docId, pageIndex }) => {
-    if (current?.target.docId !== docId || !current.waiting.delete(pageIndex)) return;
-    if (routeScale.isOpen || sizePopover.isOpen) current.stale = true;
-    else refresh();
-  });
 
   return {
     /** The breakdown of one route of a file and page. `opener` is the button that was pressed, to give the focus back to. */

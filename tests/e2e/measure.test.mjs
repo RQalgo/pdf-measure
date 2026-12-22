@@ -480,7 +480,7 @@ describe('route results', () => {
     const rows = await exported();
     assert.deepEqual(rows[1].slice(0, 3).concat(rows[1].slice(5, 10)), ['1', 'Route 1', '5', '1', '1', '2', '0', '100']);
     assert.match(rows[1][3], /^\d+\.\d\d$/);
-    assert.deepEqual(rows[2], ['1', 'Drain 2', '1', '', '25.4', '0', '0', '0', '0', 'none', '', '']);
+    assert.deepEqual(rows[2], ['1', 'Drain 2', '1', '', '25.4', '0', '0', '0', '0', 'none', '']);
     assert.match((await state()).toasts.join(' '), /Table downloaded as “a1-landscape-1-100 - pipe lengths\.csv”\./);
     assert.equal(await t.page.getByRole('button', { name: /^Copy/ }).count(), 0, 'nothing offers Copy');
   });

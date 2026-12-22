@@ -25,8 +25,11 @@ Technical contracts between modules are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ### Planned for later
 
-1. **Pipe sizes, next steps.** The first version is in (task 26): vector PDFs, one column in the breakdown. To add: sizes in inches,
-   text recognition for scans, more drawings from different offices to tune the matching on, lengths added up per size.
+1. **Reading pipe sizes from the drawing (parked, KIV).** Built twice in rounds 5 and 6 and taken out again in round 7: it needs far more work to be dependable on drawings from different offices.
+   Everything is in the history of `dev`: `8d59d88` (#33: labels beside pipes, drawn widths) and `0e8fefc` (#34: leaders, insulated and dashed pipes, colours per service). What was learned:
+   - Offices differ: labels beside the pipe or on leaders with arrows; pipes drawn to scale as two walls, with or without insulation, or as single lines. Drawn width against the outside diameter is the best check of a size.
+   - Measured on four real drawings: 23 of 26, 181 of 195, 197 of 198 and 168 of 168 pipes right, but it was tuned on those same drawings.
+   - Not covered: sizes in inches, scans, drawings where all pipes have one line weight, sizes drawn nearly as wide as each other (25 and 32).
 2. **One-click route selection.** Click a pipe once and the app traces the whole route. It must follow the right pipe where
    lines overlap or cross, through gaps, fittings and symbols, and ask at a branch when the way on isn't clear. The line
    data read for snapping and the route format are designed for this.
@@ -91,18 +94,13 @@ review per task; from round 3 the leaner way in `docs/WORKFLOW.md` applies.
 | 23 | Export downloads one CSV file: a summary, then every run of every route | 22 | Done (#30) |
 | 24 | Dragging a corner where routes are joined moves it on all of them, and branches partway along a moved pipe follow; Ctrl moves only the selected route | - | Done (#30) |
 
-### Fifth round (user list, 2026-12-22)
+### Rounds 5 to 7 (user, 2026-12-22)
 
 | # | Task | Needs | Status |
 |---|---|---|---|
 | 25 | Cleaner screen: no bottom bar, live info as one short line at the top right, Measurements collapsed, file tabs use the free width, file list as an icon, no page dropdown | - | Done (#32) |
-| 26 | Pipe sizes: a DN column in the breakdown and the CSV with the best guess for every section, from the labels, leader lines and drawn widths of vector PDFs; a size can be corrected by hand | - | Done (#33) |
-
-### Sixth round (user, 2026-12-22: sizes hardly work on two more drawings)
-
-| # | Task | Needs | Status |
-|---|---|---|---|
-| 27 | Pipe sizes on drawings that label with leaders: arrowheads and bent leaders are followed, insulated and dashed pipes recognised, services told apart by colour, every label on the page used whether its pipe is traced or not | 26 | Done |
+| 26, 27 | Pipe sizes read from the drawing | - | Taken out in round 7 (#33, #34); see "Planned for later" |
+| 28 | DN as a plain optional field per run in the breakdown and the CSV | - | Done |
 
 ## Decisions
 
@@ -167,11 +165,8 @@ review per task; from round 3 the leaner way in `docs/WORKFLOW.md` applies.
 | 2026-12-22 | Breakdown: every run is listed, with no grouping of repeats. The symbol of a fitting always has the inlet at the left, whatever the drawing shows | User's choice from drawn examples |
 | 2026-12-22 | Export is a plain CSV download with no formatting, and replaces copying. Summary first, one list of all runs below it | User's choice |
 | 2026-12-22 | A joined corner moves on every route that has a point there. A branch joined partway along a straight pipe follows when that pipe moves, keeping its share of the pipe's length; dragging the branch's own end still takes it off | User request |
-| 2026-12-22 | Pipe sizes: only a column is added. The user's own points are the reference; a section has one size. Every section gets the best guess, and guesses are marked "~" | User's choice: cover as much as possible, improve accuracy together |
-| 2026-12-22 | The size carries on straight through a tee unless something says otherwise | User: the usual case |
-| 2026-12-22 | A run is shown as 1a, 1b where a size changes at a point the user placed. The number of runs stays the same | A count must not depend on whether the text could be read |
-| 2026-12-22 | A size set by hand holds for exactly the stretch it was set on, also when a corner or branch is added there later. It never changes the section across an existing tee | Sizes usually change at tees |
-| 2026-12-22 | Real label wording from Drawings A and B must not be used as an example in code, comments or tests either | It happened once in round 5 and had to be taken out |
+| 2026-12-22 | Reading pipe sizes from the drawing is parked and all its code removed; DN is typed by hand, optional | User: harder than it seems without heavy investment. Nothing of it may cost speed |
+| 2026-12-22 | Label wording from real drawings must not be used as an example in code, comments or tests | It happened once in round 5 and had to be taken out |
 
 ## Changes to the plan
 
@@ -227,19 +222,6 @@ all passing.
 
 Passed. Drawing B's printed dimensions and its section scale, Drawing A's grid and the two earlier paper measurements read as before; save, reload and
 load gave identical data on both; the runs in the exported CSV add up to each route's length. 640 unit tests and 654 browser tests, all passing.
-
-### Result of the fifth round, 2026-12-22
-
-Passed. All dimension checks of the earlier rounds read as before, and save, reload and load gave identical data on both drawings. The size matching was
-checked on every pipe that could be found by its drawn width: 168 on Drawing A, all right, and 233 on Drawing B, 232 right. It was tuned on these two drawings, so
-expect less on others. With every pipe redrawn as one thin line, labelled pipes still came out right almost always; unlabelled ones then depend on the size carried along the route.
-690 unit tests and 676 browser tests pass.
-
-### Result of the sixth round, 2026-12-22
-
-Two more real drawings, C and D (kept private like A and B). Compared with the outside diameter each pipe is drawn with: C from 0 of 26 to 23 of 26 (two of the other three are errors of
-the check itself), D from 139 to 181 of 195, B 197 of 198, A 168 of 168. On D every size shown as read from a label was right. On D sizes 25 and 32 are drawn within one rounding step of each other, so
-unlabelled pipes of those sizes can be mixed up. The logic was developed on these four drawings, so expect less on others.
 
 ## Known limits
 

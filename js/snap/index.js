@@ -106,8 +106,7 @@ export function createSnap({ extract = extractLines } = {}) {
    * Reads the lines of a page and builds its index. With `open`, the lines come from a page of a short-lived document
    * that is closed right after (or at once when this is cancelled); without it, from the page given.
    */
-  async function load(entry, key, page, { optionalContent, open, capture }, signal) {
-    let taken = null; // what `capture` collects from the same pass, for the pipe sizes
+  async function load(entry, key, page, { optionalContent, open }, signal) {
     try {
       const source = open ? await open(signal) : { page, optionalContent, close() {} };
       if (signal.aborted) {
@@ -116,21 +115,10 @@ export function createSnap({ extract = extractLines } = {}) {
       }
       signal.addEventListener('abort', source.close, { once: true });
       let segments;
-      let read = false;
       try {
-        taken = capture?.() ?? null;
-        // A read that is abandoned may never come back (the copy of the page is closed), so the capture ends right then.
-        if (signal.aborted) taken?.cancel();
-        else if (taken) signal.addEventListener('abort', taken.cancel, { once: true });
-        segments = await extract(source.page, { signal, optionalContent: source.optionalContent, styled: taken?.styled });
-        read = true;
+        segments = await extract(source.page, { signal, optionalContent: source.optionalContent });
       } finally {
-        // The text is read while the index is built, so snapping does not wait for it; the copy of the page stays open until then.
-        if (read && taken) taken.done(source.page, source.optionalContent, signal).finally(source.close);
-        else {
-          taken?.cancel();
-          source.close();
-        }
+        source.close();
       }
       if (signal.aborted) return;
       let query = null;
@@ -177,11 +165,9 @@ export function createSnap({ extract = extractLines } = {}) {
      * @param {string} docId
      * @param {number} pageIndex
      * @param {import('pdfjs-dist').PDFPageProxy | null} pdfPage
-     * @param {{ optionalContent?: any, open?: (signal: AbortSignal) => Promise<{ page: any, optionalContent?: any, close: () => void }>,
-   *   capture?: () => ReturnType<ReturnType<typeof import('../sizes/index.js').createSizes>['capture']> }} [opts]
+     * @param {{ optionalContent?: any, open?: (signal: AbortSignal) => Promise<{ page: any, optionalContent?: any, close: () => void }> }} [opts]
      *   `optionalContent`: the document's optional content config (or a promise for it). `open`: opens a short-lived copy of
      *   the page to read the lines from (see pdf/lines-reader.js); `close` is called when the lines are read or the read is cancelled.
-     *   `capture`: asks for the drawn widths and text of the same page to be kept (see sizes/index.js).
      */
     setPage(docId, pageIndex, pdfPage, opts = {}) {
       stopLoading();

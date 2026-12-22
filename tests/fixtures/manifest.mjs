@@ -404,47 +404,6 @@ function userUnit() {
 }
 
 /**
- * Single-line pipes drawn with a width that goes with their size, and labels that say the size. `pipes[].dn` is the truth of
- * each drawn piece; `how` is where the app can know it from.
- */
-function pipeSizes() {
-  const blue = [0, 0.2, 0.7];
-  const pipe = (name, dn, how, w, ...points) => ({ name, dn, how, w, color: blue, points: points.map(([x, y]) => ({ x, y })) });
-  const note = (text, x, y, up = false) => ({ text, x, y, up });
-  const main = page({
-    box: box(landscape(SHEETS.A3)), regions: [],
-    title: titleBlock(900, 700, 240, 100, ['SAMPLE PIPE SIZES', 'Invented layout', 'Scale 1:100']),
-    extra: {
-      pipes: [
-        pipe('main-150', 150, 'label', 3.6, [100, 420], [400, 420]),
-        pipe('main-100', 100, 'label', 2.6, [400, 420], [700, 420]),
-        pipe('main-end', 100, 'guess', 2.6, [700, 420], [1000, 420]),
-        pipe('branch-up', 50, 'label', 1.4, [400, 420], [400, 200]),
-        pipe('branch-down', 50, 'guess', 1.4, [700, 420], [700, 620]),
-        pipe('pair-upper', 80, 'label', 2, [100, 700], [600, 700]),
-        pipe('pair-lower', 32, 'label', 1, [100, 724], [600, 724]),
-        pipe('led', 65, 'label', 1.7, [720, 160], [1080, 160]),
-      ],
-      leaders: [[{ x: 902, y: 98 }, { x: 870, y: 98 }, { x: 830, y: 160 }]],
-      notes: [
-        note('DN 150 TEST', 250, 413), note('DN 100 TEST', 550, 413), note('DN 50', 394, 300, true),
-        note('DN 80 TEST', 250, 693), note('DN 32 TEST', 420, 737), note('DN 65 TEST', 935, 101),
-        note('1234mm DIA. x 5678mm pit', 250, 560), note('\u00d86.5 bolts', 900, 560),
-      ],
-    },
-  });
-  const second = page({
-    box: box(landscape(SHEETS.A4)), regions: [],
-    title: titleBlock(560, 440, 240, 100, ['SAMPLE PIPE SIZES', 'Detail', 'Scale 1:50']),
-    extra: {
-      pipes: [pipe('detail', 40, 'label', 1.6, [100, 200], [500, 200], [500, 400])],
-      notes: [note('40\u00d8 SAMPLE', 300, 193)],
-    },
-  });
-  return [main, second];
-}
-
-/**
  * Every generated file. `pages` follow the PDF page order. `file` is relative to tests/fixtures/out.
  * @type {Record<string, { file: string, description: string, pages: ReturnType<typeof page>[], dense?: boolean, raster?: boolean, password?: string }>}
  */
@@ -480,10 +439,6 @@ export const FIXTURES = {
   'double-no-centreline': {
     file: 'double-no-centreline.pdf', description: 'Double-line pipes without a centreline',
     pages: [doubleNoCentre()],
-  },
-  'pipe-sizes': {
-    file: 'pipe-sizes.pdf', description: 'Single-line pipes with size labels, a leader line and unlabelled lengths; second page at 1:50',
-    pages: pipeSizes(),
   },
   scan: {
     file: 'scan.pdf', description: 'Raster image only, slightly skewed', raster: true,
