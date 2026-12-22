@@ -213,7 +213,7 @@ export function createSnap({ extract = extractLines } = {}) {
      * The best snap point within the radius, or null.
      * @param {{ x: number, y: number }} pagePt
      * @param {number} radiusPt search radius in page points
-     * @param {{ enabled?: boolean, routes?: boolean|{ ignoreRoute?: string|null, extraEnds?: { x: number, y: number }[] } }} [opts]
+     * @param {{ enabled?: boolean, routes?: boolean|{ ignoreRoutes?: string[], extraEnds?: { x: number, y: number }[] } }} [opts]
      *   pass `enabled: false` to switch snapping off for this call. `routes` also snaps to the routes already on the page
      *   (see snap/routes.js): the nearer of a route and a drawing line wins, with a small bonus for the route; routes work on scans too. Off unless asked for.
      * @returns {SnapHit | null}

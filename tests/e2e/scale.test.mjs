@@ -836,7 +836,7 @@ describe('an own scale for one route', () => {
     /** Opens the route's breakdown from its row, then the Scale for this route popover from the dialog. */
     async click() {
       await row(index).getByRole('button', { name: /^Breakdown of / }).click();
-      await t.page.locator('.breakdown-dialog .bd-scale button').click();
+      await t.page.locator('.breakdown-dialog .bd-scale-btn').click();
     },
   });
   const popover = () => t.page.locator('.rscale-pop');
@@ -860,8 +860,7 @@ describe('an own scale for one route', () => {
     assert.ok(order.indexOf('Breakdown of Route 1') === order.indexOf('Rename Route 1') + 1 && order.indexOf('Delete Route 1') === order.indexOf('Rename Route 1') + 2, `rename, breakdown, delete: ${order}`);
     assert.equal(await row(0).locator('.route-scale-btn').count(), 0);
     await row(0).getByRole('button', { name: /^Breakdown of / }).click();
-    assert.equal(await t.page.locator('.breakdown-dialog .bd-scale-state').innerText(), 'Uses the page scale, 1:100');
-    assert.equal(await t.page.locator('.breakdown-dialog .bd-scale button').innerText(), 'Scale for this route');
+    assert.equal(await t.page.locator('.breakdown-dialog').getByRole('button', { name: 'Scale for this route' }).getAttribute('title'), 'Scale for this route. Uses the page scale, 1:100');
     await scaleButton(0).click();
     assert.equal(await popover().locator('.rscale-state').innerText(), 'Uses the page scale, 1:100');
     assert.equal(await popover().getByRole('button', { name: 'Use page scale' }).isDisabled(), true);
@@ -1256,7 +1255,7 @@ describe('own scales: review fixes', () => {
     /** Opens the route's breakdown from its row, then the Scale for this route popover from the dialog. */
     async click() {
       await row(index).getByRole('button', { name: /^Breakdown of / }).click();
-      await t.page.locator('.breakdown-dialog .bd-scale button').click();
+      await t.page.locator('.breakdown-dialog .bd-scale-btn').click();
     },
   });
   const popover = () => t.page.locator('.rscale-pop');

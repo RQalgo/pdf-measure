@@ -72,7 +72,7 @@ export function createTraceTool() {
 
   /** Snapping to the routes already on the page, never to the route being drawn, except closing on its own start. */
   function snapOptions() {
-    return { routes: { ignoreRoute: draft?.routeId ?? null, extraEnds: draft && draft.points.length >= 3 ? [draft.points[0]] : [] } };
+    return { routes: { ignoreRoutes: draft ? [draft.routeId] : [], extraEnds: draft && draft.points.length >= 3 ? [draft.points[0]] : [] } };
   }
 
   function refresh({ requery = false } = {}) {

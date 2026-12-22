@@ -7,13 +7,17 @@
 // with an end corner is dropped. `bends` only keeps entries for points that are still corners in the middle of the route.
 
 import { elbows } from './bends.js';
-import { EPS, distance, pointAt, polylineLength, projectOnPolyline, projectOnSegment } from './geometry.js';
+import { EPS, boundingBox, distance, pointAt, polylineLength, projectOnPolyline, projectOnSegment } from './geometry.js';
+import { isLoop, joinPartway, JUNCTION_TOUCH_PT } from './junctions.js';
 import { createId, createRoute, createRoutePt } from './model.js';
 import { nextColor, nextName } from './palette.js';
 import { reverseBranch } from './tee-branch.js';
 import { sameScale, scaleText } from './scale-ops.js';
 
 /** @typedef {import('./model.js').Route} Route */
+
+/** How many times moved pipes hand their movement on to the branches on them. */
+const MAX_BRANCH_PASSES = 50;
 /** @typedef {{ x: number, y: number }} Pt */
 
 const indexOfPoint = (route, pointId) => route.points.findIndex((p) => p.id === pointId);
@@ -106,6 +110,149 @@ export function removePoint(route, pointId) {
 export function movePoint(route, pointId, pt) {
   if (indexOfPoint(route, pointId) < 0) throw new RangeError(`No point ${pointId}`);
   return { ...route, points: route.points.map((p) => (p.id === pointId ? { ...p, x: pt.x, y: pt.y } : p)) };
+}
+
+/**
+ * @typedef {{ routeId: string, pointId: string, dx?: number, dy?: number }} PointRef
+ *   `dx`, `dy` keep a point that far from the place the others go to; left out, it goes exactly there.
+ */
+
+/**
+ * The other points that move with a dragged corner or end: on every route of the page, each time it passes within
+ * JUNCTION_TOUCH_PT of where the dragged one is. A route that only passes by in the middle of a segment has none.
+ * Where another route has a few neighbouring points there (one corner drawn as two or three points), the nearest goes to the place
+ * and the rest keep their distance to it, so the corner keeps its shape. The dragged point's own neighbours stay: they are
+ * dragged one by one. The two ends of a closed loop always go together, so it stays closed.
+ * @param {{ routes: Route[] }} page @param {string} routeId @param {string} pointId
+ * @returns {PointRef[]} without the dragged point itself
+ */
+export function joinedPoints(page, routeId, pointId) {
+  const at = page.routes.find((r) => r.id === routeId)?.points.find((p) => p.id === pointId);
+  if (!at) return [];
+  const out = [];
+  for (const route of page.routes) {
+    const pts = route.points;
+    const visits = [];
+    pts.forEach((p, i) => {
+      if (distance(p, at) > JUNCTION_TOUCH_PT) return;
+      if (visits.at(-1)?.at(-1) === pts[i - 1] && i > 0) visits.at(-1).push(p);
+      else visits.push([p]);
+    });
+    const refs = [];
+    for (const visit of visits) {
+      if (visit.includes(at)) continue;
+      const lead = visit.reduce((a, b) => (distance(b, at) < distance(a, at) ? b : a));
+      for (const p of visit) refs.push(p === lead ? { routeId: route.id, pointId: p.id } : { routeId: route.id, pointId: p.id, dx: p.x - lead.x, dy: p.y - lead.y });
+    }
+    if (isLoop(pts)) {
+      const moves = (p) => p === at || refs.some((r) => r.pointId === p.id);
+      const [first, last] = [pts[0], pts.at(-1)];
+      if (moves(first) !== moves(last)) refs.push({ routeId: route.id, pointId: (moves(first) ? last : first).id });
+    }
+    out.push(...refs);
+  }
+  return out;
+}
+
+/**
+ * Moves several points to one place. Returns the routes that changed, in the order they are first named.
+ * @param {{ routes: Route[] }} page @param {PointRef[]} refs @param {Pt} pt
+ * @returns {Route[]}
+ */
+export function movePoints(page, refs, pt) {
+  const moved = new Map();
+  for (const { routeId, pointId, dx = 0, dy = 0 } of refs) {
+    const route = moved.get(routeId) ?? page.routes.find((r) => r.id === routeId);
+    moved.set(routeId, movePoint(route, pointId, { x: pt.x + dx, y: pt.y + dy }));
+  }
+  return [...moved.values()];
+}
+
+/** The place at `t` on the piece `a`-`b` of a pipe, after the pipe changed. A corner put in between splits the piece where it was nearest. */
+function placeAfter(points, a, b, t) {
+  const i = points.findIndex((p) => p.id === a.id);
+  if (points[i + 1].id === b.id) return pointAt(points[i], points[i + 1], t);
+  const mid = points[i + 1];
+  const split = Math.min(1 - EPS, Math.max(EPS, projectOnSegment(mid, a, b).t));
+  return t <= split ? pointAt(points[i], mid, t / split) : pointAt(mid, points[i + 2], (t - split) / (1 - split));
+}
+
+/**
+ * Takes the branches along when a pipe moves: a route end joined partway along a piece that moved keeps its place on it, as
+ * a share of the piece's length. A branch moves its own pieces with it, so branches of branches follow too.
+ * @param {{ routes: Route[] }} page as it was @param {Route[]} changed the routes that moved, or got one new corner
+ * @param {PointRef[]} [fixed] points that are placed already and are not taken along
+ * @returns {Route[]} `changed` and the routes taken along, in that order
+ */
+export function carryBranches(page, changed, fixed = []) {
+  const now = new Map(changed.map((r) => [r.id, r]));
+  const key = (route, p) => `${route.id} ${p.id}`;
+  const placed = new Set(fixed.map((f) => `${f.routeId} ${f.pointId}`));
+  const joins = [];
+  const shiftOf = ({ pipe, i, t }) => {
+    const [a, b] = [pipe.points[i], pipe.points[i + 1]];
+    const from = pointAt(a, b, t);
+    const to = placeAfter(now.get(pipe.id).points, a, b, t);
+    return { x: to.x - from.x, y: to.y - from.y };
+  };
+  /** Every route end joined partway along the pipe as it was. Worked out once per pipe. */
+  const endsOn = new Map();
+  const joinsOf = (id) => {
+    if (endsOn.has(id)) return endsOn.get(id);
+    const pipe = page.routes.find((r) => r.id === id);
+    const box = boundingBox(pipe.points);
+    const pad = JUNCTION_TOUCH_PT;
+    const list = [];
+    for (const route of page.routes) {
+      for (const end of ['start', 'end']) {
+        const p = end === 'start' ? route.points[0] : route.points.at(-1);
+        if (!p || p.x < box.minX - pad || p.y < box.minY - pad || p.x > box.maxX + pad || p.y > box.maxY + pad) continue;
+        const join = joinPartway(pipe, route, end);
+        if (join) list.push({ pipe, route, end, p, i: join.i, t: projectOnSegment(p, pipe.points[join.i], pipe.points[join.i + 1]).t });
+      }
+    }
+    endsOn.set(id, list);
+    return list;
+  };
+  const findJoins = () => {
+    const before = joins.length;
+    for (const id of [...now.keys()]) {
+      for (const found of joinsOf(id)) {
+        const { route, end, p } = found;
+        if (placed.has(key(route, p))) continue;
+        const shift = shiftOf(found);
+        if (Math.hypot(shift.x, shift.y) <= EPS) continue;
+        // An end drawn as a few close points keeps its shape, and a loop stays closed.
+        const pts = end === 'start' ? route.points : [...route.points].reverse();
+        const away = pts.findIndex((q) => distance(p, q) > JUNCTION_TOUCH_PT);
+        found.points = [...pts.slice(0, away < 0 ? pts.length : away), ...(isLoop(pts) ? [pts.at(-1)] : [])].filter((q) => !placed.has(key(route, q)));
+        for (const q of found.points) placed.add(key(route, q));
+        joins.push(found);
+      }
+    }
+    return joins.length > before;
+  };
+  const settle = () => {
+    let moved = false;
+    for (const join of joins) {
+      const shift = shiftOf(join);
+      for (const q of join.points) {
+        const route = now.get(join.route.id) ?? join.route;
+        const at = route.points.find((r) => r.id === q.id);
+        const to = { x: q.x + shift.x, y: q.y + shift.y };
+        if (distance(at, to) <= EPS) continue;
+        now.set(route.id, movePoint(route, q.id, to));
+        moved = true;
+      }
+    }
+    return moved;
+  };
+  // One pass per level of branches; routes joined to each other in a ring settle or stop at the limit.
+  for (let pass = 0; pass < MAX_BRANCH_PASSES; pass++) {
+    const found = findJoins();
+    if (!settle() && !found) break;
+  }
+  return [...now.values()];
 }
 
 /** Adds a corner after the last point. @param {Route} route @param {Pt} pt @param {string} [id] @returns {Route} */

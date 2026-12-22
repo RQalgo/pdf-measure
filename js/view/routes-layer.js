@@ -150,7 +150,8 @@ export function placeLabelAlong(label, pts, placed, stage, { force = false } = {
  */
 export function createRoutesLayer({ store, viewport, overlay }) {
   let hoverId = null;
-  let preview = null;
+  /** Routes drawn in place of the stored ones, by id, the dragged one first. */
+  let preview = new Map();
   let dimmed = false;
 
   function placeLabel(label, pts, placed, { force }) {
@@ -163,11 +164,11 @@ export function createRoutesLayer({ store, viewport, overlay }) {
     const sel = store.selection;
     const selectedId = sel && sel.type !== 'measure' ? (sel.type === 'route' ? sel.id : sel.routeId) : null;
     const rank = (r) => (r.id === selectedId ? 2 : r.id === hoverId ? 1 : 0);
-    const routes = page.routes.map((r) => (preview && preview.id === r.id ? preview : r)).sort((a, b) => rank(a) - rank(b));
+    const routes = page.routes.map((r) => preview.get(r.id) ?? r).sort((a, b) => rank(a) - rank(b));
     const drawn = [];
     for (const route of routes) {
       const pts = route.points.map((p) => viewport.toScreen(p));
-      const state = preview && preview.id === route.id ? 'draft' : route.id === selectedId ? 'selected' : route.id === hoverId ? 'hover' : 'normal';
+      const state = preview.has(route.id) ? 'draft' : route.id === selectedId ? 'selected' : route.id === hoverId ? 'hover' : 'normal';
       const group = svg('g', { 'data-route-id': route.id, 'data-state': state }, g);
       strokeRoute(group, pts, route.color, { state });
       for (const end of [pts[0], pts.at(-1)]) {
@@ -179,6 +180,7 @@ export function createRoutesLayer({ store, viewport, overlay }) {
     // Labels go on top of every route, most important first: selected, hovered, then the longest. A label that would
     // cover another is moved along its route, and hidden if there is no free place. Selected and hovered always show.
     const labels = svg('g', { class: 'labels' }, g);
+    const [leadId] = preview.keys(); // the dragged route: its label always shows
     const placed = [];
     const order = [...drawn].sort((a, b) => b.rank - a.rank || b.length - a.length);
     for (const { route, pts, state, rank: r, length } of order) {
@@ -188,7 +190,7 @@ export function createRoutesLayer({ store, viewport, overlay }) {
       const text = `${shortName(route.name)} \u00b7 ${lengthText(routeSummary(page, route))}${own ? ` at ${scaleText(own.n)}` : ''}`;
       const label = drawLabel(labels, [text], { color: route.color, bold: state === 'selected' });
       label.g.dataset.routeId = route.id;
-      if (!placeLabel(label, pts, placed, { force: r > 0 || state === 'draft' })) label.g.remove();
+      if (!placeLabel(label, pts, placed, { force: r > 0 || route.id === leadId })) label.g.remove();
       else if (dimmed && state !== 'draft') label.g.setAttribute('opacity', String(DIMMED_LABEL_OPACITY));
     }
   }
@@ -206,9 +208,9 @@ export function createRoutesLayer({ store, viewport, overlay }) {
       overlay.invalidate('fittings'); // elbow tags follow the hovered route
       overlay.invalidate('measures'); // measurement labels keep clear of route labels
     },
-    /** Draws `route` in place of the stored route with the same id, for a drag that is not committed yet. Null ends it. */
-    setPreview(route) {
-      preview = route;
+    /** Draws each of `routes` in place of the stored route with the same id, for a drag that is not committed yet. Null ends it. */
+    setPreview(routes) {
+      preview = new Map((routes ?? []).map((r) => [r.id, r]));
       overlay.invalidate('routes');
       overlay.invalidate('measures');
     },

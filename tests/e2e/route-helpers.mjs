@@ -1,9 +1,19 @@
 // Shared by the route end-to-end tests: drive the real mouse in page coordinates and read route data back.
 
+import { readFile } from 'node:fs/promises';
 import { FIXTURES, appState } from './helpers.mjs';
 
 export const fixtureRoute = (name, pageIndex = 0, routeIndex = 0) => FIXTURES[name].pages[pageIndex].routes[routeIndex];
 export const metresIn = (text) => Number(/(\d[\d,]*\.\d+) m/.exec(text)[1].replace(',', ''));
+
+/** Presses Export with a real click and gives the downloaded file's name and text (the byte order mark kept). */
+export async function exportCsv(page) {
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export', exact: true }).click()]);
+  return { name: download.suggestedFilename(), text: await readFile(await download.path(), 'utf8') };
+}
+
+/** The lines of a downloaded table that has no quoted line breaks, without the byte order mark. */
+export const csvLines = (text) => text.replace(/^\uFEFF/, '').split('\r\n').slice(0, -1);
 
 /** @param {{ page: import('playwright').Page }} t */
 export function driver(t) {

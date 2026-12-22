@@ -1,16 +1,16 @@
 // The totals pinned at the very bottom of the side panel, laid out like the selected route above them: a small label with the
 // breakdown button, the length in big type, then a quiet line with the route count and the fittings. One block for the whole file,
 // and, only when routes are on more than one page, a block for the page in front above it. Lengths and fittings only; quick measurements are not in them. A route without a
-// scale cannot be added in metres, so a quiet line says how many are left out. Export copies the file's table (core/results.js
-// `exportRows`) to the clipboard. The sums are in core/totals.js and the wording in core/totals-text.js.
+// scale cannot be added in metres, so a quiet line says how many are left out. Export downloads the file's table (core/results.js
+// `exportRows`) as a CSV file. The sums are in core/totals.js and the wording in core/totals-text.js.
 
-import { exportRows } from '../core/results.js';
+import { csvFileName, exportRows, rowsToCsv } from '../core/results.js';
 import { pageTotals, projectTotals } from '../core/totals.js';
 import { quietNote, routesText } from '../core/totals-text.js';
 import { formatMetres, formatPaperMm } from '../core/format.js';
 import { fittingParts } from '../core/route-text.js';
-import { copyRows } from './copy.js';
 import { icon } from './icons.js';
+import { downloadText } from './save-io.js';
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -45,10 +45,13 @@ export function createTotalsPanel({ container, store, toast, breakdown }) {
   // Made once and moved into the file block on each redraw, so a click that lands while the totals are being redrawn is not lost.
   const exportButton = el('button', 'btn btn-small tt-export', 'Export');
   exportButton.type = 'button';
-  exportButton.title = 'Copies the table to the clipboard, ready to paste into Excel';
+  exportButton.title = 'Downloads the table of the whole file as a CSV file, ready for Excel';
   exportButton.addEventListener('click', () => {
     const doc = store.activeDoc();
-    if (doc) copyRows(exportRows(doc), { toast, done: 'Table copied. Paste it into Excel.', title: 'Export' });
+    if (!doc) return;
+    const name = csvFileName(doc.name);
+    downloadText(rowsToCsv(exportRows(doc)), name, 'text/csv');
+    toast.success(`Table downloaded as \u201c${name}\u201d.`, { keep: true });
   });
 
   /**

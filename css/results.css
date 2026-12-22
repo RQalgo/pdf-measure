@@ -1,4 +1,4 @@
-/* Side panel layout, collapsible sections, the measurements list, the routes of other pages, the pinned route results and the copy dialog.
+/* Side panel layout, collapsible sections, the measurements list, the routes of other pages, the pinned route results and the breakdown dialog.
    Uses the variables from app.css. */
 
 /* ---------------------------------------------------------------- panel layout */
@@ -118,21 +118,6 @@ button.route-group-head[aria-expanded="false"] .route-group-title::before { cont
 .tt-routes { white-space: nowrap; }
 .tt-note { font-size: 12px; color: var(--muted); }
 
-/* ---------------------------------------------------------------- copy dialog */
-.copy-dialog { width: min(640px, 92vw); }
-.copy-text {
-  display: block;
-  width: 100%;
-  padding: 8px;
-  font: 12.5px/1.4 ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
-  color: var(--text);
-  background: var(--panel);
-  border: 1px solid var(--border-strong);
-  border-radius: 5px;
-  resize: vertical;
-  tab-size: 14;
-}
-
 /* ---------------------------------------------------------------- breakdown buttons and dialog */
 .rd-steps, .tt-steps {
   flex: none;
@@ -165,18 +150,62 @@ button.route-group-head[aria-expanded="false"] .route-group-title::before { cont
   box-shadow: 0 6px 22px rgba(0, 0, 0, 0.28);
   z-index: 30;
 }
-.breakdown-dialog h2 { font-size: 14.5px; overflow-wrap: anywhere; }
-.breakdown-dialog .bd-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
-.breakdown-dialog .dialog-actions { margin-top: 8px; }
-.bd-scale { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; font-size: 12.5px; color: var(--muted); }
-.bd-line { margin: 0 0 4px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.bd-counts, .bd-note { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
-.bd-list, .bd-routes { margin: 0 0 8px; padding: 0; list-style: none; }
-.bd-item { padding: 2px 6px; border-radius: 4px; font-variant-numeric: tabular-nums; }
-.bd-item:hover, .bd-item:focus-visible { background: var(--accent-tint); outline: none; }
-.bd-item:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.breakdown-dialog .bd-content { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+.bd-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.breakdown-dialog h2 { margin: 0; font-size: 14.5px; overflow-wrap: anywhere; }
+.bd-scale-btn { flex: none; display: inline-flex; padding: 3px; color: var(--muted); background: none; border: 0; border-radius: 4px; cursor: pointer; }
+.bd-scale-btn:hover { background: var(--border); }
+.bd-scale-btn.is-own { color: var(--accent); }
+.bd-scale-btn .icon { width: 16px; height: 16px; }
+.bd-headline { margin: 0 0 4px; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bd-headline span { white-space: nowrap; }
+
+/* The strip: the route drawn straight and to scale. */
+.bd-strip { flex: none; margin: 0 0 6px; }
+.bd-strip svg { display: block; width: 100%; height: 56px; overflow: visible; }
+.bd-strip text { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.bd-strip-line { stroke: var(--accent); stroke-width: 4; }
+.bd-strip-elbow { fill: var(--accent); }
+.bd-strip-tee-straight { stroke: #6b7280; stroke-width: 2; }
+.bd-strip-tee-branch { stroke: #b45309; stroke-width: 3; }
+.bd-legend { display: flex; flex-wrap: wrap; column-gap: 12px; margin: 0; font-size: 11px; color: var(--muted); }
+.bd-legend span::before { content: ""; display: inline-block; margin-right: 4px; }
+.bd-legend .elbow::before { width: 6px; height: 6px; background: var(--accent); border-radius: 50%; }
+.bd-legend .tee-straight::before { width: 2px; height: 9px; background: #6b7280; }
+.bd-legend .tee-branch::before { width: 2px; height: 9px; background: #b45309; }
+
+/* The scrolling middle. A single route's table is at most 15 rows tall (a 20 px header and 15 rows of 20 px). */
+.bd-scroll { flex: 0 1 auto; min-height: 0; overflow: hidden auto; }
+.bd-content > .bd-strip + .bd-scroll { max-height: 320px; }
+.bd-scroll:has(.bd-routes) { flex-grow: 1; }
+.bd-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.bd-table th { position: sticky; top: 0; height: 20px; padding: 0 6px; font-size: 11.5px; font-weight: 600; text-align: left; color: var(--muted); background: var(--surface); box-shadow: inset 0 -1px var(--border-strong); }
+.bd-table td { height: 20px; padding: 2px 6px; vertical-align: middle; box-shadow: inset 0 -1px #dfe3e7; }
+.bd-table th:nth-child(1) { width: 26px; }
+.bd-table th:nth-child(2) { width: 70px; }
+.bd-table :is(th, td):nth-child(2) { text-align: right; padding-right: 14px; white-space: nowrap; }
+.bd-fit { display: flex; align-items: center; gap: 6px; }
+.bd-icon { flex: none; width: 16px; height: 16px; fill: none; stroke-width: 2.4; }
+.bd-icon-route { stroke: var(--accent); }
+.bd-icon-other { stroke: #9ca3af; }
+.bd-end { margin-left: 22px; }
+.bd-item[tabindex] { cursor: pointer; }
+.bd-item[tabindex]:hover, .bd-item:focus-visible { background: var(--accent-tint); outline: none; }
+.bd-item:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 .bd-item[data-kind="note"] { color: var(--muted); font-style: italic; }
-.bd-route { margin: 0 0 6px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.bd-page h3 { margin: 8px 0 4px; font-size: 13.5px; }
-.bd-summary { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
+
+/* Every route of a page or a file. */
+.bd-routes { margin: 0; padding: 0; list-style: none; }
+.bd-route { margin: 0 0 6px; }
+.bd-toggle { display: flex; align-items: baseline; gap: 6px; width: 100%; padding: 1px 4px; font: inherit; font-size: 13px; font-weight: 600; color: var(--text); text-align: left; background: none; border: 0; border-radius: 4px; cursor: pointer; }
+.bd-toggle::before { content: "\25B8"; content: "\25B8" / ""; flex: none; width: 10px; color: var(--muted); }
+.bd-toggle[aria-expanded="true"]::before { content: "\25BE"; content: "\25BE" / ""; }
+.bd-toggle:hover { background: var(--accent-tint); }
+.bd-toggle-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.bd-toggle-length { flex: none; font-variant-numeric: tabular-nums; }
+.bd-route-counts { margin: 0 0 2px 20px; font-size: 11.5px; color: var(--muted); white-space: pre-wrap; }
+.bd-page h3 { margin: 4px 0; font-size: 13.5px; }
+.bd-counts, .bd-note { margin: 0 0 4px; font-size: 12.5px; color: var(--muted); }
+.bd-counts { white-space: pre-wrap; }
+.bd-summary { flex: none; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
 .bd-total { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }

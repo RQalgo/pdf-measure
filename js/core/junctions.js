@@ -87,7 +87,7 @@ function touchedPass(p, pts, from, to) {
 }
 
 /** True when the route's first and last point are one place: a closed loop. */
-const isLoop = (pts) => pts.length >= 3 && distance(pts[0], pts.at(-1)) <= JUNCTION_TOUCH_PT;
+export const isLoop = (pts) => pts.length >= 3 && distance(pts[0], pts.at(-1)) <= JUNCTION_TOUCH_PT;
 
 /**
  * Where the end `p` of a route (`end`, leaving towards `towards`) touches `route` as a pipe passing through, or null.
@@ -123,6 +123,18 @@ function passOnRoute(route, p, towards, end, self) {
   else if (distance(hit, pts[hit.i + 1]) <= JUNCTION_TOUCH_PT) k = hit.i + 1;
   if (towards && runsAlong(pts, hit.i, k, towards, p, loopStart)) return null;
   return { i: hit.i, x: hit.x, y: hit.y, k, loopStart };
+}
+
+/**
+ * Where an end of `route` joins `pipe` partway along one of its straight pieces, or null: not within the touch distance of a
+ * corner or an end of the pipe (that is a shared corner), and not when the end runs along it. The same test that counts tees. `i` is the piece, which starts at points[i].
+ * @param {Route} pipe @param {Route} route @param {'start'|'end'} end @returns {{ i: number }|null}
+ */
+export function joinPartway(pipe, route, end) {
+  const p = end === 'start' ? route.points[0] : route.points.at(-1);
+  const pass = p && passOnRoute(pipe, p, leavesTo(route.points, end), end, pipe.id === route.id);
+  if (!pass || pass.loopStart || (pass.k >= 0 && distance(p, pipe.points[pass.k]) <= JUNCTION_TOUCH_PT)) return null;
+  return { i: pass.i };
 }
 
 /**

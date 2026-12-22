@@ -1,16 +1,15 @@
 // End-to-end tests for Task 9: quick measurements with the real mouse, editing them, the Measurements list, the route
-// results block and copying to the clipboard.
+// results block and the Export download.
 
 import { after, afterEach, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FIXTURES, launchApp, openFixtures } from './helpers.mjs';
-import { driver } from './route-helpers.mjs';
+import { csvLines, driver, exportCsv } from './route-helpers.mjs';
 
 const t = {};
 const { ev, state, at, click, move, dblclick, press, setScale, addRoute, viewModes } = driver(t);
 before(async () => {
   Object.assign(t, await launchApp({ viewport: { width: 1280, height: 720 } }));
-  await t.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   // Exact clicks give exact numbers; the snapping test switches it on for itself.
   await t.page.evaluate(() => { window.__app.snap.enabled = false; });
 });
@@ -414,13 +413,10 @@ describe('the Measurements list', () => {
     await setScale(100);
     await addRoute([{ x: 100, y: 100 }, { x: 500, y: 100 }]);
     await addMeasure({ x: 100, y: 300 }, { x: 900, y: 300 });
-    const table = await t.page.evaluate(async () => {
-      const { exportRows, rowsToPlain } = await import('./js/core/results.js');
-      return rowsToPlain(exportRows(window.__app.store.activeDoc()));
-    });
-    const lines = table.split('\n');
-    assert.equal(lines.length, 4, 'a header, the route, an empty row and its total');
-    assert.equal(lines[3].split('\t')[2], lines[1].split('\t')[2], 'the total is the route alone: the measurement is not in it');
+    const { text } = await exportCsv(t.page);
+    const lines = csvLines(text).map((l) => l.split(','));
+    assert.equal(lines.length, 6, 'a header, the route, its total, an empty row, a header and its one run');
+    assert.equal(lines[2].at(-6), lines[1][3], 'the total is the route alone: the measurement is not in it');
   });
 
   test('the clear toast closes itself when something else has happened since, so Undo cannot undo the wrong thing', async () => {
@@ -438,16 +434,6 @@ describe('the Measurements list', () => {
 describe('route results', () => {
   const P = [{ x: 200, y: 200 }, { x: 600, y: 200 }, { x: 600, y: 500 }, { x: 900, y: 650 }];
   const details = () => t.page.locator('#panel-details');
-  // Copying is asynchronous: wait for the "Table copied" toast, then read what is on the clipboard.
-  const copied = async () => {
-    await t.page.waitForFunction(() => [...document.querySelectorAll('#toasts .toast')].some((n) => /^Table copied/.test(n.textContent)));
-    await ev(() => document.getElementById('toasts').replaceChildren());
-  };
-  const readClipboard = async () => {
-    await copied();
-    return ev(() => navigator.clipboard.readText());
-  };
-
   async function routeWithFittings() {
     await openFixtures(t, 'a1-landscape-1-100');
     await setScale(100);
@@ -478,8 +464,10 @@ describe('route results', () => {
   });
 
   const exportButton = () => t.page.getByRole('button', { name: 'Export', exact: true });
+  /** The rows of the downloaded file as lists of fields (no name here holds a comma). */
+  const exported = async () => csvLines((await exportCsv(t.page)).text).map((l) => l.split(','));
 
-  test('Export copies the table of the file as tab separated text, and says so', async () => {
+  test('Export downloads the table of the file, and says so', async () => {
     await routeWithFittings();
     await ev(async () => {
       const { createRoute, createRoutePt } = await import('./js/core/model.js');
@@ -487,22 +475,13 @@ describe('route results', () => {
       const r = createRoute({ name: 'Drain 2', color: '#ff6a00', scaleId: null, points: [createRoutePt({ x: 10, y: 10 }), createRoutePt({ x: 82, y: 10 })] });
       store.commit(store.activeDocId, 'Add route', (d) => d.pages[0].routes.push(r));
     });
-    assert.equal(await exportButton().getAttribute('title'), 'Copies the table to the clipboard, ready to paste into Excel');
-    await exportButton().click();
-    const text = await readClipboard();
-    const rows = text.split('\n').map((r) => r.split('\t'));
-    assert.deepEqual(rows[0], ['Page', 'Route', 'Length (m)', 'Paper length (mm)', '90° elbows', '45° elbows', 'Tees (straight)', 'Tees (branch)', 'Scale 1:N']);
-    assert.equal(rows.length, 5, 'a header, two routes, an empty row and the total of the file');
-    assert.ok(rows[3].every((c) => c === ''));
-    assert.deepEqual(rows[1].slice(0, 2).concat(rows[1].slice(4)), ['1', 'Route 1', '1', '1', '2', '0', '100']);
-    assert.match(rows[1][2], /^\d+\.\d\d$/);
-    assert.deepEqual(rows[2], ['1', 'Drain 2', '', '25.4', '0', '0', '0', '0', 'none']);
-    assert.equal(rows[4][1], 'TOTAL, 2 routes');
-    assert.equal(rows[4][2], rows[1][2], 'the route without a scale is not in the metres');
-    assert.deepEqual(rows[4].slice(4, 8), ['1', '1', '2', '0'], 'its fittings are counted');
-    assert.match(rows[4][8], /^1 route has no scale and is not in the length/);
-    assert.ok(!/\d,\d/.test(text), 'no thousands separators or decimal commas');
-    assert.equal(await t.page.getByRole('button', { name: /^Copy/ }).count(), 0, 'nothing else offers Copy');
+    assert.equal(await exportButton().getAttribute('title'), 'Downloads the table of the whole file as a CSV file, ready for Excel');
+    const rows = await exported();
+    assert.deepEqual(rows[1].slice(0, 3).concat(rows[1].slice(5)), ['1', 'Route 1', '5', '1', '1', '2', '0', '100']);
+    assert.match(rows[1][3], /^\d+\.\d\d$/);
+    assert.deepEqual(rows[2], ['1', 'Drain 2', '1', '', '25.4', '0', '0', '0', '0', 'none']);
+    assert.match((await state()).toasts.join(' '), /Table downloaded as “a1-landscape-1-100 - pipe lengths\.csv”\./);
+    assert.equal(await t.page.getByRole('button', { name: /^Copy/ }).count(), 0, 'nothing offers Copy');
   });
 
   test('a route with no scale shows paper mm and says so', async () => {
@@ -511,10 +490,9 @@ describe('route results', () => {
     await ev((id) => window.__app.store.setSelection({ type: 'route', id }), id);
     assert.match(await t.page.locator('.rd-big').innerText(), /^\d[\d,]*\.\d mm$/);
     assert.match(await details().innerText(), /on paper, no scale/);
-    await exportButton().click();
-    const row = (await readClipboard()).split('\n')[1].split('\t');
-    assert.deepEqual([row[1], row[2], row[8]], ['Route 1', '', 'none']);
-    assert.match(row[3], /^\d+\.\d$/, 'its paper length is in the table');
+    const row = (await exported())[1];
+    assert.deepEqual([row[1], row[3], row[9]], ['Route 1', '', 'none']);
+    assert.match(row[4], /^\d+\.\d$/, 'its paper length is in the table');
   });
 
   test('with nothing selected the block asks for a selection but Export is there', async () => {
@@ -529,42 +507,11 @@ describe('route results', () => {
     assert.equal(await details().isHidden(), true);
   });
 
-  test('the clipboard also gets an HTML table that keeps names as text, with nothing in a name turned into markup', async () => {
-    await routeWithFittings();
-    await ev(() => {
-      const { store } = window.__app;
-      store.commit(store.activeDocId, 'Rename', (d) => { d.pages[0].routes[0].name = '=1+1 <b>x</b> & 3/4'; });
-    });
-    await exportButton().click();
-    await copied();
-    const items = await ev(async () => {
-      const out = {};
-      for (const item of await navigator.clipboard.read()) for (const type of item.types) out[type] = await (await item.getType(type)).text();
-      return out;
-    });
-    assert.match(items['text/plain'], /^Page\tRoute\t[^\n]*\n1\t'=1\+1 <b>x<\/b> & 3\/4\t/);
-    const html = items['text/html'];
-    assert.match(html, /<td style="mso-number-format:&quot;\\@&quot;">=1\+1 &lt;b&gt;x&lt;\/b&gt; &amp; 3\/4<\/td>/);
-    assert.doesNotMatch(html, /<b>/);
-    assert.match(html, /<td>100<\/td>/, 'the scale is a plain number cell');
-    assert.match(html, /<td>(\d+\.\d\d)<\/td>/, 'numbers are left for the spreadsheet to read');
-  });
-
-  test('without ClipboardItem only the text is copied', async () => {
-    await routeWithFittings();
-    await ev(() => { window.__realClipboardItem = window.ClipboardItem; window.ClipboardItem = undefined; });
-    await exportButton().click();
-    assert.match(await readClipboard(), /^Page\tRoute\t/);
-    await ev(() => { window.ClipboardItem = window.__realClipboardItem; });
-  });
-
   test('Export straight after renaming a route works at the first click and has the new name', async () => {
     await routeWithFittings();
-    await ev(() => navigator.clipboard.writeText('old contents'));
     await t.page.locator('.route-row .route-action').first().click(); // the pencil
     await t.page.locator('.route-name-input').fill('Renamed riser');
-    await exportButton().click();
-    assert.match(await readClipboard(), /\n1\tRenamed riser\t/);
+    assert.equal((await exported())[1][1], 'Renamed riser');
   });
 
   test('after a measurement, or with nothing selected, the last selected route stays shown, marked as such, and not highlighted', async () => {
@@ -597,25 +544,6 @@ describe('route results', () => {
     assert.ok(boxes.toast.r <= boxes.panel.l, 'not over the side panel');
     assert.ok(boxes.toast.r <= boxes.zoom.l, 'not over the zoom buttons');
     assert.ok(boxes.toast.l >= boxes.stage.l && boxes.toast.b <= boxes.stage.b, 'inside the drawing area');
-  });
-
-  test('when the clipboard refuses, a dialog shows the text, selected', async () => {
-    await routeWithFittings();
-    await ev(() => {
-      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new DOMException('no', 'NotAllowedError')) } });
-    });
-    await exportButton().click();
-    const dialog = t.page.getByRole('dialog');
-    await dialog.waitFor();
-    assert.match(await dialog.innerText(), /did not allow copying/);
-    const info = await dialog.locator('textarea').evaluate((box) => ({ value: box.value, selected: box.value.slice(box.selectionStart, box.selectionEnd), focused: document.activeElement === box }));
-    assert.match(info.value, /^Page\tRoute\t/);
-    assert.equal(info.selected, info.value);
-    assert.equal(info.focused, true);
-    assert.equal((await state()).toasts.some((x) => /copied/.test(x)), false, 'no false "copied"');
-    await t.page.keyboard.press('Escape');
-    await dialog.waitFor({ state: 'detached' });
-    await ev(() => { delete navigator.clipboard; });
   });
 });
 

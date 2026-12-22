@@ -539,3 +539,146 @@ describe('after the review', () => {
     assert.deepEqual(rows, [3, 1, 0], 'three routes, still one tee (straight)');
   });
 });
+
+describe('joined corners', () => {
+  const main = [{ x: 200, y: 200 }, { x: 500, y: 200 }, { x: 500, y: 400 }];
+  const branch = [{ x: 500, y: 200 }, { x: 800, y: 200 }];
+  const TO = { x: 560, y: 140 };
+  const pts = async () => (await routes()).map((r) => r.points.map((p) => [Math.round(p.x), Math.round(p.y)]));
+  const hintNow = async () => { await ev(() => window.__app.whenIdle()); return hint(); };
+
+  async function joined() {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await setScale(100);
+    await viewModes.wide([...main, ...branch]);
+    return [await addRoute(main, { prefix: 'm' }), await addRoute(branch, { prefix: 'b', color: '#c2410c' })];
+  }
+  /** Picks a route at a place of its own, then drags the corner where the two are joined. */
+  async function dragCorner(pick, { ctrl = false } = {}) {
+    await click(pick);
+    const from = await at(main[1]);
+    const to = await at(TO);
+    await t.page.mouse.move(from.x, from.y);
+    await t.page.mouse.down();
+    await t.page.mouse.move(to.x, to.y, { steps: 8 });
+    if (ctrl) {
+      await t.page.keyboard.down('Control');
+      await t.page.mouse.move(to.x + 1, to.y);
+      await t.page.mouse.move(to.x, to.y);
+    }
+  }
+  const release = async () => {
+    await t.page.mouse.up();
+    await t.page.keyboard.up('Control');
+  };
+  const moved = [Math.round(TO.x), Math.round(TO.y)];
+
+  for (const [from, pick] of [['the main', { x: 300, y: 200 }], ['the branch', { x: 700, y: 200 }]]) {
+    test(`dragging the corner from ${from} moves both, with the tee, as one undo step; Esc cancels`, async () => {
+      await joined();
+      const before = await pts();
+      const fittings = [await counts(0), await counts(1)];
+      await dragCorner(pick);
+      assert.match(await hintNow(), /Joined routes move too/);
+      const tee = (await symbols())[0];
+      assert.ok(tee, 'the tee is drawn during the drag');
+      const box = await t.page.locator('[data-layer=fittings] .marker').first().boundingBox();
+      const aim = await at(TO);
+      assert.ok(Math.hypot(box.x + box.width / 2 - aim.x, box.y + box.height / 2 - aim.y) < 3, 'the tee moves with the corner');
+      assert.equal(await ev(() => document.querySelectorAll('[data-layer=routes] g[data-state=draft]').length), 2);
+      await press('Escape');
+      await t.page.mouse.up();
+      assert.deepEqual(await pts(), before);
+
+      await dragCorner(pick);
+      await release();
+      const [a, b] = await pts();
+      assert.deepEqual([a[1], b[0]], [moved, moved]);
+      const raw = await routes();
+      assert.deepEqual([raw[0].points[1].x, raw[0].points[1].y], [raw[1].points[0].x, raw[1].points[0].y], 'exactly the same place');
+      assert.deepEqual([await counts(0), await counts(1)], fittings);
+      assert.match(await hintNow(), /Routes joined here move together/);
+      await press('Control+z');
+      assert.deepEqual(await pts(), before);
+    });
+  }
+
+  test('pressing or letting go of Ctrl without moving the mouse changes what is shown, and that is what is placed', async () => {
+    await joined();
+    const before = await pts();
+    const shown = () => ev(async () => { await window.__app.whenIdle(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return document.querySelectorAll('[data-layer=routes] g[data-state=draft]').length; });
+    await dragCorner({ x: 700, y: 200 });
+    assert.equal(await shown(), 2);
+    await t.page.keyboard.down('Control');
+    assert.equal(await shown(), 1);
+    await t.page.keyboard.up('Control');
+    assert.equal(await shown(), 2);
+    await t.page.keyboard.down('Control');
+    await release();
+    const [a, b] = await pts();
+    assert.deepEqual(a, before[0]);
+    assert.deepEqual(b[0], moved);
+  });
+
+  test('a branch partway along a pipe follows when a corner of the pipe moves or a + is pulled out of it; Ctrl leaves it; one undo step', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await setScale(100);
+    const spur = [{ x: 350, y: 200 }, { x: 350, y: 500 }];
+    await viewModes.wide([...main, ...spur]);
+    await addRoute(main, { prefix: 'm' });
+    await addRoute(spur, { prefix: 's', color: '#c2410c' });
+    const before = await pts();
+    const fittings = [await counts(0), await counts(1)];
+    await dragCorner({ x: 250, y: 200 });
+    assert.match(await hintNow(), /Joined routes move too/);
+    await release();
+    const [a, b] = await pts();
+    assert.deepEqual(a[1], moved);
+    assert.deepEqual(b, [[380, 170], [350, 500]]);
+    assert.deepEqual([await counts(0), await counts(1)], fittings);
+    await press('Control+z');
+    assert.deepEqual(await pts(), before);
+
+    await dragCorner({ x: 250, y: 200 }, { ctrl: true });
+    await release();
+    assert.deepEqual((await pts())[1], before[1]);
+    await press('Control+z');
+    assert.deepEqual(await pts(), before);
+
+    await click({ x: 250, y: 200 });
+    const long = [{ x: 500, y: 300 }, { x: 420, y: 300 }]; // the + of the second piece: nothing is joined there
+    const top = [{ x: 350, y: 200 }, { x: 350, y: 140 }];
+    for (const [[from, to], follows] of [[long, false], [top, true]]) {
+      const [p, q] = [await at(from), await at(to)];
+      await t.page.mouse.move(p.x, p.y);
+      await t.page.mouse.down();
+      await t.page.mouse.move(q.x, q.y, { steps: 6 });
+      await t.page.mouse.up();
+      const now = await pts();
+      assert.equal(now[0].length, 4);
+      assert.deepEqual(now[1], follows ? [[350, 140], [350, 500]] : before[1]);
+      await press('Control+z');
+      assert.deepEqual(await pts(), before);
+      await click({ x: 250, y: 200 });
+    }
+  });
+
+  test('closing the file during a corner drag ends it without an error', async () => {
+    await joined();
+    await dragCorner({ x: 300, y: 200 });
+    await ev(() => { const s = window.__app.store; s.removeDocument(s.activeDocId); });
+    await t.page.mouse.up();
+    assert.deepEqual(t.problems, []);
+  });
+
+  test('Ctrl held during the drag takes only the selected route off the corner', async () => {
+    await joined();
+    const before = await pts();
+    await dragCorner({ x: 700, y: 200 }, { ctrl: true });
+    await release();
+    const [a, b] = await pts();
+    assert.deepEqual(a, before[0]);
+    assert.deepEqual(b[0], moved);
+    assert.doesNotMatch(await hintNow(), /joined/i);
+  });
+});

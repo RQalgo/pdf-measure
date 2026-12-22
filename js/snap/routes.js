@@ -13,12 +13,12 @@ import { distance, projectOnPolyline, projectOnSegment } from '../core/geometry.
  * @param {{ id: string, name: string, points: { x: number, y: number }[] }[]} routes the routes of the page
  * @param {{ x: number, y: number }} pt the pointer, in page points
  * @param {number} radiusPt how far away a route may be
- * @param {{ ignoreRoute?: string|null, extraEnds?: { x: number, y: number }[] }} [options]
- *   `ignoreRoute` is a route that never snaps to itself (the one being drawn or dragged); `extraEnds` are points of
- *   that route it may still close on, such as its own start.
+ * @param {{ ignoreRoutes?: string[], extraEnds?: { x: number, y: number }[] }} [options]
+ *   `ignoreRoutes` are routes that are never snapped to (the one being drawn, or those being dragged); `extraEnds` are
+ *   points that may still be closed on, such as the drawn route's own start.
  * @returns {RouteSnapHit|null}
  */
-export function snapToRoutes(routes, pt, radiusPt, { ignoreRoute = null, extraEnds = [] } = {}) {
+export function snapToRoutes(routes, pt, radiusPt, { ignoreRoutes = [], extraEnds = [] } = {}) {
   let corner = null;
   for (const e of extraEnds) {
     const d = distance(pt, e);
@@ -26,7 +26,7 @@ export function snapToRoutes(routes, pt, radiusPt, { ignoreRoute = null, extraEn
   }
   let along = null;
   for (const route of routes) {
-    if (route.id === ignoreRoute) continue;
+    if (ignoreRoutes.includes(route.id)) continue;
     const pts = route.points;
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
@@ -87,13 +87,13 @@ export function chooseSnap(pt, radiusPt, routeHit, drawHit, routes, onLine = fal
  * The corners and ends of the routes within the radius of a point, for locking a direction onto them.
  * @param {{ id: string, name: string, points: { x: number, y: number }[] }[]} routes
  * @param {{ x: number, y: number }} pt @param {number} radiusPt
- * @param {{ ignoreRoute?: string|null, extraEnds?: { x: number, y: number }[] }} [options]
+ * @param {{ ignoreRoutes?: string[], extraEnds?: { x: number, y: number }[] }} [options]
  * @returns {{ x: number, y: number, route: { id: string, name: string }|null }[]}
  */
-export function routeCornersNear(routes, pt, radiusPt, { ignoreRoute = null, extraEnds = [] } = {}) {
+export function routeCornersNear(routes, pt, radiusPt, { ignoreRoutes = [], extraEnds = [] } = {}) {
   const out = extraEnds.filter((e) => distance(pt, e) <= radiusPt).map((e) => ({ x: e.x, y: e.y, route: null }));
   for (const route of routes) {
-    if (route.id === ignoreRoute) continue;
+    if (ignoreRoutes.includes(route.id)) continue;
     for (const p of route.points) {
       if (Math.abs(p.x - pt.x) <= radiusPt && Math.abs(p.y - pt.y) <= radiusPt && distance(pt, p) <= radiusPt) out.push({ x: p.x, y: p.y, route: { id: route.id, name: route.name } });
     }
