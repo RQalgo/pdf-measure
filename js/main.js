@@ -3,7 +3,6 @@
 import { createStore } from './core/store.js';
 import { closePdf } from './pdf/loader.js';
 import { createReleaser } from './pdf/release.js';
-import { createSizes } from './sizes/index.js';
 import { createSnap } from './snap/index.js';
 import { openLinesReader } from './pdf/lines-reader.js';
 import { createToolManager } from './tools/manager.js';
@@ -51,8 +50,6 @@ const store = createStore();
 const viewport = createViewport();
 const snap = createSnap();
 snap.setRoutes(() => store.activePage()?.routes ?? []);
-// The pipe sizes read from a page come from the same short-lived copy of it that the snap lines do, or from one opened for them.
-const sizes = createSizes({ open: (docId, index, signal) => openLinesReader(pdfs.get(docId), index, signal, passwords.get(docId)) });
 const tools = createToolManager({ viewport, snap });
 const toast = createToast($('toasts'));
 const dialogs = createDialogs();
@@ -128,10 +125,7 @@ function showActive() {
       // Lines are read only after the pictures are on screen, so snapping never delays them.
       await stage.whenIdle().catch(() => {});
       if (token !== showToken) return;
-      snap.setPage(doc.id, index, page, {
-        open: (signal) => openLinesReader(pdfs.get(doc.id), index, signal, passwords.get(doc.id)),
-        capture: () => sizes.capture(doc.id, index),
-      });
+      snap.setPage(doc.id, index, page, { open: (signal) => openLinesReader(pdfs.get(doc.id), index, signal, passwords.get(doc.id)) });
     } catch (err) {
       if (token !== showToken) return;
       snap.setPage(null, 0, null);
@@ -151,7 +145,6 @@ store.on('documents', (e) => {
   if (e.docId === shownDocId) stage.hold();
   stage.forgetViews(`${e.docId}:`);
   snap.release(e.docId);
-  sizes.release(e.docId);
   closePdf(pdfs.get(e.docId));
   pdfs.delete(e.docId);
   passwords.delete(e.docId);
@@ -223,11 +216,11 @@ const scaleActions = createScaleActions({ store, toast, tools, snap });
 tools.register(createScaleTool(scaleActions));
 tools.use('select');
 const panelSections = createPanelSections($('panel'), { collapsed: ['panel-measurements'] });
-const breakdown = createBreakdownDialog({ store, overlay, viewport, toast, actions: scaleActions, sizes });
+const breakdown = createBreakdownDialog({ store, overlay, viewport, toast, actions: scaleActions });
 createRoutesPanel({ container: $('panel-routes'), store, viewport, tools, toast, sections: panelSections, breakdown, whenShown: () => display });
 createMeasuresPanel({ container: $('panel-measurements'), store, viewport, toast, sections: panelSections, tools });
 createRouteDetails({ container: $('panel-details'), store, ops: routeOps, breakdown });
-createTotalsPanel({ container: $('panel-totals'), store, toast, breakdown, sizes });
+createTotalsPanel({ container: $('panel-totals'), store, toast, breakdown });
 const carryOver = createCarryOver({ store, actions: scaleActions });
 createScalePanel({ container: $('panel-scale'), store, actions: scaleActions, carry: carryOver, sections: panelSections, refLayer: scaleRefLayer });
 createElbowMenu({ stageEl: $('stage'), store, viewport, tools, routesLayer, ops: routeOps });
@@ -241,7 +234,6 @@ window.addEventListener('beforeunload', (ev) => {
 // For tests and debugging in the browser console.
 window.__app = {
   ...ctx,
-  sizes,
   stage,
   topbar,
   saveLoad,

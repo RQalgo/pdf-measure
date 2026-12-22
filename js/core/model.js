@@ -6,8 +6,8 @@
  * @typedef {{ id: string, name: string, n: number, method: 'reference'|'ratio'|'factor',
  *             ref: { a: Pt, b: Pt, lengthMm: number } | null }} Scale
  * @typedef {{ id: string, x: number, y: number }} RoutePt
- * @typedef {{ id: string, kind: 'tee'|'valve'|'size', pointId: string, t: number, branch?: 'left'|'right'|'ahead'|'behind', dn?: number, from?: number, to?: number }} Marker
- *   A 'size' marker holds a pipe size the user set (`dn`) for the extent `from` to `to` of its segment (core/size-rows.js). It is never drawn or counted.
+ * @typedef {{ id: string, kind: 'tee'|'valve'|'size', pointId: string, t: number, branch?: 'left'|'right'|'ahead'|'behind', dn?: number }} Marker
+ *   A 'size' marker holds the pipe size the user typed for a run (`dn`, core/run-size.js). It is never drawn or counted.
  *   A tee's `branch` is which way its third opening points, relative to the route's direction of travel (see tee-branch.js).
  * @typedef {{ id: string, name: string, color: string, scaleId: string|null, points: RoutePt[],
  *             bends: Record<string, '90'|'45'|'none'>, markers: Marker[] }} Route
@@ -22,7 +22,7 @@
 const SCALE_METHODS = ['reference', 'ratio', 'factor'];
 const BEND_VALUES = ['90', '45', 'none'];
 const MARKER_KINDS = ['tee', 'valve', 'size'];
-/** The pipe sizes the user can set. */
+/** The pipe sizes that can be typed. */
 export const DN_MIN = 10;
 export const DN_MAX = 2400;
 export const isDn = (v) => Number.isInteger(v) && v >= DN_MIN && v <= DN_MAX;
@@ -75,11 +75,10 @@ export function createRoute({ id, name, color, scaleId = null, points = [], bend
 }
 
 /** @returns {Marker} */
-export function createMarker({ id, kind, pointId, t, branch, dn, from, to }) {
+export function createMarker({ id, kind, pointId, t, branch, dn }) {
   const marker = { id: id ?? createId('m'), kind, pointId, t };
   if (branch !== undefined) marker.branch = branch;
   if (dn !== undefined) marker.dn = dn;
-  if (from !== undefined) Object.assign(marker, { from, to });
   return marker;
 }
 
@@ -201,10 +200,7 @@ export function validatePage(page, where = 'page') {
           }
           if (!isNum(m.t) || m.t < 0 || m.t > 1) bad(`${mw} t must be between 0 and 1`);
           if (m.branch !== undefined && !BRANCH_VALUES.includes(m.branch)) bad(`${mw} branch must be one of ${BRANCH_VALUES.join(', ')}`);
-          if (m.kind === 'size') {
-            if (!isDn(m.dn)) bad(`${mw} dn must be a whole number from ${DN_MIN} to ${DN_MAX}`);
-            if (!isNum(m.from) || !isNum(m.to) || !(m.from >= 0 && m.from <= m.t && m.t <= m.to && m.to <= 1)) bad(`${mw} from and to must be numbers between 0 and 1 around t`);
-          }
+          if (m.kind === 'size' && !isDn(m.dn)) bad(`${mw} dn must be a whole number from ${DN_MIN} to ${DN_MAX}`);
         });
       }
     });

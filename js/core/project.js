@@ -14,7 +14,9 @@ import { measureSummary, pageTotals, projectTotals, routeSummary } from './total
 import { totalCountsText, totalLine, unscaledNote } from './totals-text.js';
 
 const SAVE_FORMAT = 'pdf-measure';
-const SAVE_VERSION = 2; // 2 added the 'size' markers (pipe sizes set by the user)
+/** Version 2 added pipe sizes ('size' markers). A file without any is still written as version 1, which older versions of the app can open. */
+const SAVE_VERSION = 2;
+const hasSizes = (doc) => Object.values(doc.pages).some((page) => page.routes.some((r) => r.markers.some((m) => m.kind === 'size')));
 const SAVE_SUFFIX = '.pdf-measure.txt';
 
 /** Limits that keep a damaged or hostile file from using up the browser. */
@@ -165,7 +167,7 @@ export function serialise(project, meta = {}) {
   const savedAt = new Date(meta.savedAt ?? Date.now()).toISOString();
   const waiting = meta.waiting ?? [];
   const docs = [...project.documents, ...waiting];
-  const json = pretty({ format: SAVE_FORMAT, version: SAVE_VERSION, savedAt, documents: docs.map(dataOf) });
+  const json = pretty({ format: SAVE_FORMAT, version: docs.some(hasSizes) ? SAVE_VERSION : 1, savedAt, documents: docs.map(dataOf) });
 
   const head = [
     'PDF MEASURE SAVE FILE',
@@ -249,7 +251,7 @@ function copyPage(raw, size, where) {
       id: r.id, name: safeText(r.name), color: r.color, scaleId: r.scaleId ?? null,
       points: Array.isArray(r.points) ? r.points.map((p) => (isObj(p) ? { id: p.id, x: p.x, y: p.y } : p)) : r.points,
       bends,
-      markers: Array.isArray(r.markers) ? r.markers.map((m) => (isObj(m) ? { id: m.id, kind: m.kind, pointId: m.pointId, t: m.t, ...(m.branch === undefined ? {} : { branch: m.branch }), ...(m.kind === 'size' ? { dn: m.dn, from: m.from, to: m.to } : {}) } : m)) : r.markers,
+      markers: Array.isArray(r.markers) ? r.markers.map((m) => (isObj(m) ? { id: m.id, kind: m.kind, pointId: m.pointId, t: m.t, ...(m.branch === undefined ? {} : { branch: m.branch }), ...(m.kind === 'size' ? { dn: m.dn } : {}) } : m)) : r.markers,
     };
   }) : raw.routes;
   page.measures = Array.isArray(raw.measures) ? raw.measures.map((m) => (isObj(m) ? { id: m.id, scaleId: m.scaleId ?? null, a: plainPt(m.a), b: plainPt(m.b) } : m)) : raw.measures;

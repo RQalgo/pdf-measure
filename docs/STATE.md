@@ -1,14 +1,14 @@
 # Where things stand
 
-Updated 2026-12-22, after round 6. Read this first in a new chat, with `docs/WORKFLOW.md`.
+Updated 2026-12-22, after round 7. Read this first in a new chat, with `docs/WORKFLOW.md`.
 
 ## Done
 
 - Stable: https://rqalgo.github.io/pdf-measure/ from `main`. Dev: https://rqalgo.github.io/pdf-measure/dev/ from `dev`, with a DEV label.
-- Rounds 1 to 4 (tasks 0 to 24) are on `main` and `dev`. Round 5 (tasks 25 and 26) is on `dev` only: cleaner screen (#32), pipe size column (#33).
-- 690 unit tests and 676 browser tests pass. The real-drawing acceptance test passed on 2026-12-22.
-- Round 6 (task 27) is on `dev` only: pipe sizes for drawings that label with leaders. Checked on four real drawings; C and D are private like A and B.
-- Save files from `dev` are version 2 (sizes set by hand). `main` refuses them until `dev` is merged.
+- Rounds 1 to 4 (tasks 0 to 24) are on `main` and `dev`. On `dev` only: the cleaner screen of round 5 (#32) and the DN field of round 7.
+- Reading pipe sizes from the drawing (#33, #34) was taken out again in round 7 and is parked; docs/PLAN.md says where the code is.
+- 645 unit tests and 663 browser tests pass. The real-drawing acceptance test passed on 2026-12-22.
+- Save files with a DN are version 2, which `main` refuses until `dev` is merged. Files without one open in both.
 
 ## Next round
 
@@ -16,7 +16,7 @@ No list yet. All work goes to `dev`; the user says when `dev` is merged into `ma
 
 ## Later (in docs/PLAN.md, "Planned for later")
 
-Pipe sizes, next steps (inches, scans, more drawings to tune on, length per size); one-click route selection (vector PDFs first), then one-click tees; speed.
+Reading pipe sizes from the drawing (parked); one-click route selection (vector PDFs first), then one-click tees; speed.
 
 ## Housekeeping
 

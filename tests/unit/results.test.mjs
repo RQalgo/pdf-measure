@@ -52,14 +52,14 @@ test('export: a summary row per route with its runs; metres blank when there is 
     // The total adds the routes that have a scale and says, in its last cell, that the route without one is left out of the length.
     ['', 'TOTAL, 3 routes', '6', '72.32', '766.2', '2', '0', '1', '0', NOTE],
   ]);
-  assert.deepEqual(runs[0], ['Page', 'Route', 'Run', 'Length (m)', 'Paper length (mm)', 'DN', 'DN source', 'From start (m)', 'Fitting at its end', 'Direction', 'Branch / inlet', 'Note']);
+  assert.deepEqual(runs[0], ['Page', 'Route', 'Run', 'Length (m)', 'Paper length (mm)', 'DN', 'From start (m)', 'Fitting at its end', 'Direction', 'Branch / inlet', 'Note']);
   assert.deepEqual(runs.slice(1), [
-    ['1', 'Route 1', '1', '35.28', '352.8', '', '', '35.28', '90° elbow', 'Right', '', ''],
-    ['1', 'Route 1', '2', '17.64', '176.4', '', '', '52.92', '90° elbow', 'Left', '', ''],
-    ['1', 'Route 1', '3', '17.64', '176.4', '', '', '70.56', 'End', '', '', ''],
-    ['1', 'Branch riser', '1', '0.88', '17.6', '', '', '0.88', 'Tee (straight)', '', '', ''],
-    ['1', 'Branch riser', '2', '0.88', '17.6', '', '', '1.76', 'End', '', '', ''],
-    ['1', 'No scale', '1', '', '25.4', '', '', '', 'End', '', '', ''],
+    ['1', 'Route 1', '1', '35.28', '352.8', '', '35.28', '90° elbow', 'Right', '', ''],
+    ['1', 'Route 1', '2', '17.64', '176.4', '', '52.92', '90° elbow', 'Left', '', ''],
+    ['1', 'Route 1', '3', '17.64', '176.4', '', '70.56', 'End', '', '', ''],
+    ['1', 'Branch riser', '1', '0.88', '17.6', '', '0.88', 'Tee (straight)', '', '', ''],
+    ['1', 'Branch riser', '2', '0.88', '17.6', '', '1.76', 'End', '', '', ''],
+    ['1', 'No scale', '1', '', '25.4', '', '', 'End', '', '', ''],
   ]);
   assert.equal(exportRows(doc([page([])])).length, 1, 'only the header for a file with no routes');
 });
@@ -74,7 +74,7 @@ test('export: without an unscaled route there is no paper column; several pages 
     ['1', 'TOTAL, 2 routes', '6', '141.11'], ['4', 'TOTAL, 1 route', '1', '25.40'], ['', 'TOTAL, WHOLE FILE, 3 routes', '7', '166.51'],
   ]);
   assert.equal(summary.at(-1).at(-1), '', 'nothing is left out, so no note');
-  assert.equal(runs[0].length, 11);
+  assert.equal(runs[0].length, 10);
   assert.equal(runs.length, 8);
 });
 
@@ -83,12 +83,12 @@ test('export: fittings in words, start and end notes, and a fitting with no run 
   const main = route({ name: 'Main', points: pts([[0, 0], [10 * M, 0], [10 * M, 4 * M]], 'm'), markers: [{ id: 'a', kind: 'tee', pointId: 'm0', t: 0, branch: 'left' }, { id: 'b', kind: 'tee', pointId: 'm1', t: 0, branch: 'behind' }] });
   const spur = route({ id: 'r2', name: '=Spur', points: pts([[5 * M, 3 * M], [5 * M, 0]], 's') });
   const { runs } = parts(doc([page([main, spur])]));
-  const rows = runs.slice(1).map((r) => [r[1], r[2], r[6], r[7], r[8], r[9]]);
+  const rows = runs.slice(1).map((r) => [r[1], r[2], r[5], r[6], r[7], r[8]]);
   assert.deepEqual(rows[0], ['Main', '', '0.00', 'Tee (straight)', '', 'Branch left'], 'no run and no run number');
   assert.deepEqual(rows.filter((r) => r[3] === 'Tee (branch)').map((r) => r.slice(3)), [['Tee (branch)', 'Right', 'Inlet at branch']]);
   assert.equal(runs.at(-1)[1], '=Spur');
   assert.equal(runs.at(-1).at(-1), 'Ends on Main');
-  assert.equal(runs.at(-1)[7], 'End');
+  assert.equal(runs.at(-1)[6], 'End');
 });
 
 test('CSV: commas and CRLF after a byte order mark; fields with a comma, quote or line break are quoted', () => {

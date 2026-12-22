@@ -2,7 +2,7 @@
 // breakdown button, the length in big type, then a quiet line with the route count and the fittings. One block for the whole file,
 // and, only when routes are on more than one page, a block for the page in front above it. Lengths and fittings only; quick measurements are not in them. A route without a
 // scale cannot be added in metres, so a quiet line says how many are left out. Export downloads the file's table (core/results.js
-// `exportRows`) as a CSV file, after reading the pages whose pipe sizes are not known yet. The sums are in core/totals.js and the wording in core/totals-text.js.
+// `exportRows`) as a CSV file. The sums are in core/totals.js and the wording in core/totals-text.js.
 
 import { csvFileName, exportRows, rowsToCsv } from '../core/results.js';
 import { pageTotals, projectTotals } from '../core/totals.js';
@@ -35,10 +35,9 @@ function counts(t) {
  * @param {{ container: HTMLElement,
  *           store: ReturnType<typeof import('../core/store.js').createStore>,
  *           toast: ReturnType<typeof import('./toast.js').createToast>,
- *           breakdown: ReturnType<typeof import('./breakdown-dialog.js').createBreakdownDialog>,
- *           sizes: ReturnType<typeof import('../sizes/index.js').createSizes> }} deps
+ *           breakdown: ReturnType<typeof import('./breakdown-dialog.js').createBreakdownDialog> }} deps
  */
-export function createTotalsPanel({ container, store, toast, breakdown, sizes }) {
+export function createTotalsPanel({ container, store, toast, breakdown }) {
   container.title = 'Totals of routes only. Quick measurements are not included. Added up from exact lengths, so it can differ by 0.01 m from adding the rounded figures.';
   const body = el('div', 'tt-body');
   container.append(body);
@@ -47,26 +46,12 @@ export function createTotalsPanel({ container, store, toast, breakdown, sizes })
   const exportButton = el('button', 'btn btn-small tt-export', 'Export');
   exportButton.type = 'button';
   exportButton.title = 'Downloads the table of the whole file as a CSV file, ready for Excel';
-  exportButton.addEventListener('click', async () => {
+  exportButton.addEventListener('click', () => {
     const doc = store.activeDoc();
     if (!doc) return;
-    const { id, pages } = doc; // the table is of the drawing as it is now, whatever is edited while pages are read
     const name = csvFileName(doc.name);
-    exportButton.disabled = true; // a second click does nothing
-    exportButton.textContent = 'Exporting\u2026';
-    try {
-      const withRoutes = Object.keys(pages).map(Number).filter((i) => pages[i].routes.length);
-      const found = await sizes.ensure(id, withRoutes, pages);
-      if (!store.getDoc(id)) return; // closed meanwhile
-      downloadText(rowsToCsv(exportRows({ pages }, { sizesOf: (i) => found.get(i) })), name, 'text/csv');
-      toast.success(`Table downloaded as \u201c${name}\u201d.`, { keep: true });
-    } catch (err) {
-      console.warn('Export failed:', err);
-      toast.error('The table could not be exported. Try again.');
-    } finally {
-      exportButton.disabled = false;
-      exportButton.textContent = 'Export';
-    }
+    downloadText(rowsToCsv(exportRows(doc)), name, 'text/csv');
+    toast.success(`Table downloaded as \u201c${name}\u201d.`, { keep: true });
   });
 
   /**

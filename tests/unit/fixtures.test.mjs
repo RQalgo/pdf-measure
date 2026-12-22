@@ -14,7 +14,7 @@ const lengthM = (points, n) => points.slice(1).reduce((sum, p, i) => sum + dist(
 test('the manifest covers every kind of drawing that was asked for', () => {
   assert.deepEqual(Object.keys(FIXTURES).sort(), [
     'a0-dense', 'a1-landscape-1-100', 'a3-portrait-single-line', 'a4-rotated-90', 'curves-and-transforms',
-    'dashed-pipes', 'double-no-centreline', 'mixed-sizes', 'negative-origin', 'password-protected', 'pipe-sizes', 'scan', 'userunit',
+    'dashed-pipes', 'double-no-centreline', 'mixed-sizes', 'negative-origin', 'password-protected', 'scan', 'userunit',
   ]);
   assert.equal(FIXTURES['mixed-sizes'].pages.length, 3);
   assert.deepEqual(FIXTURES['a0-dense'].pages[0].regions.map((r) => r.n), [200, 75]);
