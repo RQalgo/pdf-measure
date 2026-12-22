@@ -31,7 +31,19 @@ Technical contracts between modules are in [ARCHITECTURE.md](ARCHITECTURE.md).
 2. **One-click route selection.** Click a pipe once and the app traces the whole route. It must follow the right pipe where
    lines overlap or cross, through gaps, fittings and symbols, and ask at a branch when the way on isn't clear. The line
    data read for snapping and the route format are designed for this.
+   - **First step: vector PDFs only**, where lines and text can be read from the file without image recognition. On a scan
+     the command is off and says why.
+   - **Then: tees back to one click.** With the pipes recognised, a tee takes its direction from the pipe that joins there,
+     so the second click goes. It stays only where the direction can't be read: scans, no pipe drawn at the tee, or more
+     than one possible pipe.
 3. **CSV export.** The Export button copies the table to the clipboard now. Later it downloads a CSV file.
+4. **Speed.** Measure first (`npm run bench`, `tests/bench/snap-bench.mjs`), then take the largest cost. PDF.js parsing, line
+   clean-up and the snap index already run in workers; drawing the page runs on the main thread. To consider:
+   - drawing pages in a worker (OffscreenCanvas), so zoom and pan never wait for a dense sheet;
+   - drawing a dense sheet as tiles, shared between several workers;
+   - reading lines with the parse already done for display, instead of a second one;
+   - keeping the lines and snap index of recent pages, within a memory limit;
+   - running one-click route selection in a worker from the start.
 
 ## Tasks
 
@@ -71,6 +83,13 @@ review per task; from round 3 the leaner way in `docs/WORKFLOW.md` applies.
 |---|---|---|---|
 | 19 | Tee direction: a tee (straight) says which side the branch leaves, a tee (branch) whether the route comes in at the branch or the straight. Placing a tee takes two clicks (where, then which way); automatic tees read it from the joining route; the T symbol points the right way | - | Done (#27) |
 | 20 | Panel and help: totals show this page above this file, in the large style of the selected route; the rounding note leaves the breakdown; a shorter help window; keys F, X, J, + and -, [ and ], Ctrl+O and Ctrl+Shift+O removed; the route scale button moves into the route's breakdown | - | Done (#28) |
+
+### Fourth round (user list, 2026-12-22)
+
+| # | Task | Needs | Status |
+|---|---|---|---|
+| 21 | Tee count at a corner, or a loop's start, made of two points very close together: a branch that runs along the pipe no longer counts as a tee when the route is drawn one way and not the other | - | Done (#29) |
+| 22 | A breakdown that stays readable on a long route, and the same detail in Export on one sheet | - | Examples with the user |
 
 ## Decisions
 
@@ -151,6 +170,7 @@ review per task; from round 3 the leaner way in `docs/WORKFLOW.md` applies.
 | 2026-12-21 | The example length in the app and guide changed to 5600 mm | Kept clearly apart from figures on the real test drawings |
 | 2026-12-21 | Round 3: tasks 19 and 20. Decided with the user: two clicks for every hand-placed tee, also on corners (a branch tee can be fitted two ways); no compatibility work for old save files (a tee without a direction just shows none); removed keys are gone, not just hidden (0/Home, PgUp/PgDn, F2 still work but are not in the help) | User request |
 | 2026-12-21 | Leaner way of working from round 3: a new chat per round, one list per round, design confirmed first, one Sonnet coder per chat, Opus review only for logic and data, tests by scope (docs/WORKFLOW.md, docs/STATE.md) | User: too much usage per round |
+| 2026-12-22 | Planned for later: one-click route selection starts with vector PDFs only; tees go back to one click once it is in; speed improvements added | User request |
 
 ## Final acceptance
 
@@ -185,4 +205,6 @@ all passing.
 
 - After closing a very dense drawing, the browser may take a while to give its memory back.
 - A very dense drawing can use 2 to 3 GB of memory while open. Open only a few of those at a time.
+- A branch on a curve drawn as many points about 1 pt apart or less, or on a corner made of three or more points that spread over more than 1 pt, can
+  still count as a tee when the route is drawn one way and not the other. Corners of one or two points don't have this.
 - Tested in Chromium (Chrome and Edge use the same engine). Firefox has not been tested.

@@ -126,17 +126,28 @@ function passOnRoute(route, p, towards, end, self) {
 }
 
 /**
+ * The direction (degrees) the pipe goes on in from the place `at`, walking `pts` from index `k` back (`step` -1) or on (1):
+ * that of the first segment that gets further than the touch distance from the place. Points closer than that are the place
+ * itself (a corner drawn as two or three points), and a line drawn to one of them points nowhere useful. Null when there is none.
+ */
+function legAngle(pts, at, k, step) {
+  for (let j = k + step; j >= 0 && j < pts.length; j += step) {
+    if (distance(at, pts[j]) > JUNCTION_TOUCH_PT) return segmentAngle(pts[j - step], pts[j]);
+  }
+  return null;
+}
+
+/**
  * True when the end segment from `p` to `towards` runs along the pipe at the place instead of leaving it: it points
  * within the angle of the way the pipe goes on, from the place, in either direction (at a corner, along either leg).
  */
 function runsAlong(pts, i, k, towards, p, loopStart) {
   const mine = segmentAngle(p, towards);
   let ways;
-  if (loopStart) ways = [pts.at(-2), pts[1]];
-  else if (k >= 0) ways = [pts[k - 1], pts[k + 1]];
-  else ways = [pts[i], pts[i + 1]];
-  const at = loopStart ? pts[0] : k >= 0 ? pts[k] : p;
-  return ways.some((w) => w && distance(at, w) >= DIRECTION_MIN_PT && Math.abs(normalizeAngle(mine - segmentAngle(at, w))) <= JUNCTION_ALONG_DEG);
+  if (loopStart) ways = [legAngle(pts, pts[0], pts.length - 1, -1), legAngle(pts, pts[0], 0, 1)];
+  else if (k >= 0) ways = [legAngle(pts, pts[k], k, -1), legAngle(pts, pts[k], k, 1)];
+  else ways = [pts[i], pts[i + 1]].filter((w) => distance(p, w) >= DIRECTION_MIN_PT).map((w) => segmentAngle(p, w));
+  return ways.some((w) => w != null && Math.abs(normalizeAngle(mine - w)) <= JUNCTION_ALONG_DEG);
 }
 
 /** Every route end within the touch distance of `p`, but those of routes that are loops: `{ route, end, towards }`. */
