@@ -1,0 +1,162 @@
+# Isometric gen: what it does and how it is built
+
+Approved by the user on 2026-12-23. Nothing here is built yet; rounds and tasks are in [PLAN.md](PLAN.md). Change this file in the
+same pull request when something is built differently.
+
+**Purpose.** The team draws an isometric sheet by hand for each pump set: the pipe path on an isometric grid with lengths, and a table
+of distance, bends and tees below it. Isometric gen makes that sheet from the routes traced in PDF Measure, from a CSV, or from rows
+typed by hand, and joins the floors of a building into one system.
+
+It is a page of its own (`isometric.html`), opened in a new tab by an **Isometric gen** button at the top right of PDF Measure (left of
+Help), so open drawings stay as they are. It never needs a PDF. All examples and numbers in this file are invented.
+
+## 1. The pipe list (CSV)
+
+One flat list, one header row, one row per pipe between two fittings, in flow order. It is the only table in the file. PDF Measure
+exports it, Isometric gen reads and writes it, and a person can type it in Excel. It replaces the two-table export of round 4.
+
+| No. | Floor | Route | Direction | Length (m) | DN | End | Branch | From |
+|---|---|---|---|---|---|---|---|---|
+| 1 | B2 | Route 1 | N | 3.20 | 100 | Tee | E | Pump |
+| 2 | B2 | Route 1 | N | 6.00 | 100 | Elbow 90 | | |
+| 3 | B2 | Route 1 | E | 2.50 | 100 | Elbow 90 | | |
+| 4 | Riser | | Up | 18.00 | 100 | | | |
+| 5 | B2 | Route 2 | E | 4.00 | 50 | Fitting | | 1 |
+
+| Column | Values |
+|---|---|
+| No. | Any whole number, used only by From. May be blank or out of order (a row inserted in Excel); the order of the rows is what counts. Two rows with one number is an error only if a From uses it |
+| Floor | Free text. `Riser` marks the pipe between floors |
+| Route | Free text, may be blank |
+| Direction | `N NE E SE S SW W NW Up Down`. N is the top of the drawing sheet, not true north |
+| Length (m) | Metres. `3.2 m` is fine; `3200 mm` and `3,2` are refused with an example, as everywhere in the app. Blank: see "Checks" |
+| DN | A size, `DN100` is fine, may be blank. Same standard sizes and rounding as the DN field (`core/dn-sizes.js`), and it says so |
+| End | What is at the end of the pipe: blank, `Tee`, `Elbow 90`, `Elbow 45`, `None`, `Pump`, `Tank`, `Fitting`. Also `Tee (straight)` and `Tee (branch)` |
+| Branch | For a tee: the direction its branch leaves, same words as Direction. May be blank |
+| From | Blank: follows the row above. A number: leaves the tee at the end of that row. `Pump` or `Tank`: the list starts here with that symbol. `Start`: a new piece that is not joined to anything yet |
+
+**Elbows follow from the directions.** The export writes them so the file reads well; they can be left out when typing. With End blank, a
+change of direction of 45 is a 45° elbow, 90 or 135 a 90° elbow (the same limits as `core/bends.js`), and 180 is an error. `None` means a
+turn that counts nothing. A plain `Tee` is straight when the next pipe goes on in the same direction and a branch tee when it turns.
+
+**When End and the directions disagree**, End decides the count, Direction decides the drawing, and the row is marked with a message.
+
+**Reading** (`js/iso/pipe-list.js`): columns are found by header name in any order, case ignored; unknown columns are ignored and named.
+Without a header row the order above is assumed. Comma, semicolon and tab are accepted, with or without a byte order mark, so rows pasted
+from Excel work. An export from before this change is refused with "Export it again from PDF Measure". The name guard against formulas
+(`rowsToCsv`) is undone when reading.
+
+**Checks.** A row that can't be read (direction, length, DN, or a From that names no earlier tee) stops the import; every such row is
+listed by row number and nothing is loaded. A blank length is allowed: the pipe is drawn one square long with "?", and its section says the
+distance is incomplete. A blank DN groups by itself as "-".
+
+### What PDF Measure writes
+
+- **Direction.** A run's direction is the straight line from its start to its end on the page. All routes of a page are first turned by one
+  angle of at most 22.5°, the length-weighted best fit to the eight directions, so a building drawn askew still gives N and E. Then each is
+  rounded to the nearest of the eight.
+- **End.** Always what PDF Measure counts (`routeFittings`), so the counts of the list equal the app's totals. A tee is written plain, or as
+  `Tee (straight)` / `Tee (branch)` when the rounded directions would say otherwise. A turn corrected to "not an elbow" does not split a run, as today.
+- **Branch.** From `teeFrame(...).third` (`core/tee-branch.js`), turned and rounded the same way; for an automatic tee it works already. Blank when unknown.
+- **From.** A route that starts on another route's tee gets that row's number. A route that *ends* on another route is written reversed
+  (`reverseRoute`), so branches always lead away. Every other route begins with `Start`. A branch comes after the route it leaves. A route joined at
+  both ends is written as a branch from its start, and the app says its other end is left open.
+- **Three ends at one place:** the route that owns the tee ends with `Tee`; the other two leave that row.
+- **Floor.** PDF Measure knows no floors, so it writes `Page 1`, `Page 2`. The name is typed in Isometric gen or in Excel.
+- **Route without a scale:** lengths are blank and the export message names it.
+- Lengths have two decimals. The file keeps its name, "<PDF name> - pipe lengths.csv".
+
+## 2. Getting routes in
+
+- **From PDF Measure.** The button opens the page and hands over the routes of all open files as pipe-list rows, the same rows the export
+  writes, so there is one reader and one set of checks. Use `postMessage` between the two tabs, checking origin and source; store nothing in the
+  browser. The tab's name includes the path, so stable and dev never share one. If the sheet already has content, ask: replace, add, or cancel.
+- **Load CSV**: one or several files, or drop them on the page. **Paste**: rows copied from Excel.
+- Each page or file becomes a group with a box for its floor name, and each route a tick to include it.
+
+## 3. The drawing
+
+- **Axes.** N goes up to the right, E down to the right, S down to the left, W up to the left (all 30° from horizontal), Up and Down vertical.
+- **Not to scale.** A straight pipe is drawn `max(1, round(1.6 × √metres))` grid squares long. This follows the hand-drawn sheets within
+  one square on nearly every pipe. A straight pipe is a stretch of rows with one direction and one DN, through tees; its squares are shared among
+  its rows, at least one each.
+- **45° pipes** lie off the grid lines, or SE and NW would look like risers. They are drawn halfway between the N-S axis and their true
+  isometric angle: SE and NW at 60° from horizontal (SE down to the left, NW up to the right), NE and SW at 15° (NE up to the right, SW down to the left).
+- **Risers** are drawn as long as needed for the floors not to overlap, at least 4 squares. Short vertical pipes on a floor use the normal rule.
+- **Labels.** One length per straight pipe, its total, one decimal. Placed automatically: try places along both sides of the pipe and take the one
+  that crosses the fewest pipes, symbols and labels. Point names are placed first.
+- **Symbols.** Pump: circle with a triangle. Tank: a box. Fitting: a small ellipse, larger at the end of the main path. A tee whose branch isn't
+  in the list gets a short stub with an ellipse; a branch that is in the list and ticked is drawn in full instead.
+- **Points.** Numbered from the pump: at each riser (one number, shown at both ends) and each change of DN, and at a tee whose branch is drawn. Names can be changed.
+- **Pieces not joined** (`Start`) are drawn one below another.
+
+## 4. The table and the totals
+
+**Section table**, under the drawing on the sheet: Section ("Pump to Point 1"), Floor, DN, Distance (m), and the fittings.
+
+- A new section starts where the floor or the DN changes, and where a branch starts.
+- **A fitting counts in the section of the pipe it ends** (user: any rule, as long as it is always the same). So a bend at a change of size, or at the foot
+  of a riser, belongs to the section before it.
+- **Risers** have their own row and show their length. A switch, **Show riser lengths**, hides both. The bend at the end of a hidden riser then counts in the
+  next section, so bends never disappear from the table, and a line under the table says "Riser lengths not included".
+- **Fittings switch:** *Bends and tees* (two columns) or *Detailed* (90°, 45°, tees straight, tees branch).
+- Only what is in the list is counted. A small vertical drop counts when it has a row (`Down`), and the app never adds one by itself.
+
+**Totals**, beside the sheet: by floor and DN (sections of one floor and size added together), by route, and overall. These take over from the summary
+part of the old export. They become the second sheet of the Excel file planned for later.
+
+## 5. The sheet
+
+A4 portrait: frame, underlined title, isometric grid, a line, the table on the same grid, a footer. Measured from the team's blank sheet, in points from the
+top left of 595 × 842: frame 28 to 567 across and 28 to 814 down; title centred at about 98 with its line at 105; grid from 109 to 782; dividing line at about 598;
+footer centred at about 793; grid square 14.2 along the axes.
+
+- The dividing line moves up when the table needs more rows. The square shrinks to fit the drawing, down to 8 pt; below that the page says the drawing is too large.
+- The title and the footer are typed by the user. **The repo is public: no company name or logo in the code, tests or docs.**
+- Output: PDF (vector, one click), PNG, and the pipe list as CSV. For the PDF use `pdf-lib`, stored in `vendor/` and loaded only when a PDF is made.
+- Screen and PDF are drawn from one list of lines, shapes and texts, so they cannot differ.
+
+## 6. Editing (round 10)
+
+- **Joining floors.** Each route is a block in a list. Put blocks in order, reverse one traced against the flow, turn a floor by 90° steps when its sheet
+  lies another way. Between blocks on different floors a riser is added; its length comes from floor heights typed once, or is typed.
+- **On the drawing.** Click a pipe end, press a direction key (N, S, E, W, U, D as in the list, or click one of the arrows shown), type the length, Enter; the next
+  pipe starts there. Insert a pipe, delete one (what follows closes up), change its length, DN, end symbol or branch.
+- **In the table** beside the drawing: the same columns as the CSV, always in step with the drawing. Paste from Excel works.
+- Undo and redo for everything.
+
+## 7. Saving and fine adjustment (round 11)
+
+- A save file of its own (text, checked like the PDF Measure one, with a version number): list, title, footer, floor heights, switches, names and adjustments.
+- Drag a label; stretch or shorten a pipe on the drawing without changing its length; move a whole floor. **Tidy** goes back to automatic.
+- A small gap in the pipe behind where two pipes cross.
+
+## 8. Code
+
+Same ground rules as ARCHITECTURE.md: plain modules, no framework, relative paths, `textContent` only.
+
+```
+isometric.html          shell of the page
+css/iso.css             its styles; colours and controls come from app.css
+js/core/pipe-rows.js    routes of a file -> pipe-list rows (pure); used by Export and by the button
+js/iso/pipe-list.js     read, check and write the list (pure)
+js/iso/layout.js        rows -> positions in grid squares (pure)
+js/iso/sections.js      rows -> points, sections, totals (pure)
+js/iso/labels.js        label placement (pure)
+js/iso/sheet.js         positions, table and titles -> one list of lines, shapes and texts (pure)
+js/iso/draw-svg.js      that list -> screen and PNG
+js/iso/draw-pdf.js      that list -> PDF
+js/iso/main.js          wires the page
+```
+
+- `tools/build-site.sh` puts the DEV label only on `index.html` today. It must label `isometric.html` on dev too, and stop if stable's has one.
+- The PDF Measure save file does not change in round 9, so `SAVE_VERSION` stays.
+
+## 9. How it is checked
+
+- Unit tests, invented data: the list's counts and lengths equal `projectTotals` for generated files with branches, reversed branches, skewed pages, corrected elbows and
+  corner tees; write then read gives the same rows; every refusal names its row; bends in the table add up to the same number with risers shown or hidden, and in both fitting views.
+- Browser tests: button to sheet, CSV and paste to sheet, PDF opens and holds the table's texts.
+- **Private examples.** Two finished sheets and the blank one are kept outside the repo, with the rows and expected table of each in the project document
+  `claude/isometric-examples.md`. The page must give those tables. Nothing from them goes into the repo.
+- The acceptance kit reads the exported CSV, so it must be updated for the new list in round 9 and sent to the user.

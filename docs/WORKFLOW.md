@@ -4,7 +4,7 @@ Agreed with the user on 2026-12-21 to cut usage per round. This replaces the ear
 
 ## A round
 
-1. **New chat per round.** Start by reading `docs/STATE.md`, then `docs/PLAN.md` and `docs/ARCHITECTURE.md` only where needed. At the end of the round, update `docs/STATE.md` so the next chat can start from it.
+1. **New chat per round.** Start by reading `docs/STATE.md`, then `docs/PLAN.md`, `docs/ARCHITECTURE.md` and `docs/ISOMETRIC.md` only where needed. At the end of the round, update `docs/STATE.md` so the next chat can start from it.
 2. **One list per round.** The user sends the changes for a round together. Changes are grouped into one or two tasks, each one branch and one pull request, not one per item.
 3. **Design first.** For anything the user will see, the lead (Opus) gives a short sketch or three or four decisions to confirm before any code is written.
 4. **One Sonnet coder per chat.** The lead starts a single Sonnet agent for the round and gives it every coding task in turn by message, so it doesn't start cold each time. If its context gets very large, the lead replaces it once, with a short handover.
@@ -24,7 +24,7 @@ Agreed with the user on 2026-12-22.
 - **Nothing goes to `main` until the user says so.** Then everything in `dev` goes live together, with `tools/pr.sh release "<title>" <bodyfile>`. First tell the user about anything in `dev` that isn't ready.
 - An urgent fix straight to `main` needs the user's approval each time. Merge `main` back into `dev` afterwards.
 - Each push to either branch publishes both (`.github/workflows/site.yml`, `tools/build-site.sh`): `main` at `/`, `dev` at `/dev/`.
-- The DEV label is added while building, to the dev copy only. Never put it in the source.
+- The DEV label is added while building, to the dev copy only. Never put it in the source. Every page of the app needs it (from round 9 there are two).
 - Both versions share one web address, so anything stored in the browser (nothing is today) must use a different name in each.
 - If the save file format changes, raise `SAVE_VERSION`, so the stable version refuses a newer file instead of losing data from it.
 
@@ -40,7 +40,7 @@ Agreed with the user on 2026-12-22.
 
 ## Confidential drawings
 
-The repo is public. The user's real drawings (called **Drawing A** and **Drawing B**) are attached to a chat only for the final acceptance test and are never committed. Nothing from them goes into the repo, commits, PR text or comments: no files, screenshots, file or sheet names, labels, dimensions or scales. Sample names and numbers anywhere public are plainly invented.
+The repo is public. The user's real drawings (called **Drawing A** and **Drawing B**) are attached to a chat only for the final acceptance test and are never committed. Nothing from them goes into the repo, commits, PR text or comments: no files, screenshots, file or sheet names, labels, dimensions or scales. Sample names and numbers anywhere public are plainly invented. The same goes for the user's isometric sheets, finished or blank, and for the company's name.
 
 ## Setting up a new workspace
 
