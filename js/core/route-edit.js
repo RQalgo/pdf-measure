@@ -8,6 +8,7 @@
 
 import { elbows } from './bends.js';
 import { EPS, distance, pointAt, polylineLength, projectOnPolyline, projectOnSegment } from './geometry.js';
+import { isLoop, JUNCTION_TOUCH_PT } from './junctions.js';
 import { createId, createRoute, createRoutePt } from './model.js';
 import { nextColor, nextName } from './palette.js';
 import { reverseBranch } from './tee-branch.js';
@@ -106,6 +107,44 @@ export function removePoint(route, pointId) {
 export function movePoint(route, pointId, pt) {
   if (indexOfPoint(route, pointId) < 0) throw new RangeError(`No point ${pointId}`);
   return { ...route, points: route.points.map((p) => (p.id === pointId ? { ...p, x: pt.x, y: pt.y } : p)) };
+}
+
+/**
+ * The other points that move with a dragged corner or end: on every other route of the page, its point nearest to where
+ * the dragged one is, when within JUNCTION_TOUCH_PT. A route that only passes by in the middle of a segment has none.
+ * Where one of these (or the dragged point) is an end of a closed loop, the loop's other end comes too, so it stays closed.
+ * @param {{ routes: Route[] }} page @param {string} routeId @param {string} pointId
+ * @returns {{ routeId: string, pointId: string }[]} without the dragged point itself
+ */
+export function joinedPoints(page, routeId, pointId) {
+  const at = page.routes.find((r) => r.id === routeId)?.points.find((p) => p.id === pointId);
+  if (!at) return [];
+  const out = [];
+  for (const route of page.routes) {
+    const pts = route.points;
+    let hit = null;
+    if (route.id === routeId) hit = at;
+    else {
+      for (const p of pts) if (distance(p, at) <= JUNCTION_TOUCH_PT && (!hit || distance(p, at) < distance(hit, at))) hit = p;
+      if (hit) out.push({ routeId: route.id, pointId: hit.id });
+    }
+    if (hit && isLoop(pts) && (hit === pts[0] || hit === pts.at(-1))) out.push({ routeId: route.id, pointId: (hit === pts[0] ? pts.at(-1) : pts[0]).id });
+  }
+  return out;
+}
+
+/**
+ * Moves several points to one place. Returns the routes that changed, in the order they are first named.
+ * @param {{ routes: Route[] }} page @param {{ routeId: string, pointId: string }[]} refs @param {Pt} pt
+ * @returns {Route[]}
+ */
+export function movePoints(page, refs, pt) {
+  const moved = new Map();
+  for (const { routeId, pointId } of refs) {
+    const route = moved.get(routeId) ?? page.routes.find((r) => r.id === routeId);
+    moved.set(routeId, movePoint(route, pointId, pt));
+  }
+  return [...moved.values()];
 }
 
 /** Adds a corner after the last point. @param {Route} route @param {Pt} pt @param {string} [id] @returns {Route} */

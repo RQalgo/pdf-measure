@@ -217,7 +217,7 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
 - `core/constrain.js` (Shift lock to 45 degrees from the page axes or the previous segment, plus snap hits),
   `core/palette.js` (six route colours, default names), `core/route-text.js` (length as metres or paper mm with "no scale").
 - `view/routes-layer.js`: draws the routes (band, casing, core, end dots, name and length label). `createRoutesLayer` returns
-  `{ setHover(id), setPreview(route|null) }` and is passed to tools as `ctx.routesLayer`. `strokeRoute` and `drawLabel` are
+  `{ setHover(id), setPreview(routes|null) }` and is passed to tools as `ctx.routesLayer`. `strokeRoute` and `drawLabel` are
   exported for tools that draw routes in progress.
 - Tools: `select` (default) and `trace` are registered in `main.js`. Trace is on the T key. `trace.continueRoute(routeId, 'start'|'end')`
   carries on from an end of a stored route; select calls it right after switching tools. A route in progress is held by the trace tool
@@ -299,7 +299,7 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
   `nextElbowChoice` (cycle order Automatic, 90, 45, Not an elbow, skipping a choice that counts the same as Automatic) and `elbowTags`.
   `core/route-text.js` gains `fittingParts(summary)` for the panel line, zeros left out.
 - `view/fittings-layer.js`: draws tees, valves (hidden when the route is under 48 px on screen) and the elbow tags of the selected or hovered route.
-  A tee with a known direction is drawn with the stem of its T pointing out of its third opening (`drawTeeSymbol` option `stem`, from `teeFrame`); without one, as before. Passed to tools as `ctx.fittingsLayer` with `setHoverMarker(id)` and `setMarkerPreview({ markerId, pointId, t } | null)`. `routesLayer.setHover` also redraws it.
+  A tee with a known direction is drawn with the stem of its T pointing out of its third opening (`drawTeeSymbol` option `stem`, from `teeFrame`); without one, as before. Passed to tools as `ctx.fittingsLayer` with `setHoverMarker(id)` `setMarkerPreview({ markerId, pointId, t } | null)` and `setRoutesPreview(routes | null)` (tees as they will be during a corner drag). `routesLayer.setHover` also redraws it.
 - `tools/fitting.js` (`fitting`, key F; 1 tee, 2 valve; the choice is remembered). Click a route to place, click a fitting to remove it, click an elbow tag to cycle it.
   The select tool selects fittings (`store.selection` type `marker`), drags them along their route and removes them with Delete.
   `ui/elbow-menu.js`: right-click on a corner of the selected or hovered route, in the select or fitting tool, chooses what the elbow counts as.
@@ -481,11 +481,13 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
 - Valves (`core/valves.js`): `VALVES_ENABLED = false`. The `'valve'` marker kind stays valid and is saved untouched, but `activeMarkers` hides it from drawing, counting and clicking. The load report
   says how many hidden valves a file holds (`hiddenValveNote`). Switching them back on is a change in this one module.
 - Route snapping (`snap/routes.js`, option `routes` of `snap.query`, `snap.setRoutes(provider)` in `main.js`): tracing, continuing a route and dragging a corner snap to the ends and corners of other
-  routes first, then anywhere along them. These win over drawing lines, work on scans, obey the Snap toggle and Alt, and never snap a route to itself except closing on its own start. Tools
+  routes first, then anywhere along them. These win over drawing lines, work on scans, obey the Snap toggle and Alt, and never snap a route to itself except closing on its own start (a corner drag ignores every route it moves, `ignoreRoutes`). Tools
   add their options through `snapOptions()`; `view/snap-hint.js` draws "joins Route 1" next to the usual marker.
   `chooseSnap` decides between a route hit and a drawing hit: the nearer wins, the route with a bonus of 2 px of the 10 px radius (never more than half its own distance); a pointer on a drawing line
   (within half a pixel) keeps the drawing unless the route is as close; a drawing end or crossing that lies on the route that was hit wins over the plain place along it and is placed exactly on the route.
   With Shift (`core/constrain.js`) a locked direction that passes within about 4 px of a route corner or end ends exactly on it (`snap.routeCorners`), and the result's `joins` names the route, also while locked.
+- Joined corners: dragging a corner or end also moves, to the same target, the nearest point of every other route of the page within `JUNCTION_TOUCH_PT` of it, and both ends of a closed loop
+  (`joinedPoints` and `movePoints` in `core/route-edit.js`), as one undo step. Nothing is stored about the join. Ctrl or Cmd, read on every move and at release, leaves the other routes where they are.
 - Near misses (`nearMiss` in `core/junctions.js`, `ui/near-miss.js`): when finishing, extending or moving an end leaves it more than 1 pt but within 10 px of another route's pipe (not beside that route's own end),
   a toast says "Route 5 stops just short of Route 1, so no tee is counted." with a Join button that moves the end onto the route as one undo step. Deleting a route (`deleteRoute` in `ui/route-ops.js`, used by the
   panel and the select tool) says how many tees the others lost, with Undo.

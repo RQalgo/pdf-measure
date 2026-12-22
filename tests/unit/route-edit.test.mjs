@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { elbows } from '../../js/core/bends.js';
 import { polylineLength } from '../../js/core/geometry.js';
 import {
-  appendPoint, chooseEnds, endPairs, insertPoint, markerPosition, meetInMiddle, mergeRoutes, movePoint, planMerge, prependPoint, pruneBends,
+  appendPoint, chooseEnds, endPairs, insertPoint, joinedPoints, markerPosition, meetInMiddle, mergeRoutes, movePoint, movePoints, planMerge, prependPoint, pruneBends,
   removePoint, reverseRoute, splitRoute,
 } from '../../js/core/route-edit.js';
 
@@ -535,5 +535,60 @@ describe('review fixes', () => {
     assert.equal(meetInMiddle(A, B, 1), false);
     assert.equal(planMerge({ scales: [] }, A, B, { radiusPt: 10, tolPt: 1 }).ok, true);
     assert.equal(meetInMiddle(A, mk('C', [[100, 0.8], [100, 80]], 'c'), 1), true);
+  });
+});
+
+describe('joinedPoints and movePoints', () => {
+  const r = (id, pts) => ({ ...route(pts), id, points: pts.map(([x, y], i) => ({ id: `${id}${i}`, x, y })) });
+  const main = () => r('a', [[0, 0], [100, 0], [100, 100]]);
+  const ids = (page, routeId, pointId) => joinedPoints(page, routeId, pointId).map((j) => j.pointId);
+  const moved = (page, routeId, pointId, pt) => movePoints(page, [{ routeId, pointId }, ...joinedPoints(page, routeId, pointId)], pt);
+
+  test('a branch end on a corner moves with it, from either route, and nothing else does', () => {
+    const page = { routes: [main(), r('b', [[100, 0], [200, 0]]), r('c', [[0, 50], [50, 50]])] };
+    const copy = structuredClone(page);
+    assert.deepEqual(ids(page, 'a', 'a1'), ['b0']);
+    assert.deepEqual(ids(page, 'b', 'b0'), ['a1']);
+    const out = moved(page, 'a', 'a1', { x: 120, y: -20 });
+    assert.deepEqual(out.map((x) => x.id), ['a', 'b']);
+    assert.deepEqual([out[0].points[1], out[1].points[0]].map((p) => [p.x, p.y]), [[120, -20], [120, -20]]);
+    assert.deepEqual(page, copy);
+  });
+
+  test('two corners, and three ends at one place', () => {
+    assert.deepEqual(ids({ routes: [main(), r('b', [[50, -50], [100, 0], [150, 50]])] }, 'a', 'a1'), ['b1']);
+    const ends = { routes: [r('a', [[0, 0], [100, 0]]), r('b', [[100, 0], [200, 0]]), r('c', [[100, 80], [100, 0]])] };
+    assert.deepEqual(ids(ends, 'b', 'b0'), ['a1', 'c1']);
+  });
+
+  test('the two ends of a closed loop move together, dragged or joined to', () => {
+    const loop = r('l', [[0, 0], [50, 0], [50, 50], [0, 0]]);
+    const page = { routes: [loop, r('b', [[0, 0], [-50, 0]])] };
+    assert.deepEqual(ids(page, 'l', 'l0'), ['l3', 'b0']);
+    assert.deepEqual(ids(page, 'l', 'l3'), ['l0', 'b0']);
+    assert.deepEqual(ids(page, 'b', 'b0'), ['l0', 'l3']);
+    assert.deepEqual(ids(page, 'l', 'l1'), []);
+    const [out] = moved({ routes: [loop] }, 'l', 'l3', { x: 5, y: 5 });
+    assert.deepEqual([out.points[0].x, out.points[0].y, out.points[3].x, out.points[3].y], [5, 5, 5, 5]);
+  });
+
+  test('an end in the middle of a segment is no shared corner', () => {
+    const page = { routes: [main(), r('b', [[50, 0], [50, 80]])] };
+    assert.deepEqual(ids(page, 'b', 'b0'), []);
+  });
+
+  test('0.9 pt away joins and ends up exactly equal; 1.1 pt away stays; only the nearest point of a route', () => {
+    const page = { routes: [main(), r('b', [[100.9, 0], [200, 0]]), r('c', [[101.1, 0], [200, 50]]), r('d', [[99.2, 0], [100.3, 0], [100, -90]])] };
+    assert.deepEqual(ids(page, 'a', 'a1'), ['b0', 'd1']);
+    const out = moved(page, 'a', 'a1', { x: 7, y: 8 });
+    assert.deepEqual(out.map((x) => x.id), ['a', 'b', 'd']);
+    assert.deepEqual(out[1].points[0], { id: 'b0', x: 7, y: 8 });
+    assert.deepEqual(out[2].points[0], page.routes[3].points[0]);
+  });
+
+  test('routes of other pages are not looked at', () => {
+    const pages = [{ routes: [main()] }, { routes: [r('b', [[100, 0], [200, 0]])] }];
+    assert.deepEqual(ids(pages[0], 'a', 'a1'), []);
+    assert.deepEqual(moved(pages[0], 'a', 'a1', { x: 1, y: 1 }).map((x) => x.id), ['a']);
   });
 });

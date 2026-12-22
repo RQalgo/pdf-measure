@@ -23,7 +23,7 @@ Everything depends on it. A page has **one scale**, set in the **Scale** section
 
 ## Tracing
 
-Press **T**, click along the pipe, and double-click to finish (or press Enter or right-click). The length shows as you go. Backspace removes the last corner, Esc cancels. To change a route, press **V** and click it. Drag a corner, drag a **+** between corners to add one, Alt+click a corner to remove it, Delete removes the route. Ctrl+Z and Ctrl+Y undo and redo.
+Press **T**, click along the pipe, and double-click to finish (or press Enter or right-click). The length shows as you go. Backspace removes the last corner, Esc cancels. To change a route, press **V** and click it. Drag a corner, drag a **+** between corners to add one, Alt+click a corner to remove it, Delete removes the route. Routes joined at a corner or end move together when you drag it; hold **Ctrl** (or **Cmd**) while dragging to move only the selected route, for example to take a branch off (on a Mac, Ctrl+click opens the corner menu, so use Cmd or press Ctrl after the drag has started). Ctrl+Z and Ctrl+Y undo and redo.
 
 **Snapping.** The pointer snaps first to the ends, corners and any point along routes you have already drawn, then to the drawing's own lines. Tracing a branch from the middle of another route therefore lands exactly on it. The magnet button, or **N**, switches snapping off and on. Holding **Alt** while you click ignores it for that click. **Shift** locks the direction to 45-degree steps; this also works on scans.
 

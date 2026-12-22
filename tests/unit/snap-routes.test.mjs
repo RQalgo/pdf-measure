@@ -23,10 +23,10 @@ test('a corner within the radius wins over a place along another route that is n
 });
 
 test('the route being drawn never snaps to itself, except closing on a point it names', () => {
-  assert.equal(snapToRoutes([A], { x: 50, y: 1 }, 6, { ignoreRoute: 'a' }), null);
-  const own = snapToRoutes([A], { x: 3, y: 3 }, 6, { ignoreRoute: 'a', extraEnds: [{ x: 0, y: 0 }] });
+  assert.equal(snapToRoutes([A], { x: 50, y: 1 }, 6, { ignoreRoutes: ['a'] }), null);
+  const own = snapToRoutes([A], { x: 3, y: 3 }, 6, { ignoreRoutes: ['a'], extraEnds: [{ x: 0, y: 0 }] });
   assert.deepEqual([own.x, own.y, own.kind, own.route], [0, 0, 'end', null]);
-  assert.equal(snapToRoutes([A], { x: 50, y: 1 }, 6, { ignoreRoute: 'a', extraEnds: [{ x: 0, y: 0 }] }), null);
+  assert.equal(snapToRoutes([A], { x: 50, y: 1 }, 6, { ignoreRoutes: ['a'], extraEnds: [{ x: 0, y: 0 }] }), null);
 });
 
 test('the radius is in page points, so it does not depend on the zoom or the paper size', () => {
@@ -41,7 +41,7 @@ test('the snap engine: routes only when asked, win over lines, work with no line
   const near = { x: 40, y: 3 };
   assert.equal(snap.query(near, 6), null, 'no lines read and routes not asked for');
   assert.equal(snap.query(near, 6, { routes: true }).route.id, 'a');
-  assert.equal(snap.query(near, 6, { routes: { ignoreRoute: 'a' } }), null);
+  assert.equal(snap.query(near, 6, { routes: { ignoreRoutes: ['a'] } }), null);
   assert.equal(snap.query(near, 6, { routes: true, enabled: false }), null, 'Alt');
   snap.enabled = false;
   assert.equal(snap.query(near, 6, { routes: true }), null, 'the Snap toggle');

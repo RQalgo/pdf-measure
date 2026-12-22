@@ -93,10 +93,14 @@ function shownTees(page, route, preview) {
 export function createFittingsLayer({ store, viewport, overlay }) {
   let hoverMarkerId = null;
   let preview = null;
+  /** Routes drawn in place of the stored ones while corners are dragged, by id. */
+  let moved = new Map();
 
   function draw(g) {
-    const page = store.activePage();
-    if (!page) return;
+    const stored = store.activePage();
+    if (!stored) return;
+    // The tees are worked out from the page as it looks during the drag, so they stay on the pipes.
+    const page = moved.size ? { ...stored, routes: stored.routes.map((r) => moved.get(r.id) ?? r) } : stored;
     const sel = store.selection;
     const selectedRouteId = sel && sel.type !== 'measure' ? (sel.type === 'route' ? sel.id : sel.routeId) : null;
     const selectedMarkerId = sel?.type === 'marker' ? sel.id : null;
@@ -120,6 +124,11 @@ export function createFittingsLayer({ store, viewport, overlay }) {
     setHoverMarker(id) {
       if (id === hoverMarkerId) return;
       hoverMarkerId = id;
+      overlay.invalidate('fittings');
+    },
+    /** Draws the fittings as if each of `routes` stood in place of the stored route with the same id. Null ends it. */
+    setRoutesPreview(routes) {
+      moved = new Map((routes ?? []).map((r) => [r.id, r]));
       overlay.invalidate('fittings');
     },
     /** Shows a marker at another place on its route while it is dragged: `{ markerId, pointId, t }`, or null. */
