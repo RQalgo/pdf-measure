@@ -20,6 +20,7 @@ const ON_PIPE_PT = 1.4; // a route is this close to a line it was traced on
 const SAME_LINE_PT = 0.15;
 const EVEN_GAPS = 1.35; // walls, centreline and fills of one pipe are evenly spaced to within this ratio
 const SAMPLES = [0.5, 0.25, 0.75, 0.12, 0.88];
+const STEADY = 3; // of the SAMPLES
 const WIDTH_TOL = 0.05;
 const WIDTH_TOL_PT = 0.03;
 const LABEL_REACH = 4; // text heights from the middle of a label to its pipe
@@ -202,7 +203,8 @@ function drawnPipe(evidence, s, options) {
     }
   }
   const rank = (v) => v.count - (0.5 * v.score) / v.count - (v.walls ? 0 : 0.5) + (v.colour === options.colour ? 1.5 : 0);
-  return votes.sort((a, b) => rank(b) - rank(a))[0] ?? null;
+  const best = votes.sort((a, b) => rank(b) - rank(a))[0];
+  return best && best.count >= STEADY ? best : null; // seen at one or two places only, it may be a gap between two pipes
 }
 
 /** Follows thin lines from the ends of a label. Returns where they lead (page points), best first. */
@@ -383,7 +385,7 @@ export function guessSizes(evidence, routes, { n = null } = {}) {
   }
 
   /** The size a drawn width stands for on this page, when the labels agree. */
-  function sizeOfWidth(pipe) {
+  function sizeOfWidth(pipe, agree = AGREE) {
     if (!pipe || !(pipe.w > 0)) return null;
     const tally = (list) => {
       const votes = new Map();
@@ -393,7 +395,7 @@ export function guessSizes(evidence, routes, { n = null } = {}) {
         total += v.weight;
       }
       const [dn, weight] = [...votes].sort((a, b) => b[1] - a[1])[0] ?? [];
-      return weight >= AGREE * total ? { dn, weight } : null;
+      return weight >= agree * total ? { dn, weight } : null;
     };
     const alike = widths.filter((v) => v.walls === pipe.walls && sameWidth(v.w, pipe.w))
       .map((v) => ({ ...v, weight: v.weight * (1.2 - Math.abs(v.w - pipe.w) / Math.max(WIDTH_TOL_PT, WIDTH_TOL * Math.max(v.w, pipe.w))) }));
@@ -429,7 +431,9 @@ export function guessSizes(evidence, routes, { n = null } = {}) {
         // The size with the best label; a second label for the same size counts for it.
         const score = new Map();
         for (const l of s.labels) score.set(l.dn, (score.get(l.dn) ?? 0) + (l.sure ? 1 : 0.4) / (0.5 + l.cost));
-        if (drawn && score.has(drawn.dn)) score.set(drawn.dn, score.get(drawn.dn) + 1);
+        // Labels that disagree: the drawn width decides, and for that most labels at this distance between walls will do.
+        const fits = drawn ?? (score.size > 1 && s.pipe?.walls ? sizeOfWidth(s.pipe, 0.6) ?? sizeToScale(s.pipe) : null);
+        if (fits && score.has(fits.dn)) score.set(fits.dn, score.get(fits.dn) + 1.5);
         const dn = [...score].sort((a, b) => b[1] - a[1])[0][0];
         const label = s.labels.filter((l) => l.dn === dn).sort((a, b) => a.cost - b.cost)[0];
         const agrees = drawn?.dn === dn;
