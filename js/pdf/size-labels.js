@@ -36,8 +36,14 @@ export function sizeInText(full) {
   return null;
 }
 
+/** The service a label names after its size ("TEST" in "Ø40 TEST"), or null: the first word of capitals. @param {string} text */
+export function serviceInText(text) {
+  const after = text.slice(0, MAX_TEXT).replace(new RegExp(`^.*?(?:${SYMBOL}|DN|DIA\\.?)\\s*\\d*\\s*`, 'i'), '');
+  return /(?:^|[^A-Za-z])(?!MM\b|DN\b|DIA\b)([A-Z]{2,5})(?![A-Za-z])/.exec(after)?.[1] ?? null;
+}
+
 /**
- * @typedef {{ dn: number, text: string, x: number, y: number, ux: number, uy: number, half: number, h: number, up: number, down: number }} SizeLabel
+ * @typedef {{ dn: number, service?: string|null, text: string, x: number, y: number, ux: number, uy: number, half: number, h: number, up: number, down: number }} SizeLabel
  *   (x, y) is the middle of the label's own line, (ux, uy) its reading direction, `half` half its length and `h` its text
  *   height. `up` and `down` say how far its block reaches from (x, y) across the reading direction (down = the next line's side).
  */
@@ -101,7 +107,7 @@ export function sizeLabels(content, transform, isVisible = () => true) {
   for (const l of lines) {
     const dn = sizeInText(l.text);
     if (dn === null) continue;
-    const label = { dn, text: l.text.trim(), x: l.x, y: l.y, ux: l.ux, uy: l.uy, half: l.half, h: l.h, up: 0.5 * l.h, down: 0.5 * l.h };
+    const label = { dn, service: serviceInText(l.text), text: l.text.trim(), x: l.x, y: l.y, ux: l.ux, uy: l.uy, half: l.half, h: l.h, up: 0.5 * l.h, down: 0.5 * l.h };
     for (const o of lines) {
       if (o === l || Math.abs(o.x - l.x) + Math.abs(o.y - l.y) > 2 * (l.half + o.half) || o.ux * l.ux + o.uy * l.uy < 0.99 || Math.abs(o.h - l.h) > 0.25 * l.h) continue;
       const along = (o.x - l.x) * l.ux + (o.y - l.y) * l.uy;

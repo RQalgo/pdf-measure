@@ -2,14 +2,17 @@
 //
 // A stretch is the part of a route between two of the user's own points or fittings, and has one size. Clues, best first:
 //   1. a size the user set;
-//   2. a size label that belongs to the pipe: a leader line runs from the label to it, or the label stands beside it and
-//      reads along it, and no other pipe of the same colour is a better fit;
-//   3. the width the pipe is drawn with (line thickness, or the distance between the two walls), when labelled pipes on
+//   2. a size label that belongs to the pipe: its leader points at it (`anchorsOf`), or it has no leader, stands beside the pipe
+//      and reads along it, and no other pipe of the same colour is a better fit;
+//   3. such a label further along the same straight pipe;
+//   4. the width the pipe is drawn with (line thickness, or the distance between the two walls), when labelled pipes on
 //      this page show which size that width means;
-//   4. the size of the stretch before it on the route (or after it, up to the first known one);
-//   5. the size of a route it joins.
+//   5. the size of the stretch before it on the route (or after it, up to the first known one);
+//   6. the size of a route it joins, or of the nearest label on a pipe of its colour.
 // Everything but 1 and 2 is a guess, and so is a label that fits two pipes about equally. Nothing is assumed about colours or
 // line weights: they are learned from the routes and labels of the page.
+
+import { findArrows, findLeaders, grainOf, joinLines } from './size-lines.js';
 
 const RAD = Math.PI / 180;
 const PARALLEL_COS = Math.cos(3 * RAD);
@@ -30,6 +33,15 @@ const LEADER_PIECES = 6;
 const LEADER_JOIN_PT = 0.6;
 const ARROW = 1.2; // an arrowhead's sides are at most this many text heights long
 const JOINS_PT = 1.5;
+const INSULATION_MM = 80;
+const LED_ALONG = 1.5; // text heights between a label's end and the end of its leader
+const LED_ACROSS = 0.4;
+const MIN_PIPE_PT = 2;
+const TIP_PT = 0.7;
+const LONGER = 4;
+const OFF_PT = 20;
+const FURTHER_PT = 400;
+const SHORT_PT = 10;
 const ALONE_LINES = 200;
 const ALONE_SHARE = 0.4;
 const CLASH_SHARE = 0.2;
@@ -38,23 +50,32 @@ const AGREE = 0.85; // share of the labels at one drawn width that must state th
 const OD_MIN = 0.85;
 const OD_MAX = 1.45;
 
-/** Sizes that pipes are made in, for a width no label on the page explains. */
+/** Outside diameters in mm by DN (steel pipe), for a size that no label on the page shows the drawn width of. */
+const OUTSIDE = new Map([[15, 21.3], [20, 26.9], [25, 33.7], [32, 42.4], [40, 48.3], [50, 60.3], [65, 76.1], [80, 88.9], [100, 114.3], [125, 139.7], [150, 168.3],
+  [200, 219.1], [250, 273], [300, 323.9], [350, 355.6], [400, 406.4], [450, 457], [500, 508], [600, 610]]);
+/** Sizes to choose from when setting one by hand. */
 export const STANDARD = [15, 20, 25, 32, 40, 50, 65, 80, 100, 125, 150, 200, 225, 250, 300, 350, 375, 400, 450, 500, 600];
 
 /** @typedef {{ dn: number, how: 'user'|'label'|'guess', why: string, label?: number }} PipeSize  `label`: index of the label read */
 
-const sameWidth = (a, b) => Math.abs(a - b) <= Math.max(WIDTH_TOL_PT, WIDTH_TOL * Math.max(a, b));
+/** How far apart two drawn widths may be and still be the same, in page points. */
+const widthTol = (a, b, grain) => Math.max(WIDTH_TOL_PT, 2.1 * grain, WIDTH_TOL * Math.max(a, b));
+/** Whether two pipes are drawn alike: both with walls or both without, equally wide, insulation included. */
+const alike = (p, q, grain) => p.walls === q.walls && Math.abs(p.full - q.full) <= widthTol(p.full, q.full, grain);
 
 const keyOf = (cx, cy) => (cx + 1000) * 100000 + cy + 1000;
 
 /**
  * The lines of a page worth keeping, and which of them pass through each cell of a grid. All typed arrays, so it can be
  * built in a worker (sizes/worker.js) and handed over.
- * @param {Float32Array} lines x1, y1, x2, y2, width, colour each
- * @returns {{ lines: Float32Array, keys: Float64Array, starts: Uint32Array, ids: Uint32Array }} the lines in cell `keys[c]`
+ * @param {Float32Array} read x1, y1, x2, y2, width, colour each
+ * @returns {{ leaders: Float32Array, grain: number, lines: Float32Array, keys: Float64Array, starts: Uint32Array, ids: Uint32Array }} the lines in cell `keys[c]`
  *   are `ids[starts[c]]` to `ids[starts[c + 1] - 1]`
  */
-export function indexLines(lines) {
+export function indexLines(read) {
+  const leaders = findLeaders(read, findArrows(read));
+  const grain = grainOf(read);
+  const lines = joinLines(read);
   const kept = [];
   for (let i = 0; i < lines.length; i += 6) {
     if (Math.hypot(lines[i + 2] - lines[i], lines[i + 3] - lines[i + 1]) >= MIN_LINE_PT) kept.push(i);
@@ -88,7 +109,7 @@ export function indexLines(lines) {
     starts[c + 1] = starts[c] + cell.length;
     c += 1;
   }
-  return { lines: L, keys, starts, ids };
+  return { leaders, grain, lines: L, keys, starts, ids };
 }
 
 /**
@@ -117,7 +138,7 @@ export function createEvidence({ labels, lines, index = indexLines(lines) }) {
 
   /**
    * The lines parallel to (ux, uy) that pass beside a point, with how far to the side they are (positive = clockwise as seen).
-   * @returns {{ off: number, w: number, colour: number }[]} sorted by `off`
+   * @returns {{ off: number, w: number, colour: number, len: number }[]} sorted by `off`
    */
   function beside(x, y, ux, uy, r, cos = PARALLEL_COS) {
     const out = [];
@@ -131,12 +152,12 @@ export function createEvidence({ labels, lines, index = indexLines(lines) }) {
       const s = ((x - L[o]) * ux + (y - L[o + 1]) * uy) / c; // where the line across (x, y) meets it
       if (s < -0.5 || s > len + 0.5) continue;
       const off = (L[o] + (dx / len) * s - x) * -uy + (L[o + 1] + (dy / len) * s - y) * ux;
-      if (Math.abs(off) <= r) out.push({ off, w: L[o + 4], colour: L[o + 5] });
+      if (Math.abs(off) <= r) out.push({ off, w: L[o + 4], colour: L[o + 5], len });
     }
     return out.sort((a, b) => a.off - b.off);
   }
 
-  return { labels, lines: L, near, beside };
+  return { labels, lines: L, leaders: index.leaders, grain: index.grain, near, beside };
 }
 
 /** Whether a pipe drawn `w` page points wide at 1:n could be one of the sizes. */
@@ -151,6 +172,7 @@ function plausible(w, n, sizes) {
  * @returns {{ mid: number, w: number, walls: boolean, score: number }|null} the lower the score, the better the fit
  */
 function pipeAt(lines, { n, sizes, reach, single }, colour) {
+  const wrap = n ? Math.max(0.6, ((INSULATION_MM / n) * 72) / 25.4) : 1.5;
   const offs = [];
   let thick = 0;
   let nearest = Infinity;
@@ -174,13 +196,20 @@ function pipeAt(lines, { n, sizes, reach, single }, colour) {
       if (offs[i] > ON_PIPE_PT || offs[j] < -ON_PIPE_PT) continue;
       if (n ? !plausible(w, n, sizes) : w > reach) continue;
       const mid = (offs[i] + offs[j]) / 2;
-      const more = (i > 0 && offs[i] - offs[i - 1] <= EVEN_GAPS * min) || (j < offs.length - 1 && offs[j + 1] - offs[j] <= EVEN_GAPS * min);
-      const score = Math.abs(mid) / w + (more ? 0.4 : 0);
-      if (!best || score < best.score) best = { mid, w, walls: true, score };
+      // Insulation: one more line on each side, equally far out, that isn't the wall of the next pipe.
+      const before = i > 0 ? offs[i] - offs[i - 1] : Infinity;
+      const after = j < offs.length - 1 ? offs[j + 1] - offs[j] : Infinity;
+      const nextPipe = (gap) => Math.abs(gap - w) < 0.15 * w;
+      const wrapped = Math.max(before, after) <= wrap && Math.abs(before - after) <= 0.15 + 0.25 * Math.max(before, after)
+        && !(i > 1 && nextPipe(offs[i - 1] - offs[i - 2])) && !(j < offs.length - 2 && nextPipe(offs[j + 2] - offs[j + 1]));
+      const more = !wrapped && ((i > 0 && offs[i] - offs[i - 1] <= EVEN_GAPS * min) || (j < offs.length - 1 && offs[j + 1] - offs[j] <= EVEN_GAPS * min));
+      const full = wrapped ? w + before + after : w;
+      const score = Math.abs(mid) / full + (more ? 0.4 : 0) - (wrapped ? 0.2 : 0);
+      if (!best || score < best.score) best = { mid, w, full, walls: true, score };
     }
   }
   if (best && best.score < 0.75) return best;
-  return Math.abs(nearest) <= ON_PIPE_PT ? { mid: nearest, w: thick, walls: false, score: 1 + Math.abs(nearest) } : null;
+  return Math.abs(nearest) <= ON_PIPE_PT ? { mid: nearest, w: thick, full: thick, walls: false, score: 1 + Math.abs(nearest) } : null;
 }
 
 const byColour = (lines) => {
@@ -191,6 +220,7 @@ const byColour = (lines) => {
 
 /** How the pipe under a stretch is drawn: the answer most of a few places along it agree on, or null. */
 function drawnPipe(evidence, s, options) {
+  const { len } = s;
   const votes = [];
   for (const t of SAMPLES) {
     const x = s.a.x + (s.b.x - s.a.x) * t;
@@ -198,7 +228,7 @@ function drawnPipe(evidence, s, options) {
     for (const [colour, lines] of byColour(evidence.beside(x, y, s.ux, s.uy, options.reach + ON_PIPE_PT))) {
       const pipe = pipeAt(lines, options, colour);
       if (!pipe) continue;
-      const same = votes.find((v) => v.colour === colour && v.walls === pipe.walls && sameWidth(v.w, pipe.w));
+      const same = votes.find((v) => v.colour === colour && alike(v, pipe, evidence.grain));
       if (same) {
         same.count += 1;
         same.score += pipe.score;
@@ -207,7 +237,7 @@ function drawnPipe(evidence, s, options) {
   }
   const rank = (v) => v.count - (0.5 * v.score) / v.count - (v.walls ? 0 : 0.5) + (v.colour === options.colour ? 1.5 : 0);
   const best = votes.sort((a, b) => rank(b) - rank(a))[0];
-  return best && best.count >= STEADY ? best : null; // seen at one or two places only, it may be a gap between two pipes
+  return best && best.count >= (len < SHORT_PT ? 1 : options.steady ?? STEADY) ? best : null; // seen at one or two places only, it may be a gap between two pipes
 }
 
 /** Follows thin lines from the ends of a label. Returns where they lead (page points), best first. */
@@ -264,6 +294,141 @@ function leaderTargets(evidence, label, isPipeColour) {
 }
 
 /**
+ * Where the leader of each label points, for leaders that end in an arrowhead. Kept with the evidence.
+ * @param {ReturnType<typeof createEvidence>} evidence @returns {Map<number, { x: number, y: number, ink: number }[]>} by label; `ink`: the leader's colour
+ */
+function arrowTips(evidence) {
+  if (evidence.tips) return evidence.tips;
+  const { labels, leaders } = evidence;
+  const best = new Map(); // of each loose end: the label it is nearest to
+  for (let i = 0; i < leaders.length; i += 5) {
+    labels.forEach((label, li) => {
+      const dx = leaders[i + 2] - label.x;
+      const dy = leaders[i + 3] - label.y;
+      const along = Math.max(Math.abs(dx * label.ux + dy * label.uy) - label.half, 0);
+      const across = dy * label.ux - dx * label.uy;
+      if (along > LED_ALONG * label.h || across < -label.up - LED_ACROSS * label.h || across > label.down + LED_ACROSS * label.h) return;
+      const d = along + 0.3 * Math.abs(across);
+      if (!best.has(i) || d < best.get(i).d) best.set(i, { li, d });
+    });
+  }
+  evidence.tips = new Map();
+  for (const [i, { li }] of best) {
+    const tip = { x: leaders[i], y: leaders[i + 1], ink: leaders[i + 4] };
+    const tips = evidence.tips.get(li);
+    if (!tips) evidence.tips.set(li, [tip]);
+    else if (!tips.some((t) => Math.hypot(t.x - tip.x, t.y - tip.y) < 0.5)) tips.push(tip);
+  }
+  return evidence.tips;
+}
+
+/** The pipes drawn at a point, in every direction and colour: { pipe, ux, uy }. `ink`: the colour of a leader that ends there. */
+function pipesAt(evidence, x, y, options, ink = null) {
+  const { lines: L } = evidence;
+  const found = [];
+  const angles = [];
+  for (const i of evidence.near(x, y, options.reach)) {
+    const o = 6 * i;
+    const dx = L[o + 2] - L[o];
+    const dy = L[o + 3] - L[o + 1];
+    const len = Math.hypot(dx, dy);
+    if (len < MIN_PIPE_PT) continue;
+    const along = ((x - L[o]) * dx + (y - L[o + 1]) * dy) / len;
+    const across = Math.abs((x - L[o]) * dy - (y - L[o + 1]) * dx) / len;
+    if (along < -ON_PIPE_PT || along > len + ON_PIPE_PT || across > options.reach) continue;
+    if (L[o + 5] === ink && Math.min(Math.hypot(L[o] - x, L[o + 1] - y), Math.hypot(L[o + 2] - x, L[o + 3] - y)) < TIP_PT) continue; // the leader or its arrowhead
+    if (!angles.some((a) => Math.abs(a.ux * dx + a.uy * dy) / len > PARALLEL_COS)) angles.push({ ux: dx / len, uy: dy / len });
+  }
+  for (const { ux, uy } of angles) {
+    for (const [colour, lines] of byColour(evidence.beside(x, y, ux, uy, options.reach + ON_PIPE_PT))) {
+      const pipe = pipeAt(lines, options, colour);
+      if (!pipe) continue;
+      const own = lines.filter((l) => Math.abs(l.off - pipe.mid) <= pipe.full / 2 + SAME_LINE_PT);
+      found.push({ pipe: { ...pipe, colour }, ux, uy, long: Math.max(...own.map((l) => l.len)) >= LONGER * pipe.full });
+    }
+  }
+  // Across the end of a pipe or a reducer there are short lines too: a pipe is longer than it is wide.
+  return found.some((f) => f.long) ? found.filter((f) => f.long) : found;
+}
+
+/**
+ * Which pipe each leader points at. Pipes cross and run side by side, so a tip often lies on several: the service named in the
+ * label (a word such as SUPPLY or its short form) goes with the colour its labels point at most, and a size with the width it is drawn at elsewhere.
+ * @returns {{ li: number, x: number, y: number, pipe: any, ux: number, uy: number, sure: boolean }[]}
+ */
+function anchorsOf(evidence, options) {
+  const key = `${options.n}/${[...options.single].sort().join()}`;
+  evidence.anchors ??= new Map();
+  if (!evidence.anchors.has(key)) evidence.anchors.set(key, findAnchors(evidence, options));
+  return evidence.anchors.get(key);
+}
+
+function findAnchors(evidence, options) {
+  const { labels, grain } = evidence;
+  const spots = [];
+  for (const [li, tips] of arrowTips(evidence)) {
+    for (const tip of tips) {
+      const pipes = pipesAt(evidence, tip.x, tip.y, options, tip.ink);
+      if (pipes.length) spots.push({ li, ...tip, pipes });
+    }
+  }
+  // Colours that leaders point at, against how often the same colours are found a little way off.
+  const hits = new Map();
+  const count = (map, key, by = 1) => map.set(key, (map.get(key) ?? 0) + by);
+  const coloursOf = (pipes) => new Set(pipes.map((p) => p.pipe.colour));
+  const around = new Map();
+  for (const spot of spots) {
+    for (const c of coloursOf(spot.pipes)) count(hits, c);
+    for (const [dx, dy] of [[OFF_PT, OFF_PT], [-OFF_PT, OFF_PT], [OFF_PT, -OFF_PT], [-OFF_PT, -OFF_PT]]) {
+      for (const c of coloursOf(pipesAt(evidence, spot.x + dx, spot.y + dy, options))) count(around, c, 0.25);
+    }
+  }
+  const total = spots.length;
+  const pull = new Map([...hits].map(([c, k]) => [c, (k - (around.get(c) ?? 0)) / total]));
+  const services = new Map();
+  for (const spot of spots) {
+    const { service } = labels[spot.li];
+    if (!service) continue;
+    if (!services.has(service)) services.set(service, { all: 0, colours: new Map() });
+    const s = services.get(service);
+    s.all += 1;
+    for (const c of coloursOf(spot.pipes)) count(s.colours, c);
+  }
+  const affinity = (li, c) => {
+    const s = services.get(labels[li].service);
+    if (!s || s.all < 2) return pull.get(c);
+    const mine = (s.colours.get(c) ?? 0) / s.all;
+    const rest = total > s.all ? (hits.get(c) - (s.colours.get(c) ?? 0)) / (total - s.all) : 0;
+    return mine - 0.5 * rest + 0.5 * pull.get(c);
+  };
+  for (const spot of spots) {
+    const score = new Map([...coloursOf(spot.pipes)].map((c) => [c, affinity(spot.li, c)]));
+    const top = Math.max(...score.values());
+    spot.pipes = spot.pipes.filter((p) => score.get(p.pipe.colour) >= top - 0.05);
+  }
+  // Tips on one pipe teach how wide each size is drawn; the others then go to the pipe that fits their size best.
+  const learned = new Map();
+  const teach = (dn, pipe) => (learned.get(dn) ?? learned.set(dn, []).get(dn)).push(pipe);
+  const single = (spot) => spot.pipes.every((p) => alike(p.pipe, spot.pipes[0].pipe, grain));
+  for (const spot of spots) if (single(spot)) teach(labels[spot.li].dn, spot.pipes[0].pipe);
+  const like = (dn, pipe) => (learned.get(dn) ?? []).filter((q) => alike(q, pipe, grain)).length;
+  const anchors = [];
+  for (const spot of spots) {
+    const { dn } = labels[spot.li];
+    const fit = (p) => {
+      let others = 0;
+      for (const [d] of learned) if (d !== dn) others = Math.max(others, like(d, p.pipe));
+      const own = like(dn, p.pipe) - (single(spot) ? 1 : 0);
+      return (own - others) / (own + others + 1) - 0.3 * Math.min(1, Math.abs(p.pipe.mid) / Math.max(p.pipe.full, 0.5)) + (p.pipe.walls ? 0.2 : 0);
+    };
+    const ranked = spot.pipes.map((p) => ({ p, fit: fit(p) })).sort((a, b) => b.fit - a.fit);
+    // Drawn as another size everywhere else: the leader points past this pipe at one that is hidden or ends here.
+    anchors.push({ li: spot.li, x: spot.x, y: spot.y, ...ranked[0].p, sure: ranked[0].fit > -0.45 });
+  }
+  return anchors;
+}
+
+/**
  * Whether the long lines of a colour mostly stand alone, so that a pipe is one line and never two walls. Kept with the evidence.
  * @param {ReturnType<typeof createEvidence>} evidence
  */
@@ -303,7 +468,7 @@ export function guessSizes(evidence, routes, { n = null } = {}) {
 /** One pass. `single`: colours whose pipes are one line. Returns the sizes, and the colours that turned out to be drawn that way. */
 function attempt(evidence, routes, n, given) {
   const single = new Set(given);
-  const { labels } = evidence;
+  const { labels, grain } = evidence;
   const sizes = [...new Set(labels.map((l) => l.dn))];
   const textH = labels.length ? [...labels].map((l) => l.h).sort((a, b) => a - b)[labels.length >> 1] : 8;
   const reachAt = (scale) => (scale && sizes.length ? Math.max(2, ((Math.max(...sizes.filter((d) => d <= 600), 100) * OD_MAX) / scale) * (72 / 25.4)) : 1.5 * textH);
@@ -344,13 +509,14 @@ function attempt(evidence, routes, n, given) {
     for (const s of own) if (s.pipe) share.set(s.pipe.colour, (share.get(s.pipe.colour) ?? 0) + s.len);
     const main = [...share].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
     if (main !== null) read({ colour: main });
+    else read({ steady: 1 }); // hidden under other lines: what shows at one place is better than nothing
   }
   const colours = new Set(all.filter((s) => s.pipe).map((s) => s.pipe.colour));
   const isPipeColour = (c) => colours.has(c);
 
   // Which size each drawn width means, from every label on the page that clearly belongs to one pipe, traced or not.
   const widths = [];
-  const learn = (pipe, dn, weight, zoom = 1) => widths.push({ w: pipe.w * (pipe.walls ? zoom : 1), walls: pipe.walls, colour: pipe.colour, dn, weight });
+  const learn = (pipe, dn, weight, zoom, x, y) => widths.push({ x, y, w: pipe.w * (pipe.walls ? zoom : 1), full: pipe.full * (pipe.walls ? zoom : 1), walls: pipe.walls, colour: pipe.colour, dn, weight });
 
   /** The pipes beside a label, nearest first: { off, pipe }. */
   function pipesBeside(label) {
@@ -385,10 +551,35 @@ function attempt(evidence, routes, n, given) {
   }
 
   const at = (s, x, y) => ({ along: (x - s.a.x) * s.ux + (y - s.a.y) * s.uy, across: (y - s.a.y) * s.ux - (x - s.a.x) * s.uy });
-  const halfOf = (s) => (s.pipe ? s.pipe.w / 2 + Math.abs(s.pipe.mid) : 0);
+  const halfOf = (s) => (s.pipe ? s.pipe.full / 2 + Math.abs(s.pipe.mid) : 0);
+
+  // By a leader with an arrowhead: such a label says nothing about the pipes it happens to be printed beside.
+  const pointing = new Set();
+  const anchors = anchorsOf(evidence, options);
+  for (const a of anchors) {
+    pointing.add(a.li);
+    let zoom = 1;
+    for (const route of routes) {
+      let hit = null;
+      for (const s of byRoute.get(route.id)) {
+        if (s.pipe && s.pipe.colour !== a.pipe.colour) continue;
+        if (Math.abs(s.ux * a.ux + s.uy * a.uy) < LABEL_PARALLEL_COS) continue;
+        const p = at(s, a.x, a.y);
+        const miss = Math.max(-p.along, p.along - s.len, 0);
+        if (miss > JOINS_PT || Math.abs(p.across) > Math.max(halfOf(s), a.pipe.full / 2) + JOINS_PT) continue;
+        const cost = Math.abs(p.across) + miss;
+        if (!hit || cost < hit.cost) hit = { s, cost };
+      }
+      if (!hit) continue;
+      zoom = hit.s.zoom;
+      hit.s.labels.push({ li: a.li, dn: labels[a.li].dn, cost: 0.1 + hit.cost * 0.01, sure: a.sure, leader: true });
+    }
+    learn(a.pipe, labels[a.li].dn, a.sure ? 1 : 0.2, zoom, a.x, a.y);
+  }
 
   labels.forEach((label, li) => {
-    // By a leader line: it ends on (or in) the pipe.
+    if (pointing.has(li)) return;
+    // By a leader without an arrowhead: it ends on (or in) the pipe.
     let led = null;
     for (const target of leaderTargets(evidence, label, isPipeColour)) {
       for (const s of all) {
@@ -401,7 +592,7 @@ function attempt(evidence, routes, n, given) {
     }
     if (led) {
       led.s.labels.push({ li, dn: label.dn, cost: 0.1 + led.cost * 0.01, sure: true, leader: true });
-      if (led.s.pipe) learn(led.s.pipe, label.dn, 1, led.s.zoom);
+      if (led.s.pipe) learn(led.s.pipe, label.dn, 1, led.s.zoom, label.x, label.y);
       return;
     }
     // Beside the pipe and reading along it.
@@ -461,7 +652,7 @@ function attempt(evidence, routes, n, given) {
       zoom = s.zoom;
       s.labels.push({ li, dn: label.dn, cost: c.f.cost + (1 - Math.min(1, share)) * 2, sure: sure && share > 0.5 });
     }
-    learn(c.f.pipe, label.dn, sure ? 1 : 0.4, zoom);
+    learn(c.f.pipe, label.dn, sure ? 1 : 0.4, zoom, c.x, c.y);
   }
 
   /** The size a drawn width stands for on this page, when the labels agree. */
@@ -477,34 +668,58 @@ function attempt(evidence, routes, n, given) {
       const [dn, weight] = [...votes].sort((a, b) => b[1] - a[1])[0] ?? [];
       return weight >= agree * total ? { dn, weight } : null;
     };
-    const alike = widths.filter((v) => v.walls === pipe.walls && sameWidth(v.w, pipe.w))
-      .map((v) => ({ ...v, weight: v.weight * (1.2 - Math.abs(v.w - pipe.w) / Math.max(WIDTH_TOL_PT, WIDTH_TOL * Math.max(v.w, pipe.w))) }));
-    return tally(alike.filter((v) => v.colour === pipe.colour)) ?? tally(alike);
+    const like = widths.filter((v) => alike(v, pipe, grain)).map((v) => ({ ...v, weight: v.weight * (1.2 - Math.abs(v.full - pipe.full) / widthTol(v.full, pipe.full, grain)) }));
+    return tally(like.filter((v) => v.colour === pipe.colour)) ?? tally(like);
   }
 
-  /** The standard size a drawn width falls on when the page draws its pipes to scale, judged from at least two labelled sizes. */
-  function sizeToScale(pipe, tolerance = 0.12) {
-    if (!pipe?.walls) return null;
-    const perSize = [];
-    for (const dn of new Set(widths.map((v) => v.dn))) {
-      const list = widths.filter((v) => v.dn === dn && v.walls && v.weight === 1).map((v) => v.w).sort((a, b) => a - b);
-      if (list.length) perSize.push({ dn, ratio: list[list.length >> 1] / dn });
+  /**
+   * How wide each size is drawn, when the page draws its pipes to scale (judged from at least two labelled sizes): as measured
+   * at its labels, or from its outside diameter for a size that has none.
+   */
+  const toScale = (() => {
+    const measured = new Map();
+    for (const v of widths) if (v.walls && v.weight >= 1) (measured.get(v.dn) ?? measured.set(v.dn, []).get(v.dn)).push(v.w);
+    const middle = (list) => [...list].sort((p, q) => p - q)[list.length >> 1];
+    const known = [...measured].filter(([dn]) => OUTSIDE.has(dn)).map(([dn, list]) => ({ dn, w: middle(list), ratio: middle(list) / OUTSIDE.get(dn), n: list.length }));
+    if (known.length < 2) return null;
+    const ratio = middle(known.map((k) => k.ratio));
+    const steady = known.filter((k) => Math.abs(k.ratio / ratio - 1) < 0.25 || Math.abs(k.w - ratio * OUTSIDE.get(k.dn)) <= 2 * grain);
+    if (steady.length < 2 || steady.length < 0.6 * known.length) return null; // line weights, not real widths
+    return [...OUTSIDE].map(([dn, od]) => {
+      const own = steady.find((k) => k.dn === dn);
+      return { dn, w: own ? own.w : ratio * od, labels: own ? own.n : 0 };
+    });
+  })();
+
+  /** The sizes a drawn width can stand for, best first. `loose`: also those that fit badly. */
+  function sizesToScale(pipe, loose = false) {
+    if (!pipe?.walls || !toScale) return [];
+    const list = toScale.map((t) => ({ dn: t.dn, labels: t.labels, miss: Math.abs(t.w - pipe.w), allow: Math.max(1.1 * grain, (loose ? 0.25 : 0.12) * t.w) }));
+    // a size that is labelled on this page is likelier than one that isn't
+    const cost = (t) => t.miss / t.allow - (t.labels ? 0.4 : 0) - 0.1 * Math.min(3, Math.log2(1 + t.labels));
+    return list.filter((t) => t.miss <= t.allow).sort((p, q) => cost(p) - cost(q));
+  }
+  const sizeToScale = (pipe) => sizesToScale(pipe)[0] ?? null;
+
+  /** A label further along the same straight pipe, beyond the traced part, when the pipe still looks the same there. */
+  function furtherAlong(s) {
+    if (!s.pipe) return null;
+    let best = null;
+    for (const a of anchors) {
+      if (!a.sure || a.pipe.colour !== s.pipe.colour || !alike(a.pipe, s.pipe, grain) || Math.abs(s.ux * a.ux + s.uy * a.uy) < PARALLEL_COS) continue;
+      const p = at(s, a.x, a.y);
+      if (Math.abs(p.across - s.pipe.mid) > a.pipe.full / 2 + 0.5) continue;
+      const away = Math.max(-p.along, p.along - s.len, 0);
+      if (away <= FURTHER_PT && (!best || away < best.away)) best = { away, li: a.li };
     }
-    if (perSize.length < 2) return null;
-    const ratios = perSize.map((p) => p.ratio).sort((a, b) => a - b);
-    if (ratios.at(-1) > 1.5 * ratios[0]) return null; // widths don't follow the sizes: line weights, not real widths
-    const rank = STANDARD.map((dn) => {
-      const near = [...perSize].sort((a, b) => Math.abs(Math.log(a.dn / dn)) - Math.abs(Math.log(b.dn / dn)))[0];
-      return { dn, miss: Math.abs(Math.log(pipe.w / (near.ratio * dn))) };
-    }).sort((a, b) => a.miss - b.miss);
-    return rank[0].miss < tolerance ? { dn: rank[0].dn, weight: 0 } : null;
+    return best;
   }
 
   /** @type {Map<string, (PipeSize|null)[]>} */
   const out = new Map();
   for (const route of routes) {
     const own = byRoute.get(route.id);
-    for (const s of own) if (s.pipe?.walls) s.pipe = { ...s.pipe, w: s.pipe.w * s.zoom }; // places are settled; from here on only widths are compared
+    for (const s of own) if (s.pipe?.walls) s.pipe = { ...s.pipe, w: s.pipe.w * s.zoom, full: s.pipe.full * s.zoom }; // places are settled; from here on only widths are compared
     const known = own.map((s) => {
       if (s.user) return { dn: s.user, how: 'user', why: 'Set by you' };
       const drawn = sizeOfWidth(s.pipe);
@@ -523,14 +738,25 @@ function attempt(evidence, routes, n, given) {
         if (drawn && drawn.weight >= 2) return { dn: drawn.dn, how: 'guess', why: `Drawn as wide as DN ${drawn.dn} pipes` };
         return { dn, how: 'guess', why: `Nearest label “${labels[label.li].text}”, which could belong to another pipe`, label: label.li };
       }
-      if (drawn) return { dn: drawn.dn, how: 'guess', why: `Drawn as wide as DN ${drawn.dn} pipes` };
-      const scaled = sizeToScale(s.pipe);
-      return scaled && { dn: scaled.dn, how: 'guess', why: `Drawn width fits DN ${scaled.dn}` };
+      const further = furtherAlong(s);
+      if (further) return { dn: labels[further.li].dn, how: 'guess', why: `Label “${labels[further.li].text}” further along this pipe` };
+      return drawn && { dn: drawn.dn, how: 'guess', why: `Drawn as wide as DN ${drawn.dn} pipes` };
     });
-    if (!known.some(Boolean)) { // nothing better on the whole route: the nearest standard size, even when it fits loosely
+    // A width that fits several sizes (25 and 32 are often drawn the same): the one the pipe has next to it, else the best fit.
+    const labelled = known.map((k) => (k && k.how !== 'guess' ? k.dn : null));
+    own.forEach((s, i) => {
+      if (known[i]) return;
+      const fits = sizesToScale(s.pipe);
+      if (!fits.length) return;
+      const before = labelled.slice(0, i).findLast((dn) => dn !== null);
+      const after = labelled.slice(i + 1).find((dn) => dn !== null);
+      const near = fits.find((f) => f.dn === before) ?? fits.find((f) => f.dn === after);
+      known[i] = near ? { dn: near.dn, how: 'guess', why: 'Same as the pipe next to it, and drawn as wide' } : { dn: fits[0].dn, how: 'guess', why: `Drawn width fits DN ${fits[0].dn}` };
+    });
+    if (!known.some(Boolean)) { // nothing better on the whole route: the nearest size, even when it fits loosely
       own.forEach((s, i) => {
-        const scaled = sizeToScale(s.pipe, 0.25);
-        if (scaled) known[i] = { dn: scaled.dn, how: 'guess', why: `Drawn width is nearest to DN ${scaled.dn}` };
+        const near = (s.pipe?.walls ? sizeOfWidth(s.pipe, 0.4) : null) ?? sizesToScale(s.pipe, true)[0];
+        if (near) known[i] = { dn: near.dn, how: 'guess', why: `Drawn width is nearest to DN ${near.dn}` };
       });
     }
     for (let i = 0; i < known.length; i++) {
@@ -539,7 +765,7 @@ function attempt(evidence, routes, n, given) {
       while (after < known.length && !known[after]) after += 1;
       const next = after < known.length ? { size: known[after], s: own[after] } : null;
       const prev = i > 0 && known[i - 1] ? { size: known[i - 1], s: own[i - 1] } : null;
-      const looksLike = (o) => !!(o && own[i].pipe && o.s.pipe && own[i].pipe.walls === o.s.pipe.walls && sameWidth(own[i].pipe.w, o.s.pipe.w));
+      const looksLike = (o) => !!(o && own[i].pipe && o.s.pipe && alike(own[i].pipe, o.s.pipe, grain));
       const from = prev && (!next || looksLike(prev) || !looksLike(next)) ? prev : next;
       if (from) known[i] = { dn: from.size.dn, how: 'guess', why: from === prev ? 'Carried on from the pipe before it' : 'Same as the next known size' };
     }
@@ -566,6 +792,21 @@ function attempt(evidence, routes, n, given) {
       out.set(route.id, mine.map(() => ({ dn, how: 'guess', why: 'Same as the pipe it joins' })));
       changed = true;
     }
+  }
+  // Still nothing: the nearest label on a pipe of the same colour. A weak guess, but better than an empty cell.
+  for (const route of routes) {
+    const mine = out.get(route.id);
+    if (mine.some(Boolean)) continue;
+    let near = null;
+    for (const s of byRoute.get(route.id)) {
+      for (const v of widths) {
+        if (!s.pipe || v.colour !== s.pipe.colour) continue;
+        const p = at(s, v.x, v.y);
+        const d = Math.hypot(Math.max(-p.along, p.along - s.len, 0), p.across);
+        if (!near || d < near.d) near = { d, dn: v.dn };
+      }
+    }
+    if (near) out.set(route.id, mine.map(() => ({ dn: near.dn, how: 'guess', why: 'Nearest label on a pipe of this colour' })));
   }
   return { out, single: new Set([...single].filter((c) => !given.has(c))) };
 }

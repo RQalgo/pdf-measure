@@ -98,6 +98,12 @@ review per task; from round 3 the leaner way in `docs/WORKFLOW.md` applies.
 | 25 | Cleaner screen: no bottom bar, live info as one short line at the top right, Measurements collapsed, file tabs use the free width, file list as an icon, no page dropdown | - | Done (#32) |
 | 26 | Pipe sizes: a DN column in the breakdown and the CSV with the best guess for every section, from the labels, leader lines and drawn widths of vector PDFs; a size can be corrected by hand | - | Done (#33) |
 
+### Sixth round (user, 2026-12-22: sizes hardly work on two more drawings)
+
+| # | Task | Needs | Status |
+|---|---|---|---|
+| 27 | Pipe sizes on drawings that label with leaders: arrowheads and bent leaders are followed, insulated and dashed pipes recognised, services told apart by colour, every label on the page used whether its pipe is traced or not | 26 | Done |
+
 ## Decisions
 
 | Date | Decision | Why |
@@ -228,6 +234,12 @@ Passed. All dimension checks of the earlier rounds read as before, and save, rel
 checked on every pipe that could be found by its drawn width: 168 on Drawing A, all right, and 233 on Drawing B, 232 right. It was tuned on these two drawings, so
 expect less on others. With every pipe redrawn as one thin line, labelled pipes still came out right almost always; unlabelled ones then depend on the size carried along the route.
 690 unit tests and 676 browser tests pass.
+
+### Result of the sixth round, 2026-12-22
+
+Two more real drawings, C and D (kept private like A and B). Compared with the outside diameter each pipe is drawn with: C from 0 of 26 to 23 of 26 (two of the other three are errors of
+the check itself), D from 139 to 181 of 195, B 197 of 198, A 168 of 168. On D every size shown as read from a label was right. On D sizes 25 and 32 are drawn within one rounding step of each other, so
+unlabelled pipes of those sizes can be mixed up. The logic was developed on these four drawings, so expect less on others.
 
 ## Known limits
 

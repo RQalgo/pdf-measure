@@ -1,7 +1,7 @@
 // Reading size labels from the text of a page. The text content is written by hand, the way PDF.js gives it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sizeInText, sizeLabels } from '../../js/pdf/size-labels.js';
+import { serviceInText, sizeInText, sizeLabels } from '../../js/pdf/size-labels.js';
 
 /** The viewport transform of an upright page 600 points high, and of the same page turned by 90 degrees. */
 const UPRIGHT = [1, 0, 0, -1, 0, 600];
@@ -76,4 +76,8 @@ test('longer numbers, other things than pipes and long texts give no size', () =
   assert.equal(sizeInText('MEDIA 100'), null);
   for (const text of ['REBAR \u00d816', '\u00d812 BOLTS', '150\u00d8 HOLE', '\u00d8100x5', '100\u00d8x5', 'DN100\u00d75']) assert.equal(sizeInText(text), null, text);
   assert.equal(sizeInText(`${'A '.repeat(100)}DN 100`), null);
+});
+
+test('the service named after the size is read', () => {
+  assert.deepEqual(['Ø40 TEST', 'Ø777 mm ABC X/Y', 'Ø40QR', 'Ø55MM ZED LOW', '90mm DIA OPQ', 'DN 65', 'Ø40 to riser'].map(serviceInText), ['TEST', 'ABC', 'QR', 'ZED', 'OPQ', null, null]);
 });

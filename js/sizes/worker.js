@@ -4,5 +4,5 @@ import { indexLines } from '../core/pipe-sizes.js';
 
 self.onmessage = (ev) => {
   const index = indexLines(ev.data);
-  self.postMessage(index, [index.lines.buffer, index.keys.buffer, index.starts.buffer, index.ids.buffer]);
+  self.postMessage(index, [index.leaders.buffer, index.lines.buffer, index.keys.buffer, index.starts.buffer, index.ids.buffer]);
 };
