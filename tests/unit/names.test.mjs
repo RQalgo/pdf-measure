@@ -1,8 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { displayName, naturalCompare, pageSizeLabel, shortenName, tabLabels } from '../../js/ui/names.js';
-
-const POINTS = (mm) => (mm * 72) / 25.4;
+import { displayName, naturalCompare, shortenName, tabLabels } from '../../js/ui/names.js';
 
 test('natural sort puts numbers in numeric order and ignores case', () => {
   const names = ['XX-12345 Level 2 Sheet 10.pdf', 'xx-12345 level 2 sheet 2.pdf', 'XX-12345 Level 2 Sheet 1.pdf', 'B1.pdf', 'A10.pdf', 'a9.pdf'];
@@ -36,21 +34,6 @@ test('shortening does not split a character made of two code units', () => {
   const out = shortenName('\u{1F4D0}'.repeat(40), 10);
   assert.equal(Array.from(out).length, 10);
   assert.ok(!/[\ud800-\udbff](?![\udc00-\udfff])/.test(out));
-});
-
-test('page size labels name the sheet and the orientation', () => {
-  assert.equal(pageSizeLabel(POINTS(420), POINTS(297)), 'A3 landscape');
-  assert.equal(pageSizeLabel(POINTS(297), POINTS(420)), 'A3 portrait');
-  assert.equal(pageSizeLabel(841.89, 595.28), 'A4 landscape');
-  assert.equal(pageSizeLabel(POINTS(1189), POINTS(841)), 'A0 landscape');
-  assert.equal(pageSizeLabel(POINTS(216), POINTS(279)), 'Letter portrait');
-});
-
-test('page size labels tolerate small errors and give millimetres for other sizes', () => {
-  assert.equal(pageSizeLabel(POINTS(419), POINTS(298.5)), 'A3 landscape');
-  assert.equal(pageSizeLabel(POINTS(1500), POINTS(900)), '1500 × 900 mm');
-  assert.equal(pageSizeLabel(POINTS(300), POINTS(300)), '300 × 300 mm');
-  assert.equal(pageSizeLabel(POINTS(210), POINTS(210)), '210 × 210 mm');
 });
 
 test('tab labels drop the start the names share, at a word boundary, and keep what tells them apart', () => {
@@ -113,4 +96,11 @@ test('labels of different files differ in many shapes of name set', () => {
 
 test('the same name twice stays the same label (nothing to tell them apart)', () => {
   assert.deepEqual(tabLabels(['Same.pdf', 'Same.pdf', 'Other.pdf']), ['Same', 'Same', 'Other']);
+});
+
+test('with keepStart, only as much of the shared start is hidden as the width needs', () => {
+  const names = ['Sample Tower Plumbing Layout Level 1.pdf', 'Sample Tower Plumbing Layout Level 2.pdf'];
+  assert.deepEqual(tabLabels(names, 60, { keepStart: true }), ['Sample Tower Plumbing Layout Level 1', 'Sample Tower Plumbing Layout Level 2']);
+  const cutBack = tabLabels(names, 30, { keepStart: true });
+  assert.ok(cutBack.every((l, i) => l.startsWith('Sample') && l.includes('…') && l.endsWith(`Level ${i + 1}`) && Array.from(l).length === 30), cutBack.join(' | '));
 });

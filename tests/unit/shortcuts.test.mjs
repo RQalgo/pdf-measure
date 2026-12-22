@@ -23,9 +23,9 @@ test('quiet keys are not in the help and do not repeat a listed key', () => {
   for (const key of QUIET_KEYS) assert.ok(!listed.has(key), `${key} is listed as well`);
 });
 
-test('the help is short: five steps, six mouse lines, no empty text', () => {
+test('the help is short: five steps, ten mouse lines, no empty text', () => {
   assert.equal(STEPS.length, 5);
-  assert.equal(MOUSE.length, 6);
+  assert.equal(MOUSE.length, 10);
   for (const row of [...STEPS, ...MOUSE]) for (const cell of row) assert.ok(cell.trim());
   for (const k of KEYS) assert.ok(k.keys.trim() && k.what.trim());
 });

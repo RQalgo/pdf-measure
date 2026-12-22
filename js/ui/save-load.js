@@ -127,7 +127,7 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
     return root;
   }
 
-  /** Shows the outcome of a load, or (from the status bar) the PDFs still waiting. */
+  /** Shows the outcome of a load, or (from the link over the drawing) the PDFs still waiting. */
   async function showReport(report) {
     const opts = { title: report.title, message: report.message, content: reportContent(report), wide: true };
     if (report.waiting.length) {

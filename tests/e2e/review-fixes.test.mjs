@@ -204,14 +204,14 @@ describe('a tee on a corner counts no elbow', () => {
 describe('the snap status while a page loads', () => {
   test('never says there is nothing to snap to for a page that has lines', async () => {
     await fresh('a1-landscape-1-100', 'a3-portrait-single-line');
-    await t.page.waitForFunction(() => document.querySelector('#status-snap')?.textContent === 'Snap ready');
+    await t.page.waitForFunction(() => window.__app.snap.status === 'ready');
     await ev(() => {
       window.__seen = [];
       new MutationObserver(() => window.__seen.push(document.querySelector('#status-snap').textContent))
         .observe(document.querySelector('#status-snap'), { childList: true, characterData: true, subtree: true });
     });
     await t.page.locator('.tab').nth(1).click();
-    await t.page.waitForFunction(() => document.querySelector('#status-snap')?.textContent === 'Snap ready' && window.__seen.length > 0);
+    await t.page.waitForFunction(() => window.__app.snap.status === 'ready' && window.__seen.length > 0);
     const seen = await ev(() => window.__seen);
     assert.ok(seen.includes('Reading lines…'), `saw ${JSON.stringify(seen)}`);
     assert.ok(!seen.some((s) => /No lines/.test(s)), `saw ${JSON.stringify(seen)}`);
@@ -271,14 +271,6 @@ describe('a narrow window', () => {
       }
     }
     assert.deepEqual(bad, []);
-  });
-  test('the status hint is cut short with an ellipsis and keeps its full text in a title', async () => {
-    await fresh();
-    await press('t');
-    await t.page.setViewportSize({ width: 900, height: 700 });
-    const hint = await ev(() => { const h = document.querySelector('#status-hint'); return { title: h.title, text: h.textContent, cut: h.scrollWidth > h.clientWidth }; });
-    assert.equal(hint.title, hint.text);
-    assert.ok(hint.title.length > 20);
   });
   test('below 900 px the window scrolls instead of cutting the panel off', async () => {
     await fresh();

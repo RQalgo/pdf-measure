@@ -1,43 +1,25 @@
-// Status bar: the sheet size, zoom, scale and a hint line (the page control is in the top bar, pages.js). A page with no scale says so, in a warning colour.
-// Zoom is shown relative to the printed size on a 96 dpi screen, like most PDF viewers.
-
-import { pageScaleOf, scaleText } from '../core/scale-ops.js';
-import { pageSizeLabel } from './names.js';
-
-const CSS_PX_PER_POINT = 96 / 72;
+// The hint in the live line over the drawing: the next step when it isn't obvious, or a problem. Nothing that is shown
+// elsewhere on screen. With no file open there is nothing to say.
 
 /**
- * @param {{ store: ReturnType<typeof import('../core/store.js').createStore>,
- *           viewport: ReturnType<typeof import('../view/viewport.js').createViewport> }} deps
+ * @param {{ element: HTMLElement, store: ReturnType<typeof import('../core/store.js').createStore> }} deps
  */
-export function createStatus({ store, viewport }) {
-  const $ = (id) => document.getElementById(id);
-  const sheetEl = $('status-page');
-  const zoomEl = $('status-zoom');
-  const scaleEl = $('status-scale');
-  const hintEl = $('status-hint');
-
-  function refresh() {
-    const doc = store.activeDoc();
-    zoomEl.textContent = doc ? `${Math.round((viewport.scale / CSS_PX_PER_POINT) * 100)}%` : '–';
-    const page = store.activePage();
-    sheetEl.textContent = !doc ? 'No file open' : page ? pageSizeLabel(page.width, page.height) : '';
-    const active = page && pageScaleOf(page);
-    const unscaled = !!page && !active;
-    scaleEl.textContent = !page ? '–' : unscaled ? 'not set, lengths are paper mm' : scaleText(active.n);
-    scaleEl.parentElement.classList.toggle('status-unscaled', unscaled);
-  }
-
-  for (const event of ['active', 'page', 'documents']) store.on(event, refresh);
-  viewport.on('change', refresh);
+export function createStatus({ element, store }) {
+  const refresh = () => {
+    element.hidden = !store.activeDoc();
+  };
+  store.on('active', refresh);
+  store.on('documents', refresh);
   refresh();
 
   return {
-    refresh,
-    /** Shows a one-line hint at the right of the bar. Pass '' to clear it. */
+    /** Shows a short hint. Pass '' to clear it. */
     hint(text) {
-      hintEl.textContent = text;
-      hintEl.title = text; // the whole hint, for when the bar is too narrow to show it
+      if (element.textContent !== text) element.textContent = text;
+    },
+    /** The hint now, so that a passing message can put it back. */
+    get text() {
+      return element.textContent;
     },
   };
 }

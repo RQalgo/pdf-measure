@@ -5,7 +5,7 @@ import { createDoc } from '../core/model.js';
 import { sha256Hex } from '../core/sha256.js';
 import { hasPdfHeader, openPdf, PdfOpenError } from '../pdf/loader.js';
 import { alreadyOpenSummary, failureSummary, reasonFor } from './open-summary.js';
-import { displayName, naturalCompare, shortenName } from './names.js';
+import { naturalCompare } from './names.js';
 
 const SHOW_PROGRESS_AFTER_MS = 250;
 
@@ -77,9 +77,7 @@ export function createOpener({ store, toast, dialogs, progress, isBusy, addPdf }
     const timer = setTimeout(() => { progress.hidden = false; }, SHOW_PROGRESS_AFTER_MS);
     try {
       for (const [i, file] of batch.entries()) {
-        progress.textContent = batch.length > 1
-          ? `Opening ${i + 1} of ${batch.length}…`
-          : `Opening “${shortenName(displayName(file.name), 30)}”…`;
+        progress.textContent = batch.length > 1 ? `Opening ${i + 1} of ${batch.length}…` : 'Opening…';
         let result;
         try {
           result = await openOne(file);

@@ -363,7 +363,7 @@ export function createStage({ el, viewport, overlay, tools, controls = null, bus
     return { x: ev.clientX - r.left, y: ev.clientY - r.top };
   };
 
-  const onControls = (ev) => !!ev.target.closest?.('.zoom-controls');
+  const onControls = (ev) => !!ev.target.closest?.('.zoom-controls, .live');
 
   function endPan(ev, { cut = false } = {}) {
     if (!panning || (ev && ev.pointerId !== panning.id)) return;

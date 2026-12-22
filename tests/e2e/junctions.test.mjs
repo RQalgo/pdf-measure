@@ -579,7 +579,6 @@ describe('joined corners', () => {
       const before = await pts();
       const fittings = [await counts(0), await counts(1)];
       await dragCorner(pick);
-      assert.match(await hintNow(), /Joined routes move too/);
       const tee = (await symbols())[0];
       assert.ok(tee, 'the tee is drawn during the drag');
       const box = await t.page.locator('[data-layer=fittings] .marker').first().boundingBox();
@@ -597,7 +596,7 @@ describe('joined corners', () => {
       const raw = await routes();
       assert.deepEqual([raw[0].points[1].x, raw[0].points[1].y], [raw[1].points[0].x, raw[1].points[0].y], 'exactly the same place');
       assert.deepEqual([await counts(0), await counts(1)], fittings);
-      assert.match(await hintNow(), /Routes joined here move together/);
+      assert.equal(await hintNow(), '', 'the select tool shows no hint');
       await press('Control+z');
       assert.deepEqual(await pts(), before);
     });
@@ -630,7 +629,6 @@ describe('joined corners', () => {
     const before = await pts();
     const fittings = [await counts(0), await counts(1)];
     await dragCorner({ x: 250, y: 200 });
-    assert.match(await hintNow(), /Joined routes move too/);
     await release();
     const [a, b] = await pts();
     assert.deepEqual(a[1], moved);
@@ -679,6 +677,5 @@ describe('joined corners', () => {
     const [a, b] = await pts();
     assert.deepEqual(a, before[0]);
     assert.deepEqual(b[0], moved);
-    assert.doesNotMatch(await hintNow(), /joined/i);
   });
 });

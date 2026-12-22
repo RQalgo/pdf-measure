@@ -31,16 +31,11 @@ import { commitRoute } from './route-commit.js';
 
 const ROUTE_HIT_PX = 14; // how near a route the pointer must be to place on it
 const CORNER_SNAP_PX = 9; // a corner this near wins over the nearest point on a segment
-const APART_PX = 3; // nearer than this to a tee, zooming in cannot separate the pointer from it
 const TEE_ZONE_PX = 14; // a click this near a tee's symbol means that tee
 const DOUBLE_CLICK_MS = 500; // a second press at the same place, this soon, is the other half of a double-click
 const DOUBLE_CLICK_PX = 4;
 const AIM_MIN_PX = 6; // the pointer this near a pinned tee keeps the last choice of direction
 const STUB_PX = 30; // the dashed stub that shows where the third opening points
-
-const ZOOM_IN = 'Zoom in to place another tee here.';
-const HINT = 'Click a route to place a tee, then click where its branch points. Click a tee to remove it. Esc leaves the tool.';
-const PINNED_HINTS = { straight: 'Click on the side the branch leaves. Esc cancels.', branch: 'Click where the third opening points. Esc cancels.' };
 
 export function createFittingTool() {
   let ctx = null;
@@ -93,8 +88,7 @@ export function createFittingTool() {
         else if (marker) nearTee = { d, type: 'marker', route, marker };
       }
     }
-    // Zooming in only helps when the pointer is some way from the tee: on it, or on a branch's own end, nothing separates them.
-    if (nearTee) return { ...nearTee, apart: nearTee.d >= APART_PX, inReach: reach.length };
+    if (nearTee) return { ...nearTee, inReach: reach.length };
     // A tee on a route's own end that is a junction is counted by the passing route: a click there says so instead.
     const placeOn = (route, place) => {
       const joined = junctionTeeAtEnd(current, route, place);
@@ -138,12 +132,12 @@ export function createFittingTool() {
   }
 
   function hintText() {
-    if (pin) return PINNED_HINTS[pin.shape.kind];
-    const more = hover.apart ? ` ${ZOOM_IN}` : '';
-    if (hover.type === 'marker') return `Click to remove this tee.${more}`;
-    if (hover.type === 'auto') return `${autoTeeNote(hover.tee)}${more}`;
-    if (hover.type === 'small') return 'Zoom in to place tees here.';
-    return HINT;
+    if (pin) return 'Click the branch side';
+    if (hover.type === 'marker') return 'Click to remove';
+    if (hover.type === 'auto') return autoTeeNote(hover.tee);
+    if (hover.type === 'small') return 'Zoom in to place tees';
+    if (!page()) return '';
+    return page().routes.length ? 'Click a route' : 'No routes on this page';
   }
 
   function setHover(next) {
@@ -292,8 +286,7 @@ export function createFittingTool() {
       if (hit.type === 'small') return; // the hint is already showing
       if (hit.type === 'none') {
         awayHint = true;
-        const any = page()?.routes.length;
-        ctx.status.hint(any ? 'No route here. Click on a route to place a tee.' : 'There is no route on this page yet. Press T to trace one.');
+        ctx.status.hint(page()?.routes.length ? 'No route here' : 'No routes on this page');
         setHover(hit);
         return;
       }
