@@ -12,6 +12,9 @@ const PATHS = {
   snap: ['M6 4v9a6 6 0 0 0 12 0V4', 'M6 8h4', 'M14 8h4'],
   close: ['M6 6l12 12', 'M18 6L6 18'],
   chevron: ['M6 9l6 6 6-6'],
+  // An arrow away from a line: take the size of the run above, or of the one below.
+  takeAbove: ['M5 4h14', 'M12 8v12', 'M6.5 14.5L12 20l5.5-5.5'],
+  takeBelow: ['M5 20h14', 'M12 16V4', 'M6.5 9.5L12 4l5.5 5.5'],
   // A ruler: the scale of one route.
   scale: ['M3.5 15.5l12-12 5 5-12 12z', 'M7 12l2.5 2.5', 'M10 9l2.5 2.5', 'M13 6l2.5 2.5'],
   pencil: ['M4 20l1-4L16 5l3 3L8 19z', 'M14 7l3 3'],

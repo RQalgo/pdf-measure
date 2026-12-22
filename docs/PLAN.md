@@ -100,7 +100,8 @@ review per task; from round 3 the leaner way in `docs/WORKFLOW.md` applies.
 |---|---|---|---|
 | 25 | Cleaner screen: no bottom bar, live info as one short line at the top right, Measurements collapsed, file tabs use the free width, file list as an icon, no page dropdown | - | Done (#32) |
 | 26, 27 | Pipe sizes read from the drawing | - | Taken out in round 7 (#33, #34); see "Planned for later" |
-| 28 | DN as a plain optional field per run in the breakdown and the CSV | - | Done |
+| 28 | DN as a plain optional field per run in the breakdown and the CSV | - | Done (#35) |
+| 29 | Faster DN input: standard sizes completed and rounded, take the size above or below, fill all empty, a click or Enter zooms to the run | 28 | Done |
 
 ## Decisions
 
@@ -166,6 +167,7 @@ review per task; from round 3 the leaner way in `docs/WORKFLOW.md` applies.
 | 2026-12-22 | Export is a plain CSV download with no formatting, and replaces copying. Summary first, one list of all runs below it | User's choice |
 | 2026-12-22 | A joined corner moves on every route that has a point there. A branch joined partway along a straight pipe follows when that pipe moves, keeping its share of the pipe's length; dragging the branch's own end still takes it off | User request |
 | 2026-12-22 | Reading pipe sizes from the drawing is parked and all its code removed; DN is typed by hand, optional | User: harder than it seems without heavy investment. Nothing of it may cost speed |
+| 2026-12-22 | DN takes standard sizes only: other numbers are rounded to the nearest, halfway up, and it says so. A click on a run zooms to it (it only centred before) | User: sizes are fixed; read the printed size faster |
 | 2026-12-22 | Label wording from real drawings must not be used as an example in code, comments or tests | It happened once in round 5 and had to be taken out |
 
 ## Changes to the plan

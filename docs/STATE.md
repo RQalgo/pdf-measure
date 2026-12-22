@@ -1,13 +1,13 @@
 # Where things stand
 
-Updated 2026-12-22, after round 7. Read this first in a new chat, with `docs/WORKFLOW.md`.
+Updated 2026-12-22, after round 8. Read this first in a new chat, with `docs/WORKFLOW.md`.
 
 ## Done
 
 - Stable: https://rqalgo.github.io/pdf-measure/ from `main`. Dev: https://rqalgo.github.io/pdf-measure/dev/ from `dev`, with a DEV label.
-- Rounds 1 to 4 (tasks 0 to 24) are on `main` and `dev`. On `dev` only: the cleaner screen of round 5 (#32) and the DN field of round 7.
+- Rounds 1 to 4 (tasks 0 to 24) are on `main` and `dev`. On `dev` only: the cleaner screen of round 5 (#32) the DN field of round 7 (#35) and its faster input of round 8.
 - Reading pipe sizes from the drawing (#33, #34) was taken out again in round 7 and is parked; docs/PLAN.md says where the code is.
-- 645 unit tests and 663 browser tests pass. The real-drawing acceptance test passed on 2026-12-22.
+- 648 unit tests and 666 browser tests pass. The real-drawing acceptance test passed on 2026-12-22.
 - Save files with a DN are version 2, which `main` refuses until `dev` is merged. Files without one open in both.
 
 ## Next round
@@ -27,7 +27,7 @@ Reading pipe sizes from the drawing (parked); one-click route selection (vector 
 
 ## Real-drawing acceptance test
 
-Kept outside the repo. The user attaches Drawing A, Drawing B and the acceptance kit (`accept.mjs`, `A-grid.json`) to the chat for the final test of a round. Since round 4 the kit finds the scale button in the breakdown by its label (it is an icon) and checks the exported CSV; use the updated kit. Run it from the repo root:
+Kept outside the repo. The user attaches Drawing A, Drawing B and the acceptance kit (`accept.mjs`, `A-grid.json`) to the chat, or keeps them in the project, for the final test of a round. Since round 7 the kit also checks the DN field. Since round 4 the kit finds the scale button in the breakdown by its label (it is an icon) and checks the exported CSV; use the updated kit. Run it from the repo root:
 
 ```
 REAL_DIR=<folder with A.pdf, B.pdf, A-grid.json> node <path>/accept.mjs .

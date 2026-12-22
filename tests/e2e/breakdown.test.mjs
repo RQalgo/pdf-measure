@@ -474,29 +474,29 @@ describe('the dialog beside the drawing', () => {
     await shot('docked-1280x720');
   });
 
-  test('a click on a step centres the view on the free part of the drawing, right of the dialog, keeps the zoom, and changes no selection or history', async () => {
+  test('a click on a row zooms to its run with some drawing around it, right of the dialog, and changes no selection or history', async () => {
     await onePage();
     await putRoute(0, 'Route 1', EXAMPLE);
     await settle();
     await rowButton('Route 1').click();
     await dialog().waitFor();
-    await ev(() => {
-      const { viewport } = window.__app;
-      viewport.zoomAt({ x: 0, y: 0 }, 4);
-      viewport.panBy(-200, 0);
-    });
     const before = await snapshot();
-    const scale = await ev(() => window.__app.viewport.scale);
-    await tableRow(1).click(); // the 2 m run from (3, 0) to (3, 2)
-    const centre = await ev(({ M }) => {
+    const place = (from, to) => ev(({ M, from, to }) => {
       const { viewport } = window.__app;
-      const s = viewport.toScreen({ x: 100 + 3 * M, y: 100 + 1 * M });
+      const [a, b] = [from, to].map(([x, y]) => viewport.toScreen({ x: 100 + x * M, y: 100 + y * M }));
       const stage = document.getElementById('stage').getBoundingClientRect();
       const free = document.querySelector('dialog.breakdown-dialog').getBoundingClientRect().right - stage.left;
-      return { dx: s.x - (free + viewport.stageWidth) / 2, dy: s.y - viewport.stageHeight / 2, scale: viewport.scale };
-    }, { M });
-    assert.ok(Math.abs(centre.dx) < 1.5 && Math.abs(centre.dy) < 1.5, `centred ${JSON.stringify(centre)}`);
-    assert.equal(centre.scale, scale, 'zoom unchanged');
+      return { dx: (a.x + b.x) / 2 - (free + viewport.stageWidth) / 2, dy: (a.y + b.y) / 2 - viewport.stageHeight / 2, left: Math.min(a.x, b.x) - free, right: viewport.stageWidth - Math.max(a.x, b.x),
+        top: Math.min(a.y, b.y), bottom: viewport.stageHeight - Math.max(a.y, b.y), scale: viewport.scale, around: 45 * viewport.scale };
+    }, { M, from, to });
+    for (const [row, from, to] of [[1, [3, 0], [3, 2]], [0, [0, 0], [3, 0]]]) {
+      await tableRow(row).locator('td').nth(1).click();
+      const p = await place(from, to);
+      assert.ok(Math.abs(p.dx) < 1.5 && Math.abs(p.dy) < 1.5, `centred ${JSON.stringify(p)}`);
+      for (const side of ['left', 'right', 'top', 'bottom']) assert.ok(p[side] >= p.around - 1, `room at the ${side} ${JSON.stringify(p)}`);
+      assert.ok(Math.min(p.left, p.top) < p.around + 40, `no closer look is possible ${JSON.stringify(p)}`);
+      assert.equal(await ev(() => document.activeElement.className), 'bd-dn', 'ready to type its size');
+    }
     assert.equal(await snapshot(), before, 'no selection or history change');
   });
 });
@@ -748,22 +748,91 @@ describe('the DN field', () => {
     assert.equal(await field(1).inputValue(), '');
   });
 
-  test('clicking or typing in it does not move the drawing or use a tool key', async () => {
+  const values = () => dialog().locator('.bd-dn').evaluateAll((all) => all.map((f) => f.value));
+  const view = () => ev(() => { const v = window.__app.viewport; return [v.scale, v.tx, v.ty].join(); });
+  /** The runs that offer to take a size, with the arrows shown: ["2 above below"]. */
+  const offers = () => dialog().locator('.bd-size').evaluateAll((all) => all.map((c, i) => [i + 1, ...[...c.querySelectorAll('.bd-take')].filter((b) => b.offsetWidth).map((b) => (/above/.test(b.title) ? 'above' : 'below'))].join(' ')));
+
+  test('clicking or typing in it does not move the drawing or use a tool key; Esc takes back what was typed', async () => {
     await start();
-    const view = () => ev(() => JSON.stringify(window.__app.viewport.toScreen({ x: 0, y: 0 })) + window.__app.tools.active?.name);
     const before = await view();
     await field(2).click();
     await t.page.keyboard.type('65 t');
     assert.equal(await view(), before);
+    assert.equal(await ev(() => window.__app.tools.active.id), 'select');
     assert.equal(await t.page.locator('.bd-mark').count() > 0, true, 'its run is marked on the drawing');
     await t.page.keyboard.press('Escape');
-    assert.equal(await field(2).inputValue(), '', 'Esc takes back what was typed');
+    assert.equal(await field(2).inputValue(), '');
     assert.equal(await dialog().count(), 1);
     await t.page.keyboard.press('Escape');
     assert.equal(await dialog().count(), 0);
   });
 
-  test('a size that is not a whole number from 10 to 2400 is refused; an emptied field clears the size', async () => {
+  test('typing from run to run: digits are completed, Enter zooms to the next run, = repeats the size above', async () => {
+    await start();
+    await tableRow(0).locator('td').nth(0).click();
+    const first = await view();
+    const tags = () => t.page.locator('[data-layer=routes] .labels:visible').count();
+    assert.equal(await tags(), 0, 'no length tag over the printed sizes while typing');
+    await t.page.keyboard.type('1');
+    assert.equal(await field(0).inputValue(), '100');
+    await t.page.keyboard.type('5'); // replaces the added digits
+    assert.equal(await field(0).inputValue(), '15');
+    await t.page.keyboard.type('0');
+    await t.page.keyboard.press('Enter');
+    assert.notEqual(await view(), first, 'the drawing went to run 2');
+    await t.page.keyboard.press('=');
+    await t.page.keyboard.type('6');
+    await t.page.keyboard.press('Backspace');
+    assert.equal(await field(2).inputValue(), '6', 'the added digit can be taken away');
+    await t.page.keyboard.press('Backspace');
+    await t.page.keyboard.type('8');
+    await t.page.keyboard.press('Enter');
+    assert.deepEqual(await values(), ['150', '150', '80']);
+    assert.deepEqual(await stored(), [[150, 150, 80]]);
+    await field(2).click();
+    await t.page.keyboard.press('ArrowUp');
+    assert.equal(await ev(() => document.activeElement.dataset.run), '2');
+    await dialog().getByRole('button', { name: 'Close' }).click();
+    assert.equal(await tags(), 1, 'the tags are back');
+  });
+
+  test('an odd size is rounded to the nearest one, and it says so', async () => {
+    await start();
+    await field(0).fill('63');
+    await field(0).press('Enter');
+    assert.equal(await field(0).inputValue(), '65');
+    assert.deepEqual(await stored(), [[65]]);
+    assert.match(await t.page.locator('#toasts').innerText(), /63 rounded to DN 65/);
+  });
+
+  test('an empty field offers the size above and below; one button fills all empty ones in one step', async () => {
+    await start();
+    assert.deepEqual(await offers(), ['1', '2', '3']);
+    assert.equal(await dialog().locator('.bd-fill:visible').count(), 0, 'nothing to fill from');
+    await field(0).fill('150');
+    await field(0).press('Tab');
+    await field(2).fill('80');
+    await field(2).press('Tab');
+    assert.deepEqual(await offers(), ['1', '2 above below', '3']);
+    await shot('dn-inherit');
+    const before = await view();
+    await dialog().getByRole('button', { name: 'Run 2: same as the run below, 80' }).click();
+    assert.deepEqual(await stored(), [[150, 80, 80]].map((r) => r.sort((a, b) => b - a)));
+    assert.deepEqual(await values(), ['150', '80', '80']);
+    assert.equal(await view(), before);
+    assert.deepEqual(await offers(), ['1', '2', '3']);
+    await field(0).fill('');
+    await field(0).press('Tab');
+    await field(1).fill('');
+    await field(1).press('Tab');
+    await dialog().getByRole('button', { name: 'Fill 2 empty DN' }).click();
+    assert.deepEqual(await values(), ['80', '80', '80']);
+    await t.page.getByRole('button', { name: /^Undo/ }).click();
+    assert.deepEqual(await values(), ['', '', '80'], 'one undo step');
+  });
+
+  test('a size that is no number in range is refused; an emptied field clears the size', async () => {
     await start();
     await field(0).fill('80');
     await field(0).press('Enter');
