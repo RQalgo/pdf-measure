@@ -292,9 +292,9 @@ function drawing(rows, layout, table, area, showRisers, hand, follow) {
  *   drawing, kept while everything stays inside. `follow` is an earlier sheet of the same rows: its labels are moved along
  *   instead of being placed again, which is far quicker (for dragging)
  * @returns {{ width: number, height: number, items: Item[], messages: string[], table: ReturnType<typeof tableOf>,
- *   square: number, origin: number[], ends: { a: number[], b: number[] }[], under: number,
+ *   square: number, origin: number[], ends: { a: number[], b: number[] }[], under: number, over: number,
  *   labels: { text: string, box: import('./labels.js').Box, clear: boolean }[], segments: number[][][] }}
- *   `ends` are the two points of every row on the sheet; `under` is how many items lie under the drawing (page and grid). `segments` are the pipes and tank edges as drawn, with `labels`
+ *   `ends` are the two points of every row on the sheet; `items` from `under` to `over` are the drawing itself, the page and grid lie before it and the table and frame after it. `segments` are the pipes and tank edges as drawn, with `labels`
  *   for checking that nothing lies on anything
  */
 export function buildSheet(rows, {
@@ -317,6 +317,7 @@ export function buildSheet(rows, {
     ...gridLines(drawn.ox, drawn.oy, drawn.s),
   ];
   const under = items.length;
+  const over = under + drawn.items.length;
   items.push(
     ...drawn.items,
     line([[FRAME.left, bottom.divide], [FRAME.right, bottom.divide]]),
@@ -328,6 +329,6 @@ export function buildSheet(rows, {
   }
   if (footer.trim()) items.push(text(centre, FOOTER.baseline, fitText(footer.trim(), FRAME.right - FRAME.left - 20, FOOTER.size), { size: FOOTER.size, anchor: 'middle' }));
   return {
-    ...PAGE, items, under, messages, table, square: drawn.s, origin: [drawn.ox, drawn.oy], ends: drawn.ends, labels: drawn.labels, segments: drawn.segments,
+    ...PAGE, items, under, over, messages, table, square: drawn.s, origin: [drawn.ox, drawn.oy], ends: drawn.ends, labels: drawn.labels, segments: drawn.segments,
   };
 }

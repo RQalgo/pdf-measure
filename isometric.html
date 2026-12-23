@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Isometric gen</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/iso.css">
+</head>
+<body>
+  <div class="app iso">
+    <header class="topbar">
+      <h1 class="iso-name">Isometric gen</h1>
+      <div class="group" id="history"></div>
+      <div class="group topbar-end" id="actions"></div>
+    </header>
+    <main class="iso-work">
+      <aside class="iso-left" aria-label="Floors and sheet">
+        <div class="iso-floors" id="floors"></div>
+        <div class="iso-sheet-set" id="sheet-settings"></div>
+      </aside>
+      <div class="iso-stage" id="stage" aria-label="Isometric sheet"></div>
+      <aside class="iso-right" id="inspector" aria-label="Editing"></aside>
+    </main>
+  </div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <input type="file" id="csv-input" accept=".csv,.txt,.tsv,text/csv,text/plain,text/tab-separated-values" multiple hidden>
+  <noscript>Isometric gen needs JavaScript. Turn it on in your browser settings.</noscript>
+  <script type="module" src="js/iso/main.js"></script>
+</body>
+</html>

@@ -10,12 +10,17 @@ function el(tag, className, text) {
   return node;
 }
 
+/** What the help of PDF Measure lists. */
+const PDF_MEASURE = {
+  title: 'How to use PDF Measure', steps: STEPS, mouse: MOUSE, keys: KEYS,
+};
+
 /** The dialog body, built from text only. */
-function helpContent() {
+function helpContent({ steps: STEP_LIST, mouse: MOUSE_LIST, keys: KEY_LIST }) {
   const root = el('div', 'help');
 
   const steps = el('ol', 'help-steps');
-  for (const [name, text] of STEPS) {
+  for (const [name, text] of STEP_LIST) {
     const li = el('li');
     li.append(el('strong', '', name), ` – ${text}`);
     steps.appendChild(li);
@@ -26,13 +31,13 @@ function helpContent() {
   const mouse = el('section', 'help-col');
   mouse.appendChild(el('h3', '', 'Mouse'));
   const mouseList = el('dl', 'help-list');
-  for (const [what, result] of MOUSE) mouseList.append(el('dt', '', what), el('dd', '', result));
+  for (const [what, result] of MOUSE_LIST) mouseList.append(el('dt', '', what), el('dd', '', result));
   mouse.appendChild(mouseList);
 
   const keys = el('section', 'help-col');
   keys.appendChild(el('h3', '', 'Keyboard'));
   const keyList = el('dl', 'help-list help-keys');
-  for (const { keys: k, what } of KEYS) keyList.append(el('dt', '', k), el('dd', '', what));
+  for (const { keys: k, what } of KEY_LIST) keyList.append(el('dt', '', k), el('dd', '', what));
   keys.appendChild(keyList);
   columns.append(mouse, keys);
   root.appendChild(columns);
@@ -49,15 +54,17 @@ function helpContent() {
 
 /**
  * @param {{ button: HTMLElement, dialogs: ReturnType<typeof import('./dialogs.js').createDialogs>,
- *           tools: ReturnType<typeof import('../tools/manager.js').createToolManager> }} deps
+ *           tools: { addShortcut: (key: string, run: () => void) => void },
+ *           help?: { title: string, steps: string[][], mouse: string[][], keys: { keys: string, what: string }[] } }} deps
+ *   `help` is another page's text; Isometric gen uses this dialog too
  */
-export function createHelp({ button, dialogs, tools }) {
+export function createHelp({ button, dialogs, tools, help = PDF_MEASURE }) {
   let open = false;
   async function show() {
     if (open) return;
     open = true;
     try {
-      await dialogs.alert({ title: 'How to use PDF Measure', content: helpContent(), okLabel: 'Close', wide: true, className: 'help-dialog' });
+      await dialogs.alert({ title: help.title, content: helpContent(help), okLabel: 'Close', wide: true, className: 'help-dialog' });
     } finally {
       open = false;
     }

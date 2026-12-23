@@ -76,7 +76,7 @@ let uid = 0;
 export function createDialogs() {
   let queue = Promise.resolve();
 
-  function open({ title, message, content = null, wide = false, className = '', focusField = null, requireAll = false, fields = [], okLabel = 'OK', cancelLabel = 'Cancel', danger = false, showCancel = true }) {
+  function open({ title, message, content = null, wide = false, className = '', focusField = null, requireAll = false, fields = [], okLabel = 'OK', cancelLabel = 'Cancel', otherLabel = null, focus = null, danger = false, showCancel = true }) {
     const run = async () => {
       await afterRelease();
       return new Promise((resolve) => {
@@ -131,6 +131,8 @@ export function createDialogs() {
           cancelBtn = el('button', { type: 'button', class: 'btn' }, cancelLabel);
           actions.appendChild(cancelBtn);
         }
+        const otherBtn = otherLabel ? el('button', { type: 'button', class: 'btn' }, otherLabel) : null;
+        if (otherBtn) actions.appendChild(otherBtn);
         const okBtn = el('button', { type: 'submit', class: danger ? 'btn btn-danger' : 'btn btn-primary' }, okLabel);
         actions.appendChild(okBtn);
         form.appendChild(actions);
@@ -164,6 +166,7 @@ export function createDialogs() {
           else finish(values);
         });
         cancelBtn?.addEventListener('click', () => finish(null));
+        otherBtn?.addEventListener('click', () => finish('other'));
         dialog.addEventListener('close', () => {
           dialog.remove();
           resolve(result);
@@ -176,7 +179,7 @@ export function createDialogs() {
         if (firstInput) {
           firstInput.focus();
           if (firstInput instanceof HTMLInputElement) firstInput.select();
-        } else (danger && cancelBtn ? cancelBtn : okBtn).focus();
+        } else (focus ?? (danger && cancelBtn ? cancelBtn : okBtn)).focus();
       });
     };
     const next = queue.then(run, run);
@@ -191,6 +194,11 @@ export function createDialogs() {
     /** @returns {Promise<boolean>} */
     async confirm(opts) {
       return (await open({ ...opts, fields: [] })) === true;
+    },
+    /** Two ways to go on, or neither. @returns {Promise<'ok'|'other'|null>} */
+    async choose(opts) {
+      const result = await open({ ...opts, fields: [] });
+      return result === true ? 'ok' : result;
     },
     /** A message with one OK button. @returns {Promise<void>} */
     async alert(opts) {

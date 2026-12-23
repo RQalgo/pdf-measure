@@ -12,7 +12,8 @@ function node(doc, tag, attributes) {
   return el;
 }
 
-function element(doc, item) {
+/** One item of a sheet as an SVG node. */
+export function itemNode(doc, item) {
   const paint = () => ({ fill: item.fill ?? 'none', stroke: item.stroke ?? 'none', 'stroke-width': at(item.width), 'stroke-linejoin': 'round' });
   if (item.type === 'line') return node(doc, 'polyline', { points: pointList(item.points), fill: 'none', stroke: item.color, 'stroke-width': at(item.width), 'stroke-linecap': 'round' });
   if (item.type === 'polygon') return node(doc, 'polygon', { points: pointList(item.points), ...paint() });
@@ -30,7 +31,7 @@ function element(doc, item) {
 /** @param {{ width: number, height: number, items: import('./sheet.js').Item[] }} sheet @param {Document} [doc] */
 export function sheetSvg(sheet, doc = document) {
   const svg = node(doc, 'svg', { viewBox: `0 0 ${sheet.width} ${sheet.height}`, width: sheet.width, height: sheet.height });
-  svg.append(...sheet.items.map((item) => element(doc, item)));
+  svg.append(...sheet.items.map((item) => itemNode(doc, item)));
   return svg;
 }
 
