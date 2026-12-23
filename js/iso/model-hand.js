@@ -14,6 +14,8 @@ const RISER_LEAST = 2;
 /**
  * The sheet of a state, and where its things are on it.
  * @param {import('./model-base.js').State} state
+ * @param {{ follow?: ReturnType<typeof buildSheet>|null }} [options] with the sheet of before a drag, the labels only move
+ *   along with what they belong to, which is far quicker
  * @returns {{ sheet: ReturnType<typeof buildSheet>,
  *   pipes: { id: string, piece: string, a: number[], b: number[] }[],
  *   pieces: { id: string, kind: string, start: { point: number[], free: boolean }, end: { point: number[], free: boolean } }[],
@@ -21,9 +23,9 @@ const RISER_LEAST = 2;
  *   `pieces` give both ends of every piece, `free` where nothing is joined. `grid` is the sheet distance of one lattice
  *   step each way, which `dragPiece` counts in.
  */
-export function sheetOf(state) {
+export function sheetOf(state, { follow = null } = {}) {
   const { rows, pipeIds, squares, roots } = drawingOf(state);
-  const sheet = buildSheet(rows, { ...state.settings, squares, roots, placed: state.placed });
+  const sheet = buildSheet(rows, { ...state.settings, squares, roots, placed: state.placed, follow });
   const index = pipeIndex(state);
   const children = childMap(state);
   const pipes = pipeIds.map((id, i) => ({ id, piece: index.get(id).piece.id, ...sheet.ends[i] }));
@@ -38,16 +40,23 @@ export function sheetOf(state) {
   return { sheet, pipes, pieces, tees, grid: { x: sheet.square * COS30, y: sheet.square / 2 } };
 }
 
+/** No labels: enough to find the square and origin, which don't depend on them. */
+const NO_LABELS = { labels: [], ends: [] };
+
 /** The state with the square and origin that the sheet is drawn with now. */
 function fitted(state) {
-  const { sheet } = sheetOf(state);
+  const { sheet } = sheetOf(state, { follow: NO_LABELS });
   return { ...state, placed: { ...state.placed, square: sheet.square, origin: sheet.origin } };
 }
 
-/** The picture as it is, as a hand-placed one. */
-function freeze(state) {
+/**
+ * The picture as it is, as a hand-placed one. A drag does this once at its start and then moves from there.
+ * @returns {import('./model-base.js').State}
+ */
+export function freeze(state) {
+  if (state.placed) return state;
   const at = positionsOf(state);
-  const { sheet } = sheetOf(state);
+  const { sheet } = sheetOf(state, { follow: NO_LABELS });
   const frozen = withPieces(state, (piece) => ({
     ...piece,
     pipes: piece.pipes.map((p) => ({ ...p, squares: at.get(p.id).steps ? at.get(p.id).steps / perUnit(p.direction) : null })),
@@ -94,7 +103,7 @@ export function dragPiece(state, pieceId, [dx, dy]) {
   let y = Math.round(dy);
   if ((x + y) % 2) y += y > 0 ? 1 : -1;
   if (!x && !y) return state;
-  let out = state.placed ? state : freeze(state);
+  let out = freeze(state);
   const piece = pieceOf(out, pieceId);
   const root = rootOf(out, piece);
   const group = piece.kind === 'route' ? floorGroup(out, piece) : null;

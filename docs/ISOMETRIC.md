@@ -70,7 +70,7 @@ again from PDF Measure". The name guard against formulas (`rowsToCsv`: one apost
 - A length of 0 is fine, a negative one is not.
 
 **Checks.** A row that can't be read (direction, length, DN, or a From that names no earlier tee) stops the import; every such row is
-listed by row number and nothing is loaded. So do a row with more cells than the header (without a header, a filled cell beyond the ninth),
+listed by row number and nothing is loaded. So do a row with more cells than the header (without a header, more than nine cells, even blank ones; in pasted rows only a filled one),
 usually a comma in a number or name, and signs of a lone quotation mark, which would take in the rows after it: a quote never closed, text
 after a closing quote, or a tab inside a quoted cell of pasted rows. A blank length is allowed: the pipe is drawn one square long with "?", and its section says the
 distance is incomplete. A blank DN groups by itself as "-". A DN that is not a standard size is rounded and noted (sizes from 1301 to 2400, which only a save

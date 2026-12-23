@@ -9,5 +9,5 @@ export {
   renameFloor, renameRoute, setBranch, setDirection, setDn, setEnd, setFloor, setLength, setRouteDn, setSettings,
   setSourceFloor, setStart, split, turn,
 } from './model-edit.js';
-export { dragPiece, setSquares, sheetOf, tidy } from './model-hand.js';
+export { dragPiece, freeze, setSquares, sheetOf, tidy } from './model-hand.js';
 export { checks } from './model-checks.js';

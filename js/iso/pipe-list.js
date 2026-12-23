@@ -216,7 +216,7 @@ function cut(text) {
       all.slice(0, 20).filter((r) => DIRECTION_WORDS.has(loose(r[3] ?? ''))).length,
       first.length,
     ];
-    if (!best || beats(score, best.score)) best = { all, error, score };
+    if (!best || beats(score, best.score)) best = { all, error, score, delimiter };
   }
   return best;
 }
@@ -317,7 +317,7 @@ function readRow(record, at, line) {
  */
 export function readPipeList(input) {
   const refuse = (errors) => ({ rows: [], errors, marks: [], notes: [] });
-  const { all, error } = cut(String(input).replace(/^\uFEFF/, ''));
+  const { all, error, delimiter } = cut(String(input).replace(/^\uFEFF/, ''));
   if (error) return refuse([error]);
   const start = all.findIndex((r) => !isBlank(r));
   if (start < 0) return refuse(['There are no rows.']);
@@ -337,7 +337,10 @@ export function readPipeList(input) {
     const read = readRow(all[i], at, i + 1);
     rows.push(read.row);
     // A cell too many shifts the ones after it, so whatever else seems wrong with such a row is beside the point.
-    const extra = header ? all[i].length > all[start].length : !isBlank(all[i].slice(COLUMNS.length));
+    // Without a header, a comma in a number can push a blank cell past the last column; only pasted rows (tabs) carry
+    // blank cells beyond it without harm.
+    const extra = header ? all[i].length > all[start].length
+      : all[i].length > COLUMNS.length && (delimiter !== '\t' || !isBlank(all[i].slice(COLUMNS.length)));
     if (extra) errors.push(`Row ${i + 1} has more cells than ${header ? 'the header' : 'there are columns'}. Is there a comma in a number or name?`);
     else errors.push(...read.errors);
     notes.push(...read.notes);

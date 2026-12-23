@@ -179,7 +179,10 @@ test('a row with a cell too many is refused; a shorter one is fine', () => {
   assert.deepEqual(errorsOf('1,B2,R,N,1,,,,,'), [tooMany(2, 'the header')], 'a blank cell counts too');
   assert.deepEqual(rows('1,B2,R,N,1', '2,,,E,1,,,,').errors, []);
   assert.deepEqual(read('1,B2,R,N,1,100,,,,x').errors, [tooMany(1, 'there are columns')]);
-  assert.deepEqual(read('1,B2,R,N,1,100,,,,,').errors, []);
+  // Without a header a blank cell too many is refused as well, as "1,234" would push one out; not in pasted rows.
+  assert.deepEqual(read('1,B2,R,N,1,100,,,,,').errors, [tooMany(1, 'there are columns')]);
+  assert.deepEqual(read('1;B2;R;N;1;100;;;;').errors, [tooMany(1, 'there are columns')]);
+  assert.deepEqual(read('1\tB2\tR\tN\t1\t100\t\t\t\t\t').errors, []);
 });
 
 test('a blank From under another route is marked, and missing columns are noted', () => {
