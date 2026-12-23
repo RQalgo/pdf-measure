@@ -46,7 +46,7 @@ function nearest(p, a, b) {
 export function createStage({ container, store, toast, onLength, onMode }) {
   const svg = svgNode('svg', { class: 'iso-canvas' });
   const view = svgNode('g', { class: 'view' });
-  const layers = Object.fromEntries(['paper', 'bands', 'drawing', 'table', 'overlay'].map((name) => [name, svgNode('g', { class: `iso-${name}` })]));
+  const layers = Object.fromEntries(['paper', 'bands', 'chosen', 'drawing', 'table', 'overlay'].map((name) => [name, svgNode('g', { class: `iso-${name}` })]));
   view.append(...Object.values(layers));
   svg.append(view);
   const zoom = el('div', { class: 'zoom-controls iso-zoom' }, [
@@ -195,7 +195,8 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     const nodes = [];
     const id = marked ?? store.selection?.pipe;
     const pipe = id && picture.result.pipes.find((p) => p.id === id);
-    if (pipe) nodes.push(svgNode('line', { class: 'sel-pipe', x1: pipe.a[0], y1: pipe.a[1], x2: pipe.b[0], y2: pipe.b[1] }));
+    // The mark lies under the drawing, so the pipe and its arrow stay as sharp on it.
+    layers.chosen.replaceChildren(...(pipe ? [svgNode('line', { class: 'sel-pipe', x1: pipe.a[0], y1: pipe.a[1], x2: pipe.b[0], y2: pipe.b[1] })] : []));
     if (drag?.mode !== 'move' && !picking) {
       for (const h of handles(picture)) nodes.push(handleNode(picture, h));
     }
@@ -227,7 +228,7 @@ export function createStage({ container, store, toast, onLength, onMode }) {
 
   function render() {
     if (drag) return;
-    marked = null;
+    if (marked && !current().pipes.some((p) => p.id === marked)) marked = null;
     spot = null;
     tip.hidden = true;
     // Splitting is of the selected route: it ends when that is no longer the one, or is gone or hidden.
@@ -670,6 +671,7 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     picking: () => picking?.kind ?? null,
     /** Marks a pipe on the sheet while it is pointed at in the right bar. */
     mark(pipeId) {
+      if (pipeId === marked) return;
       marked = pipeId;
       if (shown && !drag) drawOverlay(shown);
     },

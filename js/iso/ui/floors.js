@@ -2,11 +2,12 @@
 // parked without a floor, and the few settings of the sheet. Routes are dragged between floors.
 
 import {
-  addFloor, clearPath, hiddenPieces, moveFloor, removeFloor, removePiece, renameFloor, riserFloors, riserHeights, riserSpans,
+  addFloor, canMoveFloor, clearPath, hiddenPieces, moveFloor, removeFloor, removePiece, renameFloor, riserFloors, riserHeights, riserSpans,
   setFfl, setFloor, setHidden, setSettings, setSourceFloor,
 } from '../model.js';
 import { MAX_METRES } from '../pipe-list.js';
 import { icon } from '../../ui/icons.js';
+import { shortenName } from '../../ui/names.js';
 import { blockColors } from './colors.js';
 import { el, iconButton, redraw } from './dom.js';
 import { metresOf, short } from './numbers.js';
@@ -42,9 +43,9 @@ function draggable(node, data) {
  * @param {{ container: HTMLElement, settings: HTMLElement, store: ReturnType<typeof import('./store.js').createStore>,
  *   actions: ReturnType<typeof import('./actions.js').createActions>,
  *   toast: ReturnType<typeof import('../../ui/toast.js').createToast>,
- *   stage: ReturnType<typeof import('./stage.js').createStage>, importCsv: () => void, paste: () => void }} deps
+ *   stage: ReturnType<typeof import('./stage.js').createStage> }} deps
  */
-export function createFloors({ container, settings, store, actions, toast, stage, importCsv, paste }) {
+export function createFloors({ container, settings, store, actions, toast, stage }) {
   const selected = (piece) => store.selection?.piece === piece.id;
   const pick = (piece) => store.select({ piece: piece.id, pipe: null });
 
@@ -57,14 +58,17 @@ export function createFloors({ container, settings, store, actions, toast, stage
 
   const trash = (name, key, run) => iconButton('trash', `Remove ${name}`, run, { cls: 'small danger', key });
 
-  function routeRow(piece, colors, hidden) {
+  function routeRow(piece, colors, hidden, several) {
     const main = el('button', {
       type: 'button', class: 'row-main', 'data-key': `row:${piece.id}`, title: piece.source ? `From ${piece.source}` : null,
       'aria-pressed': String(selected(piece)), on: { click: () => pick(piece) },
     }, [
       icon('grip'),
       el('span', { class: 'swatch', style: `background:${colors.get(piece.id)}` }),
-      el('span', { class: 'route-name', text: piece.name }),
+      el('span', { class: 'route-text' }, [
+        el('span', { class: 'route-name', text: piece.name }),
+        several && piece.source ? el('span', { class: 'route-source', text: shortenName(piece.source, 30), title: piece.source }) : null,
+      ]),
       el('span', { class: 'route-metres', text: metresOf(piece.pipes) }),
     ]);
     draggable(main, { piece: piece.id });
@@ -80,17 +84,17 @@ export function createFloors({ container, settings, store, actions, toast, stage
   };
 
   /** The routes without a floor, always there and always last. */
-  function unassigned(state, colors, hidden) {
+  function unassigned(state, colors, hidden, several) {
     const loose = state.pieces.filter((p) => p.kind === 'route' && !p.floor);
     const groups = [...new Set(loose.map((p) => p.source))].map((source) => {
       const rows = loose.filter((p) => p.source === source);
       // A heading to drag a whole list by.
       const head = el('div', { class: 'tray-source', title: 'Drag all of these onto a floor' }, [icon('grip'), el('span', { text: source || 'Routes' })]);
       draggable(head, { source });
-      return el('div', { class: 'tray-group' }, [head, ...rows.map((p) => routeRow(p, colors, hidden))]);
+      return el('div', { class: 'tray-group' }, [head, ...rows.map((p) => routeRow(p, colors, hidden, several))]);
     });
-    const section = el('section', { class: `unassigned${state.hidden.includes('none') ? ' off' : ''}`, 'aria-label': 'Unassigned' }, [
-      el('header', {}, [el('h3', { text: 'Unassigned', title: 'Routes without a floor' }), eye('none', 'Unassigned')]),
+    const section = el('section', { class: `unassigned${state.hidden.includes('none') ? ' off' : ''}`, 'aria-label': 'Unassigned routes' }, [
+      el('header', {}, [el('h3', { text: 'Unassigned routes', title: 'Unassigned routes: those without a floor' }), eye('none', 'Unassigned routes')]),
       ...groups,
       loose.length ? null : el('div', { class: 'floor-empty', title: 'Drag a route here to park it', 'aria-label': 'No routes parked' }),
     ]);
@@ -129,10 +133,10 @@ export function createFloors({ container, settings, store, actions, toast, stage
   function remove(floor) {
     const out = removeFloor(store.state, floor.id);
     store.commit(out.state);
-    if (out.moved) toast.info(`${out.moved} ${out.moved === 1 ? 'route is' : 'routes are'} now in Unassigned.`);
+    if (out.moved) toast.info(`${out.moved} ${out.moved === 1 ? 'route is' : 'routes are'} now in Unassigned routes.`);
   }
 
-  function floorCard(state, floor, index, { colors, hidden, levels }) {
+  function floorCard(state, floor, index, { colors, hidden, levels, several }) {
     const routes = state.pieces.filter((p) => p.kind === 'route' && p.floor === floor.id);
     const name = el('input', {
       class: 'floor-name', value: floor.name, 'data-shown': floor.name, title: floor.name, 'aria-label': 'Floor name',
@@ -144,16 +148,16 @@ export function createFloors({ container, settings, store, actions, toast, stage
     });
     const moves = el('span', { class: 'floor-move' }, [
       iconButton('moveUp', `Move ${floor.name} up`, () => actions.run(moveFloor, floor.id, index + 1),
-        { cls: 'small', disabled: index === state.floors.length - 1, key: `up:${floor.id}` }),
+        { cls: 'small', disabled: !canMoveFloor(state, floor.id, index + 1), key: `up:${floor.id}` }),
       iconButton('moveDown', `Move ${floor.name} down`, () => actions.run(moveFloor, floor.id, index - 1),
-        { cls: 'small', disabled: index === 0, key: `down:${floor.id}` }),
+        { cls: 'small', disabled: !canMoveFloor(state, floor.id, index - 1), key: `down:${floor.id}` }),
     ]);
     const card = el('section', { class: `floor${state.hidden.includes(floor.id) ? ' off' : ''}`, 'data-floor': floor.id }, [
       el('header', {}, [
         el('span', { class: 'floor-title' }, [name, moves]), levelField(floor, levels.get(floor.id)), eye(floor.id, floor.name),
         trash(floor.name, `del:${floor.id}`, () => remove(floor)),
       ]),
-      ...routes.map((p) => routeRow(p, colors, hidden)),
+      ...routes.map((p) => routeRow(p, colors, hidden, several)),
       routes.length ? null : el('div', { class: 'floor-empty', title: 'Drag a route here', 'aria-label': 'No routes yet' }),
     ]);
     dropTarget(card, onto(floor.id));
@@ -186,7 +190,8 @@ export function createFloors({ container, settings, store, actions, toast, stage
 
   function list(state) {
     const heights = riserHeights(state);
-    const shown = { colors: blockColors(state), hidden: hiddenPieces(state), levels: heights.ffls, lengths: heights.lengths };
+    const several = new Set(state.pieces.filter((p) => p.kind === 'route').map((p) => p.source)).size > 1;
+    const shown = { colors: blockColors(state), hidden: hiddenPieces(state), levels: heights.ffls, lengths: heights.lengths, several };
     const place = new Map(state.floors.map((f, i) => [f.id, i]));
     const under = new Map();
     for (const riser of state.pieces.filter((p) => p.kind === 'riser')) {
@@ -197,7 +202,7 @@ export function createFloors({ container, settings, store, actions, toast, stage
     }
     const risers = (key) => (under.get(key) ?? []).map((r) => riserRow(state, r, shown));
     const floors = state.floors.map((floor, i) => [floorCard(state, floor, i, shown), ...risers(floor.id)]).reverse().flat();
-    return [...floors, ...risers('none'), unassigned(state, shown.colors, shown.hidden)];
+    return [...floors, ...risers('none'), unassigned(state, shown.colors, shown.hidden, several)];
   }
 
   function toggle(name, label, title) {
@@ -247,7 +252,7 @@ export function createFloors({ container, settings, store, actions, toast, stage
         toggle('showFloor', 'Floor', 'The Floor column of the table'),
         toggle('showDn', 'DN', 'The DN column of the table'),
         toggle('showRisers', 'Risers', 'Riser lengths in the table and on the drawing'),
-        toggle('showFlow', 'Flow', 'Arrows that show the way of the flow'),
+        toggle('showFlow', 'Arrows', 'Arrows that show the way of the flow'),
       ]),
       tablePath(),
     ];
@@ -257,8 +262,6 @@ export function createFloors({ container, settings, store, actions, toast, stage
     const head = el('header', { class: 'panel-head' }, [
       el('h2', { text: 'Floors' }),
       iconButton('plus', 'New floor', () => actions.run(addFloor)),
-      iconButton('csvFile', 'Load CSV files', importCsv),
-      iconButton('paste', 'Paste rows', paste),
     ]);
     redraw(container, head, el('div', { class: 'floor-list' }, list(store.state)));
     redraw(settings, ...sheetSettings());

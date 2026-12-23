@@ -3,7 +3,7 @@
 // A sheet is unsaved while its state differs from the one last saved or loaded; going back to that one by Undo counts as
 // saved.
 
-import { newState } from '../model.js';
+import { newSheet } from '../model.js';
 import { LIMITS, SheetFileError, readSheet, sheetFileName, writeSheet } from '../save-file.js';
 import { canPickFiles, canPickToOpen, downloadText, ensureWritable, pickOpenHandle, pickSaveHandle, writeText } from '../../ui/save-io.js';
 
@@ -18,7 +18,7 @@ const TYPES = [{ description: 'Isometric gen sheet', accept: { 'text/plain': ['.
  */
 export function createSaveLoad({ store, toast, dialogs, input, onChange, onLoad }) {
   /** The state on disk, as text. */
-  let saved = JSON.stringify(newState());
+  let saved = JSON.stringify(newSheet());
   let compared = { state: null, saved: null, dirty: false };
   let handle = null;
   let fileName = null;

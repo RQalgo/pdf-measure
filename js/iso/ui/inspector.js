@@ -1,14 +1,15 @@
 // The right bar: edits what is selected, and only that.
 
 import {
-  addRiser, detach, duplicate, endsOf, freeEnd, mirror, pieceOf, removePiece, renameRoute, reverse, riserFloors, riserHeights,
+  detach, duplicate, endsOf, mirror, pieceOf, removePiece, renameRoute, reverse, riserFloors, riserHeights,
   riserSpans, setDn, setEndItem, setFloor, setLength, setRouteDn, setSquares, setStart, turn,
 } from '../model.js';
 import { positionsOf } from '../model-base.js';
 import { perUnit } from '../layout.js';
 import { MAX_METRES } from '../pipe-list.js';
-import { DN_TYPED_MAX, nearestDn } from '../../core/dn-sizes.js';
 import { icon } from '../../ui/icons.js';
+import { shortenName } from '../../ui/names.js';
+import { createSizeFields } from '../../ui/size-fields.js';
 import { arrowIcon } from './arrows.js';
 import { el, focusKey, iconButton, redraw } from './dom.js';
 import { short } from './numbers.js';
@@ -19,6 +20,9 @@ const NAMES = {
 /** What can stand at an end: the word the model takes, its icon and its name. */
 const STARTS = [['Start', 'endNone', 'Nothing'], ['Pump', 'pump', 'Pump'], ['Tank', 'tank', 'Tank']];
 const ENDS = [['', 'endNone', 'Nothing'], ['Pump', 'pump', 'Pump'], ['Tank', 'tank', 'Tank'], ['Fitting', 'endFitting', 'Fitting']];
+
+/** The DN of several pipes, as one change: [pipe id, size] each. */
+const setSizes = (state, changes) => changes.reduce((s, [id, dn]) => setDn(s, id, dn), state);
 
 /**
  * @param {{ container: HTMLElement, store: ReturnType<typeof import('./store.js').createStore>,
@@ -77,33 +81,44 @@ export function createInspector({ container, store, actions, toast, stage, flush
     };
   }
 
-  /** A DN as typed, taken to the nearest standard size. */
-  function dnFrom(text) {
-    const typed = text.trim();
-    if (!typed) return { size: null };
-    const n = /^\d+$/.test(typed) ? Number(typed) : NaN;
-    const size = n > DN_TYPED_MAX && n <= 2400 ? n : nearestDn(n);
-    if (!size) {
-      toast.info('Enter a DN, for example 100.');
-      return null;
-    }
-    if (size !== n) toast.info(`DN ${n} is not a standard size, so DN ${size} is used.`);
-    return { size };
+  /** A box with its unit inside it. */
+  const withUnit = (unit, control) => el('span', { class: 'with-unit' },
+    [control, el('span', { class: 'unit', 'aria-hidden': 'true', text: unit })]);
+
+  /**
+   * The DN fields of a route or riser, with all that those of PDF Measure's breakdown do. `boxes` are one for each pipe
+   * and `fill` is the button that fills the empty ones.
+   */
+  function dnFields(piece) {
+    const sizes = createSizeFields({
+      routeName: piece.name || 'the riser', toast, what: 'pipe', passShortcuts: true,
+      onSet: (changes) => Boolean(run(setSizes, changes.map(({ index, dn }) => [piece.pipes[index].id, dn]))),
+    });
+    const boxes = piece.pipes.map((pipe, i) => {
+      const { cell, input } = sizes.add(i + 1, pipe.dn, () => {});
+      Object.assign(input, { placeholder: '' });
+      input.dataset.key = `dn:${pipe.id}`;
+      input.setAttribute('aria-label', piece.kind === 'riser' ? 'DN' : `DN of pipe ${i + 1}`);
+      return withUnit('DN', cell);
+    });
+    sizes.ready();
+    return { boxes, fill: sizes.fillButton };
   }
 
-  /** A box with its unit inside it. */
-  const withUnit = (unit, input) => el('span', { class: `with-unit ${unit === 'DN' ? 'before' : 'after'}` },
-    [input, el('span', { class: 'unit', 'aria-hidden': 'true', text: unit })]);
-
-  const dnField = (key, value, label, apply, next, placeholder) => withUnit('DN', field(key, value ?? '', {
-    label, next, placeholder, mode: 'numeric', cls: 'dn',
-    apply: (text) => {
-      const read = dnFrom(text);
-      if (!read) return false;
-      apply(read.size);
-      return true;
-    },
-  }));
+  /** One DN for all pipes of a route. */
+  function dnOfAll(piece) {
+    const found = new Set(piece.pipes.map((p) => p.dn));
+    const sizes = createSizeFields({
+      routeName: piece.name, toast, what: 'pipe', passShortcuts: true,
+      onSet: ([{ dn }]) => Boolean(run(setRouteDn, piece.id, dn)),
+    });
+    const { cell, input } = sizes.add('all', found.size === 1 ? piece.pipes[0].dn : null, () => {});
+    Object.assign(input, { placeholder: found.size > 1 ? 'mixed' : '', title: 'DN of all pipes' });
+    input.dataset.key = 'dn-all';
+    input.setAttribute('aria-label', 'DN of all pipes');
+    sizes.ready();
+    return withUnit('DN', cell);
+  }
 
   // A guessed share of a length is shown as what is found: grey, and gone when one is typed.
   const lengthField = (pipe, label, next, found) => withUnit('m', field(`length:${pipe.id}`, pipe.length === null || pipe.guess ? '' : short(pipe.length), {
@@ -144,9 +159,23 @@ export function createInspector({ container, store, actions, toast, stage, flush
       () => run(set, piece.id, value), { pressed: !teed && now === value, key: `${end}:${value}` })));
   }
 
+  /** The row of a pipe: it is marked on the sheet while pointed at, and a click or one of its fields selects the pipe. */
+  function pipeRow(cls, piece, pipe, ...children) {
+    const marked = store.selection.pipe === pipe.id;
+    const node = el('div', { class: `${cls}${marked ? ' marked' : ''}`, 'data-pipe': pipe.id }, children);
+    const take = () => {
+      if (store.selection?.pipe !== pipe.id) store.select({ piece: piece.id, pipe: pipe.id });
+    };
+    node.addEventListener('click', take);
+    node.addEventListener('focusin', take);
+    return node;
+  }
+
+  /** The name at the top, with the trash at its right. */
+  const titleRow = (title, words, piece) => row('title-row', title,
+    iconButton('trash', words, () => run(removePiece, piece.id), { cls: 'danger' }));
+
   function route(piece) {
-    const sizes = new Set(piece.pipes.map((p) => p.dn));
-    const one = sizes.size === 1 ? piece.pipes[0].dn : null;
     const name = field('name', piece.name, {
       label: 'Route name', cls: 'heading',
       apply: (text) => {
@@ -165,27 +194,22 @@ export function createInspector({ container, store, actions, toast, stage, flush
         if (out) store.select({ piece: out.pieces.at(-1).id, pipe: null });
       }),
       iconButton('cut', 'Split the route', () => stage.pick({ kind: 'split', piece: piece.id }),
-        { pressed: stage.picking() === 'split' }),
-      iconButton('riser', 'Add a riser at the end', () => run(addRiser, piece.id), { disabled: !freeEnd(store.state, piece) }),
-      iconButton('trash', 'Remove the route', () => run(removePiece, piece.id), { cls: 'danger' }));
+        { pressed: stage.picking() === 'split' }));
+    const dn = dnFields(piece);
     const pipes = piece.pipes.map((pipe, i) => {
-      const line = row(`pipe-line${store.selection.pipe === pipe.id ? ' marked' : ''}`,
+      const next = piece.pipes[i + 1];
+      return pipeRow('pipe-line', piece, pipe,
         el('span', { class: 'way', role: 'img', 'aria-label': NAMES[pipe.direction], title: NAMES[pipe.direction] }, [arrowIcon(pipe.direction)]),
-        lengthField(pipe, `Length of pipe ${i + 1}, metres`, `dn:${pipe.id}`),
-        dnField(`dn:${pipe.id}`, pipe.dn, `DN of pipe ${i + 1}`, (size) => run(setDn, pipe.id, size),
-          piece.pipes[i + 1] && `length:${piece.pipes[i + 1].id}`));
-      line.addEventListener('pointerenter', () => stage.mark(pipe.id));
-      line.addEventListener('pointerleave', () => stage.mark(null));
-      return line;
+        lengthField(pipe, `Length of pipe ${i + 1}, metres`, next && `length:${next.id}`), dn.boxes[i]);
     });
     return [
-      name,
-      row('pair', floorSelect(piece), dnField('dn-all', one, 'DN of all pipes', (size) => run(setRouteDn, piece.id, size), null,
-        sizes.size > 1 ? 'mixed' : null)),
+      titleRow(name, 'Remove the route', piece),
+      piece.source ? el('div', { class: 'source', text: shortenName(piece.source, 40), title: piece.source }) : null,
+      row('pair', floorSelect(piece), dnOfAll(piece)),
       tools,
       endRow(piece, 'start'),
       endRow(piece, 'end'),
-      row('pipe-list', ...pipes),
+      row('pipe-list', ...pipes, dn.fill),
     ];
   }
 
@@ -198,7 +222,7 @@ export function createInspector({ container, store, actions, toast, stage, flush
   }
 
   /** A riser pipe's length: typed, or found from floor levels or another riser. */
-  function riserPipe(piece, pipe, i, lengths) {
+  function riserPipe(piece, pipe, i, lengths, dnBox) {
     const found = lengths.get(pipe.id);
     const { from, to } = riserSpans(store.state, piece)[i];
     const levelled = [from, to].every((id) => store.state.floors.find((f) => f.id === id)?.ffl != null);
@@ -211,10 +235,10 @@ export function createInspector({ container, store, actions, toast, stage, flush
     } else if (riserHeights(setLength(store.state, pipe.id, null)).lengths.has(pipe.id)) {
       back = iconButton('endAuto', 'Back to automatic', () => run(setLength, pipe.id, null), { key: `auto:${pipe.id}` });
     }
-    return row('riser-part',
+    const next = piece.pipes[i + 1];
+    return pipeRow('riser-part', piece, pipe,
       row(`pair${back ? ' with-back' : ''}`,
-        lengthField(pipe, 'Riser length, metres', `dn:${pipe.id}`, found ?? (pipe.guess ? pipe.length : undefined)), back,
-        dnField(`dn:${pipe.id}`, pipe.dn, 'DN', (size) => run(setDn, pipe.id, size), piece.pipes[i + 1] && `length:${piece.pipes[i + 1].id}`)),
+        lengthField(pipe, 'Riser length, metres', next && `length:${next.id}`, found ?? (pipe.guess ? pipe.length : undefined)), back, dnBox),
       note,
       drawnLength(pipe, pipe.id));
   }
@@ -224,12 +248,13 @@ export function createInspector({ container, store, actions, toast, stage, flush
     const { from, to } = riserFloors(store.state, piece);
     const { lengths } = riserHeights(store.state);
     const ends = endsOf(store.state, piece.id);
+    const dn = dnFields(piece);
     return [
-      el('h2', { class: 'riser-title', text: 'Riser' }),
+      titleRow(el('h2', { class: 'riser-title', text: 'Riser' }), 'Remove the riser', piece),
       row('from-to', el('span', { text: floorName(from) }), icon('to'), el('span', { text: floorName(to) })),
-      ...piece.pipes.map((pipe, i) => riserPipe(piece, pipe, i, lengths)),
+      ...piece.pipes.map((pipe, i) => riserPipe(piece, pipe, i, lengths, dn.boxes[i])),
+      dn.fill,
       ...['start', 'end'].filter((end) => !ends[end].joined).map((end) => endRow(piece, end)),
-      row('tools', iconButton('trash', 'Remove the riser', () => run(removePiece, piece.id), { cls: 'danger' })),
     ];
   }
 
@@ -251,6 +276,10 @@ export function createInspector({ container, store, actions, toast, stage, flush
     }
     redraw(container, ...content());
   }
+
+  // The pipe whose row is pointed at is marked on the sheet; off the rows, the selected one is again.
+  container.addEventListener('pointerover', (ev) => stage.mark(ev.target.closest('[data-pipe]')?.dataset.pipe ?? null));
+  container.addEventListener('pointerleave', () => stage.mark(null));
 
   return {
     render,

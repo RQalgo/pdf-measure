@@ -602,6 +602,20 @@ body.dragging::after {
 .menu-action:disabled { color: var(--muted); cursor: default; }
 .elbow-menu-sep { height: 1px; margin: 4px 2px; background: var(--border); }
 
+/* ---------------------------------------------------------------- DN fields (ui/size-fields.js), in PDF Measure's breakdown and Isometric gen's right bar */
+.bd-dn { display: block; margin: -1px 0; box-sizing: border-box; width: 100%; height: 18px; padding: 0 4px; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 3px; }
+.bd-dn:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.bd-size { position: relative; height: 16px; }
+.bd-take { position: absolute; top: 0; right: 1px; display: grid; place-items: center; width: 18px; height: 16px; padding: 0; color: var(--accent); background: none; border: 0; border-radius: 3px; cursor: pointer; }
+.bd-take + .bd-take { right: 1px; }
+.bd-take:not([hidden]):has(+ .bd-take:not([hidden])) { right: 19px; }
+.bd-take[hidden], .bd-fill[hidden] { display: none; }
+.bd-take:hover { background: var(--accent-tint); }
+.bd-take .icon { width: 13px; height: 13px; }
+.bd-fill { margin: 4px 0 2px; padding: 1px 6px; font: inherit; font-size: 12px; color: var(--accent); background: none; border: 1px solid var(--border-strong); border-radius: 4px; cursor: pointer; }
+.bd-fill:hover { background: var(--accent-tint); }
+.bd-dn[aria-invalid] { border-color: var(--danger); }
+
 /* ---------------------------------------------------------------- help */
 .topbar-end { margin-left: auto; }
 .dialog.help-dialog { width: min(860px, calc(100vw - 32px)); padding: 14px 20px; }

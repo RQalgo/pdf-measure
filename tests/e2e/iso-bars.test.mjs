@@ -101,7 +101,7 @@ test('the eye takes a floor or a route off the drawing and the table', async () 
   assert.equal(await page.locator(`.band[data-piece="${(await piece(page, 'Branch')).id}"]`).count(), 1);
 });
 
-test('a floor and a route are removed from the left bar; routes are parked in Unassigned, which is always there', async () => {
+test('a floor and a route are removed from the left bar; routes are parked in Unassigned routes, which is always there', async () => {
   const unassigned = page.locator('.unassigned');
   await drawn(page);
   assert.equal(await unassigned.locator('.floor-empty').count(), 1);
@@ -109,7 +109,7 @@ test('a floor and a route are removed from the left bar; routes are parked in Un
   assert.equal((await piece(page, 'Branch')).floorName, null);
   await undo();
   await button(page, 'Remove Ground').click();
-  assert.match((await toastTexts(page)).join(), /2 routes are now in Unassigned\./);
+  assert.match((await toastTexts(page)).join(), /2 routes are now in Unassigned routes\./);
   await drawn(page);
   assert.equal(await unassigned.locator('.route-row').count(), 2);
   await undo();
@@ -121,10 +121,10 @@ test('a floor and a route are removed from the left bar; routes are parked in Un
 test('flow arrows show the way of the flow, turn when it is reversed and can be switched off', async () => {
   await fresh(SPARE);
   const all = await polygons();
-  await button(page, 'Flow').click();
+  await button(page, 'Arrows').click();
   const without = await polygons();
   assert.equal(all.length - without.length, 2, 'one arrow per pipe');
-  await button(page, 'Flow').click();
+  await button(page, 'Arrows').click();
   await (await listRow(page, 'Spare run')).click();
   const arrows = async () => (await polygons()).filter((p) => !without.includes(p)).join();
   const before = await arrows();
