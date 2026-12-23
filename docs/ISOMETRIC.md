@@ -346,10 +346,36 @@ Calm and mostly icons, each with a tooltip. Works from 1280 x 720.
 - Leaving the page asks first only when there is unsaved work (section 2, the sheet file).
 - While a block is dragged the labels only move along with their pipes; they are placed again on release.
 
-## 7. Later
+## 7. Next and later
 
-- Custom sections: a blank route, drawing new routes on the sheet.
-- A new way of editing single pipes on the sheet.
+### Next: editing pipes on the sheet (round 11, chosen by the user on 2026-12-23, not built yet)
+
+Pipes are changed by pulling them on the isometric itself. No compass words anywhere on the page; the list (section 1) keeps them.
+The design as the user saw and chose it:
+
+- **Move**: a corner or a pipe is dragged and slides along the grid lines; its neighbours follow. Lengths in metres stay as typed, only the
+  drawn length changes.
+- **Add a pipe or a branch**: small round arrows appear round the selected end, corner or pipe, one per direction that is free. An arrow is
+  pulled out, the length typed, Enter. Pulled out of a pipe, it makes the tee there. There is no branch list: a branch is what was pulled.
+- **Change a fitting**: a click on the corner, tee or end itself opens a small pop-up beside it, with only what can be there: elbow kinds at a
+  corner (90°, 2 x 45°, none), pump, tank or fitting at an end.
+- **Right bar**: stays as it is, a row per pipe with length and DN. Pointing at a row marks the pipe.
+- **Drawing new routes** is the same tool, starting on empty paper.
+
+To settle with the user before coding:
+
+- how a new route on empty paper starts (a button first, or a pull from nothing) and which floor it gets;
+- how a pipe is removed, and whether what follows closes up (the model does that now);
+- pulling out of a corner in the middle of a route: the corner becomes a tee;
+- pipes at 45°, which the six arrows of the grid don't show;
+- "2 x 45°" at one corner: the list has no word for it (`Elbow 90`, `Elbow 45`, `None`), so it needs a new End word and a rule for its count, or is left out;
+- how the marks stay usable where many pipes meet (the known weak side of this choice; zooming in is the least).
+
+Turned down: editing on a flat plan beside the sheet, and a list of steps ("turn right, 6 m"). Typing steps could be added to this later.
+The model actions for single pipes (section 2, "Pipes") are kept for this and tested.
+
+### Later
+
 - Two-pipe systems (supply and return, for example chilled or condenser water): one route drawn as two pipes side by side.
 - The totals by floor and size as the second sheet of an Excel file.
 

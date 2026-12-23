@@ -1,6 +1,6 @@
 # Where things stand
 
-Updated 2026-12-23, end of round 10. Read this first in a new chat, with `docs/WORKFLOW.md`.
+Updated 2026-12-23, after round 10, ready for round 11. Read this first in a new chat, with `docs/WORKFLOW.md`.
 
 ## Done
 
@@ -15,9 +15,10 @@ Updated 2026-12-23, end of round 10. Read this first in a new chat, with `docs/W
 
 ## Next
 
-**The user tries round 10 on dev, and picks how single pipes are edited** from three proposals (on the sheet, on a flat plan, as a list of steps), shown to
-him outside the repo. Then **round 11** (task 35): that way of editing, together with drawing new routes. The model actions for single pipes are still there and tested
-(`model-edit.js`), only the page no longer offers them.
+**Round 11** (task 35), started by the user in a new chat, together with small changes from trying round 10 on dev. The user picked how single pipes are
+edited: **on the sheet itself, by pulling** (2026-12-23). Drawing new routes is the same tool. The design and the points to settle with the user before coding
+are in `docs/ISOMETRIC.md`, section 7; the link to the picture of it is in the project document `claude/round-11-pipe-editing.md`. The model actions for single
+pipes are still there and tested (`model-edit.js`), only the page no longer offers them.
 
 Known gaps:
 
@@ -43,7 +44,7 @@ Round 11 of Isometric gen comes first. Then: two-pipe systems (supply and return
 
 ## Real-drawing acceptance test
 
-Kept outside the repo. The user attaches Drawing A, Drawing B and the acceptance kit (`accept.mjs`, `A-grid.json`) to the chat, or keeps them in the project, for the final test of a round. Since round 7 the kit also checks the DN field. Since round 4 the kit finds the scale button in the breakdown by its label (it is an icon) and checks the exported CSV; use the updated kit. Run it from the repo root:
+Kept outside the repo. The user attaches Drawing A, Drawing B and the acceptance kit (`accept.mjs`, `A-grid.json`) to the chat, or keeps them in the project, for the final test of a round. The kit in the project files is the current one since round 10: it goes through the route picker. Since round 7 the kit also checks the DN field. Since round 4 the kit finds the scale button in the breakdown by its label (it is an icon) and checks the exported CSV; use the updated kit. Run it from the repo root:
 
 ```
 REAL_DIR=<folder with A.pdf, B.pdf, A-grid.json> node <path>/accept.mjs .
