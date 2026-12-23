@@ -7,6 +7,7 @@ import {
   addRiser, addRows, detach, duplicate, endsOf, freeze, join, moveEnd, newState, removeFloor, removePiece, rowsOf, setEnd, setEndItem, setFfl,
   setLength, setStart, sheetOf, splitRoute, unjoin,
 } from '../../js/iso/model.js';
+import { PIPE } from '../../js/iso/sheet.js';
 import { listOf } from './iso-helpers.mjs';
 
 const load = (...lines) => addRows(newState(), listOf(...lines), 'typed');
@@ -97,7 +98,7 @@ test('a route is cut at a corner or along a pipe, and stays joined', () => {
 
   const along = splitRoute(state, second, 1 / 3);
   assert.deepEqual([metres(along.state, 'A'), metres(along.state, 'Route 1')], [[4, 2], [4]]);
-  const picture = (s) => sheetOf(s).sheet.items.filter((i) => i.type === 'line' && i.color === '#1a73e8');
+  const picture = (s) => sheetOf(s).sheet.items.filter((i) => i.type === 'line' && i.color === PIPE);
   assert.deepEqual(picture(along.state), picture(state));
   assert.deepEqual(sheetOf(along.state).sheet.table.sections.map((s) => [s.distance, s.counts]), sheetOf(state).sheet.table.sections.map((s) => [s.distance, s.counts]));
 

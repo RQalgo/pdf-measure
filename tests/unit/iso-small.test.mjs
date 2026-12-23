@@ -12,7 +12,7 @@ import { viewOf } from '../../js/iso/model-view.js';
 import { layoutRows } from '../../js/iso/layout.js';
 import { readSheet, writeSheet } from '../../js/iso/save-file.js';
 import { tableOf } from '../../js/iso/sections.js';
-import { metresText } from '../../js/iso/sheet.js';
+import { metresText, SMALL } from '../../js/iso/sheet.js';
 import { writePipeList, readPipeList } from '../../js/iso/pipe-list.js';
 import { listOf, randomLists } from './iso-helpers.mjs';
 
@@ -99,13 +99,13 @@ test('every drawn pipe has a length, on random sheets, dragged, joined, split an
 });
 
 test('a pipe of 0 m that is drawn says so, and a very short one has two decimals', () => {
-  assert.equal(metresText({ distance: 0.04, incomplete: false }), '0.04m');
-  assert.equal(metresText({ distance: 0.05, incomplete: false }), '0.1m');
-  assert.equal(metresText({ distance: 0, incomplete: false }), '0.0m');
+  assert.equal(metresText({ distance: 0.04, incomplete: false }), '0.04 m');
+  assert.equal(metresText({ distance: 0.05, incomplete: false }), '0.1 m');
+  assert.equal(metresText({ distance: 0, incomplete: false }), '0.0 m');
   const typed = load('1,A,P,E,4,100,,,', '2,A,P,N,3,100,,,');
   const state = setLength(typed, typed.pieces[0].pipes[1].id, 0);
   const drawn = { ...state, pieces: state.pieces.map((p) => ({ ...p, pipes: p.pipes.map((x) => ({ ...x, squares: 2 })) })) };
-  assert.ok(sheetOf(drawn).sheet.labels.some((l) => l.text === '0.0m'));
+  assert.ok(sheetOf(drawn).sheet.labels.some((l) => l.text === '0.0 m'));
 });
 
 test('a length with no room beside its pipe has a thin line to it', () => {
@@ -120,7 +120,7 @@ test('a length with no room beside its pipe has a thin line to it', () => {
       const [x, y] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
       off = Math.min(off, Math.hypot(Math.max(label.box.left - x, 0, x - label.box.right), Math.max(label.box.top - y, 0, y - label.box.bottom)));
     }
-    const leads = sheet.items.some((i) => i.type === 'line' && i.color === '#6b6b6b'
+    const leads = sheet.items.some((i) => i.type === 'line' && i.color === SMALL
       && Math.abs(i.points[1][0] - Math.max(label.box.left, Math.min(label.box.right, i.points[0][0]))) < 0.01
       && Math.abs(i.points[1][1] - Math.max(label.box.top, Math.min(label.box.bottom, i.points[0][1]))) < 0.01);
     if (off > 10.5) assert.ok(leads, `${label.text} is ${off.toFixed(1)} off its pipe without a line`);

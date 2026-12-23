@@ -134,7 +134,7 @@ test('flow arrows show the way of the flow, turn when it is reversed and can be 
 
 test('the table is taken from one clicked point to another, numbered along the way, and cleared again', async () => {
   await fresh(GROUND);
-  const rows = async () => (await sheetTexts()).filter((s) => / to /.test(s));
+  const rows = async () => (await sheetTexts()).filter((s) => / to /.test(s) && s !== 'Not to scale');
   const all = await rows();
   await page.locator('.path-pick').click();
   assert.equal(await page.locator('.iso-hint').textContent(), 'Click the start of the table');

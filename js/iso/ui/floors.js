@@ -230,7 +230,7 @@ export function createFloors({ container, settings, store, actions, toast, stage
   }
 
   function sheetSettings() {
-    const { title, footer, detailed } = store.state.settings;
+    const { title, footer, project, date, drawnBy, detailed } = store.state.settings;
     const field = (name, value, placeholder) => {
       const input = el('input', {
         class: 'in', value, 'data-shown': value, placeholder, 'aria-label': placeholder, 'data-key': `set:${name}`,
@@ -250,6 +250,7 @@ export function createFloors({ container, settings, store, actions, toast, stage
       el('h2', { text: 'Sheet' }),
       field('title', title, 'Title'),
       field('footer', footer, 'Footer'),
+      el('div', { class: 'sheet-cells' }, [field('project', project, 'Project'), field('date', date, 'Date'), field('drawnBy', drawnBy, 'Drawn by')]),
       el('div', { class: 'segments', role: 'group', 'aria-label': 'Table' }, [table(false, 'Combined'), table(true, 'Detailed')]),
       el('div', { class: 'chips', role: 'group', 'aria-label': 'Show' }, [
         toggle('showFloor', 'Floor', 'The Floor column of the table'),

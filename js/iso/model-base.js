@@ -24,7 +24,7 @@ import { OPPOSITE, endKinds } from './pipe-list.js';
  *   made it for. `startFitting` remembers a fitting of the far end while a turn has made that end the start. `auto` is the
  *   default name ("Route 1") of a route whose name has what tells its source apart after it, and `copy` says which load of
  *   one source it is from, from the second on (route-names.js).
- * @typedef {{ title: string, footer: string, detailed: boolean, showFloor: boolean, showDn: boolean, showRisers: boolean,
+ * @typedef {{ title: string, footer: string, project: string, date: string, drawnBy: string, detailed: boolean, showFloor: boolean, showDn: boolean, showRisers: boolean,
  *   showFlow: boolean }} Settings
  * @typedef {{ pipe: string, at: 'start'|'end' }} Place  an end of a pipe
  * @typedef {{ square: number, origin: number[], roots: Record<string, number[]> }} Placed  see model-hand.js
@@ -39,7 +39,7 @@ import { OPPOSITE, endKinds } from './pipe-list.js';
 /** @returns {State} */
 export const newState = () => ({
   floors: [], pieces: [], notes: [], placed: null, nextId: 1, hidden: [], path: null, labels: {},
-  settings: { title: '', footer: '', detailed: false, showFloor: true, showDn: true, showRisers: true, showFlow: true },
+  settings: { title: '', footer: '', project: '', date: '', drawnBy: '', detailed: false, showFloor: true, showDn: true, showRisers: true, showFlow: true },
 });
 
 /** New ids for one action: `take('p')`, and `ids.next` for the state's `nextId`. */

@@ -291,10 +291,9 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     const { box } = drag.label;
     const centre = [(box.left + box.right) / 2 + point[0] - drag.start[0], (box.top + box.bottom) / 2 + point[1] - drag.start[1]];
     drag.box = labelBox(centre, box.right - box.left, box.bottom - box.top, sheet.area);
-    const index = sheet.labels.findIndex((l) => l.key === drag.label.key);
-    // The labels are the last things of the drawing.
-    const node = layers.drawing.children[layers.drawing.children.length - sheet.labels.length + index];
-    node.setAttribute('transform', `translate(${drag.box.left - box.left} ${drag.box.top - box.top})`);
+    for (let k = drag.label.parts[0]; k < drag.label.parts[1]; k++) {
+      layers.drawing.children[k].setAttribute('transform', `translate(${drag.box.left - box.left} ${drag.box.top - box.top})`);
+    }
     drawOverlay(shown);
   }
 

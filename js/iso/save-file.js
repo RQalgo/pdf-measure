@@ -11,7 +11,11 @@ import { MAX_SQUARES } from './model-hand.js';
 import { DIRECTIONS, ENDS, MAX_METRES, readPipeList } from './pipe-list.js';
 
 const FORMAT = 'isometric-gen';
-/** 2: a route can say which default name its name was made from. Files of version 1 are read as they are. */
+/**
+ * 2: a route can say which default name its name was made from; the title block has Project, Date and Drawn by; a tank
+ * has its own shape and size, and a pump can be a set of pumps. Files of version 1, and earlier ones of 2, are read as
+ * they are.
+ */
 const VERSION = 2;
 const HEADING = 'ISOMETRIC GEN SHEET';
 const START_LINE = '----- ISOMETRIC GEN DATA START -----';
@@ -100,8 +104,9 @@ const PIECE = record({
 }, ['startBefore', 'madeFor', 'startFitting', 'auto', 'copy']);
 const FLOOR = record({ id: id('f'), name: text, ffl: orNull(number(-MAX_METRES, MAX_METRES)) });
 const SETTINGS = record({
-  title: text, footer: text, detailed: yesNo, showFloor: yesNo, showDn: yesNo, showRisers: yesNo, showFlow: yesNo,
-});
+  title: text, footer: text, project: text, date: text, drawnBy: text, detailed: yesNo, showFloor: yesNo, showDn: yesNo,
+  showRisers: yesNo, showFlow: yesNo,
+}, ['project', 'date', 'drawnBy']);
 const PLACED = record({ square: number(1e-4, 1000), origin: pair, roots: keyed(/^r[1-9]\d*$/, latticePoint, LIMITS.pieces) });
 const NOTE = record({ text, piece: orNull(id('r')) });
 const STATE = record({
@@ -231,6 +236,8 @@ export function readSheet(content) {
   }
   if (raw.version !== VERSION && raw.version !== 1) fail('its version is not known');
   const state = STATE(raw.state, 'the sheet');
+  // Files from before the title block have none of its cells.
+  state.settings = { project: '', date: '', drawnBy: '', ...state.settings };
   const total = state.pieces.reduce((n, p) => n + p.pipes.length, 0);
   if (total > LIMITS.pipes) fail(`it has more pipes than Isometric gen reads (${LIMITS.pipes})`);
   const broken = brokenRule(state);

@@ -9,7 +9,7 @@ import {
 import { crosses } from '../../js/iso/labels.js';
 import { tableOf } from '../../js/iso/sections.js';
 import { viewOf } from '../../js/iso/model-view.js';
-import { buildSheet } from '../../js/iso/sheet.js';
+import { buildSheet, PIPE } from '../../js/iso/sheet.js';
 import { ORDINARY, listOf } from './iso-helpers.mjs';
 
 const load = (...lines) => addRows(newState(), listOf(...lines), 'typed');
@@ -25,7 +25,7 @@ const tableFor = (state, options = {}) => {
 const brief = (state, options) => tableFor(state, options).sections.map((s) => [s.name, s.floor, s.dn, s.distance,
   s.counts.count90, s.counts.count45, s.counts.teesStraight, s.counts.teesBranch].join(' '));
 const texts = (state) => checks(state).map((c) => c.text);
-const shownNames = (state) => sheetOf(state).sheet.labels.map((l) => l.text).filter((t) => !/\dm|^\?/.test(t));
+const shownNames = (state) => sheetOf(state).sheet.labels.map((l) => l.text).filter((t) => !/\d m|^\?/.test(t));
 
 /** A main of three pipes with a branch at each of its two tees. */
 const tree = () => load('1,A,Main,E,4,100,Tee,S,Pump', '2,A,Main,E,6,100,Tee,N,', '3,A,Main,E,5,80,Elbow 90,,', '4,A,Main,S,2,80,Fitting,,',
@@ -139,7 +139,7 @@ test('a path through something hidden lists the rest and says so', () => {
 
 // ------------------------------------------------------------------ arrows
 
-const arrows = (sheet) => sheet.items.filter((i) => i.type === 'polygon' && i.fill === '#1a73e8');
+const arrows = (sheet) => sheet.items.filter((i) => i.type === 'polygon' && i.fill === PIPE && !i.stroke);
 
 test('each straight pipe has an arrow along the flow that no label lies on; the setting takes them off', () => {
   for (const [name, rows] of Object.entries(ORDINARY)) {
@@ -156,7 +156,7 @@ test('each straight pipe has an arrow along the flow that no label lies on; the 
   // One pipe going east: the tip is down and to the right of the back.
   const [[tip, left, right]] = arrows(buildSheet(listOf('1,A,,E,9,100,,,'))).map((a) => a.points);
   assert.ok(tip[0] > left[0] && tip[0] > right[0] && tip[1] > (left[1] + right[1]) / 2);
-  assert.ok(Math.abs(Math.hypot(left[0] - right[0], left[1] - right[1]) - 4) < 0.01);
+  assert.ok(Math.abs(Math.hypot(left[0] - right[0], left[1] - right[1]) - 5) < 0.01);
   const state = load('1,A,Main,E,4,100,,,');
   assert.equal(arrows(sheetOf(setSettings(state, { showFlow: false })).sheet).length, 0);
 });

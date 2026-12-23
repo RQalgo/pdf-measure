@@ -7,6 +7,7 @@ import {
   unjoin,
 } from '../../js/iso/model.js';
 import { brokenRule } from '../../js/iso/invariants.js';
+import { PIPE, GRID } from '../../js/iso/sheet.js';
 import { readPipeList } from '../../js/iso/pipe-list.js';
 import { SheetFileError, readSheet, writeSheet } from '../../js/iso/save-file.js';
 import { ORDINARY, listOf, randomLists } from './iso-helpers.mjs';
@@ -58,8 +59,8 @@ test('numbers that would take all the memory are refused, and a tiny square draw
   state.placed.square = 0.001;
   const { sheet } = sheetOf(readSheet(text(state)));
   const lines = (s) => s.items.filter((i) => i.type === 'line');
-  assert.ok(lines(sheet).filter((i) => i.color === '#1a73e8').length > 3, 'the pipes are drawn');
-  assert.equal(lines(sheet).filter((i) => i.color === '#d8d8d8').length, 0);
+  assert.ok(lines(sheet).filter((i) => i.color === PIPE).length > 3, 'the pipes are drawn');
+  assert.equal(lines(sheet).filter((i) => i.color === GRID).length, 0);
   assert.ok(sheet.items.length < 500);
 });
 

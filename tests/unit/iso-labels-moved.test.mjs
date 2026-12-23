@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addRows, freeze, moveLabel, newState, removePipe, sheetOf, tidy } from '../../js/iso/model.js';
+import { SMALL } from '../../js/iso/sheet.js';
 import { ORDINARY } from './iso-helpers.mjs';
 
 const start = () => addRows(newState(), ORDINARY.tank, 'x');
@@ -43,7 +44,7 @@ test('a moved label stays that far from its thing, whatever the square size, and
 test('a label stays inside the drawing area, and only a far one has a line to its thing', () => {
   const state = start();
   const key = state.pieces[0].pipes[0].id;
-  const leaders = (s) => sheetOf(s).sheet.items.filter((x) => x.type === 'line' && x.color === '#6b6b6b').length;
+  const leaders = (s) => sheetOf(s).sheet.items.filter((x) => x.type === 'line' && x.color === SMALL).length;
   // A crowded length that was placed by itself may have a line already.
   const own = leaders(moveLabel(state, key, [1, 1]));
   assert.equal(leaders(moveLabel(state, key, [0, -8])), own + 1);
