@@ -61,13 +61,15 @@ The **list button** (three lines with dots) shows a route's breakdown. It is on 
 
 ## Isometric gen
 
-The **Isometric gen** button, left of Help, opens a second page in its own tab and sends it the routes of all open files. It makes one isometric sheet of the whole system with a table by floor and size. It can also be filled from CSV files (the file icon, or drop them on the page) or from rows pasted from Excel, in the same columns as **Export** writes. When the sheet has routes already you choose to replace them or add to them.
+The **Isometric gen** button, left of Help, opens a second page in its own tab and sends it the routes of the open files. With more than one route it first asks which to send: the selected route is ticked, and a box for each page or file ticks all of it. It makes one isometric sheet of the whole system with a table by floor and size. It can also be filled from CSV files (the file icon, or drop them on the page) or from rows pasted from Excel, in the same columns as **Export** writes. When the sheet has routes already you choose to replace them or add to them.
 
-- **Floors** (left). Drag each route onto its floor. Type over a floor's name to rename it.
-- **Joining.** Drag the round end of a route onto another end, or onto a pipe, and let go. Between two floors a riser is added and its length is ready to type.
+- **Floors** (left). Drag each route onto its floor. Type over a floor's name to rename it. Each floor and route has an eye (hide it from the drawing and the table) and a trash button. Routes without a floor wait in **Unassigned** at the bottom.
+- **Levels.** Type a floor's level in the **FFL** field, in metres. Riser lengths then fill in by themselves, shown grey; type over one to set your own. A riser length you typed is also used for other risers between the same floors.
+- **Joining.** Drag the round end of a route onto another end, or onto a pipe, and let go. Between two floors a riser is added. To take ends apart, drag a joined end away (click the route to get its handle), or press the unjoin button on the right.
 - **Moving.** Drag the coloured block under a route. Moving it up or down moves its floor, and the risers stretch. The broom button goes back to the automatic drawing.
-- **Editing** (right). Click a route to change it, and click again for one pipe: its direction, length, DN and fitting, or split, cut, insert and delete.
-- **Sheet** (bottom left): title, footer, one or four columns of fittings, and the Floor, DN and Risers switches.
+- **Editing** (right). Click a route: turn, mirror, reverse, duplicate, split (then click where), add a riser, set what is at its start and end, and type the length and DN of each pipe. Single pipes can't be added or turned here for now.
+- **Sheet** (bottom left): title, footer, one or four columns of fittings, and the Floor, DN, Risers and Flow switches. Flow puts an arrow on each pipe.
+- **Table path.** The button under the switches asks for a start and an end point on the sheet. The table then lists only the pipes between them, numbered in that order. The x goes back to the whole sheet.
 - **Download** gives PDF, PNG or CSV. The page keeps nothing: download before you close it. Undo is Ctrl+Z.
 
 ## Saving and loading
@@ -76,7 +78,7 @@ The **Isometric gen** button, left of Help, opens a second page in its own tab a
 
 ## Good to know
 
-- PDF Measure's lengths are plan lengths only. Risers and drops are not added; in Isometric gen you type a riser's length.
+- PDF Measure's lengths are plan lengths only. Risers and drops are not added; in Isometric gen they come from the floor levels, or you type them.
 - A route is one line on one sheet and cannot carry on to another.
 - Scanned drawings have no lines to snap to. Trace by hand, with Shift.
 - Very dense drawings can take some seconds to read for snapping and use 2 to 3 GB of memory. Open only a few at a time.
