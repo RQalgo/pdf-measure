@@ -62,6 +62,17 @@ function straightPipes(rows, paths) {
   });
 }
 
+/** The stretches of the rows that are not hidden. */
+function shownParts(list, hidden) {
+  const out = [];
+  list.forEach((i, k) => {
+    if (hidden[i]) return;
+    if (k && !hidden[list[k - 1]]) out.at(-1).push(i);
+    else out.push([i]);
+  });
+  return out;
+}
+
 /** The grid steps of every row, before risers are made longer. A row of length 0 takes none. */
 function stepsOf(rows, pipes) {
   const steps = rows.map(() => 0);
@@ -126,12 +137,14 @@ function tankBox(at, direction, into) {
 /**
  * The symbols of a list: pumps, tanks, fittings, and at a tee whose branch isn't drawn a stub or a dot.
  * @returns {{ type: 'pump'|'tank'|'fitting'|'stub'|'dot', row: number, at: number[], direction: string, large?: boolean,
- *   box?: ReturnType<typeof tankBox> }[]} `row` is the row the symbol belongs to
+ *   box?: ReturnType<typeof tankBox> }[]} `row` is the row the symbol belongs to. A hidden row has none, and a tee whose
+ *   branches are all hidden looks like one whose branch is not in the list
  */
-function symbolsOf(rows, structure, at) {
+function symbolsOf(rows, structure, at, hidden = []) {
   const { paths } = structure;
   const out = [];
-  const tee = new Set(paths.map((p) => p.from).filter((i) => i !== null));
+  const tee = new Set(paths.filter((p) => !hidden[p.rows[0]]).map((p) => p.from).filter((i) => i !== null));
+  const unseen = (i) => paths.find((p) => p.from === i)?.rows[0];
   const symbol = (type, row, point, direction, into) => {
     const s = { type: type.toLowerCase(), row, at: point, direction };
     if (s.type === 'tank') s.box = tankBox(point, direction, into);
@@ -142,7 +155,8 @@ function symbolsOf(rows, structure, at) {
     const first = path.rows[0];
     if (path.from === null && path.start !== 'Start') symbol(path.start, first, at[first].start, rows[first].direction, false);
     for (const i of path.rows) {
-      const { end, direction, branch } = rows[i];
+      const { end, direction } = rows[i];
+      const branch = rows[i].branch || rows[unseen(i)]?.direction;
       if (end === 'Pump' || end === 'Tank') symbol(end, i, at[i].end, direction, true);
       else if (end === 'Fitting') symbol(end, i, at[i].end, direction).large = p === 0 && i === path.rows.at(-1);
       else if (end.startsWith('Tee') && !tee.has(i)) {
@@ -151,7 +165,7 @@ function symbolsOf(rows, structure, at) {
       }
     }
   });
-  return out;
+  return out.filter((s) => !hidden[s.row]);
 }
 
 // ------------------------------------------------------------------ floors
@@ -376,12 +390,12 @@ function automaticSteps(rows, parent, squares) {
 
 /**
  * Moves each unjoined piece to its place: where `roots` says (by its first row), else below the ones before it, centred
- * on the first, by whole grid vertices.
+ * on the first, by whole grid vertices. A piece of which nothing shows takes no room.
  */
-function stackPieces(rows, structure, at, symbols, roots) {
+function stackPieces(rows, structure, at, symbols, roots, hidden) {
   const { parent } = structure;
   const root = rows.map((_, i) => ancestors(parent, i).at(-1));
-  const starts = [...new Set(root)];
+  const starts = [...new Set(root.filter((_, i) => !hidden[i]))];
   const boxOf = (start) => bounds(rows.map((_, i) => i).filter((i) => root[i] === start).flatMap((i) => pointsOf(i, at, symbols)), MARGIN);
   const moved = new Map();
   let above = null;
@@ -404,19 +418,20 @@ function stackPieces(rows, structure, at, symbols, roots) {
     moved.set(start, by);
     under(box, by);
   }
-  return at.map((p, i) => ({ start: add(p.start, moved.get(root[i])), end: add(p.end, moved.get(root[i])) }));
+  return at.map((p, i) => ({ start: add(p.start, moved.get(root[i]) ?? [0, 0]), end: add(p.end, moved.get(root[i]) ?? [0, 0]) }));
 }
 
 /**
  * Lay out a list.
  * @param {import('./pipe-list.js').PipeRow[]} rows
- * @param {{ squares?: (number|null)[], roots?: Map<number, number[]>|null }} [hand] `squares` are lengths set by hand, by
+ * @param {{ squares?: (number|null)[], roots?: Map<number, number[]>|null, hidden?: boolean[] }} [options] `squares` are lengths set by hand, by
  *   row, in units of the row's direction. With `roots` the drawing is placed by hand: nothing is moved to keep things
  *   apart, and the piece that begins at row i starts at `roots.get(i)`, or below the others when it has no place.
+ *   `hidden` rows keep their place among the rest, but have no pipes and symbols.
  * @returns {{ at: { start: number[], end: number[] }[], steps: number[], pipes: { path: number, rows: number[], direction: string,
  *   riser: boolean, start: number[], end: number[] }[], symbols: ReturnType<typeof symbolsOf>, structure: ReturnType<typeof pathsOf> }}
  */
-export function layoutRows(rows, { squares = [], roots = null } = {}) {
+export function layoutRows(rows, { squares = [], roots = null, hidden = [] } = {}) {
   const structure = pathsOf(rows);
   const pipes = straightPipes(rows, structure.paths);
   let steps;
@@ -425,9 +440,10 @@ export function layoutRows(rows, { squares = [], roots = null } = {}) {
     rows.forEach((row, i) => { if ((squares[i] ?? null) !== null) steps[i] = squares[i] * perUnit(row.direction); });
   } else steps = automaticSteps(rows, structure.parent, squares);
   const first = positions(rows, structure.parent, steps);
-  const at = stackPieces(rows, structure, first, symbolsOf(rows, structure, first), roots);
+  const at = stackPieces(rows, structure, first, symbolsOf(rows, structure, first), roots, hidden);
   return {
-    at, steps, structure, symbols: symbolsOf(rows, structure, at),
-    pipes: pipes.map((p) => ({ ...p, start: at[p.rows[0]].start, end: at[p.rows.at(-1)].end })),
+    at, steps, structure, symbols: symbolsOf(rows, structure, at, hidden),
+    // Where part of a straight pipe is hidden, what shows of it is drawn as pipes of their own.
+    pipes: pipes.flatMap((p) => shownParts(p.rows, hidden).map((own) => ({ ...p, rows: own, start: at[own[0]].start, end: at[own.at(-1)].end }))),
   };
 }
