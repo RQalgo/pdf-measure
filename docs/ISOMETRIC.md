@@ -115,6 +115,11 @@ file can hold, are kept).
 - **From PDF Measure.** The button opens the page and hands over the routes of all open files as pipe-list rows, the same rows the export
   writes, so there is one reader and one set of checks. Use `postMessage` between the two tabs, checking origin and source; store nothing in the
   browser. The tab's name includes the path, so stable and dev never share one. If the sheet already has content, ask: replace, add, or cancel.
+  The routes are sent once per click; a tab that is already open is not loaded again, and a blocked tab is reported.
+- **Loaded lists** (`js/iso/sources.js`): No. and From are renumbered, so numbers never clash. Each Floor of a list but Riser has a name box; an empty
+  box keeps the Floor as it is. Ticks go by floor and route name: a row without a Route belongs to the route above it in the path, a riser to the
+  floor it comes from, and a list without route names has no ticks. Leaving a route out changes no count: its tee stays and gets a stub, what
+  followed it starts anew, and where the shorter list would read differently, End is written in words.
 - **Load CSV**: one or several files, or drop them on the page. **Paste**: rows copied from Excel.
 - Each page or file becomes a group with a box for its floor name, and each route a tick to include it.
 
@@ -201,6 +206,8 @@ js/iso/pipe-list.js     read, check and write the list (pure)
 js/iso/paths.js         which rows form a path and where each path starts (pure)
 js/iso/layout.js        rows -> positions in grid squares (pure)
 js/iso/sections.js      rows -> points, sections, totals (pure)
+js/iso/sources.js       the loaded lists, floor names and ticks -> the rows of the sheet (pure)
+js/iso/hand-over.js     PDF Measure -> Isometric gen over postMessage, both sides
 js/iso/labels.js        label placement (pure)
 js/iso/text-width.js    Helvetica widths; cutting a text to fit (pure)
 js/iso/sheet.js         positions, table and titles -> one list of lines, shapes and texts (pure)
@@ -209,7 +216,8 @@ js/iso/draw-pdf.js      that list -> PDF
 js/iso/main.js          wires the page
 ```
 
-- `tools/build-site.sh` puts the DEV label only on `index.html` today. It must label `isometric.html` on dev too, and stop if stable's has one.
+- `tools/build-site.sh` puts the DEV label on `index.html` and `isometric.html` of the dev version, and stops if stable's has one. A branch without
+  `isometric.html` yet still builds.
 - The PDF Measure save file does not change in round 9, so `SAVE_VERSION` stays.
 
 ## 9. How it is checked
