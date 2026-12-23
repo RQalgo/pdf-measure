@@ -35,7 +35,18 @@ test('a free end of a route or riser takes a pump, tank or fitting; a joined one
   // A riser that starts by itself takes a start too.
   const loose = unjoin(up, riser).state;
   assert.equal(endsOf(setStart(loose, riser, 'Tank').state, riser).start.item, 'Tank');
-  assert.equal(setEndItem(load('1,A,,E,4,100,Tee,N,'), 'r2', 'Pump').message, 'There is a tee at that end.');
+});
+
+test('a tee at a free end gives way to what is chosen there, and it is said', () => {
+  const state = load('1,A,R,E,4,100,Tee,N,');
+  const { id } = route(state, 'R');
+  for (const word of ['Tank', '']) {
+    const out = setEndItem(state, id, word);
+    assert.deepEqual([out.message, out.note], [null, 'The tee at that end is replaced.']);
+    const [pipe] = route(out.state, 'R').pipes;
+    assert.deepEqual([pipe.end, pipe.branch], [word, '']);
+  }
+  assert.equal(setEndItem(setEndItem(state, id, 'Tank').state, id, 'Pump').note, undefined);
 });
 
 test('a route starting on the middle of another names it', () => {

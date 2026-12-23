@@ -160,14 +160,18 @@ export function setRouteDn(state, pieceId, dn) {
 
 const END_ITEMS = ['Pump', 'Tank', 'Fitting'];
 
-/** What is at the free far end of a route or riser: '' for nothing, 'Pump', 'Tank' or 'Fitting'. */
+/**
+ * What is at the free far end of a route or riser: '' for nothing, 'Pump', 'Tank' or 'Fitting'. A tee there gives way,
+ * which `note` says.
+ */
 export function setEndItem(state, pieceId, word) {
   const piece = pieceOf(state, pieceId);
   if (!freeEnd(state, piece)) return refuse(state, 'Something is joined there. Unjoin it first.');
   const last = piece.pipes.at(-1);
-  if (word === '' ? !END_ITEMS.includes(last.end) : !END_ITEMS.includes(word) || last.end === word) return ok(state);
-  if (last.end.startsWith('Tee')) return refuse(state, 'There is a tee at that end.');
-  return ok(setPiece(state, pieceId, { pipes: [...piece.pipes.slice(0, -1), { ...forgetEnd(last), end: word }] }));
+  const tee = last.end.startsWith('Tee');
+  if (word === '' ? !tee && !END_ITEMS.includes(last.end) : !END_ITEMS.includes(word) || last.end === word) return ok(state);
+  const out = setPiece(state, pieceId, { pipes: [...piece.pipes.slice(0, -1), { ...forgetEnd(last), end: word, branch: '' }] });
+  return { ...ok(out), ...(tee && { note: 'The tee at that end is replaced.' }) };
 }
 
 /**
