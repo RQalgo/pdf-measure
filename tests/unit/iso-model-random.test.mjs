@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
   addFloor, addRiser, addRows, checks, clearPath, componentOf, cut, detach, dragPiece, duplicate, endsOf, floorGroup, freeze,
   hiddenPieces, insertAfter, insertBefore, join, mirror, moveEnd, moveFloor, newState, removeFloor, removePiece, removePipe,
-  moveLabel, renameFloor, renameRoute, reverse, rowsOf, setBranch, setDirection, setDn, setEnd, setEndItem, setFfl, setFloor, setHidden, setItem,
+  merge, moveLabel, removePieces, renameFloor, renameRoute, reverse, rowsOf, setBranch, setDirection, setDn, setEnd, setEndItem, setFfl, setFloor, setHidden, setItem,
   setLength, setPath, setRouteDn, setSettings, setSourceFloor, setSquares, setStart, sheetOf, split, splitRoute, tidy, turn,
   unjoin,
 } from '../../js/iso/model.js';
@@ -181,6 +181,15 @@ function act(state, r) {
       return setItem(out, piece.id, end, word === 'Pump' ? { pumps: 1 + r.int(6), join: r.pick(['Left', 'Centre', 'Right']) }
         : { shape: r.pick(['Box', 'Round']), length: 2 + r.int(11), height: 2 + r.int(11), join: r.pick(['Top', 'Middle', 'Bottom']) });
     },
+    merge: () => {
+      // Two routes that follow each other, when there are any.
+      const owner = new Map(routes.flatMap((p) => p.pipes.map((pipe) => [pipe.id, p])));
+      const next = routes.filter((p) => p.from && owner.has(p.from.pipe));
+      if (!next.length) return state;
+      const second = r.pick(next);
+      return merge(state, [second.id, owner.get(second.from.pipe).id]).state;
+    },
+    removeSeveral: () => (state.pieces.length > 3 ? removePieces(state, [piece.id, r.pick(state.pieces).id]) : state),
     hide: () => setHidden(state, r.pick([piece.id, 'none', ...state.floors.map((f) => f.id)]), r.rnd() < 0.6),
     path: () => {
       const place = () => ({ pipe: r.rnd() < 0.5 ? any : r.pick(componentOf(state, piece).flatMap((p) => p.pipes)).id, at: r.pick(['start', 'end']) });
@@ -307,6 +316,12 @@ test('random runs of actions keep the state sound, the list readable and the tot
       else if (UNCHANGED.has(name)) assert.deepEqual(b, a, context);
       if (FLOORS.has(name)) assert.equal(b.metres, a.metres, context);
       if (name === 'join') assert.equal(b.metres, a.metres, `${context}: metres lost`);
+      // A merge loses nothing that was counted; a joint may become an elbow that nothing counted before.
+      if (name === 'merge') {
+        assert.equal(b.metres, a.metres, context);
+        assert.deepEqual([b['tee-straight'], b['tee-branch']], [a['tee-straight'], a['tee-branch']], context);
+        assert.ok(b[90] >= a[90] && b[45] >= a[45], context);
+      }
       if (name === 'ffl') {
         const levels = after.floors.map((f) => f.ffl).filter((ffl) => ffl !== null);
         assert.deepEqual(levels, [...levels].sort((x, y) => x - y), `${context}: floors out of the order of their levels`);
@@ -336,7 +351,7 @@ test('random runs of actions keep the state sound, the list readable and the tot
     }
   }
   for (const name of ['join', 'unjoin', 'reverse', 'drag', 'cut', 'removePipe', 'addRiser', 'moveFloor', 'ffl', 'endItem', 'hide', 'path', 'splitRoute',
-    'detach', 'moveEnd']) assert.ok(done.get(name) > 3, `${name}: ${done.get(name)}`);
+    'detach', 'moveEnd', 'merge']) assert.ok(done.get(name) > 3, `${name}: ${done.get(name)}`);
   // The sheet file has been tried with every field it knows, so none can be forgotten in it.
   for (const [kind, fields] of Object.entries(FIELDS)) assert.deepEqual([...seen[kind]].sort(), [...fields].sort(), kind);
 });

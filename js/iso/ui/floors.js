@@ -47,8 +47,12 @@ function draggable(node, data) {
  *   stage: ReturnType<typeof import('./stage.js').createStage> }} deps
  */
 export function createFloors({ container, settings, store, actions, toast, stage }) {
-  const selected = (piece) => store.selection?.piece === piece.id;
-  const pick = (piece) => store.select({ piece: piece.id, pipe: null });
+  const selected = (piece) => store.isSelected(piece.id);
+  /** A click selects; with Shift, Ctrl or Cmd it adds a route to the selection or takes it out. */
+  const pick = (piece, ev) => {
+    if (ev.shiftKey || ev.ctrlKey || ev.metaKey) store.toggle(piece.id);
+    else store.select({ piece: piece.id, pipe: null });
+  };
 
   /** The eye of a floor, of the unassigned routes or of a route. */
   function eye(id, name) {
@@ -63,7 +67,7 @@ export function createFloors({ container, settings, store, actions, toast, stage
   function routeRow(piece, colors, hidden, several) {
     const main = el('button', {
       type: 'button', class: 'row-main', 'data-key': `row:${piece.id}`, title: piece.source ? `From ${piece.source}` : null,
-      'aria-pressed': String(selected(piece)), on: { click: () => pick(piece) },
+      'aria-pressed': String(selected(piece)), on: { click: (ev) => pick(piece, ev) },
     }, [
       icon('grip'),
       el('span', { class: 'swatch', style: `background:${colors.get(piece.id)}` }),
@@ -179,7 +183,7 @@ export function createFloors({ container, settings, store, actions, toast, stage
     });
     const main = el('button', {
       type: 'button', class: 'row-main', 'data-key': `row:${piece.id}`, title: `Riser, ${piece.pipes[0].direction.toLowerCase()}`,
-      'aria-pressed': String(selected(piece)), on: { click: () => pick(piece) },
+      'aria-pressed': String(selected(piece)), on: { click: (ev) => pick(piece, ev) },
     }, [
       icon(piece.pipes[0].direction === 'Down' ? 'riserDown' : 'riser'),
       el('span', {

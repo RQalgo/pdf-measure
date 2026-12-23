@@ -143,6 +143,9 @@ body:has(.dev-label) .iso-right { padding-top: 36px; }
 /* Right: editing. */
 .iso-right .in { width: 100%; min-width: 0; }
 .quiet { margin: 24px 0; text-align: center; color: var(--muted); }
+.several-title { overflow-wrap: anywhere; line-height: 1.35; }
+.several-actions { display: flex; gap: 8px; }
+.several-actions .btn { flex: 1; justify-content: center; }
 .title-row { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
 .title-row > :first-child { flex: 1; min-width: 0; margin: 0; }
 .iso-right .heading { font-size: 14px; font-weight: 650; border-color: transparent; background: none; padding-left: 4px; }
@@ -153,6 +156,14 @@ body:has(.dev-label) .iso-right { padding-top: 36px; }
 .tools, .choices { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 10px; }
 .end-row { display: flex; align-items: center; gap: 2px; margin-bottom: 6px; }
 .end-name { flex: none; width: 40px; color: var(--muted); }
+.item-rows { display: flex; flex-direction: column; gap: 4px; margin: -2px 0 10px; padding: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.stepper { display: flex; align-items: center; gap: 2px; }
+.item-name { color: var(--muted); }
+.stepper .item-name { margin-right: auto; }
+.stepped { min-width: 26px; text-align: center; font-weight: 600; }
+.stepped.off { color: var(--muted); font-weight: 400; }
+.choice { display: flex; flex-direction: column; gap: 3px; }
+.segments button:disabled { color: #a6adb6; cursor: default; }
 .joined { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pipe-list { margin-top: 4px; border-top: 1px solid var(--border); padding-top: 6px; }
 .pipe-line { display: grid; grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr); gap: 6px; padding: 3px; align-items: center; border-radius: 6px; cursor: pointer; }

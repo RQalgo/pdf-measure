@@ -123,9 +123,8 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     const colors = blockColors(state);
     const paths = new Map(state.pieces.map((p) => [p.id, '']));
     for (const { piece, a, b } of result.pipes) paths.set(piece, `${paths.get(piece)}M${a[0]} ${a[1]}L${b[0]} ${b[1]}`);
-    const selected = store.selection?.piece;
     layers.bands.replaceChildren(...state.pieces.filter((piece) => paths.get(piece.id)).map((piece) => svgNode('path', {
-      class: ['band', piece.kind, piece.id === selected && 'selected', piece.id === hovered && 'hover'].filter(Boolean).join(' '),
+      class: ['band', piece.kind, store.isSelected(piece.id) && 'selected', piece.id === hovered && 'hover'].filter(Boolean).join(' '),
       d: paths.get(piece.id), stroke: colors.get(piece.id), 'data-piece': piece.id,
     })));
   }
@@ -148,7 +147,7 @@ export function createStage({ container, store, toast, onLength, onMode }) {
   function handleNode({ state, result }, h) {
     const id = `${h.piece}:${h.end}`;
     const joining = drag?.mode === 'join' && !drag.own.has(h.piece) && (h.end === 'start' || result.pieces.find((p) => p.id === h.piece).end.free);
-    const full = joining || id === over || store.selection?.piece === h.piece;
+    const full = joining || id === over || store.isSelected(h.piece);
     const symbol = symbolAt(state, h.piece, h.end);
     let radius = (full ? HANDLE.full : HANDLE.small) / scale;
     // A tank is far bigger than a handle, so its end keeps the small ring, unfilled.
@@ -164,10 +163,10 @@ export function createStage({ container, store, toast, onLength, onMode }) {
    * two meet, the selected piece's is the last, so it lies on top.
    */
   function handles({ state, result }) {
-    const selected = store.selection?.piece;
-    const rank = (h) => (h.piece === selected ? 2 : h.piece === hovered ? 1 : 0);
+    const selected = (id) => store.isSelected(id);
+    const rank = (h) => (selected(h.piece) ? 2 : h.piece === hovered ? 1 : 0);
     return result.pieces.flatMap((piece) => ['start', 'end']
-      .filter((end) => piece[end].free || piece.id === selected || piece.id === hovered)
+      .filter((end) => piece[end].free || selected(piece.id) || piece.id === hovered)
       .map((end) => ({ piece: piece.id, end, point: piece[end].point })))
       .filter((h) => pieceOf(state, h.piece))
       .sort((a, b) => rank(a) - rank(b));
@@ -490,7 +489,11 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     // A label wins over the route under it, a handle over a label.
     const label = !picking && ev.button === 0 && !handle && labelAt(point);
     const pipe = !picking && ev.button === 0 && !handle && pipeAt(point);
-    if (picking && ev.button === 0) drag = { ...start, mode: 'pick', shift: [...shift] };
+    // With Shift, Ctrl or Cmd a route is added to the selection or taken out, and nothing is dragged.
+    const adding = !picking && ev.button === 0 && (ev.shiftKey || ev.ctrlKey || ev.metaKey);
+    const under = adding && (pipeAt(point)?.piece ?? labelAt(point)?.piece ?? handleAt(point)?.piece);
+    if (adding) drag = { ...start, mode: 'add', piece: under ?? null };
+    else if (picking && ev.button === 0) drag = { ...start, mode: 'pick', shift: [...shift] };
     else if (label) drag = { ...start, mode: 'press-label', label, start: point, piece: pipe?.piece ?? label.piece, pipe: pipe?.id ?? null };
     else if (handle) drag = { ...start, mode: 'press-handle', piece: handle.piece, end: handle.end, from: handle.point };
     else if (pipe) drag = { ...start, mode: 'press', piece: pipe.piece, pipe: pipe.id };
@@ -530,7 +533,7 @@ export function createStage({ container, store, toast, onLength, onMode }) {
   /** One step of a drag, once per frame at most. */
   function follow() {
     frame = 0;
-    if (!drag || !latest) return;
+    if (!drag || !latest || drag.mode === 'add') return;
     // A drag while picking pans.
     if (drag.mode === 'pick') Object.assign(drag, { mode: 'pan', deselect: false });
     if (drag.mode === 'pan') {
@@ -602,7 +605,9 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     cancel();
     // Something else, such as routes arriving from PDF Measure, changed the sheet during the drag: the drag is dropped.
     if (done.state !== store.state) return;
-    if (done.mode === 'pick') take(ev);
+    if (done.mode === 'add') {
+      if (done.piece) store.toggle(done.piece);
+    } else if (done.mode === 'pick') take(ev);
     else if (done.mode === 'pan') {
       if (!done.moved && done.deselect && store.selection) store.select(null);
     } else if (done.mode === 'label') {
@@ -639,6 +644,8 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     store.commit(out.state, { piece: moved(out.state, done), pipe: null });
     if (out.note) toast.info(out.note, { timeout: 9000, keep: true });
   }
+  // On a Mac, Ctrl and a click would also open the menu.
+  svg.addEventListener('contextmenu', (ev) => { if (ev.ctrlKey) ev.preventDefault(); });
   svg.addEventListener('pointercancel', cancel);
   svg.addEventListener('pointerleave', () => {
     if (!drag && spot) {

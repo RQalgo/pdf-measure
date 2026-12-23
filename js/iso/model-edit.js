@@ -330,6 +330,9 @@ export function removePiece(before, pieceId) {
   return done(before, orientRisers(out, loose.map((p) => p.id)));
 }
 
+/** Removes several pieces, as one change. */
+export const removePieces = (state, ids) => ids.reduce((s, id) => (pieceOf(s, id) ? removePiece(s, id) : s), state);
+
 /** A riser, up and of unknown length, on the free end of a route. */
 export function addRiser(state, pieceId) {
   const piece = pieceOf(state, pieceId);

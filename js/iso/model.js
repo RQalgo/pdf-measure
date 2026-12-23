@@ -4,10 +4,11 @@
 export { childMap, componentOf, findPipe, floorGroup, freeEnd, newState, pieceOf, pointOf, riserFloors, riserSpans, rowsOf } from './model-base.js';
 export { riserHeights } from './heights.js';
 export { addRows } from './model-load.js';
+export { merge, mergeProblem } from './model-merge.js';
 export { join, reverse, reverseProblem, unjoin } from './model-join.js';
 export { detach, moveEnd } from './model-move.js';
 export {
-  addFloor, addRiser, canMoveFloor, cut, duplicate, endsOf, insertAfter, insertBefore, mirror, moveFloor, newSheet, removeFloor, removePiece, removePipe,
+  addFloor, addRiser, canMoveFloor, cut, duplicate, endsOf, insertAfter, insertBefore, mirror, moveFloor, newSheet, removeFloor, removePiece, removePieces, removePipe,
   renameFloor, renameRoute, setBranch, setDirection, setDn, setEnd, setEndItem, setFfl, setFloor, setItem, setLength, setRouteDn, setSettings,
   setSourceFloor, setStart, split, splitRoute, turn,
 } from './model-edit.js';

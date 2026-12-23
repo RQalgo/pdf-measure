@@ -1,9 +1,10 @@
 // The right bar: edits what is selected, and only that.
 
 import {
-  detach, duplicate, endsOf, mirror, pieceOf, removePiece, renameRoute, reverse, riserFloors, riserHeights,
-  riserSpans, setDn, setEndItem, setFloor, setLength, setRouteDn, setSquares, setStart, turn,
+  detach, duplicate, endsOf, merge, mergeProblem, mirror, pieceOf, removePiece, renameRoute, reverse, riserFloors, riserHeights,
+  riserSpans, setDn, setEndItem, setFloor, setItem, setLength, setRouteDn, setSquares, setStart, turn,
 } from '../model.js';
+import { atEnd, atStart, PUMPS_MOST, SET_JOINS, SHAPES, SIZE_LEAST, SIZE_MOST, TANK, TANK_JOINS } from '../ends.js';
 import { positionsOf } from '../model-base.js';
 import { perUnit } from '../layout.js';
 import { MAX_METRES } from '../pipe-list.js';
@@ -159,6 +160,38 @@ export function createInspector({ container, store, actions, toast, stage, flush
       () => run(set, piece.id, value), { pressed: !teed && now === value, key: `${end}:${value}` })));
   }
 
+  /** What a tank or the pumps at an end are like, under that end's row; nothing for another end. */
+  function itemRows(piece, end) {
+    const { item, joined } = endsOf(store.state, piece.id)[end];
+    if (joined || (item !== 'Tank' && item !== 'Pump')) return null;
+    const now = end === 'start' ? atStart(piece) : atEnd(piece.pipes.at(-1));
+    const change = (changes) => run(setItem, piece.id, end, changes);
+    const at = `at the ${end}`;
+    /** Minus and plus round a number. */
+    const stepper = (label, key, value, least, most, off = false) => row('stepper', el('span', { class: 'item-name', text: label }),
+      iconButton('minus', `Fewer: ${label.toLowerCase()} ${at}`, () => change({ [key]: value - 1 }), { disabled: off || value <= least, key: `${end}:${key}:less`, title: 'Fewer' }),
+      el('span', { class: `stepped${off ? ' off' : ''}`, 'data-value': `${end}:${key}`, text: String(value) }),
+      iconButton('plus', `More: ${label.toLowerCase()} ${at}`, () => change({ [key]: value + 1 }), { disabled: off || value >= most, key: `${end}:${key}:more`, title: 'More' }));
+    /** One of a few words, side by side. */
+    const choice = (label, key, words, value, off = false, why = null) => row('choice', el('span', { class: 'item-name', text: label }),
+      el('div', { class: 'segments', role: 'group', 'aria-label': `${label} ${at}`, title: why }, words.map((word) => el('button', {
+        type: 'button', 'aria-pressed': String(!off && value === word), disabled: off, 'data-key': `${end}:${key}:${word}`, text: word,
+        on: { click: () => change({ [key]: word }) },
+      }))));
+    if (item === 'Pump') {
+      const set = now.set ?? { pumps: 1, join: 'Centre' };
+      return row('item-rows', stepper('Pumps', 'pumps', set.pumps, 1, PUMPS_MOST),
+        set.pumps > 1 ? choice('Route joins the manifold at', 'join', SET_JOINS, set.join) : null);
+    }
+    const tank = now.tank ?? TANK;
+    const { direction } = end === 'start' ? piece.pipes[0] : piece.pipes.at(-1);
+    const vertical = direction === 'Up' || direction === 'Down';
+    const size = (label, key, off) => stepper(label, key, tank[key], SIZE_LEAST, SIZE_MOST, off);
+    return row('item-rows', choice('Shape', 'shape', SHAPES, tank.shape), size('Length', 'length'), size('Width', 'width', tank.shape === 'Round'),
+      size('Height', 'height'), choice('Pipe joins at', 'join', TANK_JOINS, tank.join, vertical,
+        vertical ? 'A pipe going up or down goes in through the lid or the bottom' : null));
+  }
+
   /** The row of a pipe: it is marked on the sheet while pointed at, and a click or one of its fields selects the pipe. */
   function pipeRow(cls, piece, pipe, ...children) {
     const marked = store.selection.pipe === pipe.id;
@@ -208,7 +241,9 @@ export function createInspector({ container, store, actions, toast, stage, flush
       row('pair', floorSelect(piece), dnOfAll(piece)),
       tools,
       endRow(piece, 'start'),
+      itemRows(piece, 'start'),
       endRow(piece, 'end'),
+      itemRows(piece, 'end'),
       row('pipe-list', ...pipes, dn.fill),
     ];
   }
@@ -254,13 +289,34 @@ export function createInspector({ container, store, actions, toast, stage, flush
       row('from-to', el('span', { text: floorName(from) }), icon('to'), el('span', { text: floorName(to) })),
       ...piece.pipes.map((pipe, i) => riserPipe(piece, pipe, i, lengths, dn.boxes[i])),
       dn.fill,
-      ...['start', 'end'].filter((end) => !ends[end].joined).map((end) => endRow(piece, end)),
+      ...['start', 'end'].filter((end) => !ends[end].joined).flatMap((end) => [endRow(piece, end), itemRows(piece, end)]),
+    ];
+  }
+
+  /** Several routes: what they are, and what can be done with all of them. */
+  function several(ids) {
+    const names = ids.map((id) => pieceOf(store.state, id).name);
+    // Past three, the rest are counted.
+    const listed = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} more`] : names;
+    const why = mergeProblem(store.state, ids);
+    const action = (text, cls, key, onClick, title, disabled = false) => el('button', {
+      type: 'button', class: `btn ${cls}`.trim(), text, title, disabled, 'data-key': key, on: { click: onClick },
+    });
+    return [
+      el('h2', { class: 'several-title', text: `${listed.slice(0, -1).join(', ')} and ${listed.at(-1)} selected`, title: names.join(', ') }),
+      row('several-actions',
+        action('Merge', 'btn-primary', 'merge', () => {
+          const out = run(merge, ids);
+          if (out) store.select({ piece: out.pieces.find((p) => ids.includes(p.id)).id, pipe: null });
+        }, why ?? 'Make one route of them', why !== null),
+        action('Delete', '', 'delete', () => actions.remove(), 'Remove all of them')),
     ];
   }
 
   function content() {
     const sel = store.selection;
     if (!sel) return [el('p', { class: 'quiet', text: 'Select a route or riser' })];
+    if (sel.pieces) return several(sel.pieces);
     const piece = pieceOf(store.state, sel.piece);
     return piece.kind === 'riser' ? riser(piece) : route(piece);
   }
@@ -269,7 +325,7 @@ export function createInspector({ container, store, actions, toast, stage, flush
   let subject = '';
 
   function render() {
-    const now = store.selection?.piece;
+    const now = store.selection?.pieces ? 'several' : store.selection?.piece;
     if (now !== subject) {
       container.replaceChildren();
       subject = now;
