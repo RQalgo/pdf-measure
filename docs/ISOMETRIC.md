@@ -45,7 +45,8 @@ next pipe) it is straight when a pipe that leaves it by From goes on in the same
 function says this (`plainTee`), for writing and reading.
 
 **When End and the directions disagree**, End decides the count, Direction decides the drawing, and the row is marked with a message
-("Row 7: End and directions disagree."). A mark never stops an import. Disagreeing are: an elbow word with another turn to the next
+that says what is wrong and what is counted ("Row 7: End says Elbow 90, but the pipe goes straight on. The elbow is counted, the drawing
+follows the directions."). A mark never stops an import. Disagreeing are: an elbow word with another turn to the next
 pipe (also 180); `Tee (straight)` or `Tee (branch)` where the plain word would mean the other and there is a pipe to compare with;
 `Pump`, `Tank` or `Fitting` on a turn. `None` never disagrees. 180 is an error only when End is blank.
 
@@ -90,8 +91,8 @@ file can hold, are kept).
 - **Ends left open**, named after Export: the second end of a route that is on a tee; an end on the route's own middle; an end on a pipe
   where the app counts no tee (a corner corrected to an elbow).
 - **Order.** Pages in order. On each, the routes that start with `Start`, in list order, each followed by the routes on its tees (in
-  order along it), each with theirs. Routes that start on each other in a circle: the first one in the list not yet written begins with
-  `Start`.
+  order along it), each with theirs. Routes that start on each other in a circle: the first route of the circle in the list begins with
+  `Start`, and the routes hanging on the circle keep their From.
 - **Three ends at one place:** the route that owns the tee ends with `Tee`; the other two leave that row.
 - **Floor.** PDF Measure knows no floors, so it writes `Page 1`, `Page 2`. The name is typed in Isometric gen or in Excel.
 - **Route without a scale:** lengths are blank (0.00 on a row with no pipe) and the export message names it.

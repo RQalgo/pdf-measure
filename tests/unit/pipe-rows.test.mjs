@@ -64,6 +64,17 @@ test('routes starting on each other: the first in the list begins with Start', (
   assert.deepEqual(messages(doc), ['A has an end left open.']);
 });
 
+test('a route hanging on a circle keeps its From, wherever it stands in the list', () => {
+  const hang = route('Hang', [[2, 4], [2, 9]]); // starts on A, and is listed before the circle
+  const a = route('A', [[0, 0], [0, 4], [6, 4]]);
+  const b = route('B', [[0, 2], [4, 2], [4, 0], [-4, 0]]);
+  const out = pipeRows(file(page(hang, a, b))).rows;
+  assert.equal(out[0].route, 'A', 'the circle is cut at its first member');
+  assert.equal(out[0].from, 'Start');
+  assert.match(String(out.find((r) => r.route === 'Hang').from), /^\d+$/);
+  assert.deepEqual(messages(file(page(hang, a, b))), ['A has an end left open.']);
+});
+
 test('a route ending on its own middle leaves that end open; written from its other end', () => {
   const end = route('P', [[0, 0], [6, 0], [6, 3], [3, 3], [3, 0]]);
   const start = route('P', [...[[0, 0], [6, 0], [6, 3], [3, 3], [3, 0]]].reverse());
@@ -96,7 +107,7 @@ test('plain Tee where the directions say what the app counts, else the kind in w
   const doc = file(page(route('A', joint, { bends: { 'A.1': 'none' }, markers: [tee('A', 1)] })));
   assert.deepEqual(lines(doc), ['A E 40.00 Tee (straight) - Start', 'A NE 4.00 - - .']);
   const read = readPipeList(writePipeList(pipeRows(doc).rows));
-  assert.deepEqual(read.marks, [{ line: 2, text: 'Row 2: End and directions disagree.' }]);
+  assert.deepEqual(read.marks, [{ line: 2, text: 'Row 2: End says Tee (straight), but the directions make it a branch tee. A straight tee is counted, the drawing follows the directions.' }]);
   assert.deepEqual(endKinds(read.rows), ['tee-straight', null]);
 });
 

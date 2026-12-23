@@ -108,6 +108,16 @@ function routeRows(route, sequence, reversed) {
   });
 }
 
+/** True when following From back from route `i` leads to `i` again. */
+function onCircle(ways, i) {
+  let k = i;
+  for (let step = 0; step < ways.length && ways[k].join; step++) {
+    k = ways[k].join.route;
+    if (k === i) return true;
+  }
+  return false;
+}
+
 /** Names for a message: all of one or two, else the first two and how many more. */
 const named = (names) => (names.length < 3 ? names.join(' and ') : `${names[0]}, ${names[1]} and ${names.length - 2} more`);
 
@@ -166,9 +176,10 @@ export function pipeRows(doc, { first = 1 } = {}) {
     routes.forEach((_, i) => {
       if (!ways[i].join) write(i, null);
     });
-    // What is left hangs on a circle of routes starting on each other, which has to be cut somewhere.
+    // What is left is on circles of routes starting on each other, or hangs on one. Each circle is cut at its first route
+    // in the list, so the routes hanging on it keep their From.
     routes.forEach((_, i) => {
-      if (!written.has(i)) write(i, null);
+      if (!written.has(i) && onCircle(ways, i)) write(i, null);
     });
   }
 

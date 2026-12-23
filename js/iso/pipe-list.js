@@ -64,22 +64,32 @@ function neighbours(rows) {
   return rows.map((row, i) => ({ next: rows[i + 1]?.from === '' ? rows[i + 1].direction : null, leaving: leaving.get(row.no) ?? [] }));
 }
 
-/** What one row's end counts, and whether End and the directions disagree. */
+/** How the pipe goes on, in words. */
+const goesOn = (angle) => (angle === 0 ? 'the pipe goes straight on' : angle === 180 ? 'the pipe doubles back' : `the pipe turns ${angle}\u00b0`);
+
+/** The words of a mark: what End says, what the directions say, and what is counted. */
+const disagreement = (end, but, counted) => `End says ${end}, but ${but}. ${counted}, the drawing follows the directions.`;
+
+/**
+ * What one row's end counts. `mark` says how End and the directions disagree, or is null; `back` is true where a blank
+ * End meets a pipe that doubles back.
+ */
 function judge({ direction, end }, { next, leaving }) {
   const angle = next ? turn(direction, next) : null;
   const elbow = angle === 45 ? '45' : angle === 90 || angle === 135 ? '90' : null;
-  if (end === '') return { kind: elbow, disagrees: false, back: angle === 180 };
+  if (end === '') return { kind: elbow, mark: null, back: angle === 180 };
   if (end.startsWith('Tee')) {
     const plain = plainTee(direction, next, leaving);
     const kind = end === 'Tee' ? plain : end === 'Tee (straight)' ? 'straight' : 'branch';
-    return { kind: `tee-${kind}`, disagrees: end !== 'Tee' && (next !== null || leaving.length > 0) && kind !== plain };
+    const differs = end !== 'Tee' && (next !== null || leaving.length > 0) && kind !== plain;
+    return { kind: `tee-${kind}`, mark: differs ? disagreement(end, `the directions make it a ${plain} tee`, `A ${kind} tee is counted`) : null };
   }
   if (end === 'Elbow 90' || end === 'Elbow 45') {
     const kind = end.slice(-2);
-    return { kind, disagrees: angle !== null && elbow !== kind };
+    return { kind, mark: angle !== null && elbow !== kind ? disagreement(end, goesOn(angle), 'The elbow is counted') : null };
   }
   // `None` is how a turn that counts nothing is written; a pump, tank or other fitting on a turn counts none either.
-  return { kind: null, disagrees: end !== 'None' && angle !== null && angle !== 0 };
+  return { kind: null, mark: end !== 'None' && angle ? disagreement(end, goesOn(angle), 'No elbow is counted') : null };
 }
 
 /**
@@ -305,9 +315,9 @@ export function readPipeList(input) {
   if (!errors.length) {
     const near = neighbours(rows);
     rows.forEach((row, i) => {
-      const { disagrees, back } = judge(row, near[i]);
+      const { mark, back } = judge(row, near[i]);
       if (back) errors.push(`Row ${row.line}: the next pipe doubles back on this one. Change its direction, or write the End.`);
-      if (disagrees) marks.push({ line: row.line, text: `Row ${row.line}: End and directions disagree.` });
+      if (mark) marks.push({ line: row.line, text: `Row ${row.line}: ${mark}` });
     });
   }
   return errors.length ? refuse(errors) : { rows, errors, marks, notes };
