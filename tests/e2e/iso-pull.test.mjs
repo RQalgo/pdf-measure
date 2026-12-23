@@ -217,14 +217,34 @@ test('with several routes selected, or a hidden one, nothing of the pulling show
   assert.deepEqual(t.problems, []);
 });
 
-test('the arrows stay inside the window at any zoom', async () => {
+test('the arrows stay inside the window at any zoom, and go when their point is out of it', async () => {
   await fresh();
   await select(2, 1);
-  for (let i = 0; i < 6; i++) await button(page, 'Zoom in').click();
+  for (let i = 0; i < 2; i++) await button(page, 'Zoom in').click();
   await drawn(page);
   const stage = await page.locator('.iso-stage').boundingBox();
+  assert.ok((await arrows()).length);
   for (const d of await arrows()) {
     const p = await arrow(d);
     assert.ok(p.x > stage.x && p.x < stage.x + stage.width && p.y > stage.y && p.y < stage.y + stage.height, `${d} ${p.x} ${p.y}`);
   }
+  // Panned far to one side.
+  for (let i = 0; i < 3; i++) {
+    await drag(page, { x: stage.x + stage.width - 60, y: stage.y + 30 }, { x: stage.x + 30, y: stage.y + 30 });
+  }
+  await drawn(page);
+  assert.deepEqual(await arrows(), []);
+  assert.deepEqual(t.problems, []);
+});
+
+test('on a tee of the selected route a click takes the point, not the branch that leaves there', async () => {
+  await page.reload();
+  await page.waitForFunction(() => window.__iso);
+  await loadCsv(page, csv('tee.csv', ['1,Ground,Main,E,4,100,,,Start', '2,Ground,Main,E,4,100,Tee,,', '3,Ground,Main,E,4,100,,,', '4,Ground,Side,N,3,80,,,2',
+    '5,Ground,Other,S,3,80,,,2']));
+  await drawn(page);
+  await select(1, 1, 'Main');
+  const [, second] = await pipesOf('Main');
+  assert.deepEqual(await selectionOf(page), { piece: (await piece(page, 'Main')).id, pipe: null, point: { pipe: second.id, at: 'end' } });
+  assert.deepEqual(await arrows(), ['Up', 'Down']);
 });

@@ -239,9 +239,15 @@ export function createStage({ container, store, toast, onLength, onMode }) {
       return;
     }
     const { width, height } = svg.getBoundingClientRect();
+    const anchor = onScreen(found.anchor);
+    // Panned out of sight, its arrows would stand round nothing.
+    if (anchor[0] < 0 || anchor[1] < 0 || anchor[0] > width || anchor[1] > height) {
+      pulling.draw(null);
+      return;
+    }
     pulling.draw({
       place: found.place,
-      anchor: onScreen(found.anchor),
+      anchor,
       directions: directionsAt(picture.state, found.place).filter((d) => ['NE', 'SE', 'SW', 'NW'].includes(d) === shiftDown),
       fitting: store.selection.point ? fittingAt(picture.state, found.place) : null,
       lines: picture.result.pipes.map((p) => [onScreen(p.a), onScreen(p.b)]),
@@ -634,14 +640,15 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     const label = !picking && ev.button === 0 && !handle && labelAt(point);
     const pipe = !picking && ev.button === 0 && !handle && pipeAt(point);
     // A corner, tee or end of the selected route is taken before the pipes that meet there.
-    const node = !picking && ev.button === 0 && !handle && !label ? pointNear(point) : null;
+    // It is also before the handle of another route that leaves there, which a drag from here still takes.
+    const node = !picking && ev.button === 0 && !label && handle?.piece !== store.selection?.piece ? pointNear(point) : null;
     // With Shift, Ctrl or Cmd a route is added to the selection or taken out, and nothing is dragged.
     const adding = !picking && ev.button === 0 && (ev.shiftKey || ev.ctrlKey || ev.metaKey);
     const under = adding && (pipeAt(point)?.piece ?? labelAt(point)?.piece ?? handleAt(point)?.piece);
     if (adding) drag = { ...start, mode: 'add', piece: under ?? null };
     else if (picking && ev.button === 0) drag = { ...start, mode: 'pick', shift: [...shift] };
     else if (label) drag = { ...start, mode: 'press-label', label, start: point, piece: pipe?.piece ?? label.piece, pipe: pipe?.id ?? null };
-    else if (handle) drag = { ...start, mode: 'press-handle', piece: handle.piece, end: handle.end, from: handle.point };
+    else if (handle) drag = { ...start, mode: 'press-handle', piece: handle.piece, end: handle.end, from: handle.point, node };
     else if (node) drag = { ...start, mode: 'press', piece: store.selection.piece, pipe: null, node };
     else if (pipe) drag = { ...start, mode: 'press', piece: pipe.piece, pipe: pipe.id };
     else drag = { ...start, mode: 'pan', shift: [...shift], deselect: ev.button === 0 };
@@ -800,6 +807,8 @@ export function createStage({ container, store, toast, onLength, onMode }) {
         store.select({ piece: done.piece, pipe: done.pipe });
         spotOn(done.pipe, done.pointer);
       } else store.select({ piece: done.piece, pipe: null });
+    } else if (done.mode === 'press-handle' && done.node) {
+      store.select({ piece: store.selection.piece, pipe: null, point: done.node });
     } else if (done.mode === 'press-handle') {
       const { pipes } = pieceOf(store.state, done.piece);
       const point = { pipe: pipes.at(done.end === 'end' ? -1 : 0).id, at: done.end };
