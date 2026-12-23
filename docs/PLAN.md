@@ -113,8 +113,8 @@ Described in [ISOMETRIC.md](ISOMETRIC.md). The user approved this as "rounds 8 t
 
 | # | Round | Task | Needs | Status |
 |---|---|---|---|---|
-| 30 | 9 | Export becomes one pipe list with compass directions (ISOMETRIC.md, 1). Opus review: it changes counts and lengths in the export | - | Next |
-| 31 | 9 | Isometric gen page: button, hand-over, CSV and paste, floor names, drawing, section table, totals, both switches, PDF and PNG. DEV label on the new page | 30 | Next |
+| 30 | 9 | Export becomes one pipe list with compass directions (ISOMETRIC.md, 1). Opus review: it changes counts and lengths in the export | - | Done (#40) |
+| 31 | 9 | Isometric gen page: button, hand-over, CSV and paste, floor names, drawing, section table, totals, both switches, PDF and PNG. DEV label on the new page | 30 | In progress |
 | 32 | 10 | Joining floors: order, reverse, turn, risers from floor heights | 31 | Planned |
 | 33 | 10 | Editing on the drawing and in the table, undo and redo, CSV back out. Opus review of the list changes | 31 | Planned |
 | 34 | 11 | Save file; moving labels and floors, stretching pipes; gaps where pipes cross. Opus review of the save file | 32, 33 | Planned |
@@ -195,6 +195,8 @@ Described in [ISOMETRIC.md](ISOMETRIC.md). The user approved this as "rounds 8 t
 | 2026-12-23 | The main path is drawn with stubs at the tees; a branch is drawn in full only when its route is included | User's choice |
 | 2026-12-23 | Isometric gen shares no code or plan with the user's separate isometric piping app | User: separate but similar |
 | 2026-12-23 | No company name in the code. The footer is typed by the user | The repo is public |
+| 2026-12-23 | The pipe list reader refuses or marks anything it could misread (a lone quotation mark, a comma too many, a branch without its From), always with the row number | The review found pasted rows that lost a pipe without a word |
+| 2026-12-23 | A route written against the way it was drawn is the counted sequence reversed, not the route counted again | A few shapes count differently the other way round; the list must equal the app |
 
 ## Changes to the plan
 
