@@ -1,6 +1,7 @@
 // The sheet as one list of lines, shapes and texts (docs/ISOMETRIC.md section 5), which the screen, the PNG and the PDF
 // are all drawn from. Pure. Numbers are points on A4 portrait, from the top left.
 
+import { broken, crossingsOf } from './crossings.js';
 import { COS30, STEPS, bounds, layoutRows, tankCorners } from './layout.js';
 import { placeLabels } from './labels.js';
 import { rowOfPlace } from './table-rows.js';
@@ -31,6 +32,9 @@ const TEXT = 9;
 const BLUE = '#1a73e8';
 const ORANGE = '#e8650a';
 const BLACK = '#000000';
+const LEADER = '#6b6b6b';
+/** A label moved further than this from what it belongs to, in grid squares, gets a thin line to it. */
+const LEADER_FROM = 3;
 const WHITE = '#ffffff';
 const GREY = '#d8d8d8';
 
@@ -246,12 +250,13 @@ function onTank(a, [ux, uy], length, edges) {
 
 /**
  * The arrow of flow of a straight pipe from `a` to `b`: in the middle of the longest part of it that no pump, fitting or
- * tank covers. `on` are those symbols with what they take along a line.
+ * tank covers, and no crossing. `on` are those symbols with what they take along a line; `crossed` are the stretches of
+ * the crossings.
  */
-function arrowOn(a, b, on) {
+function arrowOn(a, b, on, crossed) {
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const u = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
-  const covered = [];
+  const covered = [...crossed];
   for (const symbol of on) {
     const [dx, dy] = [symbol.centre[0] - a[0], symbol.centre[1] - a[1]];
     const along = dx * u[0] + dy * u[1];
@@ -292,9 +297,39 @@ function followed(before, ends) {
   });
 }
 
-/** Places the point names and lengths beside what they belong to. */
-function placedLabels(rows, layout, table, { pipes, to, boxes, segments, area, showRisers, hidden, ends }) {
-  const at = (place) => ({ anchor: [rowOfPlace(place), rowOfPlace(place), place >= 0 ? 1 : 0] });
+/** The box of a label with its middle at (x, y), pushed inside the area. */
+export function labelBox([x, y], w, h, area) {
+  const cx = Math.max(area.left + w / 2, Math.min(area.right - w / 2, x));
+  const cy = Math.max(area.top + h / 2, Math.min(area.bottom - h / 2, y));
+  return { left: cx - w / 2, right: cx + w / 2, top: cy - h / 2, bottom: cy + h / 2 };
+}
+
+/**
+ * The thin line from a moved label back to its point, or to its pipe (an anchor halfway along), when it has got far from
+ * it; else nothing.
+ */
+function leader({ box, anchor: [from, to, t] }, ends, far) {
+  const [cx, cy] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
+  let foot = anchorPoint(ends, [from, to, t]);
+  if (t === 0.5) {
+    const [a, b] = [ends[from].a, ends[to].b];
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+    const along = Math.max(0, Math.min(1, ((cx - a[0]) * dx + (cy - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+    foot = [a[0] + dx * along, a[1] + dy * along];
+  }
+  const near = [Math.max(box.left, Math.min(box.right, foot[0])), Math.max(box.top, Math.min(box.bottom, foot[1]))];
+  return Math.hypot(near[0] - foot[0], near[1] - foot[1]) > far ? [line([foot, near], LEADER, 0.5)] : [];
+}
+
+/**
+ * Places the point names and lengths beside what they belong to. `keys` names each row, and `moved` has, by key, how far
+ * in squares the labels that were moved by hand are from their anchor.
+ */
+function placedLabels(rows, layout, table, { pipes, to, boxes, segments, area, showRisers, hidden, ends, keys, moved, s }) {
+  const at = (place) => {
+    const row = rowOfPlace(place);
+    return { anchor: [row, row, place >= 0 ? 1 : 0], key: `${keys[row] ?? row}:${place >= 0 ? 'end' : 'start'}` };
+  };
   const branches = layout.structure.paths.length > 1 || hidden.some(Boolean);
   const names = [
     ...table.points.flatMap((p) => p.places.map((place) => ({ value: p.name, ...at(place) }))),
@@ -305,18 +340,28 @@ function placedLabels(rows, layout, table, { pipes, to, boxes, segments, area, s
   const lengths = measured.map((p) => {
     const known = p.rows.filter((i) => rows[i].length !== null);
     const distance = known.some((i) => rows[i].length > 0) ? known.reduce((sum, i) => sum + rows[i].length, 0) : null;
-    return { value: metresText({ distance, incomplete: known.length < p.rows.length }), anchor: [p.rows[0], p.rows.at(-1), 0.5], a: to(p.start), b: to(p.end) };
+    return {
+      value: metresText({ distance, incomplete: known.length < p.rows.length }), anchor: [p.rows[0], p.rows.at(-1), 0.5],
+      key: `${keys[p.rows[0]] ?? p.rows[0]}`, a: to(p.start), b: to(p.end),
+    };
   });
   const requests = [
     ...names.map((n) => ({ ...n, at: anchorPoint(ends, n.anchor), bold: true, w: textWidth(n.value, TEXT, true) + 1, h: TEXT })),
     ...lengths.map((l) => ({ ...l, bold: false, w: textWidth(l.value, TEXT) + 1, h: TEXT })),
   ];
+  for (const r of requests) {
+    if (!Object.hasOwn(moved, r.key)) continue;
+    const [x, y] = anchorPoint(ends, r.anchor);
+    r.fixed = labelBox([x + moved[r.key][0] * s, y + moved[r.key][1] * s], r.w, r.h, area);
+  }
   const placed = placeLabels(requests, { segments, boxes, area });
-  return placed.map((p, i) => ({ ...p, text: requests[i].value, bold: requests[i].bold, anchor: requests[i].anchor }));
+  return placed.map((p, i) => ({
+    ...p, text: requests[i].value, bold: requests[i].bold, anchor: requests[i].anchor, key: requests[i].key, moved: Boolean(requests[i].fixed),
+  }));
 }
 
 /** The pipes, arrows, symbols and labels, fitted in the area. */
-function drawing(rows, layout, table, area, { showRisers, showFlow, hidden, hand, follow }) {
+function drawing(rows, layout, table, area, { showRisers, showFlow, hidden, hand, follow, keys, moved }) {
   const { s, ox, oy } = hand && stays(layout, hand, area, hidden) ? { s: hand.square, ox: hand.origin[0], oy: hand.origin[1] }
     : fitDrawing(layout, area, hidden);
   const to = ([x, y]) => [ox + x * COS30 * s, oy + (y * s) / 2];
@@ -335,17 +380,21 @@ function drawing(rows, layout, table, area, { showRisers, showFlow, hidden, hand
     const { rx, ry } = symbols[i].items[0];
     return [{ centre: to(x.at), rx, ry }];
   });
-  const arrows = showFlow ? pipes.map((p) => arrowOn(to(p.start), to(p.end), on)).filter(Boolean) : [];
+  const lines = pipes.map((p) => ({ rows: p.rows, a: to(p.start), b: to(p.end) }));
+  const crossings = crossingsOf(lines, rows, layout.structure.parent, layout.steps);
+  const arrows = showFlow ? lines.map((p, i) => arrowOn(p.a, p.b, on, [...crossings[i].gaps, ...crossings[i].over])).filter(Boolean) : [];
 
   const boxes = [...symbols, ...arrows].map((x) => x.box);
-  const labels = follow ? followed(follow, ends) : placedLabels(rows, layout, table, { pipes, to, boxes, segments, area, showRisers, hidden, ends });
+  const labels = follow ? followed(follow, ends)
+    : placedLabels(rows, layout, table, { pipes, to, boxes, segments, area, showRisers, hidden, ends, keys, moved, s });
 
   // A tank lies under the pipes, so one that passes it stays visible; the other symbols lie on their pipes.
   const items = [
     ...symbols.filter((x) => x.edges).flatMap((x) => x.items),
-    ...pipes.map((p) => line([to(p.start), to(p.end)], BLUE, 1.2)),
+    ...lines.flatMap((p, i) => broken(p.a, p.b, crossings[i].gaps).map((part) => line(part, BLUE, 1.2))),
     ...arrows.map((x) => x.item),
     ...symbols.filter((x) => !x.edges).flatMap((x) => x.items),
+    ...labels.filter((l) => l.moved).flatMap((l) => leader(l, ends, LEADER_FROM * s)),
     ...labels.map(({ box, text: value, bold }) => text((box.left + box.right) / 2, box.bottom - 1.2, value, { bold, anchor: 'middle' })),
   ];
   return { items, s, ox, oy, ends, labels, segments };
@@ -359,17 +408,19 @@ function drawing(rows, layout, table, area, { showRisers, showFlow, hidden, hand
  *   placed?: { square: number, origin: number[] }|null, follow?: { labels: object[], ends: object[] }|null,
  *   showFlow?: boolean, hidden?: boolean[], path?: object|null }} [options] as for `tableOf` and `layoutRows`; `showFlow`
  *   puts an arrow of flow on each straight pipe; `detailed` has four fitting columns; `placed` is the square and origin of a hand-placed
- *   drawing, kept while everything stays inside. `follow` is an earlier sheet of the same rows: its labels are moved along
+ *   drawing, kept while everything stays inside. `keys` names each row for the moved labels, `moved` (see
+ *   `State.labels`). `follow` is an earlier sheet of the same rows: its labels are moved along
  *   instead of being placed again, which is far quicker (for dragging)
  * @returns {{ width: number, height: number, items: Item[], messages: string[], table: ReturnType<typeof tableOf>,
  *   square: number, origin: number[], ends: { a: number[], b: number[] }[], under: number, over: number,
- *   labels: { text: string, box: import('./labels.js').Box, clear: boolean }[], segments: number[][][] }}
+ *   area: import('./labels.js').Box, segments: number[][][], labels: { key: string, text: string, box: import('./labels.js').Box,
+ *   at: number[], clear: boolean, moved: boolean }[] }}
  *   `ends` are the two points of every row on the sheet; `items` from `under` to `over` are the drawing itself, the page and grid lie before it and the table and frame after it. `segments` are the pipes and tank edges as drawn, with `labels`
  *   for checking that nothing lies on anything
  */
 export function buildSheet(rows, {
   title = '', footer = '', showRisers = true, detailed = false, showFloor = true, showDn = true, showFlow = true, names, squares, roots,
-  placed = null, follow = null, hidden = [], path = null,
+  placed = null, follow = null, hidden = [], path = null, keys = [], moved = {},
 } = {}) {
   const table = tableOf(rows, { showRisers, showFloor, names, hidden, path });
   const bottom = drawTable(table, { detailed, showFloor, showDn });
@@ -377,7 +428,7 @@ export function buildSheet(rows, {
   const messages = [];
   if (bottom.left) messages.push(`The table has too many sections for one sheet: ${bottom.left} are not shown.`);
   const drawn = rows.length
-    ? drawing(rows, layoutRows(rows, { squares, roots, hidden }), table, area, { showRisers, showFlow, hidden, hand: placed, follow })
+    ? drawing(rows, layoutRows(rows, { squares, roots, hidden }), table, area, { showRisers, showFlow, hidden, hand: placed, follow, keys, moved })
     : { items: [], s: SQUARE, ox: PAGE.width / 2, oy: 300, ends: [], labels: [], segments: [] };
   if (drawn.s < SQUARE_SMALLEST) messages.push('The drawing is too large for the sheet. Leave some routes out, or make two sheets.');
 
@@ -401,6 +452,7 @@ export function buildSheet(rows, {
   }
   if (footer.trim()) items.push(text(centre, FOOTER.baseline, fitText(footer.trim(), FRAME.right - FRAME.left - 20, FOOTER.size), { size: FOOTER.size, anchor: 'middle' }));
   return {
-    ...PAGE, items, under, over, messages, table, square: drawn.s, origin: [drawn.ox, drawn.oy], ends: drawn.ends, labels: drawn.labels, segments: drawn.segments,
+    ...PAGE, items, under, over, messages, table, area, square: drawn.s, origin: [drawn.ox, drawn.oy], ends: drawn.ends,
+    labels: drawn.labels.map((label) => ({ ...label, at: anchorPoint(drawn.ends, label.anchor) })), segments: drawn.segments,
   };
 }

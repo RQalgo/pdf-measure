@@ -55,18 +55,20 @@ function besidePipe({ a, b, w, h }) {
 }
 
 /**
- * Place the labels in the order given (names first, then lengths).
- * @param {(PointLabel|PipeLabel)[]} labels
+ * Place the labels in the order given (names first, then lengths). Those with a `fixed` box, moved there by hand, are
+ * where they are before any other is placed.
+ * @param {((PointLabel|PipeLabel) & { fixed?: Box })[]} labels
  * @param {{ segments: number[][][], boxes: Box[], area: Box }} around pipes, symbols, and where labels may go
  * @returns {{ box: Box, clear: boolean }[]} `clear` is false when no place was free
  */
 export function placeLabels(labels, { segments, boxes, area }) {
-  const taken = [];
+  const taken = labels.filter((l) => l.fixed).map((l) => l.fixed);
   // The box of each segment: most are nowhere near a label, and this says so without the exact test.
   const reach = segments.map(([p, q]) => ({
     p, q, left: Math.min(p[0], q[0]), right: Math.max(p[0], q[0]), top: Math.min(p[1], q[1]), bottom: Math.max(p[1], q[1]),
   }));
   return labels.map((label) => {
+    if (label.fixed) return { box: label.fixed, clear: true };
     let best = null;
     for (const { box, far } of label.at ? aroundPoint(label) : besidePipe(label)) {
       // A place costs at least how far off it is.
