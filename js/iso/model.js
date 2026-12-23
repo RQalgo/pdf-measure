@@ -4,6 +4,9 @@
 export { childMap, componentOf, findPipe, floorGroup, freeEnd, newState, pieceOf, pointOf, riserFloors, riserSpans, rowsOf } from './model-base.js';
 export { riserHeights } from './heights.js';
 export { addRows } from './model-load.js';
+export {
+  deletePipe, directionsAt, fittingAt, movable, newRoute, pieceAt, placeOf, pull, setFitting, slide,
+} from './model-pull.js';
 export { merge, mergeProblem } from './model-merge.js';
 export { join, reverse, reverseProblem, unjoin } from './model-join.js';
 export { detach, moveEnd } from './model-move.js';

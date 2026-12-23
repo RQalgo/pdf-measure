@@ -86,7 +86,7 @@ export function reverse(state, pieceId) {
 /**
  * Where a join goes: the piece and pipe, and `t` from 0 to 1 along it (1 is its end), or the free start of a piece.
  */
-function resolve(state, target) {
+export function resolve(state, target) {
   if (target.piece !== undefined) return { piece: pieceOf(state, target.piece), start: true };
   const { piece, index, pipe } = findPipe(state, target.pipe);
   let t = target.at === 'end' ? 1 : target.at;
@@ -131,7 +131,7 @@ function plan(state, piece, end, target) {
 }
 
 /** The pipe cut in two at `t` with a tee; the second half keeps the id, so what left its end still does. */
-function splitAt(state, pipeId, t, take) {
+export function splitAt(state, pipeId, t, take) {
   const { piece, index, pipe } = findPipe(state, pipeId);
   const a = pipe.length === null ? null : Math.min(pipe.length, round1(pipe.length * t));
   const b = a === null ? null : Math.round((pipe.length - a) * 1e6) / 1e6;
@@ -174,7 +174,7 @@ function notBetween(state, riser, index, floor) {
  * Makes `childId` begin at the end of the pipe `upId`, with a riser between when a route that touches that point is on
  * another floor. `refused` says why it can't be done.
  */
-function attach(before, upId, childId, take) {
+export function attach(before, upId, childId, take) {
   let state = before;
   const up = findPipe(state, upId);
   const child = pieceOf(state, childId);
