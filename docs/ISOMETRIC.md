@@ -231,16 +231,25 @@ footer centred at about 793; grid square 14.2 along the axes.
 - Output: PDF (vector, one click), PNG, and the pipe list as CSV. For the PDF use `pdf-lib`, stored in `vendor/` and loaded only when a PDF is made.
 - Screen and PDF are drawn from one list of lines, shapes and texts, so they cannot differ.
 
-## 6. The page (round 9, task 32)
+## 6. The page
 
-Calm and mostly icons, each with a tooltip.
+Calm and mostly icons, each with a tooltip. Works from 1280 x 720.
 
-- **Top bar**: undo, redo, the checks, Download (PDF, PNG, CSV).
-- **Left**: the floors as a stack, routes as rows on them, risers as lines between; routes without a floor in a tray on top. Below, the
-  sheet: title, footer, Combined / Detailed, and switches for Floor, DN and Risers.
-- **The sheet**: every route a soft block of colour under its pipe. Click to select, drag a block to move it, drag an end onto another
-  to join them.
-- **Right**: editing only what is selected (a route, a pipe or a riser).
+- **Top bar**: undo, redo; the number of checks (a click lists them, a click on one selects its thing); help; Download (PDF, PNG, CSV).
+- **Left**: routes without a floor in a tray on top, grouped by where they came from; the floors from the top one down, routes as rows on
+  them, risers as lines between. A route or a whole group is dragged onto a floor; a floor's name is typed in place. Below, the sheet:
+  title, footer, Combined / Detailed, and switches for Floor, DN and Risers.
+- **The sheet**: every route has a soft block of colour under its pipe, risers a grey one; neither is in a download. A click selects the
+  route, the next one a pipe of it. A block is dragged by grid steps. A free end, or an end of the selected route, is a round handle: dragged
+  onto an end, a pipe or a riser, the place lights up and letting go joins. A new riser is selected with its length ready to type. Escape
+  stops a drag; letting go elsewhere does nothing. Zoom in, zoom out, fit and tidy sit bottom right; the wheel zooms at the pointer and
+  empty paper pans.
+- **Right**: edits only what is selected. A route: name, floor, one DN for all, turn, mirror, reverse, duplicate, unjoin, add riser, remove,
+  what is at its start, and its pipes with length and DN. A pipe: a direction pad that looks as the directions do on the sheet, length, DN,
+  End and Branch, drawn length, insert, split, cut, delete. A riser: its floors, length, DN, drawn length, remove.
+- **Keys**: Delete, Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z, Escape, ? for help.
+- Nothing is saved yet, so leaving the page with something on the sheet asks first.
+- While a block is dragged the labels only move along with their pipes; they are placed again on release.
 
 ## 7. Later
 
@@ -254,8 +263,8 @@ Calm and mostly icons, each with a tooltip.
 Same ground rules as ARCHITECTURE.md: plain modules, no framework, relative paths, `textContent` only.
 
 ```
-isometric.html          shell of the page (task 32)
-css/iso.css             its styles; colours and controls come from app.css (task 32)
+isometric.html          shell of the page
+css/iso.css             its styles; colours, menus, dialogs and toasts come from app.css
 js/core/pipe-rows.js    routes of a file -> pipe-list rows (pure); used by Export and by the button
 js/iso/pipe-list.js     read, check and write the list (pure)
 js/iso/paths.js         which rows form a path and where each path starts (pure)
@@ -274,11 +283,20 @@ js/iso/text-width.js    Helvetica widths; cutting a text to fit (pure)
 js/iso/sheet.js         positions, table and titles -> one list of lines, shapes and texts (pure)
 js/iso/draw-svg.js      that list -> screen and PNG
 js/iso/draw-pdf.js      that list -> PDF
-js/iso/main.js          wires the page (task 32)
+js/iso/main.js          wires the page
+js/iso/ui/store.js      the state on screen, the selection, undo and redo
+js/iso/ui/stage.js      the sheet: zoom, pan, blocks, handles and the two drags
+js/iso/ui/floors.js     the left bar
+js/iso/ui/inspector.js  the right bar
+js/iso/ui/topbar.js     undo, checks, help and downloads
+js/iso/ui/import.js     files, drop, paste and the hand-over
+js/iso/ui/actions.js    runs an action of the model and shows what it says
+js/iso/ui/dom.js, arrows.js, colors.js, help-text.js   small builders, direction arrows, block colours, the help's words
+js/ui/isometric-button.js   the button in PDF Measure
 ```
 
 - `tools/build-site.sh` puts the DEV label on `index.html` and `isometric.html` of the dev version, and stops if stable's has one. A branch without
-  `isometric.html` yet still builds.
+  `isometric.html` still builds.
 - The PDF Measure save file does not change in round 9, so `SAVE_VERSION` stays.
 
 ## 9. How it is checked
@@ -287,7 +305,7 @@ js/iso/main.js          wires the page (task 32)
   corner tees; write then read gives the same rows; every refusal names its row; bends in the table add up to the same number with risers shown or hidden, and in both fitting views.
 - The model: one test per rule, and long random runs of actions after which every `from` exists, nothing goes in a circle, a floor group has
   one floor, risers follow the order, the rows read back without errors, and metres and fittings changed only where the action says.
-- Browser tests (task 32): button to sheet, CSV and paste, joining and moving by drag, every edit, downloads.
+- Browser tests (`tests/e2e/iso-*.test.mjs`): button to sheet, CSV and paste, joining and moving by drag, every edit, downloads.
 - **Private examples.** Two finished sheets and the blank one are kept outside the repo, with the rows and expected table of each in the project document
   `claude/isometric-examples.md`. The page must give those tables. Nothing from them goes into the repo.
 - The acceptance kit reads the exported CSV, so it must be updated for the new list in round 9 and sent to the user.

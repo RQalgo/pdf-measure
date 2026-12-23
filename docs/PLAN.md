@@ -115,7 +115,7 @@ Described in [ISOMETRIC.md](ISOMETRIC.md). The user approved this as "rounds 8 t
 |---|---|---|---|---|
 | 30 | 9 | Export becomes one pipe list with compass directions (ISOMETRIC.md, 1). Opus review: it changes counts and lengths in the export | - | Done (#40) |
 | 31 | 9 | Isometric gen model: floors, routes and risers, joining, editing, layout by hand, sheet settings (ISOMETRIC.md, 2 to 4). Independent review | 30 | In review |
-| 32 | 9 | Isometric gen page: blocks and floor stack, drag to join and move, editing panel, button, CSV and paste, PDF and PNG, guide and help, DEV label | 31 | Planned |
+| 32 | 9 | Isometric gen page: blocks and floor stack, drag to join and move, editing panel, button, CSV and paste, PDF and PNG, guide and help, DEV label | 31 | In review |
 | 33 | 10 | Save file of its own; custom sections (blank routes, drawing new ones). Opus review of the save file | 32 | Planned |
 | 34 | 10 | The fine adjustment left over: dragging labels, gaps where pipes cross, riser lengths from floor heights | 33 | Planned |
 
