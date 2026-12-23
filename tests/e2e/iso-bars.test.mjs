@@ -21,6 +21,8 @@ const STUB = csv('stub.csv', ['1,Ground,Stub,E,3.125,100,,,Start', '2,Ground,Stu
 
 const sheetTexts = () => page.locator('.iso-canvas text').allTextContents();
 const undo = () => page.keyboard.press('Control+z');
+/** The bars are drawn just after a change, so what they say is read once that is done. */
+const drawn = () => page.evaluate(() => new Promise((done) => { setTimeout(() => setTimeout(done, 0), 20); }));
 const fresh = async (...files) => {
   while ((await stateOf(page)).pieces.length) await undo();
   await page.keyboard.press('Escape');
@@ -106,6 +108,7 @@ test('a floor and a route are removed from the left bar; routes are parked in Un
   await undo();
   await button(page, 'Remove Ground').click();
   assert.match((await toastTexts(page)).join(), /2 routes are now in Unassigned\./);
+  await drawn();
   assert.equal(await unassigned.locator('.route-row').count(), 2);
   await undo();
   await button(page, 'Remove Branch').click();
@@ -154,6 +157,7 @@ test('where several pieces meet, the path takes the start of the one joined last
   // The tee: the main ends a pipe there, and the branch starts there.
   await clickAt(page, await onBand(page, 'Branch', 0, 0));
   await clickAt(page, await onBand(page, 'Pump line', 0, 0.02));
+  await drawn();
   const { path } = await stateOf(page);
   assert.deepEqual(path.from, { pipe: (await piece(page, 'Branch')).pipes[0].id, at: 'start' });
   assert.equal(await page.locator('.path-pick').textContent(), 'Table: A to B');
