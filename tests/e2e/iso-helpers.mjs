@@ -56,6 +56,9 @@ export async function onBand(page, name, k = 0, t = 0.5) {
   }, { id, k, t });
 }
 
+/** The bars are drawn just after a change, so what they say is read once that is done. */
+export const drawn = (page) => page.evaluate(() => new Promise((done) => { setTimeout(() => setTimeout(done, 0), 20); }));
+
 export async function drag(page, from, to, { drop = true } = {}) {
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();

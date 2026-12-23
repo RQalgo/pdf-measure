@@ -70,7 +70,9 @@ The **Isometric gen** button, left of Help, opens a second page in its own tab a
 - **Editing** (right). Click a route: turn, mirror, reverse, duplicate, split (then click where), add a riser, set what is at its start and end, and type the length and DN of each pipe. Single pipes can't be added or turned here for now.
 - **Sheet** (bottom left): title, footer, one or four columns of fittings, and the Floor, DN, Risers and Flow switches. Flow puts an arrow on each pipe.
 - **Table path.** The button under the switches asks for a start and an end point on the sheet. The table then lists only the pipes between them, numbered in that order. The x goes back to the whole sheet.
-- **Download** gives PDF, PNG or CSV. The page keeps nothing: download before you close it. Undo is Ctrl+Z.
+- **Labels.** Drag a length or a point name to where you want it. The broom button puts them back too. Where two pipes cross without meeting, the one behind is drawn with a small gap.
+- **Save** (Ctrl+S) keeps the sheet in a text file. Chrome and Edge ask where the first time and then overwrite that file. **Load**, or dropping the file on the page, brings it back. A dot on Save means unsaved work. The page keeps nothing by itself.
+- **Download** gives PDF, PNG or CSV. Undo is Ctrl+Z.
 
 ## Saving and loading
 

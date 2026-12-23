@@ -23,6 +23,24 @@ export function reverseProblem(state, piece) {
 }
 
 /**
+ * The moved labels of a piece that is turned round, kept at their points: the name at the end of a pipe is then at the end
+ * of the one after it, and a length goes to what is then the first pipe of its straight pipe.
+ */
+function turnedLabels(labels, pipes) {
+  const same = (a, b) => a && b && a.direction === b.direction && a.dn === b.dn;
+  const keyNow = (key) => {
+    const [id, at] = key.split(':');
+    let i = pipes.findIndex((p) => p.id === id);
+    if (i < 0) return key;
+    if (at === 'start') return i ? key : `${id}:end`;
+    if (at === 'end') return i < pipes.length - 1 ? `${pipes[i + 1].id}:end` : `${id}:start`;
+    while (same(pipes[i], pipes[i + 1])) i += 1;
+    return pipes[i].id;
+  };
+  return Object.fromEntries(Object.entries(labels).map(([key, offset]) => [keyNow(key), offset]));
+}
+
+/**
  * The root piece turned round. What is at a point stays at that point, so each pipe takes the End of the one before it,
  * and what left a tee still leaves it.
  */
@@ -43,7 +61,7 @@ function turnedRound(state, piece) {
   // The ends of the table stay at their points.
   const flip = (place) => (pipes.some((p) => p.id === place.pipe) ? { ...place, at: place.at === 'end' ? 'start' : 'end' } : place);
   const path = state.path && { from: flip(state.path.from), to: flip(state.path.to) };
-  return withPieces({ ...state, path }, (p) => {
+  return withPieces({ ...state, path, labels: turnedLabels(state.labels, pipes) }, (p) => {
     if (p === piece) {
       const { startFitting, ...own } = p;
       return { ...own, start: isItem(last.end) ? last.end : 'Start', ...(last.end === 'Fitting' && { startFitting: true }), pipes: reversed };

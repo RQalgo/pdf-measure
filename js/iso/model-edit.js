@@ -9,7 +9,7 @@ import {
 import { unjoin } from './model-join.js';
 import { sizeOf } from './layout.js';
 import { partRisers } from './model-hand.js';
-import { DIRECTIONS, ENDS } from './pipe-list.js';
+import { DIRECTIONS, ENDS, MAX_METRES } from './pipe-list.js';
 
 const refuse = (state, message) => ({ state, message });
 const ok = (state) => ({ state, message: null });
@@ -50,7 +50,7 @@ export function moveFloor(state, id, toIndex) {
 /** Sets the level of a floor in metres, or null to leave it blank. */
 export function setFfl(state, id, ffl) {
   const floor = state.floors.find((f) => f.id === id);
-  if (!floor || floor.ffl === ffl || !(ffl === null || Number.isFinite(ffl))) return state;
+  if (!floor || floor.ffl === ffl || !(ffl === null || Math.abs(ffl) <= MAX_METRES)) return state;
   return { ...state, floors: state.floors.map((f) => (f === floor ? { ...f, ffl } : f)) };
 }
 
@@ -300,9 +300,9 @@ export function setDirection(state, pipeId, direction) {
   return ok(done(state, out));
 }
 
-/** Metres, 0 or more, or null for blank. */
+/** Metres, from 0 to MAX_METRES, or null for blank. */
 export function setLength(state, pipeId, length) {
-  if (!(length === null || (Number.isFinite(length) && length >= 0))) return state;
+  if (!(length === null || (length >= 0 && length <= MAX_METRES))) return state;
   const found = findPipe(state, pipeId);
   if (!found?.pipe.guess) return setPipe(state, pipeId, { length });
   return length === null ? state : setShare(state, found, length);

@@ -3,10 +3,17 @@
 import { addRows, newState } from '../model.js';
 import { listenForRoutes } from '../hand-over.js';
 import { decodeText, readPipeList } from '../pipe-list.js';
+import { kindOfFile } from '../save-file.js';
 import { el } from './dom.js';
 
 /** How many refused rows are listed before the rest are only counted. */
 const LISTED = 30;
+
+function severalOf(kind, name) {
+  if (kind === 'sheet') return 'Drop one sheet file at a time.';
+  if (kind === 'pdf') return 'PDF drawings are not opened here. Open them in PDF Measure, then press Isometric gen there.';
+  return `\u201c${name}\u201d is a PDF Measure save file. Load it in PDF Measure, then press Isometric gen there.`;
+}
 
 function errorList(errors) {
   return el('div', {}, [
@@ -18,9 +25,10 @@ function errorList(errors) {
 /**
  * @param {{ store: ReturnType<typeof import('./store.js').createStore>, input: HTMLInputElement,
  *   dialogs: ReturnType<typeof import('../../ui/dialogs.js').createDialogs>,
- *   toast: ReturnType<typeof import('../../ui/toast.js').createToast> }} deps
+ *   toast: ReturnType<typeof import('../../ui/toast.js').createToast>,
+ *   files: ReturnType<typeof import('./save-load.js').createSaveLoad> }} deps
  */
-export function createImport({ store, input, dialogs, toast }) {
+export function createImport({ store, input, dialogs, toast, files }) {
   /** Puts the routes on the sheet as one step, which Undo takes back. */
   function load(sources, { replace = false } = {}) {
     const { settings, nextId } = store.state;
@@ -40,10 +48,15 @@ export function createImport({ store, input, dialogs, toast }) {
     load(read.map((r) => ({ name: r.name, rows: r.rows, messages: r.notes })));
   }
 
-  async function loadFiles(files) {
-    if (!files.length) return;
+  /** Pipe lists are read here. A sheet file, or another kind of file that is known by its content, goes to Load. */
+  async function loadFiles(chosen) {
+    if (!chosen.length) return;
     try {
-      await loadTexts(await Promise.all([...files].map(async (file) => ({ name: file.name, text: decodeText(await file.arrayBuffer()) }))));
+      const read = await Promise.all(chosen.map(async (file) => ({ file, name: file.name, text: decodeText(await file.arrayBuffer()) })));
+      const other = read.find((r) => !['csv', 'other'].includes(kindOfFile(r.text)));
+      if (!other) await loadTexts(read);
+      else if (read.length === 1) await files.load(other.file);
+      else await dialogs.alert({ title: 'Nothing was loaded', message: severalOf(kindOfFile(other.text), other.name) });
     } catch (err) {
       toast.error(`The file could not be read. ${err.message}`);
     }
@@ -60,32 +73,39 @@ export function createImport({ store, input, dialogs, toast }) {
   }
 
   async function handedOver(sources) {
+    files.settle();
     const some = sources.filter((s) => s.rows.length);
     if (!some.length) {
       toast.info('PDF Measure has no routes yet.');
       return;
     }
-    if (!store.state.pieces.length) return load(some);
+    // An empty sheet is replaced as much as a full one: the next save must not go over an old sheet's file.
+    if (!store.state.pieces.length) {
+      files.forget();
+      return load(some);
+    }
     const choice = await dialogs.choose({
       title: 'Routes from PDF Measure', message: 'This sheet has routes already. Replace them, or add the new ones beside them?',
       okLabel: 'Replace', otherLabel: 'Add',
     });
-    if (choice) load(some, { replace: choice === 'ok' });
+    if (!choice) return;
+    if (choice === 'ok') files.forget();
+    load(some, { replace: choice === 'ok' });
   }
 
   input.addEventListener('change', () => {
     loadFiles([...input.files]);
     input.value = '';
   });
-  const files = (ev) => ev.dataTransfer?.types.includes('Files');
+  const hasFiles = (ev) => ev.dataTransfer?.types.includes('Files');
   window.addEventListener('dragover', (ev) => {
-    if (!files(ev)) return;
+    if (!hasFiles(ev)) return;
     ev.preventDefault();
     document.body.classList.add('dragging');
   });
   window.addEventListener('dragleave', (ev) => { if (!ev.relatedTarget) document.body.classList.remove('dragging'); });
   window.addEventListener('drop', (ev) => {
-    if (!files(ev)) return;
+    if (!hasFiles(ev)) return;
     ev.preventDefault();
     document.body.classList.remove('dragging');
     loadFiles([...ev.dataTransfer.files]);

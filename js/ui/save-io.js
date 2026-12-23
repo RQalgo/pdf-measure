@@ -9,10 +9,10 @@ export const canPickToOpen = () => typeof window.showOpenFilePicker === 'functio
 
 const cancelled = (err) => err?.name === 'AbortError';
 
-/** Asks where to save. Returns the handle, or null when the user cancelled. */
-export async function pickSaveHandle(suggestedName) {
+/** Asks where to save; `types` says what kind of file. Returns the handle, or null when the user cancelled. */
+export async function pickSaveHandle(suggestedName, types = TYPES) {
   try {
-    return await window.showSaveFilePicker({ suggestedName, types: TYPES });
+    return await window.showSaveFilePicker({ suggestedName, types });
   } catch (err) {
     if (cancelled(err)) return null;
     throw err;
@@ -20,9 +20,9 @@ export async function pickSaveHandle(suggestedName) {
 }
 
 /** Asks which save file to load. Returns { handle, file }, or null when the user cancelled. */
-export async function pickOpenHandle() {
+export async function pickOpenHandle(types = TYPES) {
   try {
-    const [handle] = await window.showOpenFilePicker({ types: TYPES, multiple: false });
+    const [handle] = await window.showOpenFilePicker({ types, multiple: false });
     return { handle, file: await handle.getFile() };
   } catch (err) {
     if (cancelled(err)) return null;

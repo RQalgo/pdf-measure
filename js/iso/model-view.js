@@ -29,6 +29,12 @@ export function hiddenPieces(state) {
   return out;
 }
 
+/** Puts a label where it was dragged: `offset` from what it belongs to, in grid squares (see `State.labels`). */
+export function moveLabel(state, key, offset) {
+  if (!findPipe(state, key.split(':')[0]) || String(state.labels[key]) === String(offset)) return state;
+  return { ...state, labels: { ...state.labels, [key]: [...offset] } };
+}
+
 /** Said when an end of the table's path went with what was changed. */
 export const PATH_LOST = 'The table shows the whole sheet again: its end point is gone.';
 

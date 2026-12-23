@@ -27,7 +27,7 @@ const RISER_LEAST = 2;
 export function sheetOf(state, { follow = null } = {}) {
   const { rows, pipeIds, squares, roots } = drawingOf(state);
   const view = viewOf(state, pipeIds);
-  const sheet = buildSheet(rows, { ...state.settings, ...view, squares, roots, placed: state.placed, follow });
+  const sheet = buildSheet(rows, { ...state.settings, ...view, squares, roots, placed: state.placed, follow, keys: pipeIds, moved: state.labels });
   const index = pipeIndex(state);
   const children = childMap(state);
   const pipes = pipeIds.map((id, i) => ({ id, piece: index.get(id).piece.id, ...sheet.ends[i] })).filter((_, i) => !view.hidden[i]);
@@ -205,14 +205,18 @@ export function partRisers(state, side, riserPipes) {
   return { state: out, up };
 }
 
-/** Sets the drawn length of one pipe, at least 1. */
+/** The most squares a pipe can be drawn by hand, far more than a sheet shows. */
+export const MAX_SQUARES = 600;
+
+/** Sets the drawn length of one pipe, from 1 to MAX_SQUARES. */
 export function setSquares(state, pipeId, n) {
-  return findPipe(state, pipeId) && Number.isFinite(n) ? setPipe(state, pipeId, { squares: Math.max(1, Math.round(n)) }) : state;
+  return findPipe(state, pipeId) && Number.isFinite(n)
+    ? setPipe(state, pipeId, { squares: Math.min(MAX_SQUARES, Math.max(1, Math.round(n))) }) : state;
 }
 
-/** Back to the automatic drawing. */
+/** Back to the automatic drawing, the labels with it. */
 export function tidy(state) {
   const out = withPieces(state, (piece) => (piece.pipes.every((p) => p.squares === null) ? piece
     : { ...piece, pipes: piece.pipes.map(({ over, ...p }) => ({ ...p, squares: null })) }));
-  return { ...out, placed: null };
+  return { ...out, placed: null, labels: {} };
 }

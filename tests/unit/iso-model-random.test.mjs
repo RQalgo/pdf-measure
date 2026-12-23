@@ -5,11 +5,13 @@ import assert from 'node:assert/strict';
 import {
   addFloor, addRiser, addRows, checks, clearPath, componentOf, cut, detach, dragPiece, duplicate, endsOf, floorGroup, freeze,
   hiddenPieces, insertAfter, insertBefore, join, mirror, moveEnd, moveFloor, newState, removeFloor, removePiece, removePipe,
-  renameFloor, renameRoute, reverse, rowsOf, setBranch, setDirection, setDn, setEnd, setEndItem, setFfl, setFloor, setHidden,
+  moveLabel, renameFloor, renameRoute, reverse, rowsOf, setBranch, setDirection, setDn, setEnd, setEndItem, setFfl, setFloor, setHidden,
   setLength, setPath, setRouteDn, setSettings, setSourceFloor, setSquares, setStart, sheetOf, split, splitRoute, tidy, turn,
   unjoin,
 } from '../../js/iso/model.js';
 import { DIRECTIONS, ENDS, endKinds, readPipeList, writePipeList } from '../../js/iso/pipe-list.js';
+import { brokenRule } from '../../js/iso/invariants.js';
+import { FIELDS, readSheet, writeSheet } from '../../js/iso/save-file.js';
 import { childMap, pointOf, riserSpans } from '../../js/iso/model-base.js';
 import { pathsOf } from '../../js/iso/paths.js';
 import { tableOf } from '../../js/iso/sections.js';
@@ -42,6 +44,7 @@ function apart(state, context) {
 }
 
 function sound(state, context) {
+  assert.equal(brokenRule(state), null, context);
   apart(state, context);
   const said = meets(state);
   const pipes = new Map(state.pieces.flatMap((p) => p.pipes.map((pipe) => [pipe.id, p])));
@@ -232,10 +235,30 @@ test('an end taken off and put back at the same point gives the same rows', () =
   assert.ok(tried > 100, `${tried}`);
 });
 
+/** The fields seen in the states of the random run, by what holds them. */
+const seen = Object.fromEntries(Object.keys(FIELDS).map((kind) => [kind, new Set()]));
+const plus = (kind, things) => { for (const thing of things) for (const key of Object.keys(thing)) if (thing[key] !== undefined) seen[kind].add(key); };
+
+/** A state written to a sheet file and read back is the same state, every length to the last digit. */
+function roundTrip(state, context) {
+  plus('state', [state]);
+  plus('floor', state.floors);
+  plus('piece', state.pieces);
+  plus('pipe', state.pieces.flatMap((p) => p.pipes));
+  plus('settings', [state.settings]);
+  plus('placed', state.placed ? [state.placed] : []);
+  plus('note', state.notes);
+  plus('place', state.path ? [state.path.from, state.path.to] : []);
+  // As JSON has it: no field that is there but undefined, and no -0.
+  assert.deepEqual(readSheet(writeSheet(state)), JSON.parse(JSON.stringify(state)), context);
+}
+
 test('random runs of actions keep the state sound, the list readable and the totals where they belong', () => {
   const done = new Map();
   for (let seed = 1; seed <= 24; seed++) {
     const r = random(seed * 97);
+    // A stream of its own for the moved labels, so that they don't change which actions are tried.
+    const side = random(seed * 53);
     let state = addRows(addRows(newState(), r.pick(readable), 'one'), r.pick(readable), 'two');
     sound(state, `seed ${seed} loaded`);
     const trail = [];
@@ -250,6 +273,7 @@ test('random runs of actions keep the state sound, the list readable and the tot
       if (after === before) continue;
       done.set(name, (done.get(name) ?? 0) + 1);
       sound(after, context);
+      roundTrip(after, context);
       for (const p of after.pieces) endsOf(after, p.id);
       hiddenPieces(after);
       // No action but loading a list may bring two floors together.
@@ -273,6 +297,12 @@ test('random runs of actions keep the state sound, the list readable and the tot
         for (const piece of changed) ordered(after, context, componentOf(after, piece));
       }
       state = after;
+      if (step % 9 === 0 && state.pieces.length) {
+        const pipe = side.pick(state.pieces.flatMap((p) => p.pipes)).id;
+        state = moveLabel(state, `${pipe}${side.pick(['', ':start', ':end'])}`, [side.int(9) - 4, side.rnd()]);
+        sound(state, context);
+        roundTrip(state, context);
+      }
       if (step % 40 === 0) {
         const { sheet, pipes } = sheetOf(state);
         assert.ok(pipes.every((p) => [...p.a, ...p.b].every(Number.isFinite)), context);
@@ -285,6 +315,8 @@ test('random runs of actions keep the state sound, the list readable and the tot
   }
   for (const name of ['join', 'unjoin', 'reverse', 'drag', 'cut', 'removePipe', 'addRiser', 'moveFloor', 'ffl', 'endItem', 'hide', 'path', 'splitRoute',
     'detach', 'moveEnd']) assert.ok(done.get(name) > 3, `${name}: ${done.get(name)}`);
+  // The sheet file has been tried with every field it knows, so none can be forgotten in it.
+  for (const [kind, fields] of Object.entries(FIELDS)) assert.deepEqual([...seen[kind]].sort(), [...fields].sort(), kind);
 });
 
 /** A route run the same whichever end it starts from: the two ways of writing it, the first in order. */

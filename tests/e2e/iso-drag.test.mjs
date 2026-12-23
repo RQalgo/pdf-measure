@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import {
   FIRST, GROUND, SPARE, button, clickAt, csv, drag, handle, listRow, loadCsv, onBand, openIso, piece, selectionOf, stateOf,
-  toastTexts,
+  toastTexts, drawn,
 } from './iso-helpers.mjs';
 
 let t;
@@ -33,6 +33,7 @@ test('an end dragged onto a route of another floor joins it with a riser, whose 
   await page.keyboard.type('3.5');
   await page.keyboard.press('Enter');
   assert.equal((await piece(page, 0)).pipes[0].length, 3.5);
+  await drawn(page);
   assert.match(await page.locator('.riser-row').textContent(), /3\.5 m/);
   assert.equal(await focused(), 'DN');
 });
@@ -91,6 +92,7 @@ test('a click takes a route, the next one a pipe of it', async () => {
 
 test('the route\u2019s edits: name, floor, DN, turns, mirror, reverse, duplicate, unjoin, riser, start and remove', async () => {
   await (await listRow(page, 'Spare run')).click();
+  await page.locator('.heading[data-shown="Spare run"]').waitFor();
   const name = page.getByRole('textbox', { name: 'Route name' });
   await name.fill('Drain');
   await name.press('Enter');
@@ -125,6 +127,7 @@ test('the route\u2019s edits: name, floor, DN, turns, mirror, reverse, duplicate
   assert.equal((await stateOf(page)).pieces.some((p) => p.name === 'Drain copy'), false);
 
   await (await listRow(page, 'Branch')).click();
+  await page.locator('.heading[data-shown="Branch"]').waitFor();
   await button(page, 'Unjoin the start').click();
   assert.equal((await piece(page, 'Branch')).from, null);
 });

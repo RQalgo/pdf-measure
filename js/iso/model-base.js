@@ -28,13 +28,15 @@ import { OPPOSITE, endKinds } from './pipe-list.js';
  * @typedef {{ square: number, origin: number[], roots: Record<string, number[]> }} Placed  see model-hand.js
  * @typedef {{ floors: Floor[], pieces: Piece[], settings: Settings, placed: Placed|null,
  *   notes: { text: string, piece: string|null }[], nextId: number, hidden: string[],
- *   path: null|{ from: Place, to: Place } }} State  `floors` go from the bottom to the top. `hidden` are ids of floors and
- *   routes, and 'none' for the routes without a floor. `path` are the two ends of the table, when picked
+ *   path: null|{ from: Place, to: Place }, labels: Record<string, number[]> }} State  `floors` go from the bottom to the
+ *   top. `hidden` are ids of floors and routes, and 'none' for the routes without a floor. `path` are the two ends of the
+ *   table, when picked. `labels` are the labels that were moved by hand: by key (invariants.js), how far the middle of
+ *   the label is from its point, or from the middle of its pipe, in grid squares
  */
 
 /** @returns {State} */
 export const newState = () => ({
-  floors: [], pieces: [], notes: [], placed: null, nextId: 1, hidden: [], path: null,
+  floors: [], pieces: [], notes: [], placed: null, nextId: 1, hidden: [], path: null, labels: {},
   settings: { title: '', footer: '', detailed: false, showFloor: true, showDn: true, showRisers: true, showFlow: true },
 });
 
@@ -187,12 +189,29 @@ function mergeNext(state, pipeId) {
   const out = setPiece(state, piece.id, { pipes: piece.pipes.toSpliced(index, 2, one) });
   // The point between the two is gone, and the table can't begin or end there any more.
   const gone = (place) => (place.pipe === pipe.id && place.at === 'end') || (place.pipe === next.id && place.at === 'start');
-  if (out.path && (gone(out.path.from) || gone(out.path.to))) return { ...out, path: null };
-  return movePlaces(out, pipe.id, 'start', next.id);
+  const lost = out.path && (gone(out.path.from) || gone(out.path.to));
+  return movePlaces(lost ? { ...out, path: null } : out, pipe.id, 'start', next.id);
+}
+
+/**
+ * The moved labels after `movePlaces`: the name of the point goes along, and with the start of a pipe the length too, which
+ * the first pipe of a straight pipe holds.
+ */
+function moveKeys(labels, pipeId, at, newId) {
+  const keys = [[`${pipeId}:${at}`, `${newId}:${at}`], ...(at === 'start' ? [[pipeId, newId]] : [])].filter(([old]) => Object.hasOwn(labels, old));
+  if (!keys.length) return labels;
+  const out = { ...labels };
+  for (const [old, key] of keys) {
+    out[key] = out[old];
+    delete out[old];
+  }
+  return out;
 }
 
 /** After a pipe was cut, or two made one: what was at `at` of the pipe `pipeId` is now there on the pipe `newId`. */
-export function movePlaces(state, pipeId, at, newId) {
+export function movePlaces(before, pipeId, at, newId) {
+  const labels = moveKeys(before.labels, pipeId, at, newId);
+  const state = labels === before.labels ? before : { ...before, labels };
   if (!state.path) return state;
   const move = (place) => (place.pipe === pipeId && place.at === at ? { pipe: newId, at } : place);
   const [from, to] = [move(state.path.from), move(state.path.to)];
@@ -427,7 +446,7 @@ export function settle(before, after, turned = new Set()) {
   return { ...after, placed: { ...after.placed, roots } };
 }
 
-/** Without the hidden ids and the ends of the table that name what is gone. */
+/** Without the hidden ids, moved labels and ends of the table that name what is gone. */
 function pruned(state) {
   const there = new Set(['none', ...state.floors.map((f) => f.id), ...state.pieces.map((p) => p.id)]);
   const hidden = state.hidden.every((id) => there.has(id)) ? state.hidden : state.hidden.filter((id) => there.has(id));
@@ -437,7 +456,11 @@ function pruned(state) {
     const kept = pipes.has(path.from.pipe) && pipes.has(path.to.pipe) && pointOf(state, path.from) !== pointOf(state, path.to);
     if (!kept) path = null;
   }
-  return { ...state, hidden, path };
+  const keys = Object.keys(state.labels);
+  const pipes = keys.length ? pipeIndex(state) : null;
+  const left = keys.filter((key) => pipes.has(key.split(':')[0]));
+  const labels = left.length === keys.length ? state.labels : Object.fromEntries(left.map((key) => [key, state.labels[key]]));
+  return { ...state, hidden, path, labels };
 }
 
 /**

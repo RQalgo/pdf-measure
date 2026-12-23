@@ -20,6 +20,8 @@ const KEYS = ['no', 'floor', 'route', 'direction', 'length', 'dn', 'end', 'branc
 /** The eight directions on the sheet, clockwise from N, then the two vertical ones. */
 export const DIRECTIONS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW', 'Up', 'Down'];
 export const OPPOSITE = { N: 'S', NE: 'SW', E: 'W', SE: 'NW', S: 'N', SW: 'NE', W: 'E', NW: 'SE', Up: 'Down', Down: 'Up' };
+/** The most a length of one pipe, and a floor level either way, can be, in metres. */
+export const MAX_METRES = 10000;
 export const ENDS = ['Tee', 'Tee (straight)', 'Tee (branch)', 'Elbow 90', 'Elbow 45', 'None', 'Pump', 'Tank', 'Fitting'];
 const STARTS = ['Pump', 'Tank', 'Start'];
 
@@ -256,7 +258,9 @@ const unguard = (text) => text.replace(/^'(?='*[=+\-@])/, '');
 function readLength(text) {
   if (!text) return { value: null };
   const number = text.replace(/\s*(m|metres?|meters?)$/i, '');
-  if (/^(\d+(\.\d*)?|\.\d+)$/.test(number)) return { value: Number(number) };
+  if (/^(\d+(\.\d*)?|\.\d+)$/.test(number)) {
+    return Number(number) <= MAX_METRES ? { value: Number(number) } : { error: `Length \u201c${text}\u201d is over ${MAX_METRES} m.` };
+  }
   if (/^-/.test(number)) return { error: `Length \u201c${text}\u201d is negative.` };
   return { error: `Length \u201c${text}\u201d is not a length in metres. Write it like 3.2, with a dot for decimals.` };
 }
