@@ -566,6 +566,6 @@ Where this differs from the sections above, this holds.
 
 Since round 8: `core/dn-sizes.js` has the standard sizes, `nearestDn` (rounding), `completeDn` (what typed digits become) and `fillBlanks`. `ui/size-fields.js` makes the fields of one table and their keys, arrows and fill button, and stores through one callback, so the dialog alone knows the store. A field that gets the focus by keyboard or by a click on its row zooms to its run (`viewport.fitRect(rect, { left })` leaves out the part the dialog covers); a click in the field itself does not move the drawing. While a DN field has the focus, `#stage` has the class `is-reading-sizes`, which hides the length tags of the routes. Fields store on blur themselves rather than on `change`, which browsers can skip for a value completed by script.
 
-## Planned: Isometric gen (rounds 9 to 11)
+## Isometric gen (rounds 9 and 10)
 
-A second page, `isometric.html`, with its modules in `js/iso/`. Its file format, drawing rules and modules are in [ISOMETRIC.md](ISOMETRIC.md). The pipe list is built: it is the Export (see "Changed in Task 16"); the page itself is not.
+A second page, `isometric.html`, with its modules in `js/iso/`. Its file format, drawing rules and modules are in [ISOMETRIC.md](ISOMETRIC.md). The page's modules are in `js/iso/ui/`; it reuses the toasts, dialogs, menus, icons and help dialog of `js/ui/`. `js/ui/isometric-button.js` is the button in PDF Measure's top bar.

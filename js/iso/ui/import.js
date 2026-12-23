@@ -1,0 +1,96 @@
+// Getting routes in: CSV files (the icon, or dropped on the page), pasted rows, and the hand-over from PDF Measure.
+
+import { addRows, newState } from '../model.js';
+import { listenForRoutes } from '../hand-over.js';
+import { decodeText, readPipeList } from '../pipe-list.js';
+import { el } from './dom.js';
+
+/** How many refused rows are listed before the rest are only counted. */
+const LISTED = 30;
+
+function errorList(errors) {
+  return el('div', {}, [
+    el('ul', { class: 'refused' }, errors.slice(0, LISTED).map((text) => el('li', { text }))),
+    errors.length > LISTED ? el('p', { text: `And ${errors.length - LISTED} more.` }) : null,
+  ]);
+}
+
+/**
+ * @param {{ store: ReturnType<typeof import('./store.js').createStore>, input: HTMLInputElement,
+ *   dialogs: ReturnType<typeof import('../../ui/dialogs.js').createDialogs>,
+ *   toast: ReturnType<typeof import('../../ui/toast.js').createToast> }} deps
+ */
+export function createImport({ store, input, dialogs, toast }) {
+  /** Puts the routes on the sheet as one step, which Undo takes back. */
+  function load(sources, { replace = false } = {}) {
+    const { settings, nextId } = store.state;
+    let state = replace ? { ...newState(), settings, nextId } : store.state;
+    for (const source of sources) state = addRows(state, source.rows, source.name, source.messages);
+    store.commit(state, null);
+  }
+
+  /** Reads lists; when any row of any of them can't be read, nothing is loaded and every such row is listed. */
+  async function loadTexts(texts) {
+    const read = texts.map(({ name, text }) => ({ name, ...readPipeList(text) }));
+    const errors = read.flatMap((r) => r.errors.map((e) => (texts.length > 1 ? `${r.name}: ${e}` : e)));
+    if (errors.length) {
+      await dialogs.alert({ title: 'Nothing was loaded', content: errorList(errors), okLabel: 'Close', wide: true });
+      return;
+    }
+    load(read.map((r) => ({ name: r.name, rows: r.rows, messages: r.notes })));
+  }
+
+  async function loadFiles(files) {
+    if (!files.length) return;
+    try {
+      await loadTexts(await Promise.all([...files].map(async (file) => ({ name: file.name, text: decodeText(await file.arrayBuffer()) }))));
+    } catch (err) {
+      toast.error(`The file could not be read. ${err.message}`);
+    }
+  }
+
+  async function paste() {
+    const area = el('textarea', {
+      class: 'paste-area', rows: '12', spellcheck: 'false', 'aria-label': 'Rows of a pipe list',
+      placeholder: 'Rows from a spreadsheet or a CSV file, with or without the header',
+    });
+    if (await dialogs.confirm({ title: 'Paste rows', content: area, okLabel: 'Load', wide: true, focus: area })) {
+      await loadTexts([{ name: 'Pasted rows', text: area.value }]);
+    }
+  }
+
+  async function handedOver(sources) {
+    const some = sources.filter((s) => s.rows.length);
+    if (!some.length) {
+      toast.info('PDF Measure has no routes yet.');
+      return;
+    }
+    if (!store.state.pieces.length) return load(some);
+    const choice = await dialogs.choose({
+      title: 'Routes from PDF Measure', message: 'This sheet has routes already. Replace them, or add the new ones beside them?',
+      okLabel: 'Replace', otherLabel: 'Add',
+    });
+    if (choice) load(some, { replace: choice === 'ok' });
+  }
+
+  input.addEventListener('change', () => {
+    loadFiles([...input.files]);
+    input.value = '';
+  });
+  const files = (ev) => ev.dataTransfer?.types.includes('Files');
+  window.addEventListener('dragover', (ev) => {
+    if (!files(ev)) return;
+    ev.preventDefault();
+    document.body.classList.add('dragging');
+  });
+  window.addEventListener('dragleave', (ev) => { if (!ev.relatedTarget) document.body.classList.remove('dragging'); });
+  window.addEventListener('drop', (ev) => {
+    if (!files(ev)) return;
+    ev.preventDefault();
+    document.body.classList.remove('dragging');
+    loadFiles([...ev.dataTransfer.files]);
+  });
+  listenForRoutes(window, (sources) => handedOver(sources));
+
+  return { pick: () => input.click(), paste };
+}

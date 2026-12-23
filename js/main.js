@@ -31,6 +31,7 @@ import { createElbowMenu } from './ui/elbow-menu.js';
 import { createOpener } from './ui/opener.js';
 import { createPages } from './ui/pages.js';
 import { createHelp } from './ui/help.js';
+import { createIsometricButton } from './ui/isometric-button.js';
 import { createStatus } from './ui/status.js';
 import { createTabs } from './ui/tabs.js';
 import { createToast } from './ui/toast.js';
@@ -197,6 +198,7 @@ topbar.enableAction('save', { run: () => saveLoad.save(), title: 'Save measureme
 topbar.enableAction('load', { run: () => saveLoad.chooseSaveFile(), title: 'Load a save file' });
 createToolbar({ container: $('topbar-tools'), tools });
 createHelp({ button: $('btn-help'), dialogs, tools });
+createIsometricButton({ button: $('btn-isometric'), store, toast });
 createTabs({ container: $('tabs'), store, tools, onClose: closeDocuments });
 
 const snapUi = createSnapUi({

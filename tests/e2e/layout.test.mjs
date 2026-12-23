@@ -87,7 +87,7 @@ describe('the top bar at every width', () => {
     await manyPages(999);
     for (const width of [999, 1000, 1099, 1100, 900]) {
       await t.page.setViewportSize({ width, height: 720 });
-      const free = await t.page.evaluate(() => document.getElementById('btn-help').getBoundingClientRect().left - document.querySelector('#page-control').getBoundingClientRect().right);
+      const free = await t.page.evaluate(() => document.getElementById('btn-isometric').getBoundingClientRect().left - document.querySelector('#page-control').getBoundingClientRect().right);
       assert.ok(free >= 60, `${width} px: ${free} px free`);
       const r = await topbarReport();
       assert.deepEqual([r.overlaps, r.outside, r.scrolls], [[], [], false], String(width));
@@ -165,7 +165,7 @@ describe('tools in the top bar', () => {
       const bar = [...document.querySelectorAll('.topbar button')].filter((b) => b.getClientRects().length).map((b) => b.id || b.dataset.tool);
       return { bar, labels: [...document.querySelectorAll('#topbar-tools button')].map((b) => [b.getAttribute('aria-label'), b.title]) };
     });
-    assert.deepEqual(info.bar, ['btn-open', 'btn-save', 'btn-load', 'btn-undo', 'btn-redo', 'select', 'trace', 'measure', 'fitting', 'btn-snap', 'btn-help']);
+    assert.deepEqual(info.bar, ['btn-open', 'btn-save', 'btn-load', 'btn-undo', 'btn-redo', 'select', 'trace', 'measure', 'fitting', 'btn-snap', 'btn-isometric', 'btn-help']);
     const keys = ['(V)', '(T)', '(M)', null, '(N)'];
     info.labels.forEach(([label, title], i) => {
       if (!keys[i]) {

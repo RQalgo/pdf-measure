@@ -13,7 +13,7 @@ export const STEPS = [
   ['Set the scale', 'Measure a printed dimension, or type 1:100.'],
   ['Trace', 'Click along a pipe, right-click to finish.'],
   ['Tees', 'Counted at corners and junctions. Place others with the tee tool: two clicks, where, then which way.'],
-  ['Save / Export', 'One save file for all PDFs. Export downloads a table for Excel.'],
+  ['Save / Export', 'One save file for all PDFs. Export downloads a table for Excel; Isometric gen draws the routes as a sheet.'],
 ];
 
 /**

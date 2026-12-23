@@ -18,11 +18,17 @@ git archive "$dev" | tar -x -C "$out/dev"
 
 style='  <style>.topbar { background: #ffe9b8; } .tabs { padding-right: 76px; } .dev-label { position: fixed; z-index: 5; top: calc(var(--topbar-h) + 6px); right: 12px; padding: 0 10px; border-radius: 4px; background: #b45309; color: #fff; font: 700 13px/22px var(--font); letter-spacing: 0.08em; pointer-events: none; }</style>'
 label='  <div class="dev-label">DEV</div>'
-page="$out/dev/index.html"
-STYLE=$style LABEL=$label perl -0pi -e 's|<title>|<title>DEV - |; s|</head>|$ENV{STYLE}\n</head>|; s|(<body[^>]*>)|$1\n$ENV{LABEL}|' "$page"
-
-for part in '<title>DEV - ' '<style>.topbar' 'class="dev-label"'; do
-  grep -qF -- "$part" "$page" || { echo "The DEV label is missing from the dev version ($part)." >&2; exit 1; }
+# The pages of the site. A branch that doesn't have one yet is skipped for it, but index.html must be there.
+for name in index.html isometric.html; do
+  page="$out/dev/$name"
+  if [ "$name" = index.html ] || [ -e "$page" ]; then
+    STYLE=$style LABEL=$label perl -0pi -e 's|<title>|<title>DEV - |; s|</head>|$ENV{STYLE}\n</head>|; s|(<body[^>]*>)|$1\n$ENV{LABEL}|' "$page"
+    for part in '<title>DEV - ' '<style>.topbar' 'class="dev-label"'; do
+      grep -qF -- "$part" "$page" || { echo "The DEV label is missing from the dev version of $name ($part)." >&2; exit 1; }
+    done
+  fi
+  if [ "$name" = index.html ] || [ -e "$out/$name" ]; then
+    if grep -qE 'dev-label|<title>DEV' "$out/$name"; then echo "The stable version of $name has a DEV label." >&2; exit 1; fi
+  fi
 done
-if grep -qE 'dev-label|<title>DEV' "$out/index.html"; then echo "The stable version has a DEV label." >&2; exit 1; fi
 echo "Built $out: stable $(git rev-parse --short "$stable"), dev $(git rev-parse --short "$dev")"

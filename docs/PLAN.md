@@ -18,7 +18,7 @@ Technical contracts between modules are in [ARCHITECTURE.md](ARCHITECTURE.md). T
 10. Save everything for all open PDFs to one readable text file and load it back with the same PDFs.
 11. Split a route in two, and merge two routes end to end.
 12. A list of every route in the current file, and totals with fittings for this page and the whole file.
-13. **Isometric gen** (planned, rounds 9 to 11): a page that turns the routes, or a list typed in Excel, into an isometric sheet of the whole system with a table by floor and DN.
+13. **Isometric gen** (round 9 done, round 10 planned): a page that turns the routes, or a list typed in Excel, into an isometric sheet of the whole system with a table by floor and DN.
 
 ### Not in this version
 
@@ -114,11 +114,10 @@ Described in [ISOMETRIC.md](ISOMETRIC.md). The user approved this as "rounds 8 t
 | # | Round | Task | Needs | Status |
 |---|---|---|---|---|
 | 30 | 9 | Export becomes one pipe list with compass directions (ISOMETRIC.md, 1). Opus review: it changes counts and lengths in the export | - | Done (#40) |
-| 31 | 9 | Isometric gen page: button, hand-over, CSV and paste, floor names, drawing, section table, totals, both switches, PDF and PNG. DEV label on the new page | 30 | In progress |
-| 32 | 10 | Joining floors: order, reverse, turn, risers from floor heights | 31 | Planned |
-| 33 | 10 | Editing on the drawing and in the table, undo and redo, CSV back out. Opus review of the list changes | 31 | Planned |
-| 34 | 11 | Save file; moving labels and floors, stretching pipes; gaps where pipes cross. Opus review of the save file | 32, 33 | Planned |
-| 35 | 11 | User guide and help for Isometric gen, full test | 34 | Planned |
+| 31 | 9 | Isometric gen model: floors, routes and risers, joining, editing, layout by hand, sheet settings (ISOMETRIC.md, 2 to 4). Independent review | 30 | Done (#42) |
+| 32 | 9 | Isometric gen page: blocks and floor stack, drag to join and move, editing panel, button, CSV and paste, PDF and PNG, guide and help, DEV label | 31 | Done (#43) |
+| 33 | 10 | Save file of its own, with title, footer, floors and positions; custom sections: drawing new routes. Opus review of the save file | 32 | Planned |
+| 34 | 10 | The fine adjustment left over: dragging labels, gaps where pipes cross, riser lengths from floor heights | 33 | Planned |
 
 ## Decisions
 
@@ -219,6 +218,7 @@ Described in [ISOMETRIC.md](ISOMETRIC.md). The user approved this as "rounds 8 t
 | 2026-12-22 | Planned for later: one-click route selection starts with vector PDFs only; tees go back to one click once it is in; speed improvements added | User request |
 | 2026-12-22 | All changes go to a `dev` branch, published at `/dev/` with a DEV label; `main` stays the stable site and takes `dev` only when the user says so | User request: try changes live without affecting the stable version |
 | 2026-12-23 | Isometric gen added as rounds 9 to 11 (tasks 30 to 35) | User request |
+| 2026-12-23 | Isometric gen is an editor (blocks on a stack of floors, editing on the drawing, no totals on screen). Now rounds 9 and 10 (tasks 30 to 34); save file and custom sections are round 10 | The user turned down the first screen |
 
 ## Final acceptance
 

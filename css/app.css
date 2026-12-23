@@ -58,7 +58,8 @@ html { overflow-x: auto; overflow-y: hidden; }
 .group + .group { padding-left: 12px; border-left: 1px solid var(--border); }
 /* Open, Save and Load lose their words when the window is narrow; the app name goes first. */
 @media (max-width: 1099px) { .app-name { display: none; } }
-@media (max-width: 999px) { .btn-text { display: none; } .group .btn:not(.btn-icon) { width: 30px; padding: 0; justify-content: center; } }
+@media (max-width: 999px) { .btn-text { display: none; } .group .btn:not(.btn-icon), #btn-isometric { width: 30px; padding: 0; justify-content: center; } }
+@media (max-width: 1279px) { #btn-isometric .btn-text { display: none; } #btn-isometric { width: 30px; padding: 0; justify-content: center; } }
 
 .btn {
   display: inline-flex;

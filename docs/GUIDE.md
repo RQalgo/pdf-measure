@@ -59,13 +59,24 @@ The **list button** (three lines with dots) shows a route's breakdown. It is on 
 
 **Export** downloads a CSV file named after the PDF ("… - pipe lengths.csv") that opens in Excel. It is one list with a row for each pipe between two fittings, in flow order: **Floor** (the page), **Route**, **Direction** (N, E, S, W and between; N is the top of the sheet), **Length (m)**, **DN** (the size you typed, if any), **End** (the tee or elbow at the end of the pipe), **Branch** (where the tee's third opening points) and **From** (the number of the row whose tee this pipe leaves, or Start). A route that ends on another is listed from that end, so branches lead away. A row of length 0.00 is a fitting with no pipe before it. A route without a scale has blank lengths, and the message after Export names it, as it names a route with an end that the list can't join.
 
+## Isometric gen
+
+The **Isometric gen** button, left of Help, opens a second page in its own tab and sends it the routes of all open files. It makes one isometric sheet of the whole system with a table by floor and size. It can also be filled from CSV files (the file icon, or drop them on the page) or from rows pasted from Excel, in the same columns as **Export** writes. When the sheet has routes already you choose to replace them or add to them.
+
+- **Floors** (left). Drag each route onto its floor. Type over a floor's name to rename it.
+- **Joining.** Drag the round end of a route onto another end, or onto a pipe, and let go. Between two floors a riser is added and its length is ready to type.
+- **Moving.** Drag the coloured block under a route. Moving it up or down moves its floor, and the risers stretch. The broom button goes back to the automatic drawing.
+- **Editing** (right). Click a route to change it, and click again for one pipe: its direction, length, DN and fitting, or split, cut, insert and delete.
+- **Sheet** (bottom left): title, footer, one or four columns of fittings, and the Floor, DN and Risers switches.
+- **Download** gives PDF, PNG or CSV. The page keeps nothing: download before you close it. Undo is Ctrl+Z.
+
 ## Saving and loading
 
 **Save** (Ctrl+S) writes one text file for all open PDFs: scales, routes, fittings and quick measures, but no drawing. Chrome and Edge ask where the first time and then overwrite that file. **Load** reads it back, before or after you open the same PDFs. PDFs are matched by content, so a renamed file still matches, and the app warns if one looks different. A dot on Save means unsaved work.
 
 ## Good to know
 
-- Lengths are plan lengths only. Risers and drops are not added.
+- PDF Measure's lengths are plan lengths only. Risers and drops are not added; in Isometric gen you type a riser's length.
 - A route is one line on one sheet and cannot carry on to another.
 - Scanned drawings have no lines to snap to. Trace by hand, with Shift.
 - Very dense drawings can take some seconds to read for snapping and use 2 to 3 GB of memory. Open only a few at a time.
