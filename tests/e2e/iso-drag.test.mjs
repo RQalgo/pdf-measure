@@ -92,6 +92,7 @@ test('a click takes a route, the next one a pipe of it', async () => {
 
 test('the route\u2019s edits: name, floor, DN, turns, mirror, reverse, duplicate, unjoin, riser, start and remove', async () => {
   await (await listRow(page, 'Spare run')).click();
+  await page.locator('.heading[data-shown="Spare run"]').waitFor();
   const name = page.getByRole('textbox', { name: 'Route name' });
   await name.fill('Drain');
   await name.press('Enter');
@@ -126,6 +127,7 @@ test('the route\u2019s edits: name, floor, DN, turns, mirror, reverse, duplicate
   assert.equal((await stateOf(page)).pieces.some((p) => p.name === 'Drain copy'), false);
 
   await (await listRow(page, 'Branch')).click();
+  await page.locator('.heading[data-shown="Branch"]').waitFor();
   await button(page, 'Unjoin the start').click();
   assert.equal((await piece(page, 'Branch')).from, null);
 });
