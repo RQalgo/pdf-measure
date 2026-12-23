@@ -56,6 +56,17 @@ test('rows pasted in the dialog are added beside what is there', async () => {
   await button(page, 'Undo').click();
 });
 
+test('a CSV file dropped on the page is loaded', async () => {
+  await page.evaluate((text) => {
+    const data = new DataTransfer();
+    data.items.add(new File([text], 'dropped.csv', { type: 'text/csv' }));
+    for (const type of ['dragover', 'drop']) document.body.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true }));
+  }, `${HEADER}\n1,Roof,Overflow,N,2,50,,,Start`);
+  await page.locator('.route-name', { hasText: 'Overflow' }).waitFor();
+  assert.equal((await piece(page, 'Overflow')).floorName, 'Roof');
+  await button(page, 'Undo').click();
+});
+
 test('a route and a whole group are dragged onto floors; floors are renamed, added, moved and removed', async () => {
   await (await listRow(page, 'Spare run')).dragTo(page.locator('.floor').filter({ has: page.locator('input[aria-label="Floor name"]') }).first());
   assert.equal((await piece(page, 'Spare run')).floorName, 'First');
