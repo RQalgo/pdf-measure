@@ -278,7 +278,7 @@ export function slide(state, thing, delta) {
 
 /**
  * What can be chosen for the fitting at a point, or null: at a corner the elbow of its angle or `None`; at a tee whose
- * branch isn't drawn, and at a straight joint, `Tee` or `None`; at a free end '', Pump, Tank or Fitting; at a free start
+ * branch isn't drawn, or a straight joint that had one, `Tee` or `None`; at a free end '', Pump, Tank or Fitting; at a free start
  * Start, Pump or Tank.
  * @returns {null|{ type: 'corner'|'tee'|'end'|'start', value: string, choices: string[] }}
  */
@@ -291,7 +291,8 @@ export function fittingAt(state, place) {
   if (!after.length && !tee) return { type: 'end', value: isItem(up.end) || up.end === 'Fitting' ? up.end : '', choices: ['', 'Pump', 'Tank', 'Fitting'] };
   if (piece.kind === 'riser' || after.length > 1 || isItem(up.end)) return null;
   const angle = after.length ? turnBetween(up.direction, after[0].pipe.direction) : 0;
-  if (tee || angle === 0) return { type: 'tee', value: tee ? 'Tee' : 'None', choices: ['Tee', 'None'] };
+  // A straight joint is a tee without its branch only where one was, or was taken away.
+  if (tee || (angle === 0 && up.end === 'None')) return { type: 'tee', value: tee ? 'Tee' : 'None', choices: ['Tee', 'None'] };
   const elbow = elbowFor(angle);
   return elbow ? { type: 'corner', value: up.end === 'None' ? 'None' : elbow, choices: [elbow, 'None'] } : null;
 }
@@ -306,8 +307,8 @@ export function setFitting(state, place, value) {
   if (fitting.type === 'end') return setEndItem(state, piece.id, value);
   if (fitting.type === 'corner') return setEnd(state, up.id, value === 'None' ? 'None' : '');
   if (value === 'Tee') return setEnd(state, up.id, 'Tee');
-  const turns = after.length && turnBetween(up.direction, after[0].pipe.direction) !== 0;
-  return setEnd(state, up.id, turns ? 'None' : '');
+  // At a free end with no tee there is nothing; elsewhere the word stays, so the tee can be chosen again.
+  return setEnd(state, up.id, after.length ? 'None' : '');
 }
 
 // ------------------------------------------------------------------ removing and new

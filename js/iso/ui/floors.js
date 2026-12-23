@@ -2,6 +2,7 @@
 // parked without a floor, and the few settings of the sheet. Routes are dragged between floors.
 
 import {
+  newRoute,
   addFloor, canMoveFloor, clearPath, hiddenPieces, moveFloor, removeFloor, removePiece, renameFloor, riserFloors, riserHeights, riserSpans,
   setFfl, setFloor, setHidden, setSettings, setSourceFloor,
 } from '../model.js';
@@ -90,6 +91,13 @@ export function createFloors({ container, settings, store, actions, toast, stage
   };
 
   /** The routes without a floor, always there and always last. */
+  /** A route drawn from nothing, selected at its end and with its length asked for. */
+  function addRoute() {
+    const out = newRoute(store.state);
+    store.commit(out.state, { piece: out.piece, pipe: null, point: { pipe: out.pipe, at: 'end' } });
+    stage.askLength(out.pipe, 'end');
+  }
+
   function unassigned(state, colors, hidden) {
     const loose = state.pieces.filter((p) => p.kind === 'route' && !p.floor);
     const groups = [...new Set(loose.map((p) => p.source))].map((source) => {
@@ -101,7 +109,11 @@ export function createFloors({ container, settings, store, actions, toast, stage
       return el('div', { class: 'tray-group' }, [head, ...rows.map((p) => routeRow(p, colors, hidden, false))]);
     });
     const section = el('section', { class: `unassigned${state.hidden.includes('none') ? ' off' : ''}`, 'aria-label': 'Unassigned routes' }, [
-      el('header', {}, [el('h3', { text: 'Unassigned routes', title: 'Unassigned routes: those without a floor' }), eye('none', 'Unassigned routes')]),
+      el('header', {}, [
+        el('h3', { text: 'Unassigned routes', title: 'Unassigned routes: those without a floor' }),
+        iconButton('plus', 'New route', addRoute, { cls: 'small', key: 'new-route' }),
+        eye('none', 'Unassigned routes'),
+      ]),
       ...groups,
       loose.length ? null : el('div', { class: 'floor-empty', title: 'Drag a route here to park it', 'aria-label': 'No routes parked' }),
     ]);

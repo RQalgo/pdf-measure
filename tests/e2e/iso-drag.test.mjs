@@ -86,8 +86,13 @@ test('a click takes a route, the next one a pipe of it', async () => {
   assert.deepEqual(await selectionOf(page), { piece: id, pipe: null });
   await clickAt(page, await onBand(page, 'Upper loop', 1));
   assert.deepEqual(await selectionOf(page), { piece: id, pipe: pipes[1].id });
-  await page.waitForFunction(() => document.activeElement.getAttribute('aria-label') === 'Length of pipe 2, metres');
+  await drawn(page);
   assert.equal(await page.locator('.pipe-line.marked').count(), 1);
+  // Delete then takes the pipe, so the focus stays on the sheet; a double click goes to the length.
+  assert.equal(await focused(), null);
+  await clickAt(page, await onBand(page, 'Upper loop', 1));
+  await clickAt(page, await onBand(page, 'Upper loop', 1));
+  await page.waitForFunction(() => document.activeElement.getAttribute('aria-label') === 'Length of pipe 2, metres');
 });
 
 test('the route\u2019s edits: name, floor, DN, turns, mirror, reverse, duplicate, unjoin, riser, start and remove', async () => {

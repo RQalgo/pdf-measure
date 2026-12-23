@@ -34,6 +34,11 @@ export function createSizeFields({ routeName, toast, onSet, what = 'run', passSh
       const down = fields[i + 1]?.saved ?? null;
       const offer = (button, dn, where) => {
         button.hidden = !empty || dn === null;
+        if (button.hidden) {
+          button.removeAttribute('title');
+          button.removeAttribute('aria-label');
+          return;
+        }
         button.title = `Same as the ${what} ${where}: ${dn}`;
         button.setAttribute('aria-label', `${capital} ${f.input.dataset.run}: same as the ${what} ${where}, ${dn}`);
       };
