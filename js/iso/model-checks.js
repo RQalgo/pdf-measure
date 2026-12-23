@@ -1,6 +1,6 @@
 // What is worth a look on a sheet (docs/ISOMETRIC.md section 2). Pure.
 
-import { childMap, pipeIndex, riserSpans, rootOf, rowsOf, upOrDown } from './model-base.js';
+import { childMap, levelAt, overshoot, pipeIndex, riserSpans, rootOf, rowsOf, upOrDown } from './model-base.js';
 import { endMarks } from './pipe-list.js';
 
 /**
@@ -29,6 +29,16 @@ export function checks(state) {
     const spans = riserSpans(state, riser, pipes, children);
     const level = spans.find((s) => s.from && s.from === s.to);
     if (level) out.push({ text: `A riser joins two routes of ${floorName(level.from)}.`, piece: riser.id });
+    let past = null;
+    for (let i = 0; i < riser.pipes.length - 1 && !past; i++) {
+      const here = levelAt(state, riser.pipes[i].id, pipes, children);
+      if (here) past = overshoot(state.floors, riser, spans, i, here);
+    }
+    // A floor the riser already joins twice is said above.
+    if (past && past.past !== past.to) {
+      out.push({ text: `A riser goes past ${floorName(past.past)} to reach ${floorName(past.to)}.`, piece: riser.id });
+      continue;
+    }
     const wrong = spans.find((s, i) => {
       const way = upOrDown(state.floors, s.from, s.to);
       return way && riser.pipes[i].direction !== way;

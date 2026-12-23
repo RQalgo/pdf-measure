@@ -76,10 +76,10 @@ function totals(state) {
 function ordered(state, context, pieces = state.pieces) {
   const at = (id) => state.floors.findIndex((f) => f.id === id);
   for (const riser of pieces.filter((p) => p.kind === 'riser')) {
-    riserSpans(state, riser).forEach(({ from, to }, i) => {
-      if (!from || !to || from === to) return;
-      assert.equal(riser.pipes[i].direction, at(to) > at(from) ? 'Up' : 'Down', `${context}: a riser against the order`);
-    });
+    const ways = new Set(riserSpans(state, riser).filter(({ from, to }) => from && to && from !== to)
+      .map(({ from, to }) => (at(to) > at(from) ? 'Up' : 'Down')));
+    // Where the floors would make it double back, it keeps its direction.
+    if (ways.size === 1) assert.ok(riser.pipes.every((p) => ways.has(p.direction)), `${context}: a riser against the order`);
   }
 }
 

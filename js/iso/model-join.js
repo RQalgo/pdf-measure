@@ -1,8 +1,8 @@
 // Joining pieces, taking them apart and turning a flow round (docs/ISOMETRIC.md section 2). Pure.
 
 import {
-  changeEnd, childMap, componentOf, done, findPipe, floorGroup, forgetEnd, freeEnd, ids, leaveEnd, orientRisers, pieceOf,
-  positionsOf, rootOf, setPiece, setPipe, upOrDown, withPieces,
+  changeEnd, childMap, componentOf, done, findPipe, floorGroup, forgetEnd, freeEnd, ids, leaveEnd, orientRisers, overshoot, pieceOf,
+  positionsOf, riserSpans, rootOf, setPiece, setPipe, upOrDown, withPieces,
 } from './model-base.js';
 import { partRisers } from './model-hand.js';
 import { OPPOSITE } from './pipe-list.js';
@@ -122,6 +122,19 @@ const onFloor = (state, piece, floor) => {
 const GIVES_WAY = new Set(['', 'Elbow 90', 'Elbow 45', 'None', 'Fitting']);
 const itemHere = (word) => `there is a ${word.toLowerCase()} here`;
 
+/** Why a route of this floor can't start partway up the riser, at the end of its pipe `index`, or null. */
+function notBetween(state, riser, index, floor) {
+  const spans = riserSpans(state, riser);
+  if (!overshoot(state.floors, riser, spans, index, floor)) return null;
+  const name = (id) => state.floors.find((f) => f.id === id).name;
+  const [from, to] = [spans[index].from, spans[index + 1]?.to ?? null];
+  const low = from ?? to;
+  // With one floor known, the riser's direction says on which side of it there is room.
+  const side = (riser.pipes[index].direction === 'Up') === Boolean(from) ? 'above' : 'below';
+  const where = from && to ? `between ${name(from)} and ${name(to)}` : `${side} ${name(low)}`;
+  return `${name(floor)} is not ${where}. Join it to the end of the riser.`;
+}
+
 /**
  * Makes `childId` begin at the end of the pipe `upId`, with a riser between when a route that touches that point is on
  * another floor. `refused` says why it can't be done.
@@ -139,6 +152,12 @@ function attach(before, upId, childId, take) {
   let from = upId;
   const there = childMap(state).get(upId)?.filter((p) => p.kind === 'route') ?? [];
   const touching = up.piece.kind === 'route' ? up.piece : there.find((p) => p.floor) ?? there[0];
+  // A point that the riser goes on from, with no floor of its own yet, takes only a floor the riser passes on its way.
+  const goesOn = up.index < up.piece.pipes.length - 1 || childMap(state).get(upId)?.some((p) => p.kind === 'riser');
+  if (up.piece.kind === 'riser' && goesOn && !touching?.floor && child.kind === 'route' && child.floor) {
+    const refused = notBetween(state, up.piece, up.index, child.floor);
+    if (refused) return { refused };
+  }
   if (!free && !held.startsWith('Tee')) state = changeEnd(state, upId, 'Tee');
   if (touching && child.kind === 'route') {
     const [a, b] = [touching.floor, child.floor];

@@ -18,7 +18,7 @@ Technical contracts between modules are in [ARCHITECTURE.md](ARCHITECTURE.md). T
 10. Save everything for all open PDFs to one readable text file and load it back with the same PDFs.
 11. Split a route in two, and merge two routes end to end.
 12. A list of every route in the current file, and totals with fittings for this page and the whole file.
-13. **Isometric gen** (planned, rounds 9 and 10): a page that turns the routes, or a list typed in Excel, into an isometric sheet of the whole system with a table by floor and DN.
+13. **Isometric gen** (round 9 done, round 10 planned): a page that turns the routes, or a list typed in Excel, into an isometric sheet of the whole system with a table by floor and DN.
 
 ### Not in this version
 
@@ -114,9 +114,9 @@ Described in [ISOMETRIC.md](ISOMETRIC.md). The user approved this as "rounds 8 t
 | # | Round | Task | Needs | Status |
 |---|---|---|---|---|
 | 30 | 9 | Export becomes one pipe list with compass directions (ISOMETRIC.md, 1). Opus review: it changes counts and lengths in the export | - | Done (#40) |
-| 31 | 9 | Isometric gen model: floors, routes and risers, joining, editing, layout by hand, sheet settings (ISOMETRIC.md, 2 to 4). Independent review | 30 | In review |
-| 32 | 9 | Isometric gen page: blocks and floor stack, drag to join and move, editing panel, button, CSV and paste, PDF and PNG, guide and help, DEV label | 31 | In review |
-| 33 | 10 | Save file of its own; custom sections (blank routes, drawing new ones). Opus review of the save file | 32 | Planned |
+| 31 | 9 | Isometric gen model: floors, routes and risers, joining, editing, layout by hand, sheet settings (ISOMETRIC.md, 2 to 4). Independent review | 30 | Done (#42) |
+| 32 | 9 | Isometric gen page: blocks and floor stack, drag to join and move, editing panel, button, CSV and paste, PDF and PNG, guide and help, DEV label | 31 | Done (#43) |
+| 33 | 10 | Save file of its own, with title, footer, floors and positions; custom sections: drawing new routes. Opus review of the save file | 32 | Planned |
 | 34 | 10 | The fine adjustment left over: dragging labels, gaps where pipes cross, riser lengths from floor heights | 33 | Planned |
 
 ## Decisions

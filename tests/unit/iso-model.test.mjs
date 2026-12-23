@@ -582,11 +582,12 @@ test('every riser pipe is held against the floors at its own two ends', () => {
   const l1 = state.floors.find((f) => f.name === 'L1').id;
   // L1 moved above L2: the pipe up to L1 stays Up, the one on to L2 turns down.
   const moved = moveFloor(state, l1, state.floors.length - 1);
-  assert.deepEqual(risers(moved)[0].pipes.map((p) => p.direction), ['Up', 'Down']);
-  assert.deepEqual(texts(moved).filter((t) => t.includes('riser')), []);
+  // It never doubles back by itself: it keeps its direction and the check speaks.
+  assert.deepEqual(risers(moved)[0].pipes.map((p) => p.direction), ['Up', 'Up']);
+  assert.deepEqual(texts(moved).filter((t) => t.includes('riser')), ['A riser goes past L2 to reach L1.']);
   // As loaded it says Up, though the pipe after the tee comes down.
   const wrong = load('1,B1,A,E,4,100,,,Pump', '2,Riser,,Up,3,100,Tee,E,', '3,Riser,,Up,3,100,,,', '4,B1,C,E,4,100,,,', '5,L1,B,E,4,100,,,2');
-  assert.ok(texts(wrong).includes('A riser goes against the order of L1 and B1.'));
+  assert.ok(texts(wrong).includes('A riser goes past B1 to reach L1.'));
   // A change in one part leaves the risers of another as they were.
   const two = more(wrong, '1,B1,D,E,4,100,,,Start');
   const off = setFloor(two, route(two, 'D').id, { new: 'Roof' });
@@ -654,4 +655,37 @@ test('joined end to end, the side without a pump is the one turned round', () =>
   const starts = join(other, route(other, 'A').id, 'start', { piece: route(other, 'C').id, at: 'start' }).state;
   assert.deepEqual(route(starts, 'C').pipes.map((p) => p.direction), ['N']);
   assert.deepEqual(route(starts, 'A').pipes.map((p) => p.direction), ['W']);
+});
+
+test('a route joined partway up a riser has to be on a floor the riser passes', () => {
+  // B1, a riser 8 up, L1; L2 is above both, and so is not passed.
+  const state = load('1,B1,A,E,4,100,,,Pump', '2,Riser,,Up,8,100,,,', '3,L1,B,E,4,100,,,', '4,L2,C,N,5,100,,,Start', '5,B1,D,N,5,100,,,Start', '6,,F,N,5,100,,,Start');
+  const riser = risers(state)[0];
+  const middle = { pipe: riser.pipes[0].id, at: 0.5 };
+  for (const [name, floor] of [['C', 'L2'], ['D', 'B1']]) {
+    const out = join(state, route(state, name).id, 'start', middle);
+    assert.equal(out.message, `${floor} is not between B1 and L1. Join it to the end of the riser.`);
+    assert.equal(out.state, state);
+  }
+  // At the end of the riser it may: a riser goes on from there.
+  assert.ok(join(state, route(state, 'C').id, 'start', endOf(state, riser.id)).riser);
+  // One without a floor may join; a floor that isn't between, given later, is for the checks to say.
+  const floorless = join(state, route(state, 'F').id, 'start', middle).state;
+  assert.equal(floorOf(floorless, 'F'), null);
+  const given = setFloor(floorless, route(floorless, 'F').id, floorless.floors.find((f) => f.name === 'L2').id);
+  assert.deepEqual(risers(given)[0].pipes.map((p) => p.direction), ['Up', 'Up']);
+  assert.ok(texts(given).includes('A riser goes past L1 to reach L2.'), texts(given).join());
+  // A floor in between joins.
+  const lifted = setFloor(state, route(state, 'B').id, state.floors.find((f) => f.name === 'L2').id);
+  const between = join(lifted, route(lifted, 'C').id, 'start', middle);
+  assert.equal(between.message, 'L2 is not between B1 and L2. Join it to the end of the riser.');
+  const fits = setFloor(lifted, route(lifted, 'C').id, { new: 'Mid' });
+  const mid = moveFloor(fits, fits.floors.find((f) => f.name === 'Mid').id, 1);
+  assert.equal(join(mid, route(mid, 'C').id, 'start', { pipe: risers(mid)[0].pipes[0].id, at: 0.5 }).message, null);
+  // One floor known: the riser's direction says which side there is room on.
+  let open = load('1,L1,A,E,4,100,,,Pump', '2,Riser,,Up,8,100,,,', '3,B1,C,N,5,100,,,Start', '4,L2,D,N,5,100,,,Start', '5,L1,E,N,1,100,,,Start');
+  open = moveFloor(open, open.floors.find((f) => f.name === 'B1').id, 0);
+  const at = { pipe: risers(open)[0].pipes[0].id, at: 0.5 };
+  assert.equal(join(open, route(open, 'C').id, 'start', at).message, 'B1 is not above L1. Join it to the end of the riser.');
+  assert.equal(join(open, route(open, 'D').id, 'start', at).message, null);
 });

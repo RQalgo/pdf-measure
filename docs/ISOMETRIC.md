@@ -151,7 +151,11 @@ have Floor `Riser` and no Route. The rows always read back without errors: a pip
 - **Risers and floors**: each riser pipe goes between the nearest known levels before and after it on the riser, and points the way the
   order of the floors says; one with no known floors on both sides goes the way of its neighbour. This is set again after the floor order
   changes, and after a change in the component that was changed only. A riser that starts on another riser has the level of that point,
-  or none.
+  or none. Where the order would make some pipes go up and some down, the riser keeps its direction and the checks say what is wrong: it
+  is never made to double back.
+- **Partway up a riser** (a point it goes on from, with no floor yet) only a floor strictly between the known levels before and after it
+  may be joined; with one known, a floor on that side the riser goes to. Else the join is refused ("Level 2 is not between Basement 1 and
+  Level 1. Join it to the end of the riser.") and the place does not light up while dragging. A route without a floor may join.
 - **Floor of a route**: the whole floor group goes along. The routes of one source that have none can be put on a floor together.
 - **Join** the start or end of a piece to the end of a pipe, a point along a pipe, or the free start of another component:
   - along a pipe, it is split there with a tee and its metres shared by position (one decimal, same sum); so near an end that one share
@@ -175,7 +179,8 @@ have Floor `Riser` and no Route. The rows always read back without errors: a pip
   to take a pump's place). A changed direction or neighbour makes an elbow word beside it automatic again. A riser takes only length, DN
   and drawn length.
 - **Checks**: blank lengths, routes without a floor, parts not joined, a riser pipe between routes of one floor or against the order,
-  routes of two floors that meet without a riser (only a loaded list can say that), an End that disagrees with the directions, and what
+  a riser that goes past a floor to reach the one of a route partway up it (a floor given, or moved, after joining), routes of two floors
+  that meet without a riser (only a loaded list can say that), an End that disagrees with the directions, and what
   loading told.
 
 ### Getting routes in
@@ -275,7 +280,7 @@ Calm and mostly icons, each with a tooltip. Works from 1280 x 720.
 
 ## 7. Later
 
-- A save file of its own (text, checked like the PDF Measure one, with a version number).
+- A save file of its own (text, checked like the PDF Measure one, with a version number), holding title, footer, floors and positions.
 - Custom sections: a blank route, drawing new routes on the sheet.
 - Dragging labels, a small gap where two pipes cross, riser lengths from floor heights.
 - The totals by floor and size as the second sheet of an Excel file.
@@ -326,7 +331,7 @@ js/ui/isometric-button.js   the button in PDF Measure
 - Unit tests, invented data: the list's counts and lengths equal `projectTotals` for generated files with branches, reversed branches, skewed pages, corrected elbows and
   corner tees; write then read gives the same rows; every refusal names its row; bends in the table add up to the same number with risers shown or hidden, and in both fitting views.
 - The model: one test per rule, and long random runs of actions after which every `from` exists, nothing goes in a circle, a floor group has
-  one floor, risers follow the order, the rows read back without errors, and metres and fittings changed only where the action says.
+  one floor, risers follow the order unless that would double them back, the rows read back without errors, and metres and fittings changed only where the action says.
 - Browser tests (`tests/e2e/iso-*.test.mjs`): button to sheet, CSV and paste, joining and moving by drag, every edit, downloads.
 - **Private examples.** Two finished sheets and the blank one are kept outside the repo, with the rows and expected table of each in the project document
   `claude/isometric-examples.md`. The page must give those tables. Nothing from them goes into the repo.

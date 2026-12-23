@@ -279,6 +279,26 @@ export function riserFloors(state, riser, pipes = pipeIndex(state), children = c
   return { from: levels[0] ?? (known.length > 1 ? known[0] : null), to: levels.slice(1).findLast(Boolean) ?? null };
 }
 
+/**
+ * A floor that a riser would have to go past: at a point partway up (the end of its pipe `i`) a route's floor that isn't
+ * between the known levels before and after. `{ past, to }` are the floor gone past and that floor, or null.
+ */
+export function overshoot(floors, riser, spans, i, level) {
+  const at = (id) => floors.findIndex((f) => f.id === id);
+  const { from } = spans[i];
+  const to = spans[i + 1]?.to ?? null;
+  const up = riser.pipes[i].direction === 'Up';
+  if (from && to) {
+    // Which way the riser goes from `from` to `to`; where they are one floor, any other is beside it.
+    const way = Math.sign(at(to) - at(from));
+    if ((at(level) - at(from)) * way <= 0) return { past: from, to: level };
+    return (at(to) - at(level)) * way <= 0 ? { past: to, to: level } : null;
+  }
+  if (from) return (at(level) - at(from)) * (up ? 1 : -1) > 0 ? null : { past: from, to: level };
+  if (to) return (at(to) - at(level)) * (up ? 1 : -1) > 0 ? null : { past: to, to: level };
+  return null;
+}
+
 /** The direction a riser has to have between these floors, or null when the floors don't say. */
 export function upOrDown(floors, from, to) {
   if (!from || !to || from === to) return null;
@@ -287,8 +307,9 @@ export function upOrDown(floors, from, to) {
 }
 
 /**
- * Riser pipes between two different floors get the direction that fits the order of the floors; a pipe whose floors
- * aren't known goes the way of the one before it (or after it). With `changed`, only in the parts that hold those pieces.
+ * A riser between two different floors points the way the order of the floors says, all its pipes with it. Where the order
+ * would make some go up and some down, it keeps the direction it has and the checks say what is wrong: a riser is never
+ * made to double back. With `changed`, only in the parts that hold those pieces.
  * @param {State} state @param {string[]} [changed] ids of pieces
  */
 export function orientRisers(state, changed) {
@@ -297,10 +318,10 @@ export function orientRisers(state, changed) {
   const parts = changed && new Set(changed.map((id) => pieceOf(state, id)).filter(Boolean).map((p) => rootOf(state, p, pipes)));
   return withPieces(state, (piece) => {
     if (piece.kind !== 'riser' || (parts && !parts.has(rootOf(state, piece, pipes)))) return piece;
-    const known = riserSpans(state, piece, pipes, children).map((s) => upOrDown(state.floors, s.from, s.to));
-    const next = piece.pipes.map((p, i) => known[i] ?? known.slice(0, i).findLast(Boolean) ?? known.slice(i).find(Boolean) ?? p.direction);
-    if (piece.pipes.every((p, i) => p.direction === next[i])) return piece;
-    return { ...piece, pipes: piece.pipes.map((p, i) => ({ ...p, direction: next[i] })) };
+    const ways = new Set(riserSpans(state, piece, pipes, children).map((s) => upOrDown(state.floors, s.from, s.to)).filter(Boolean));
+    const [direction] = ways;
+    if (ways.size !== 1 || piece.pipes.every((p) => p.direction === direction)) return piece;
+    return { ...piece, pipes: piece.pipes.map((p) => ({ ...p, direction })) };
   });
 }
 

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import {
-  FIRST, GROUND, SPARE, button, clickAt, drag, handle, listRow, loadCsv, onBand, openIso, piece, selectionOf, stateOf,
+  FIRST, GROUND, SPARE, button, clickAt, csv, drag, handle, listRow, loadCsv, onBand, openIso, piece, selectionOf, stateOf,
   toastTexts,
 } from './iso-helpers.mjs';
 
@@ -227,6 +227,21 @@ test('a route that starts at a pump and is joined onto a tee says that the pump 
   await button(page, 'Pump at the start').click();
   await drag(page, await handle(page, 'Spare run', 'start'), await onBand(page, 'Pump line', 1));
   assert.match((await toastTexts(page)).join(), /pump at the start of Spare run is left out/);
+});
+
+test('a floor the riser doesn\u2019t pass can\u2019t be joined partway up it', async () => {
+  while ((await stateOf(page)).pieces.length) await undo();
+  await loadCsv(page, csv('stack.csv', ['1,Ground,Lower,E,4,100,,,Pump', '2,Riser,,Up,8,100,,,', '3,First,Middle,E,4,100,,,']));
+  await loadCsv(page, csv('top.csv', ['1,Second,Top,N,5,100,,,Start']));
+  const before = await stateOf(page);
+  await drag(page, await handle(page, 'Top', 'start'), await onBand(page, 0, 0, 0.5), { drop: false });
+  assert.equal(await page.locator('.target').count(), 0, 'the place does not light up');
+  await page.mouse.up();
+  assert.match((await toastTexts(page)).join(), /Second is not between Ground and First\. Join it to the end of the riser\./);
+  assert.deepEqual(await stateOf(page), before);
+  // The end of the riser takes it.
+  await drag(page, await handle(page, 'Top', 'start'), await onBand(page, 0, 0, 1));
+  assert.equal((await stateOf(page)).pieces.filter((p) => p.kind === 'riser').length, 2);
 });
 
 test('the wheel zooms at the pointer, empty paper pans, and fit brings the sheet back', async () => {
