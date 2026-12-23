@@ -209,9 +209,7 @@ have Floor `Riser` and no Route. The rows always read back without errors: a pip
   free end.
 - **Merge** (`model-merge.js`): routes on one floor that follow each other end to start, named in any order, become one. The first in the flow
   gives the name; lengths and DN stay with their pipes, what else leaves them stays, and a pump or tank at the outer ends stays. At each
-  former joint the End is what it counts for one run of pipe: a tee stays with its kind where something else leaves, one that was written
-  stays, else the End is automatic; a counted elbow stays counted, and a corner that counted nothing (`None`) becomes a counted elbow.
-  Refused for routes on different floors, for a branch and for routes that aren't joined, each with a sentence.
+  former joint counts what it counted before (a tee stays with its kind), so the totals of the table stay.
 - **Tank or set of an end** (`setItem`): changes the shape and size of the tank, or the pumps, at a free start or end.
 - **Hide and show** a floor, a route or the routes without a floor. A riser is hidden when all the routes at one of its ends are.
 - **Path**: two ends of pipes, in one joined part, or none.

@@ -41,7 +41,7 @@ export const mergeProblem = (state, ids) => chainOf(state, ids).why ?? null;
 /**
  * One route of routes on one floor that follow each other end to start, in whatever order they are named. The first in the
  * flow gives the name; lengths and DN stay with their pipes, and what else leaves them stays. Each former joint counts
- * what it counted: a tee where something still leaves, else what one run of pipe says, and an elbow that was written stays.
+ * what it counted, so the table's totals stay.
  * @returns {{ state: object, message: string|null, route: string|null }}
  */
 export function merge(state, ids) {
@@ -58,7 +58,8 @@ export function merge(state, ids) {
     const others = children.get(pipe.id).length > 1;
     const kind = counted.get(pipe.id);
     // A tee keeps its kind; where nothing else leaves, one that was written stays, as for its undrawn branch.
-    if (others || kind) wanted.set(pipe.id, kind);
+    // Every joint counts afterwards what it counted before, also one that was set not to count.
+    wanted.set(pipe.id, kind);
     const end = pipe.end === 'Pump' || pipe.end === 'Tank' || pipe.end.startsWith('Tee') ? pipe.end : others ? 'Tee' : '';
     return fitEnd({ ...forgetEnd(pipe), end, branch: end.startsWith('Tee') ? pipe.branch : '' });
   });

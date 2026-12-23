@@ -71,11 +71,11 @@ test('a set of pumps and a tank at the outer ends stay', () => {
   assert.deepEqual(totals(out), totals(state));
 });
 
-test('a joint with nothing counted before may now be an elbow', () => {
+test('a joint that was set to count nothing still counts nothing', () => {
   let state = load('1,L,A,E,4,100,,,Start', '2,L,B,N,6,100,,,Start');
   state = joined(state, 'B', 'A');
   state = setEnd(state, route(state, 'A').pipes[0].id, 'None').state;
-  assert.deepEqual(totals(merged(state, 'A', 'B')).counts, [1, 0, 0, 0]);
+  assert.deepEqual(totals(merged(state, 'A', 'B')).counts, [0, 0, 0, 0]);
 });
 
 test('what can\u2019t be one route says why', () => {
