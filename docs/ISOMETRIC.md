@@ -124,7 +124,7 @@ undo is a list of states.
   together is a *component*.
 - **Settings**: title, footer, `detailed`, `showFloor`, `showDn`, `showRisers`, `showFlow`. **`placed`**: null, or the hand-made layout
   (section 3). **`hidden`**: the floors and routes that don't show (`none` stands for the routes without a floor). **`path`**: null, or the
-  two ends picked for the table (section 4).
+  two ends picked for the table (section 4). **`labels`**: the labels that were moved by hand (section 3).
 
 ### In: pipe-list rows (`addRows`)
 
@@ -213,6 +213,29 @@ have Floor `Riser` and no Route. The rows always read back without errors: a pip
   cancel. The routes are sent once per click; a tab that is already open is not loaded again, and a blocked tab is reported.
 - **CSV**: one or several files, by the button or dropped on the page. **Paste**: rows copied from Excel.
 
+### The sheet file
+
+`js/iso/save-file.js` (pure). **Save** writes one text file, `<title>.isometric.txt` (`isometric.isometric.txt` without a title), shaped like
+the PDF Measure save file: a few lines for people, which are not read back, then the data between two marks as JSON with
+`format: 'isometric-gen'` and `version: 1`.
+
+- It holds the whole state: floors with their typed levels, routes, risers and pipes, the settings with title and footer, the hand-made
+  layout, what is hidden, the table's path, moved labels, notes and `nextId`. Not the selection, and no undo. Numbers keep every digit.
+  What is worked out (automatic riser lengths, derived levels) is not in the state, so it is never written as typed.
+- **Reading trusts nothing**: every field's type and range, the length of every list, the form of every id and key (so reserved words
+  such as `__proto__` are refused), the known words for directions, Ends and starts, and the rules of `js/iso/invariants.js`: ids are
+  unique and below `nextId`, every `from` names a pipe, nothing goes in a circle, floors exist, risers are only Up and Down, and whatever
+  is hidden, on the path, placed or labelled exists. A file is loaded whole or refused whole with the reason, and the sheet on screen stays.
+  A file of a newer version says to reload the page. A field this version doesn't know is refused too; the writer refuses to write one.
+- A PDF, a PDF Measure save file and a CSV are each told apart by their content and get a sentence saying what they are and where they
+  go. PDF Measure's Load says the same about a sheet file.
+- **Save** (Ctrl+S; Ctrl+Shift+S asks for a new file) asks where the first time in Chrome and Edge, then overwrites that file; elsewhere it
+  is a download. **Load** takes a picked or a dropped file; with unsaved work on the sheet it first asks "Replace this sheet?". Loading
+  clears undo. Replacing the sheet with routes from PDF Measure forgets the file, so Save asks where again. Ctrl+O does nothing.
+- A sheet is **unsaved** while it differs from the last saved or loaded one, so undoing back to that counts as saved. Save then has a dot
+  and the tab's title one too, and leaving the page asks first; otherwise it doesn't.
+- Nothing is stored in the browser.
+
 ## 3. The drawing
 
 - **Axes.** N goes up to the right, E down to the right, S down to the left, W up to the left (all 30° from horizontal), Up and Down vertical.
@@ -235,6 +258,14 @@ have Floor `Riser` and no Route. The rows always read back without errors: a pip
   seen (north, west, bottom) the box stands off so that the pipe's end is on its outline. A diagonal pipe counts as the nearest axis.
 - **Labels.** One length per straight pipe, its total, one decimal. Placed automatically: try places along both sides of the pipe and take the one
   that crosses the fewest pipes, symbols and labels. Point names are placed first.
+- **Moved labels.** A length or a point name can be dragged on the sheet. It keeps that offset, in grid squares, from the middle of its
+  pipe or from its point, so it follows moves, turns and other square sizes. Moved labels are placed before the others, which keep clear of
+  them, and stay inside the drawing area. One more than 3 squares from its thing has a thin line to it. The offset is kept by the pipe (a
+  length by the first pipe of its straight pipe, a name by its pipe and which end) and goes when that pipe does. Not in the CSV.
+- **Crossings.** Where two pipes cross on the paper without meeting, the one behind has a gap of 3 pt each side. Behind is further from
+  the viewer, who looks from the south-east and above (east, south and up are near); of two parts that are not joined, the later one is in
+  front. There is no gap within 2 pt of a pipe's own end, or where pipes run along each other. Hidden pipes make none, and an arrow moves
+  along its pipe to stay off a crossing.
 - **Symbols.** Pump: circle with a triangle. Tank: a box. Fitting: a small ellipse, larger at the end of the main path. A tee whose branch isn't
   in the list gets a short stub with an ellipse; a branch that is in the list and ticked is drawn in full instead.
 - **Points.** Numbered from the pump: at each change of floor or DN, so a riser has one number at its foot and the next at its head, and at
@@ -244,7 +275,7 @@ have Floor `Riser` and no Route. The rows always read back without errors: a pip
   and the risers to it get longer or shorter (at least 2 squares each). A group without risers, and a riser, move the whole component. A
   change that isn't a drag leaves the rest of the drawing where it is; routes loaded afterwards are placed below and keep that place. The square size and place on the sheet stay while everything is inside
   the drawing area, else the drawing is fitted again. The length of one pipe can be set in the automatic drawing too. **Tidy** goes back to
-  automatic.
+  automatic, the labels with it.
 - **Path ends** are called Pump, Tank or Fitting, otherwise Start and End, or "Start of Route 2" and "End of Route 2" when the list has route names;
   those last names are written on the drawing only when there is more than one path.
 - **Pieces not joined** (`Start`) are drawn one below another.
@@ -285,7 +316,7 @@ footer centred at about 793; grid square 14.2 along the axes.
 
 Calm and mostly icons, each with a tooltip. Works from 1280 x 720.
 
-- **Top bar**: undo, redo; the number of checks (a click lists them, a click on one selects its thing); help; Download (PDF, PNG, CSV).
+- **Top bar**: Save (with a dot for unsaved work), Load, undo, redo; the number of checks (a click lists them, a click on one selects its thing); help; Download (PDF, PNG, CSV).
 - **Left**: the floors from the top one down with their routes, risers as lines between, and last **Unassigned**, always there, for routes
   without a floor. A floor's name and level (FFL) are typed in place; floors and routes each have an eye and a trash button, and a floor is
   moved up or down. A route is dragged onto a floor or onto Unassigned, a whole list by its heading. An automatic riser length is grey and
@@ -296,7 +327,8 @@ Calm and mostly icons, each with a tooltip. Works from 1280 x 720.
   the symbol to be seen; it is larger under the pointer, on the selected piece and on a place a dragged end can go. Dragged onto an end, a
   pipe or a riser, the place lights up and letting go joins. A joined end dragged to empty paper comes off; let go about where it was, it
   stays. A new riser whose length nothing says is selected with the length ready to type. Zoom in, zoom out, fit and tidy sit bottom right;
-  the wheel zooms at the pointer and empty paper pans.
+  the wheel zooms at the pointer and empty paper pans. A label shows the move pointer and a thin outline and is dragged by itself, in one
+  step of undo; it wins over the pipe under it, and a handle wins over a label.
 - **Picking** (the table's path, and splitting a route): a line at the top of the sheet says what to click, the pointer shows the point
   that would be taken, and Escape or the same button leaves. A split shows both lengths at the pointer. Where several pieces meet, the
   path takes the start of the one joined last, so it goes along when that one is moved. The two ends are marked A and B on screen only.
@@ -304,15 +336,13 @@ Calm and mostly icons, each with a tooltip. Works from 1280 x 720.
   what is at its start and end (a joined end says to what, with a button to unjoin), and its pipes with length and DN. A riser: its floors,
   length (typed, or automatic), DN, drawn length, its free ends, remove. Lengths on the bars show at most two decimals; the stored value
   changes only when one is typed.
-- **Keys**: Delete (the route or riser), Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z, Escape, ? for help.
-- Nothing is saved yet, so leaving the page with something on the sheet asks first.
+- **Keys**: Ctrl+S (save), Delete (the route or riser), Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z, Escape, ? for help.
+- Leaving the page asks first only when there is unsaved work (section 2, the sheet file).
 - While a block is dragged the labels only move along with their pipes; they are placed again on release.
 
 ## 7. Later
 
-- A save file of its own (text, checked like the PDF Measure one, with a version number), holding title, footer, floors and positions.
 - Custom sections: a blank route, drawing new routes on the sheet.
-- Dragging labels, a small gap where two pipes cross.
 - A new way of editing single pipes on the sheet.
 - Two-pipe systems (supply and return, for example chilled or condenser water): one route drawn as two pipes side by side.
 - The totals by floor and size as the second sheet of an Excel file.
@@ -336,10 +366,13 @@ js/iso/model-base.js      the state, how pieces hang together, the rows out
 js/iso/model-load.js      rows in
 js/iso/model-join.js      join, unjoin, reverse
 js/iso/model-move.js      taking joined ends apart and putting them elsewhere
-js/iso/model-view.js      what is hidden, and the table's path
+js/iso/model-view.js      what is hidden, the table's path and moved labels
 js/iso/model-edit.js      floors, settings, routes and pipes
 js/iso/model-hand.js      laying out by hand, and the sheet of a state
 js/iso/model-checks.js    what is worth a look
+js/iso/invariants.js      what holds for every state, for the reader of sheet files and the tests
+js/iso/save-file.js       the sheet file: writing and reading (pure)
+js/iso/crossings.js       which pipe is broken where two cross (pure)
 js/iso/hand-over.js     PDF Measure -> Isometric gen over postMessage, both sides
 js/iso/labels.js        label placement (pure)
 js/iso/text-width.js    Helvetica widths; cutting a text to fit (pure)
@@ -348,10 +381,11 @@ js/iso/draw-svg.js      that list -> screen and PNG
 js/iso/draw-pdf.js      that list -> PDF
 js/iso/main.js          wires the page
 js/iso/ui/store.js      the state on screen, the selection, undo and redo
-js/iso/ui/stage.js      the sheet: zoom, pan, blocks, handles, the two drags and picking
+js/iso/ui/stage.js      the sheet: zoom, pan, blocks, handles, the three drags and picking
 js/iso/ui/floors.js     the left bar
 js/iso/ui/inspector.js  the right bar
-js/iso/ui/topbar.js     undo, checks, help and downloads
+js/iso/ui/topbar.js     save, load, undo, checks, help and downloads
+js/iso/ui/save-load.js  saving the sheet in a file, loading it, and what is unsaved
 js/iso/ui/import.js     files, drop, paste and the hand-over
 js/iso/ui/actions.js    runs an action of the model and shows what it says
 js/iso/ui/dom.js, arrows.js, colors.js, numbers.js, help-text.js   small builders, direction arrows, block colours, metres, the help's words
@@ -369,7 +403,10 @@ js/ui/isometric-picker.js   the dialog that asks which routes to send
   corner tees; write then read gives the same rows; every refusal names its row; bends in the table add up to the same number with risers shown or hidden, and in both fitting views.
 - The model: one test per rule, and long random runs of actions after which every `from` exists, nothing goes in a circle, a floor group has
   one floor, risers follow the order unless that would double them back, the rows read back without errors, and metres and fittings changed only where the action says.
-- Browser tests (`tests/e2e/iso-*.test.mjs`): button to sheet, CSV and paste, joining and moving by drag, every edit, downloads.
+- The sheet file: what is written reads back the same for every state of the random runs, which between them hold every field it knows;
+  one test per reason for refusing a file.
+- Browser tests (`tests/e2e/iso-*.test.mjs`): button to sheet, CSV and paste, joining and moving by drag, every edit, downloads, save and
+  load, dragged labels, crossings.
 - **Private examples.** Two finished sheets and the blank one are kept outside the repo, with the rows and expected table of each in the project document
   `claude/isometric-examples.md`. The page must give those tables. Nothing from them goes into the repo.
 - The acceptance kit reads the exported CSV, so it must be updated for the new list in round 9 and sent to the user.
