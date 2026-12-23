@@ -10,14 +10,14 @@ export const plainMetres = (m) => (roundHalf(m, 2) + 0).toFixed(2);
 
 /**
  * Rows of cells as CSV: commas, CRLF line ends and a byte order mark, so Excel reads the file as UTF-8. A field with a comma,
- * a quote or a line break is quoted. A name that starts with = + - or @ gets a leading apostrophe, so a spreadsheet does
- * not run it as a formula. A cell that is such a name is given as `{ text }`; other cells are plain strings.
+ * a quote or a line break is quoted. A name that starts with = + - or @, after any apostrophes, gets one more apostrophe, so
+ * a spreadsheet does not run it as a formula and reading can take exactly one away again. A cell that is such a name is given as `{ text }`; other cells are plain strings.
  * @param {(string | { text: string })[][]} rows
  */
 export function rowsToCsv(rows) {
   const field = (c) => {
     let text = typeof c === 'string' ? c : c.text;
-    if (typeof c !== 'string' && /^[=+\-@]/.test(text)) text = `'${text}`;
+    if (typeof c !== 'string' && /^'*[=+\-@]/.test(text)) text = `'${text}`;
     return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
   const width = Math.max(0, ...rows.map((row) => row.length));

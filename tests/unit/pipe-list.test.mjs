@@ -68,7 +68,8 @@ test('when End and the directions disagree, End counts and the row is marked', (
 test('columns are found by name in any order; unknown ones are ignored and named', () => {
   const out = read('Length,Notes,direction,No,floor', '2.5 m,spare,north,7,"Level 1, plant"');
   assert.deepEqual(out.errors, []);
-  assert.deepEqual(out.notes, ['Column \u201cNotes\u201d is ignored.']);
+  assert.deepEqual(out.notes, ['Column \u201cNotes\u201d is ignored.', 'There is no From column, so every row follows the row above.',
+    'There is no End column, so elbows follow from the directions and no tees are counted.']);
   assert.deepEqual(out.rows[0], { line: 2, no: 7, floor: 'Level 1, plant', route: '', direction: 'N', length: 2.5, dn: null, end: '', branch: '', from: 'Start' });
 });
 
@@ -154,4 +155,65 @@ test('bytes are read as UTF-8, UTF-16 with a byte order mark, or windows-1252', 
   assert.equal(decodeText(new Uint8Array(le)), text);
   assert.equal(decodeText(new Uint8Array(Buffer.from(le).swap16())), text);
   assert.equal(decodeText(new Uint8Array(Buffer.from(text, 'latin1'))), text);
+});
+
+test('a quotation mark on its own is refused by row, not allowed to take in the rows after it', () => {
+  const hint = 'Is there a quotation mark on its own, like a ditto mark?';
+  const refused = (text) => {
+    const out = readPipeList(text);
+    assert.deepEqual(out.rows, []);
+    return out.errors;
+  };
+  const tabs = (...lines) => [HEADER, ...lines].join('\n').replace(/,/g, '\t');
+  assert.deepEqual(refused(tabs('1,B1,R,E,1,,,,', '2,",R,E,1,,,,', '3,",R,E,1,,,,', '4,B1,R,E,1,,,,')), [`Row 3: a quoted cell has a tab in it. ${hint}`]);
+  assert.deepEqual(refused(`${HEADER}\n1,B1,R,E,1,,,,\n2,B1,"as above,E,1,,,,\n3,B1,R,E,1,,,,`), [`Row 3: a quotation mark is opened and never closed. ${hint}`]);
+  assert.deepEqual(refused(`${HEADER}\n1,B1,"R" east,E,1,,,,`), [`Row 2: there is text after a closing quotation mark. ${hint}`]);
+  // A quote inside a cell is only a character, and rows are counted as Excel counts them after a quoted line break.
+  const fine = rows('1,B1,4" main,E,1,,,,', '2,B1,"two\nlines",E,1,,,,', '3,B1,R,X,1,,,,');
+  assert.deepEqual(fine.errors.map((e) => e.slice(0, 6)), ['Row 4:']);
+});
+
+test('a row with a cell too many is refused; a shorter one is fine', () => {
+  const tooMany = (n, what) => `Row ${n} has more cells than ${what}. Is there a comma in a number or name?`;
+  assert.deepEqual(errorsOf('1,B2,R,N,1,234,,,,'), [tooMany(2, 'the header')]);
+  assert.deepEqual(errorsOf('1,B2,R,N,1,,,,,'), [tooMany(2, 'the header')], 'a blank cell counts too');
+  assert.deepEqual(rows('1,B2,R,N,1', '2,,,E,1,,,,').errors, []);
+  assert.deepEqual(read('1,B2,R,N,1,100,,,,x').errors, [tooMany(1, 'there are columns')]);
+  assert.deepEqual(read('1,B2,R,N,1,100,,,,,').errors, []);
+});
+
+test('a blank From under another route is marked, and missing columns are noted', () => {
+  const out = rows('1,B1,Main,E,1,,,,', '2,Riser,,Up,1,,,,', '3,L1,Main,E,1,,,,', '4,L1,Spur,E,1,,,,', '5,L1,Other,E,1,,,,Start');
+  assert.deepEqual(out.marks, [{ line: 5, text: 'Row 5 follows Main but is Spur. Is its From missing?' }]);
+  assert.deepEqual(out.notes, []);
+  assert.deepEqual(read('Direction,Length (m)', 'E,1').notes, [
+    'There is no From column, so every row follows the row above.',
+    'There is no End column, so elbows follow from the directions and no tees are counted.',
+    'There is no Floor column, so the rows have no floor.',
+  ]);
+});
+
+test('a Branch with no tee, along its own pipe or the way the next pipe goes is marked', () => {
+  const marks = (...lines) => rows(...lines).marks.map((m) => m.text);
+  assert.deepEqual(marks('1,,,E,1,,,S,'), ['Row 2 has a Branch but no Tee, so no tee is counted.']);
+  assert.deepEqual(marks('1,,,E,1,,Tee,W,', '2,,,E,1,,,,'), ['Row 2 has Branch W, which lies along the pipe itself. Is the Branch right?']);
+  assert.deepEqual(marks('1,,,E,1,,Tee,E,'), ['Row 2 has Branch E, which lies along the pipe itself. Is the Branch right?']);
+  assert.deepEqual(marks('1,,,E,1,,Tee,S,', '2,,,S,1,,,,'), ['Row 2 has Branch S, the way the next pipe goes. Is the Branch right?']);
+  // Straight on from a branch tee is open, and so is the way a pipe leaves by From.
+  assert.deepEqual(marks('1,,,E,1,,Tee,E,', '2,,,S,1,,,,'), []);
+  assert.deepEqual(marks('1,,,E,1,,Tee,E,', '2,,,E,1,,,,1'), []);
+});
+
+test('a name with apostrophes before a formula sign survives writing and reading', () => {
+  const named = readPipeList(SAMPLE).rows.map((r, i) => ({ ...r, route: ["'=x", "''+y", "=z", "'w", "it's"][i] }));
+  const text = writePipeList(named);
+  assert.match(text, /,''=x,/);
+  assert.deepEqual(readPipeList(text).rows.map((r) => r.route), named.map((r) => r.route));
+});
+
+test('forty thousand rows with one number are read quickly', () => {
+  const text = [HEADER, ...Array(40000).fill('1,,,E,1,,,,')].join('\n');
+  const started = Date.now();
+  assert.equal(readPipeList(text).rows.length, 40000);
+  assert.ok(Date.now() - started < 2000, `${Date.now() - started} ms`);
 });

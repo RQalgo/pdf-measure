@@ -92,6 +92,17 @@ function judge({ direction, end }, { next, leaving }) {
   return { kind: null, mark: end !== 'None' && angle ? disagreement(end, goesOn(angle), 'No elbow is counted') : null };
 }
 
+/** What is wrong with a row's Branch, to follow "Row 4 ", or null. */
+function branchMark({ direction, end, branch }, near) {
+  if (!branch) return null;
+  if (!end.startsWith('Tee')) return 'has a Branch but no Tee, so no tee is counted.';
+  if (branch === near.next) return `has Branch ${branch}, the way the next pipe goes. Is the Branch right?`;
+  // Straight on from a branch tee is open; from a straight tee it is the pipe itself, unless a pipe goes on that way by From.
+  const alongAhead = branch === direction && !near.leaving.includes(branch) && judge({ direction, end }, near).kind === 'tee-straight';
+  const along = alongAhead || (turn(branch, direction) === 180);
+  return along ? `has Branch ${branch}, which lies along the pipe itself. Is the Branch right?` : null;
+}
+
 /**
  * What the end of every row counts, in the order of the rows. End decides; a blank End follows from the directions.
  * @param {PipeRow[]} rows @returns {EndKind[]}
@@ -129,19 +140,36 @@ export function decodeText(bytes) {
   }
 }
 
-/** The records of delimited text. A field that starts with a quote runs to the closing quote; "" in it is one quote. */
+/**
+ * The records of delimited text. A field that starts with a quote runs to the closing quote; "" in it is one quote.
+ * A lone quote (a ditto mark, a remark) would silently take in the rows after it, so what gives it away is reported as
+ * `error`: a quote that is never closed, text after a closing quote, or a tab inside a quoted cell of tab-separated text.
+ * @returns {{ all: string[][], error: string|null }}
+ */
 function records(text, delimiter) {
   const out = [];
   let record = [];
   let field = '';
   let quoted = false;
+  let opened = 0; // the record the last quote opened in
+  let error = null;
+  const wrong = (what) => { error ??= `Row ${opened + 1}: ${what} Is there a quotation mark on its own, like a ditto mark?`; };
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (quoted) {
-      if (c !== '"') field += c;
-      else if (text[i + 1] === '"') field += text[i++];
-      else quoted = false;
-    } else if (c === '"' && field === '') quoted = true;
+      if (c !== '"') {
+        field += c;
+        if (c === '\t' && delimiter === '\t') wrong('a quoted cell has a tab in it.');
+      } else if (text[i + 1] === '"') field += text[i++];
+      else {
+        quoted = false;
+        const next = text[i + 1];
+        if (next !== undefined && next !== delimiter && next !== '\n' && next !== '\r') wrong('there is text after a closing quotation mark.');
+      }
+    } else if (c === '"' && field === '') {
+      quoted = true;
+      opened = out.length;
+    }
     else if (c === delimiter) {
       record.push(field);
       field = '';
@@ -152,8 +180,9 @@ function records(text, delimiter) {
       field = '';
     } else field += c;
   }
-  if (field !== '' || record.length) out.push([...record, field]);
-  return out;
+  if (quoted) wrong('a quotation mark is opened and never closed.');
+  if (field !== '' || record.length || quoted) out.push([...record, field]);
+  return { all: out, error };
 }
 
 const HEADER_NAMES = new Map([['no', 'no'], ['number', 'no'], ...KEYS.slice(1).map((k) => [k, k]), ['lengthm', 'length']]);
@@ -173,16 +202,16 @@ function beats(a, b) {
 function cut(text) {
   let best = null;
   for (const delimiter of [',', ';', '\t']) {
-    const all = records(text, delimiter);
+    const { all, error } = records(text, delimiter);
     const first = all.find((r) => !isBlank(r)) ?? [];
     const score = [
       first.filter(columnOf).length,
       all.slice(0, 20).filter((r) => DIRECTION_WORDS.has(loose(r[3] ?? ''))).length,
       first.length,
     ];
-    if (!best || beats(score, best.score)) best = { all, score };
+    if (!best || beats(score, best.score)) best = { all, error, score };
   }
-  return best.all;
+  return best;
 }
 
 /** An export of the two tables that came before the pipe list. */
@@ -210,8 +239,8 @@ function columns(first) {
   return { header, at, errors, notes };
 }
 
-/** A name as it was before the CSV writer guarded it against being run as a formula. */
-const unguard = (text) => text.replace(/^'(?=[=+\-@])/, '');
+/** A name as it was before the CSV writer guarded it against being run as a formula: one apostrophe less. */
+const unguard = (text) => text.replace(/^'(?='*[=+\-@])/, '');
 
 /** Metres, 0 or more; null when blank. @returns {{ value: number|null }|{ error: string }} */
 function readLength(text) {
@@ -281,26 +310,40 @@ function readRow(record, at, line) {
  */
 export function readPipeList(input) {
   const refuse = (errors) => ({ rows: [], errors, marks: [], notes: [] });
-  const all = cut(String(input).replace(/^\uFEFF/, ''));
+  const { all, error } = cut(String(input).replace(/^\uFEFF/, ''));
+  if (error) return refuse([error]);
   const start = all.findIndex((r) => !isBlank(r));
   if (start < 0) return refuse(['There are no rows.']);
   if (isOldExport(all[start])) return refuse(['This is an export from before the pipe list. Export it again from PDF Measure.']);
   const { header, at, errors, notes } = columns(all[start]);
   if (errors.length) return refuse(errors);
+  if (header) {
+    const without = { from: 'every row follows the row above', end: 'elbows follow from the directions and no tees are counted', floor: 'the rows have no floor' };
+    for (const [key, so] of Object.entries(without)) {
+      if (!(key in at)) notes.push(`There is no ${key[0].toUpperCase()}${key.slice(1)} column, so ${so}.`);
+    }
+  }
 
   const rows = [];
   for (let i = header ? start + 1 : start; i < all.length; i++) {
     if (isBlank(all[i])) continue;
     const read = readRow(all[i], at, i + 1);
     rows.push(read.row);
-    errors.push(...read.errors);
+    // A cell too many shifts the ones after it, so whatever else seems wrong with such a row is beside the point.
+    const extra = header ? all[i].length > all[start].length : !isBlank(all[i].slice(COLUMNS.length));
+    if (extra) errors.push(`Row ${i + 1} has more cells than ${header ? 'the header' : 'there are columns'}. Is there a comma in a number or name?`);
+    else errors.push(...read.errors);
     notes.push(...read.notes);
   }
   if (!rows.length) return refuse(['There are no rows.']);
   if (rows[0].from === '') rows[0].from = 'Start';
 
   const numbered = new Map();
-  for (const row of rows) if (row.no !== null) numbered.set(row.no, [...(numbered.get(row.no) ?? []), row]);
+  for (const row of rows) {
+    if (row.no === null) continue;
+    if (!numbered.has(row.no)) numbered.set(row.no, []);
+    numbered.get(row.no).push(row);
+  }
   for (const row of rows) {
     if (typeof row.from !== 'number') continue;
     const named = numbered.get(row.from) ?? [];
@@ -317,7 +360,12 @@ export function readPipeList(input) {
     rows.forEach((row, i) => {
       const { mark, back } = judge(row, near[i]);
       if (back) errors.push(`Row ${row.line}: the next pipe doubles back on this one. Change its direction, or write the End.`);
-      if (mark) marks.push({ line: row.line, text: `Row ${row.line}: ${mark}` });
+      const say = (text) => marks.push({ line: row.line, text });
+      if (mark) say(`Row ${row.line}: ${mark}`);
+      const branch = branchMark(row, near[i]);
+      if (branch) say(`Row ${row.line} ${branch}`);
+      const above = rows[i - 1]?.route;
+      if (row.from === '' && row.route && above && row.route !== above) say(`Row ${row.line} follows ${above} but is ${row.route}. Is its From missing?`);
     });
   }
   return errors.length ? refuse(errors) : { rows, errors, marks, notes };
