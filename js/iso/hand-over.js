@@ -6,6 +6,11 @@
 
 import { pipeRows } from '../core/pipe-rows.js';
 
+/**
+ * @typedef {{ name: string, rows: import('./pipe-list.js').PipeRow[], messages: string[] }} Loaded  the routes of one page,
+ *   which `addRows` of the model takes
+ */
+
 const HELLO = 'isometric-hello';
 const READY = 'isometric-ready';
 const ROUTES = 'isometric-routes';
@@ -16,7 +21,7 @@ export const tabName = (pageUrl) => `isometric ${new URL('.', pageUrl).pathname}
 /**
  * The routes of the open files: one source per page that has any. A file's messages go with its first page.
  * @param {{ name: string, pages: Record<string, import('../core/model.js').PageData> }[]} docs
- * @returns {import('./sources.js').Loaded[]}
+ * @returns {Loaded[]}
  */
 export function handOverData(docs) {
   return docs.flatMap((doc) => {
@@ -83,7 +88,7 @@ export function createSender({ win, pageUrl, every = 200, giveUpAfter = 20000 })
 
 /**
  * Isometric gen's side: answers a hello, and takes routes only from a window that has said one.
- * @param {Window} win @param {(sources: import('./sources.js').Loaded[]) => void} onRoutes
+ * @param {Window} win @param {(sources: Loaded[]) => void} onRoutes
  */
 export function listenForRoutes(win, onRoutes) {
   const greeted = new Set();

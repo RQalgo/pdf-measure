@@ -53,8 +53,27 @@ export function metresText({ distance, incomplete }) {
 const cells = (s, detailed) => {
   const c = s.counts;
   const counts = detailed ? [c.count90, c.count45, c.teesStraight, c.teesBranch] : [c.count90 + c.count45, c.teesStraight + c.teesBranch];
-  return [s.name, s.floor, String(s.dn ?? '-'), metresText(s), ...counts.map(String)];
+  return { Section: s.name, Floor: s.floor || '-', DN: String(s.dn ?? '-'), Distance: metresText(s), counts: counts.map(String) };
 };
+
+/**
+ * The columns with the Floor and DN columns as wanted. The room of one that is left out goes half to Section and half to
+ * the others.
+ */
+function columnsFor(detailed, showFloor, showDn) {
+  const all = COLUMNS[detailed ? 'detailed' : 'simple'];
+  const wanted = { Floor: showFloor, DN: showDn };
+  const widths = all.map(([title, left], k) => ({ title, width: (all[k + 1]?.[1] ?? 559) - left }));
+  const kept = widths.filter((c) => wanted[c.title] ?? true);
+  const freed = widths.reduce((sum, c) => sum + c.width, 0) - kept.reduce((sum, c) => sum + c.width, 0);
+  let left = 36;
+  return kept.map((c, k) => {
+    const width = c.width + (k ? freed / 2 / (kept.length - 1) : freed / 2);
+    const out = [c.title, left, left + width];
+    left += width;
+    return out;
+  });
+}
 
 /** Where the dividing line goes, the pitch of the rows and how many of them fit. */
 function tableRoom(count, notes) {
@@ -66,29 +85,31 @@ function tableRoom(count, notes) {
   return { divide: DIVIDE_HIGHEST, pitch, shown: Math.floor((GRID.bottom - DIVIDE_HIGHEST - fixed) / pitch) - 1 };
 }
 
-function drawTable(table, detailed) {
+function drawTable(table, { detailed, showFloor, showDn }) {
   const notes = [table.riserNote && 'Riser lengths not included', table.incompleteNote && 'Some lengths are not known, so those distances are incomplete']
     .filter(Boolean);
   const { divide, pitch, shown } = tableRoom(table.sections.length, notes.length);
-  const columns = COLUMNS[detailed ? 'detailed' : 'simple'];
+  const columns = columnsFor(detailed, showFloor, showDn);
+  const words = (title) => title === 'Section' || title === 'Floor';
   const items = [];
   const head = divide + 6;
-  columns.forEach(([title, left, right], k) => {
+  columns.forEach(([title, left, right]) => {
     const lines = title.split('|');
     lines.forEach((part, i) => {
       const y = head + 10 + (lines.length === 1 ? 5 : i * 10);
-      items.push(k < 2 ? text(left, y, part, { bold: true }) : text((left + right) / 2, y, part, { bold: true, anchor: 'middle' }));
+      items.push(words(title) ? text(left, y, part, { bold: true }) : text((left + right) / 2, y, part, { bold: true, anchor: 'middle' }));
     });
   });
   let y = head + ROW.head;
   items.push(line([[36, y], [559, y]]));
   table.sections.slice(0, shown).forEach((section) => {
     const baseline = y + pitch / 2 + 3.2;
-    cells(section, detailed).forEach((value, k) => {
-      const [, left, right] = columns[k];
-      const fitted = fitText(value, right - left - 4, TEXT);
-      items.push(k < 2 ? text(left, baseline, fitted) : text((left + right) / 2, baseline, fitted, { anchor: 'middle' }));
-    });
+    const values = cells(section, detailed);
+    let count = 0;
+    for (const [title, left, right] of columns) {
+      const fitted = fitText(values[title] ?? values.counts[count++], right - left - 4, TEXT);
+      items.push(words(title) ? text(left, baseline, fitted) : text((left + right) / 2, baseline, fitted, { anchor: 'middle' }));
+    }
     y += pitch;
     items.push(line([[36, y], [559, y]], '#9a9a9a', 0.4));
   });
@@ -143,6 +164,13 @@ function fitDrawing(layout, area) {
   };
 }
 
+/** True when the whole drawing lies in the area with the square and origin of a hand-placed one. */
+function stays(layout, { square, origin: [ox, oy] }, area) {
+  const box = bounds([...layout.at.flatMap((p) => [p.start, p.end]), ...layout.symbols.flatMap((x) => (x.box ? tankCorners(x.box) : []))]);
+  return ox + box.left * square >= area.left - 0.5 && ox + box.right * square <= area.right + 0.5
+    && oy + box.top * square >= area.top - 0.5 && oy + box.bottom * square <= area.bottom + 0.5;
+}
+
 /** The direction of a step on the sheet, as a unit vector. */
 function heading(direction) {
   const [x, y] = [STEPS[direction][0] * COS30, STEPS[direction][1] / 2];
@@ -194,10 +222,10 @@ function drawSymbol(symbol, to, s) {
 }
 
 /** The pipes, symbols and labels, fitted in the area. */
-function drawing(rows, layout, table, area, showRisers) {
-  const { s, ox, oy } = fitDrawing(layout, area);
+function drawing(rows, layout, table, area, showRisers, hand) {
+  const { s, ox, oy } = hand && stays(layout, hand, area) ? { s: hand.square, ox: hand.origin[0], oy: hand.origin[1] } : fitDrawing(layout, area);
   const to = ([x, y]) => [ox + x * COS30 * s, oy + (y * s) / 2];
-  const pipes = layout.pipes.filter((p) => rows[p.rows[0]] && p.rows.some((i) => rows[i].length !== 0));
+  const pipes = layout.pipes.filter((p) => p.rows.some((i) => layout.steps[i]));
   const symbols = layout.symbols.map((x) => drawSymbol(x, to, s));
   const segments = [
     ...pipes.map((p) => [to(p.start), to(p.end)]),
@@ -211,7 +239,8 @@ function drawing(rows, layout, table, area, showRisers) {
     // With more than one path the table's "End of Route 2" has to be found on the drawing; a pump or tank shows itself.
     ...(branches ? table.ends.filter((e) => / of /.test(e.name)).map((e) => ({ value: e.name, at: placeAt(e.place) })) : []),
   ];
-  const lengths = pipes.filter((p) => showRisers || !p.riser).map((p) => {
+  const measured = pipes.filter((p) => (showRisers || !p.riser) && p.rows.some((i) => rows[i].length !== 0));
+  const lengths = measured.map((p) => {
     const known = p.rows.filter((i) => rows[i].length !== null);
     const distance = known.some((i) => rows[i].length > 0) ? known.reduce((sum, i) => sum + rows[i].length, 0) : null;
     return { value: metresText({ distance, incomplete: known.length < p.rows.length }), a: to(p.start), b: to(p.end) };
@@ -229,25 +258,33 @@ function drawing(rows, layout, table, area, showRisers) {
     ...symbols.filter((x) => !x.edges).flatMap((x) => x.items),
     ...placed.map(({ box }, i) => text((box.left + box.right) / 2, box.bottom - 1.2, requests[i].value, { bold: requests[i].bold, anchor: 'middle' })),
   ];
-  return { items, s, ox, oy, labels: placed.map((p, i) => ({ ...p, text: requests[i].value })), segments };
+  const ends = layout.at.map((p) => ({ a: to(p.start), b: to(p.end) }));
+  return { items, s, ox, oy, ends, labels: placed.map((p, i) => ({ ...p, text: requests[i].value })), segments };
 }
 
 /**
  * Build the sheet of a list.
  * @param {import('./pipe-list.js').PipeRow[]} rows
- * @param {{ title?: string, footer?: string, showRisers?: boolean, detailed?: boolean, names?: Record<number, string>,
- *   kinds?: import('./pipe-list.js').EndKind[] }} [options] as for `tableOf`; `detailed` has four fitting columns
+ * @param {{ title?: string, footer?: string, showRisers?: boolean, detailed?: boolean, showFloor?: boolean, showDn?: boolean,
+ *   names?: Record<number, string>, squares?: (number|null)[], roots?: Map<number, number[]>|null,
+ *   placed?: { square: number, origin: number[] }|null }} [options] as for `tableOf` and `layoutRows`; `detailed` has four
+ *   fitting columns; `placed` is the square and origin of a hand-placed drawing, kept while everything stays inside
  * @returns {{ width: number, height: number, items: Item[], messages: string[], table: ReturnType<typeof tableOf>,
- *   square: number, labels: { text: string, box: import('./labels.js').Box, clear: boolean }[], segments: number[][][] }}
- *   `segments` are the pipes and tank edges as drawn, with `labels` for checking that nothing lies on anything
+ *   square: number, origin: number[], ends: { a: number[], b: number[] }[],
+ *   labels: { text: string, box: import('./labels.js').Box, clear: boolean }[], segments: number[][][] }}
+ *   `ends` are the two points of every row on the sheet. `segments` are the pipes and tank edges as drawn, with `labels`
+ *   for checking that nothing lies on anything
  */
-export function buildSheet(rows, { title = '', footer = '', showRisers = true, detailed = false, names, kinds } = {}) {
-  const table = tableOf(rows, { showRisers, names, kinds });
-  const bottom = drawTable(table, detailed);
+export function buildSheet(rows, {
+  title = '', footer = '', showRisers = true, detailed = false, showFloor = true, showDn = true, names, squares, roots, placed = null,
+} = {}) {
+  const table = tableOf(rows, { showRisers, names });
+  const bottom = drawTable(table, { detailed, showFloor, showDn });
   const area = { left: FRAME.left + 4, right: FRAME.right - 4, top: GRID.top + 2, bottom: bottom.divide - 3 };
   const messages = [];
   if (bottom.left) messages.push(`The table has too many sections for one sheet: ${bottom.left} are not shown.`);
-  const drawn = rows.length ? drawing(rows, layoutRows(rows), table, area, showRisers) : { items: [], s: SQUARE, ox: PAGE.width / 2, oy: 300, labels: [], segments: [] };
+  const drawn = rows.length ? drawing(rows, layoutRows(rows, { squares, roots }), table, area, showRisers, placed)
+    : { items: [], s: SQUARE, ox: PAGE.width / 2, oy: 300, ends: [], labels: [], segments: [] };
   if (drawn.s < SQUARE_SMALLEST) messages.push('The drawing is too large for the sheet. Leave some routes out, or make two sheets.');
 
   const centre = PAGE.width / 2;
@@ -265,5 +302,7 @@ export function buildSheet(rows, { title = '', footer = '', showRisers = true, d
     items.push(text(centre, TITLE.baseline, shown, { size: TITLE.size, bold: true, anchor: 'middle' }), line([[centre - underline, TITLE.line], [centre + underline, TITLE.line]]));
   }
   if (footer.trim()) items.push(text(centre, FOOTER.baseline, fitText(footer.trim(), FRAME.right - FRAME.left - 20, FOOTER.size), { size: FOOTER.size, anchor: 'middle' }));
-  return { ...PAGE, items, messages, table, square: drawn.s, labels: drawn.labels, segments: drawn.segments };
+  return {
+    ...PAGE, items, messages, table, square: drawn.s, origin: [drawn.ox, drawn.oy], ends: drawn.ends, labels: drawn.labels, segments: drawn.segments,
+  };
 }

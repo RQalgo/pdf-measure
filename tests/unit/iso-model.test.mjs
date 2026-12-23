@@ -1,0 +1,426 @@
+// The model of an Isometric gen sheet, rule by rule. All rows here are invented.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  addFloor, addRiser, addRows, checks, cut, dragPiece, duplicate, insertAfter, insertBefore, join, mirror, moveFloor, newState,
+  removeFloor, removePiece, removePipe, renameFloor, renameRoute, reverse, rowsOf, setDirection, setDn, setEnd, setFloor,
+  setLength, setRouteDn, setSettings, setSourceFloor, setSquares, setStart, sheetOf, split, tidy, turn, unjoin,
+} from '../../js/iso/model.js';
+import { endKinds, readPipeList, writePipeList } from '../../js/iso/pipe-list.js';
+import { ORDINARY, listOf, randomLists } from './iso-helpers.mjs';
+
+const load = (...lines) => addRows(newState(), listOf(...lines), 'typed');
+const brief = (state) => rowsOf(state).rows.map((r) => [r.floor, r.route, r.direction, r.length ?? '?', r.end, r.from].join(' '));
+const floors = (state) => state.floors.map((f) => f.name);
+const names = (state) => state.pieces.map((p) => (p.kind === 'riser' ? 'riser' : p.name));
+const route = (state, name) => state.pieces.find((p) => p.name === name);
+const risers = (state) => state.pieces.filter((p) => p.kind === 'riser');
+const lastPipe = (state, name) => route(state, name).pipes.at(-1).id;
+const endOf = (state, pieceId) => ({ pipe: state.pieces.find((p) => p.id === pieceId).pipes.at(-1).id, at: 'end' });
+const floorOf = (state, name) => state.floors.find((f) => f.id === route(state, name).floor)?.name ?? null;
+const counts = (state) => {
+  const { rows } = rowsOf(state);
+  const kinds = endKinds(rows).filter(Boolean).sort().join();
+  return [kinds, rows.reduce((sum, r) => sum + (r.length ?? 0), 0)];
+};
+
+/** Two routes of one floor that are not joined. */
+const two = (floorA = 'B1', floorB = 'B1') => load(
+  `1,${floorA},A,E,4,100,Elbow 90,,Pump`, `2,${floorA},A,N,6,100,,,`, `3,${floorB},C,E,5,80,,,Start`,
+);
+
+// ------------------------------------------------------------------ in
+
+test('a list is cut where the floor, the name or the riser changes; names that are missing are made up', () => {
+  const state = load('1,B1,,E,1,100,,,', '2,B1,Main,E,1,100,,,', '3,Riser,,Up,3,100,,,', '4,L1,,E,1,100,,,', '5,L1,Spur,E,1,100,,,');
+  assert.deepEqual(names(state), ['Main', 'riser', 'Main', 'Spur']);
+  assert.deepEqual(names(load('1,B1,,E,1,100,,,', '2,B1,,E,1,100,,,Start')), ['Route 1', 'Route 2']);
+  assert.deepEqual(floors(state), ['B1', 'L1']);
+  assert.deepEqual(state.pieces.map((p) => p.source), ['typed', 'typed', 'typed', 'typed']);
+  assert.equal(state.pieces[1].from.pipe, state.pieces[0].pipes.at(-1).id);
+});
+
+test('page names and blank floors are no floor; a floor is matched without case', () => {
+  const state = addRows(load('1,Page 3,A,E,1,,,,', '2,,B,E,1,,,,Start'), listOf('1,b1,C,E,1,,,,', '2,B1,D,E,1,,,,Start'), 'more');
+  assert.deepEqual(floors(state), ['b1']);
+  assert.deepEqual(['A', 'B', 'C', 'D'].map((n) => floorOf(state, n)), [null, null, 'b1', 'b1']);
+  // A blank floor joined directly to a named one is that floor.
+  const mixed = load('1,,A,E,1,,,,', '2,L1,A,E,1,,,,', '3,,A,E,1,,,,');
+  assert.deepEqual([floors(mixed), mixed.pieces.length, floorOf(mixed, 'A')], [['L1'], 1, 'L1']);
+});
+
+test('new floors go right above or below the floor a riser joins them to, else on top', () => {
+  const state = load('1,L2,A,E,1,,,,', '2,Riser,,Up,3,,,,', '3,L3,A,E,1,,,,', '4,Store,S,E,1,,,,Start',
+    '5,L2,B,E,1,,,,Start', '6,Riser,,Down,3,,,,', '7,L1,B,E,1,,,,');
+  assert.deepEqual(floors(state), ['L1', 'L2', 'L3', 'Store']);
+});
+
+test('a floor change without a riser gets one of unknown length, and it is told', () => {
+  const state = load('1,Basement 1,A,E,4,100,,,', '2,Level 2,A,E,4,100,,,');
+  assert.deepEqual(brief(state), ['Basement 1 A E 4 Elbow 90 Start', 'Riser  Up ?  ', 'Level 2 A E 4  '].map((t, i) => (i ? t : 'Basement 1 A E 4  Start')));
+  assert.deepEqual(state.notes.map((n) => n.text), ['Row 3: Level 2 follows Basement 1 without a riser, so one without a length was added']);
+  assert.equal(risers(state)[0].pipes[0].dn, 100);
+  // Down when the floor is there already and lower.
+  const down = addRows(state, listOf('1,Level 2,B,N,1,,,,', '2,Basement 1,B,N,1,,,,'), 'more');
+  assert.equal(risers(down)[1].pipes[0].direction, 'Down');
+});
+
+test('an End that says what blank would say is stored as blank; a different one is kept', () => {
+  const state = load('1,A,,E,4,100,Elbow 90,,', '2,A,,N,4,100,None,,', '3,A,,N,4,100,Elbow 45,,', '4,A,,N,4,100,Tee (straight),E,', '5,A,,N,4,100,None,,', '6,A,,E,1,,,,');
+  assert.deepEqual(state.pieces[0].pipes.map((p) => p.end), ['', '', 'Elbow 45', 'Tee', 'None', '']);
+});
+
+test('any list loads with the same counts and lengths, but for added risers', () => {
+  let tried = 0;
+  for (const rows of [...Object.values(ORDINARY), ...randomLists(800, 3)]) {
+    if (readPipeList(writePipeList(rows)).errors.length) continue;
+    tried += 1;
+    const state = addRows(newState(), rows, 'x');
+    const out = rowsOf(state);
+    assert.deepEqual(readPipeList(writePipeList(out.rows)).errors, [], writePipeList(rows));
+    const own = state.pieces.flatMap((p) => p.pipes.map((pipe) => pipe.id));
+    assert.equal(own.length, rows.length + state.notes.length);
+    const added = new Set(state.notes.map((n) => state.pieces.find((p) => p.id === n.piece).pipes[0].id));
+    const beside = new Set(state.notes.map((n) => state.pieces.find((p) => p.id === n.piece).from.pipe));
+    const after = endKinds(out.rows);
+    const metres = (list) => list.map((r) => r.length ?? '?').sort().join();
+    assert.equal(metres(out.rows.filter((_, i) => !added.has(out.pipeIds[i]))), metres(rows), writePipeList(rows));
+    if (state.notes.length) continue;
+    assert.deepEqual(after.filter(Boolean).sort(), endKinds(rows).filter(Boolean).sort(), writePipeList(rows));
+    assert.equal(beside.size, 0);
+  }
+  assert.ok(tried > 300, `${tried}`);
+});
+
+// ------------------------------------------------------------------ out
+
+test('components that start at a pump come first; several leaving a free end make a tee and the first goes on', () => {
+  let state = load('1,A,Q,E,4,100,,,Start', '2,A,P,N,4,100,,,Pump', '3,A,R,N,4,100,,,Start', '4,A,S,E,4,100,,,Start');
+  state = join(state, route(state, 'R').id, 'start', endOf(state, route(state, 'P').id)).state;
+  state = join(state, route(state, 'S').id, 'start', endOf(state, route(state, 'P').id)).state;
+  assert.deepEqual(brief(state), ['A P N 4 Tee Pump', 'A R N 4  ', 'A S E 4  1', 'A Q E 4  Start']);
+  assert.equal(rowsOf(state).rows[0].branch, 'E');
+  assert.equal(rowsOf(state).rows[1].floor, 'A');
+});
+
+test('a pipe that doubles back with a blank End is written None; a route without a floor has a blank one', () => {
+  let state = two('Page 1', 'Page 1');
+  state = setDirection(state, lastPipe(state, 'C'), 'S').state;
+  state = join(state, route(state, 'C').id, 'start', endOf(state, route(state, 'A').id)).state;
+  assert.deepEqual(brief(state).slice(1), [' A N 6 None ', ' C S 5  ']);
+});
+
+// ------------------------------------------------------------------ floors
+
+test('floors are added, renamed, moved and removed only when empty; risers follow the order', () => {
+  let state = load('1,B1,A,E,4,100,,,', '2,Riser,,Up,3,100,,,', '3,Riser,,Up,2,100,,,', '4,L1,A,E,4,100,,,');
+  state = addFloor(state);
+  assert.deepEqual(floors(state), ['B1', 'L1', 'Floor 3']);
+  const [b1, l1, spare] = state.floors.map((f) => f.id);
+  assert.match(renameFloor(state, l1, 'b1').message, /already a floor called B1/);
+  assert.match(renameFloor(state, l1, 'Riser').message, /Riser/);
+  assert.deepEqual(floors(renameFloor(state, l1, ' Roof ').state), ['B1', 'Roof', 'Floor 3']);
+  assert.match(removeFloor(state, b1).message, /routes on this floor/);
+  assert.deepEqual(floors(removeFloor(state, spare).state), ['B1', 'L1']);
+  const swapped = moveFloor(state, l1, 0);
+  assert.deepEqual(floors(swapped), ['L1', 'B1', 'Floor 3']);
+  assert.deepEqual(risers(swapped)[0].pipes.map((p) => p.direction), ['Down', 'Down']);
+});
+
+test('a floor is set for the whole floor group, and for a source\u2019s routes without one', () => {
+  let state = load('1,,A,E,4,,Tee,,', '2,,A,E,4,,,,', '3,,B,N,4,,,,1', '4,,C,N,4,,,,Start', '5,L1,D,N,4,,,,Start');
+  state = setFloor(state, route(state, 'B').id, { new: 'Plant' });
+  assert.deepEqual(['A', 'B', 'C'].map((n) => floorOf(state, n)), ['Plant', 'Plant', null]);
+  state = setSourceFloor(state, 'typed', state.floors[0].id);
+  assert.deepEqual(['A', 'C', 'D'].map((n) => floorOf(state, n)), ['Plant', 'L1', 'L1'].map((x, i) => (i === 1 ? floors(state)[0] : x)));
+  assert.equal(floorOf(setFloor(state, route(state, 'A').id, null), 'B'), null);
+});
+
+test('settings, route names, DN of a route and the start of a root', () => {
+  const state = two();
+  assert.equal(setSettings(state, { title: 'T', showDn: false, other: 1 }).settings.showDn, false);
+  assert.equal(setSettings(state, { other: 1 }).settings.other, undefined);
+  assert.equal(renameRoute(state, route(state, 'A').id, '  Main  line ').pieces[0].name, 'Main line');
+  assert.equal(renameRoute(state, route(state, 'A').id, '  ').pieces[0].name, 'A');
+  assert.deepEqual(setRouteDn(state, route(state, 'A').id, 90).pieces[0].pipes.map((p) => p.dn), [100, 100]);
+  assert.equal(setStart(state, route(state, 'C').id, 'Tank').state.pieces[1].start, 'Tank');
+});
+
+// ------------------------------------------------------------------ join
+
+test('join in the middle of a pipe splits it with a tee and shares the metres', () => {
+  const state = two();
+  const out = join(state, route(state, 'C').id, 'start', { pipe: lastPipe(state, 'A'), at: 1 / 3 });
+  assert.equal(out.message, null);
+  assert.deepEqual(brief(out.state), ['B1 A E 4  Pump', 'B1 A N 2 Tee ', 'B1 A N 4  ', 'B1 C E 5  2']);
+  // Unjoined again, the tee the join made goes back to automatic.
+  const back = unjoin(out.state, route(out.state, 'C').id).state;
+  assert.deepEqual(brief(back), ['B1 A E 4  Pump', 'B1 A N 2  ', 'B1 A N 4  ', 'B1 C E 5  Start']);
+  const blank = join(setLength(state, lastPipe(state, 'A'), null), route(state, 'C').id, 'start', { pipe: lastPipe(state, 'A'), at: 0.5 });
+  assert.deepEqual(rowsOf(blank.state).rows.slice(1, 3).map((r) => r.length), [null, null]);
+});
+
+test('join on the end of a middle pipe makes a tee; on a free end the route just goes on', () => {
+  const state = two();
+  const mid = join(state, route(state, 'C').id, 'start', { pipe: route(state, 'A').pipes[0].id, at: 'end' }).state;
+  assert.deepEqual(brief(mid), ['B1 A E 4 Tee Pump', 'B1 A N 6  ', 'B1 C E 5  1']);
+  const fitted = setEnd(state, lastPipe(state, 'A'), 'Fitting').state;
+  const on = join(setStart(fitted, route(fitted, 'C').id, 'Tank').state, route(state, 'C').id, 'start', endOf(state, route(state, 'A').id)).state;
+  assert.deepEqual(brief(on), ['B1 A E 4  Pump', 'B1 A N 6 Tank ', 'B1 C E 5  ']);
+});
+
+test('a dragged end on a free start is what the target goes on from', () => {
+  const state = two();
+  const out = join(state, route(state, 'C').id, 'end', { piece: route(state, 'A').id, at: 'start' }).state;
+  assert.deepEqual(brief(out), ['B1 C E 5 Pump Start', 'B1 A E 4  ', 'B1 A N 6  ']);
+});
+
+test('a dragged end elsewhere turns the dragged route round; else the target gives way, or nothing is joined', () => {
+  let state = two();
+  const out = join(state, route(state, 'C').id, 'end', endOf(state, route(state, 'A').id)).state;
+  assert.deepEqual(brief(out).slice(1), ['B1 A N 6  ', 'B1 C W 5  ']);
+  // A cannot turn round with a tee at its open end, so the target's free end becomes a free start.
+  state = setEnd(state, lastPipe(state, 'C'), 'Tee').state;
+  const other = join(state, route(state, 'C').id, 'end', endOf(state, route(state, 'A').id));
+  assert.equal(other.message, null);
+  assert.deepEqual(brief(other.state).map((t) => t.split(' ')[1]), ['C', 'A', 'A']);
+  state = setEnd(state, lastPipe(state, 'A'), 'Tee').state;
+  const none = join(state, route(state, 'C').id, 'end', endOf(state, route(state, 'A').id));
+  assert.equal(none.message, 'Both already have a flow. Unjoin one of them first.');
+  assert.equal(none.state, state);
+});
+
+test('two starts: one of the two is turned round', () => {
+  const state = two();
+  const out = join(state, route(state, 'C').id, 'start', { piece: route(state, 'A').id, at: 'start' }).state;
+  assert.equal(out.pieces.filter((p) => !p.from).length, 1);
+  assert.deepEqual(counts(out)[1], 15);
+});
+
+test('what is joined already is not joined again', () => {
+  const state = two();
+  const once = join(state, route(state, 'C').id, 'start', endOf(state, route(state, 'A').id)).state;
+  assert.equal(join(once, route(once, 'C').id, 'end', endOf(once, route(once, 'A').id)).message, 'They are already joined.');
+});
+
+test('different floors get a riser between, up or down; one without a floor takes the other\u2019s', () => {
+  for (const [a, b, way] of [['B1', 'L1', 'Up'], ['L1', 'B1', 'Down']]) {
+    let state = two(a, b);
+    if (way === 'Down') state = moveFloor(state, state.floors[1].id, 0);
+    const out = join(state, route(state, 'C').id, 'start', endOf(state, route(state, 'A').id));
+    assert.equal(out.riser, risers(out.state)[0].id);
+    assert.deepEqual(brief(out.state).slice(1), [`${a} A N 6  `, `Riser  ${way} ?  `, `${b} C E 5  `]);
+    assert.equal(risers(out.state)[0].pipes[0].dn, 100);
+    const back = unjoin(out.state, route(out.state, 'C').id).state;
+    assert.equal(risers(back).length, 1, 'the riser stays when only the route is unjoined');
+    assert.equal(risers(unjoin(back, risers(back)[0].id).state).length, 0);
+  }
+  const state = two('L1', 'Page 1');
+  const out = join(state, route(state, 'C').id, 'start', endOf(state, route(state, 'A').id));
+  assert.deepEqual([out.riser, floorOf(out.state, 'C')], [null, 'L1']);
+});
+
+test('on a riser the join is direct and the route keeps its floor', () => {
+  let state = two('B1', 'Page 1');
+  state = addRiser(state, route(state, 'A').id).state;
+  const riser = risers(state)[0];
+  const out = join(state, route(state, 'C').id, 'start', endOf(state, riser.id)).state;
+  assert.deepEqual([floorOf(out, 'C'), risers(out).length], [null, 1]);
+  assert.ok(checks(out).some((c) => c.text === 'C has no floor.'));
+  const middle = join(state, route(state, 'C').id, 'start', { pipe: riser.pipes[0].id, at: 0.5 }).state;
+  assert.deepEqual(brief(middle).map((t) => t.split(' ')[0]), ['B1', 'B1', 'Riser', 'Riser', '']);
+});
+
+// ------------------------------------------------------------------ routes
+
+test('reverse: Pump and Tank change ends, a Fitting at the old end is dropped, branches stay at their tees', () => {
+  const state = load('1,A,R,E,4,100,Tee,N,Pump', '2,A,R,S,3,100,Fitting,,', '3,A,S,N,2,100,,,1');
+  const out = reverse(state, route(state, 'R').id);
+  assert.equal(out.message, null);
+  assert.deepEqual(brief(out.state), ['A R N 3 Tee Start', 'A R W 4 Pump ', 'A S N 2  1']);
+  assert.match(reverse(out.state, route(out.state, 'S').id).message, /Unjoin/);
+  const teed = load('1,A,R,E,4,100,Tee,N,');
+  assert.match(reverse(teed, teed.pieces[0].id).message, /open end/);
+  const alone = load('1,Riser,,Up,3,,,,Pump');
+  const riser = reverse(alone, alone.pieces[0].id).state;
+  assert.deepEqual(rowsOf(riser).rows.map((r) => [r.direction, r.end, r.from]), [['Down', 'Pump', 'Start']]);
+});
+
+test('turn and mirror take the floor group, Branch words too', () => {
+  const state = load('1,B1,A,E,4,100,Tee,N,', '2,B1,A,NE,4,100,,,', '3,Riser,,Up,3,100,,,', '4,L1,B,E,4,100,,,');
+  const right = turn(state, route(state, 'A').id, 1);
+  assert.deepEqual(rowsOf(right).rows.map((r) => r.direction), ['S', 'SE', 'Up', 'E']);
+  assert.equal(right.pieces[0].pipes[0].branch, 'E');
+  assert.deepEqual(rowsOf(turn(right, route(right, 'A').id, -1)).rows, rowsOf(state).rows);
+  assert.deepEqual(rowsOf(mirror(state, route(state, 'A').id)).rows.map((r) => r.direction), ['W', 'NW', 'Up', 'E']);
+});
+
+test('duplicate counts as the piece does; removing a route frees what left it; a riser is added up on a free end', () => {
+  const state = load('1,A,R,E,4,100,Tee,N,', '2,A,R,E,3,100,Elbow 90,,', '3,A,S,N,2,100,,,1', '4,Riser,,Up,3,,,,');
+  const copy = duplicate(state, route(state, 'R').id);
+  assert.deepEqual(brief(copy).slice(-2), ['A R copy E 4 Tee Start', 'A R copy E 3 Elbow 90 ']);
+  const without = removePiece(state, route(state, 'R').id);
+  assert.deepEqual(without.pieces.map((p) => p.from), [null, without.pieces[1].from]);
+  assert.deepEqual(brief(without), ['A S N 2  Start', 'Riser  Up 3  ']);
+  const up = addRiser(two(), route(two(), 'C').id);
+  assert.deepEqual(brief(up.state).at(-1), 'Riser  Up ?  ');
+  assert.match(addRiser(up.state, route(up.state, 'C').id).message, /joined already/);
+});
+
+// ------------------------------------------------------------------ pipes
+
+test('a changed direction or neighbour makes the elbow word beside it automatic', () => {
+  const state = load('1,A,R,E,4,100,Elbow 45,,', '2,A,R,E,3,100,None,,', '3,A,R,N,2,100,,,');
+  const [one, mid] = state.pieces[0].pipes.map((p) => p.id);
+  assert.deepEqual(setDirection(state, mid, 'S').state.pieces[0].pipes.map((p) => p.end), ['', '', '']);
+  assert.deepEqual(removePipe(state, mid).state.pieces[0].pipes.map((p) => p.end), ['', '']);
+  assert.equal(setDn(setLength(state, one, 7), one, 63).pieces[0].pipes[0].dn, 65);
+});
+
+test('insert, split and cut leave the counts alone', () => {
+  const state = load('1,A,R,E,4,100,Tee,N,', '2,A,R,S,3,100,,,', '3,A,R,S,1,100,Tank,,', '4,A,S,N,2,100,,,1');
+  const [first] = state.pieces[0].pipes.map((p) => p.id);
+  for (const make of [insertBefore, insertAfter]) {
+    const out = make(state, first).state;
+    assert.deepEqual(counts(out), counts(state));
+    assert.equal(rowsOf(out).rows.length, rowsOf(state).rows.length + 1);
+  }
+  const halves = split(state, first).state;
+  assert.deepEqual(brief(halves).slice(0, 2), ['A R E 2  Start', 'A R E 2 Tee ']);
+  assert.deepEqual(counts(halves), counts(state));
+  const parts = cut(state, first).state;
+  assert.deepEqual(counts(parts), counts(state));
+  assert.deepEqual(names(parts), ['R', 'Route 1', 'S']);
+});
+
+test('a removed pipe closes up; what left its end leaves the end before it, or is free', () => {
+  const state = load('1,A,R,E,4,100,,,', '2,A,R,E,3,100,Tee,N,', '3,A,R,E,2,100,Tank,,', '4,A,S,N,2,100,,,2');
+  const pipes = state.pieces[0].pipes.map((p) => p.id);
+  assert.deepEqual(brief(removePipe(state, pipes[1]).state), ['A R E 4 Tee Start', 'A R E 2 Tank ', 'A S N 2  1']);
+  // The tee stays when the pipe after it goes, so the tank has nowhere to move to.
+  assert.deepEqual(brief(removePipe(state, pipes[2]).state), ['A R E 4  Start', 'A R E 3 Tee ', 'A S N 2  ']);
+  const tank = load('1,A,R,E,4,100,,,', '2,A,R,E,2,100,Tank,,');
+  assert.deepEqual(brief(removePipe(tank, tank.pieces[0].pipes[1].id).state), ['A R E 4 Tank Start']);
+  const head = load('1,A,R,E,4,100,Tee,N,', '2,A,R,E,3,100,,,', '3,A,S,N,2,100,,,1');
+  assert.deepEqual(brief(removePipe(head, head.pieces[0].pipes[0].id).state), ['A R E 3  Start', 'A S N 2  Start']);
+  assert.match(removePipe(state, state.pieces[1].pipes[0].id).message, /only pipe/);
+});
+
+test('a riser takes only length, size and drawn length; a tee with something on it stays a tee', () => {
+  const state = load('1,A,R,E,4,100,Tee,N,', '2,A,R,E,3,100,,,', '3,Riser,,Up,3,,,,1');
+  const riser = risers(state)[0].pipes[0].id;
+  for (const no of [setDirection(state, riser, 'N'), setEnd(state, riser, 'Tee'), split(state, riser), insertAfter(state, riser), removePipe(state, riser)]) {
+    assert.ok(no.message);
+    assert.equal(no.state, state);
+  }
+  assert.equal(setLength(state, riser, 9).pieces[1].pipes[0].length, 9);
+  assert.match(setEnd(state, state.pieces[0].pipes[0].id, 'Elbow 90').message, /leaves this tee/);
+});
+
+// ------------------------------------------------------------------ checks
+
+test('checks say what is blank, without a floor, apart, or wrong about a riser or an End', () => {
+  let state = load('1,B1,A,E,,100,Elbow 90,,', '2,B1,A,E,,100,,,', '3,Page 1,C,E,1,,,,Start');
+  assert.deepEqual(checks(state).map((c) => c.text), [
+    'A: 2 lengths are blank.', 'C has no floor.', '2 parts of the sheet are not joined.',
+    'A: End says Elbow 90, but the pipe goes straight on. The elbow is counted, the drawing follows the directions.',
+  ]);
+  state = load('1,B1,A,E,1,,,,', '2,Riser,,Up,3,,,,', '3,B1,C,E,1,,,,');
+  assert.deepEqual(checks(state).map((c) => c.text), ['A riser joins two routes of B1.']);
+  state = load('1,B1,A,E,1,,,,', '2,Riser,,Up,3,,,,', '3,L1,C,E,1,,,,', '4,L1,D,E,1,,,,Start', '5,Riser,,Up,3,,,,', '6,B1,E,E,1,,,,');
+  assert.ok(checks(state).some((c) => c.text === 'A riser goes against the order of L1 and B1.'));
+});
+
+// ------------------------------------------------------------------ by hand
+
+const starts = (state) => new Map(sheetOf(state).pipes.map((p) => [p.id, p.a.map((n) => Math.round(n * 10) / 10)]));
+const shift = (before, after, id) => {
+  const g = sheetOf(before).grid;
+  const [a, b] = [starts(before).get(id), starts(after).get(id)];
+  return [Math.round((b[0] - a[0]) / g.x), Math.round((b[1] - a[1]) / g.y)];
+};
+const threeFloors = () => load('1,B1,A,E,4,100,,,', '2,Riser,,Up,9,100,,,', '3,L1,C,E,4,100,,,', '4,Riser,,Up,9,100,,,', '5,L2,D,E,4,100,,,');
+
+test('the first drag freezes the picture; sideways moves the component', () => {
+  const state = threeFloors();
+  const moved = dragPiece(state, route(state, 'C').id, [2, 0]);
+  assert.ok(moved.placed && moved.pieces.every((p) => p.pipes.every((pipe) => pipe.squares !== null)));
+  const ids = rowsOf(state).pipeIds;
+  assert.deepEqual(ids.map((id) => shift(state, moved, id)), ids.map(() => [2, 0]));
+  assert.equal(dragPiece(state, route(state, 'C').id, [0, 0]), state);
+  assert.equal(tidy(moved).placed, null);
+  assert.deepEqual(sheetOf(tidy(moved)).pipes, sheetOf(state).pipes);
+});
+
+test('up and down moves only the floor group; the risers give and stop at 2 squares', () => {
+  const start = threeFloors();
+  const state = dragPiece(start, route(start, 'A').id, [2, 0]);
+  const [a, up1, c, up2, d] = rowsOf(state).pipeIds;
+  const squares = (s) => [s.pieces[1].pipes[0].squares, s.pieces[3].pipes[0].squares];
+  const moved = dragPiece(state, route(state, 'C').id, [0, -2]);
+  assert.deepEqual([a, c, d].map((id) => shift(state, moved, id)), [[0, 0], [0, -2], [0, 0]]);
+  assert.deepEqual(squares(moved), [squares(state)[0] + 1, squares(state)[1] - 1]);
+  const far = dragPiece(state, route(state, 'C').id, [0, -100]);
+  assert.equal(squares(far)[1], 2);
+  const down = dragPiece(state, route(state, 'C').id, [0, 100]);
+  assert.equal(squares(down)[0], 2);
+  // Sideways by an odd step everything goes, and stays on the grid.
+  const odd = dragPiece(state, route(state, 'C').id, [1, -3]);
+  assert.equal(shift(state, odd, a)[0], 1);
+  assert.equal(shift(state, odd, c)[0], 1);
+  assert.equal(shift(state, odd, up1)[0], 1);
+  assert.equal(shift(state, odd, up2)[0], 1);
+  // A riser moves it all.
+  const riser = dragPiece(state, risers(state)[0].id, [0, -4]);
+  assert.deepEqual([a, c, d].map((id) => shift(state, riser, id)), [[0, -4], [0, -4], [0, -4]]);
+});
+
+test('a change that isn\u2019t a drag leaves the rest of a hand-placed drawing where it is', () => {
+  let state = two();
+  state = dragPiece(state, route(state, 'C').id, [4, 2]);
+  const stays = (next, ...ids) => ids.forEach((id) => assert.deepEqual(shift(state, next, id), [0, 0]));
+  const [a1, a2] = route(state, 'A').pipes.map((p) => p.id);
+  const c = lastPipe(state, 'C');
+  stays(renameRoute(state, route(state, 'A').id, 'Z'), a1, a2, c);
+  stays(split(state, a2).state, a1, c);
+  stays(removePiece(state, route(state, 'A').id), c);
+  const joined = join(state, route(state, 'C').id, 'end', endOf(state, route(state, 'A').id)).state;
+  stays(joined, a1, a2);
+  stays(unjoin(joined, route(joined, 'C').id).state, a1, a2);
+  const turned = reverse(state, route(state, 'C').id).state;
+  stays(turned, a1, a2);
+  assert.deepEqual(starts(turned).get(c), sheetOf(state).pipes.find((p) => p.id === c).b.map((n) => Math.round(n * 10) / 10));
+});
+
+test('the length of one pipe set by hand holds in the automatic drawing too', () => {
+  const state = two();
+  const id = lastPipe(state, 'A');
+  const length = (s) => {
+    const p = sheetOf(s).pipes.find((x) => x.id === id);
+    return Math.round(Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]) / sheetOf(s).sheet.square);
+  };
+  assert.equal(length(setSquares(state, id, 9)), 9);
+  assert.equal(length(setSquares(state, id, 0)), 1);
+});
+
+test('the sheet gives pipes, both ends of every piece and the tees; Floor and DN columns can go', () => {
+  const state = addRows(newState(), ORDINARY.floors, 'x');
+  const found = sheetOf(state);
+  assert.equal(found.pipes.length, ORDINARY.floors.length);
+  assert.equal(found.pieces.length, state.pieces.length);
+  assert.ok(found.pieces.every((p) => p.start.point.length === 2 && typeof p.end.free === 'boolean'));
+  assert.ok(found.tees.length >= 2 && found.sheet.square > 0 && found.sheet.origin.length === 2);
+  const texts = (s) => sheetOf(s).sheet.items.filter((i) => i.type === 'text').map((i) => i.text);
+  assert.ok(texts(state).includes('Floor') && texts(state).includes('DN'));
+  const bare = setSettings(state, { showFloor: false, showDn: false, detailed: true });
+  assert.ok(!texts(bare).includes('Floor') && !texts(bare).includes('DN') && texts(bare).includes('straight'));
+});
+
+test('undo is the old state: an action never changes it, and shares what it left alone', () => {
+  const state = two();
+  const copy = structuredClone(state);
+  const next = setLength(state, lastPipe(state, 'A'), 99);
+  assert.deepEqual(state, copy);
+  assert.equal(next.pieces[1], state.pieces[1]);
+});

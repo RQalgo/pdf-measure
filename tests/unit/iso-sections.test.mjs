@@ -1,4 +1,4 @@
-// Points, sections and totals.
+// Points and sections.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -61,7 +61,7 @@ test('blank lengths make a section incomplete, with the known part', () => {
   assert.equal(table.incompleteNote, true);
 });
 
-test('the fittings add up to the same with risers shown or hidden, and in the totals', () => {
+test('the fittings and metres add up to the same with risers shown or hidden', () => {
   const total = (list) => list.reduce((sum, s) => { for (const k of Object.keys(sum)) sum[k] += s.counts[k]; return sum; },
     { count90: 0, count45: 0, teesStraight: 0, teesBranch: 0 });
   const names = { 90: 'count90', 45: 'count45', 'tee-straight': 'teesStraight', 'tee-branch': 'teesBranch' };
@@ -71,17 +71,9 @@ test('the fittings add up to the same with risers shown or hidden, and in the to
     for (const showRisers of [true, false]) {
       const table = tableOf(rows, { showRisers });
       assert.deepEqual(total(table.sections), expected, JSON.stringify(rows));
-      assert.deepEqual(table.totals.overall.counts, expected);
-      for (const group of [table.totals.byFloorDn, table.totals.byRoute]) assert.deepEqual(total(group), expected);
       for (const s of table.sections) assert.ok(s.name && !s.name.includes('undefined'), JSON.stringify([s.name, rows]));
     }
     const metres = rows.reduce((sum, r) => sum + (r.length ?? 0), 0);
-    assert.ok(Math.abs((tableOf(rows).totals.overall.distance ?? 0) - metres) < 1e-9);
+    assert.ok(Math.abs(tableOf(rows).sections.reduce((sum, s) => sum + (s.distance ?? 0), 0) - metres) < 1e-9);
   }
-});
-
-test('counts given for a list with rows left out are used as they are', () => {
-  const rows = listOf('1,A,,E,4,100,Tee,,', '2,A,,S,4,100,,,1');
-  const table = tableOf(rows.slice(0, 1), { kinds: ['tee-branch'] });
-  assert.equal(table.totals.overall.counts.teesBranch, 1);
 });

@@ -1,7 +1,8 @@
 # Isometric gen: what it does and how it is built
 
-Approved by the user on 2026-12-23. Built so far: the pipe list (section 1) and Export. Rounds and tasks are in [PLAN.md](PLAN.md). Change this file in the
-same pull request when something is built differently.
+Approved by the user on 2026-12-23, and changed the same day: the page is an editor, not a set of lists. Built so far: the pipe list (section 1),
+Export, the drawing, table and sheet, and the model behind the page. Rounds and tasks are in [PLAN.md](PLAN.md). Change this file in the same
+pull request when something is built differently.
 
 **Purpose.** The team draws an isometric sheet by hand for each pump set: the pipe path on an isometric grid with lengths, and a table
 of distance, bends and tees below it. Isometric gen makes that sheet from the routes traced in PDF Measure, from a CSV, or from rows
@@ -110,18 +111,63 @@ file can hold, are kept).
 - Lengths have two decimals. The file keeps its name, "<PDF name> - pipe lengths.csv". The message after Export names at most two
   routes of each kind and the number of the rest.
 
-## 2. Getting routes in
+## 2. The model, and getting routes in
+
+`js/iso/model.js` holds what is on the sheet. A state is never changed: every action gives a new one that shares what stayed the same, so
+undo is a list of states.
+
+- **Floors**, from bottom to top, each with a name.
+- **Pieces**: routes and risers, each a chain of pipes. A piece that is not joined to anything before it is a *root*; any other begins at the
+  end of a pipe (`from`). A riser's pipes are Up or Down, several when a tee is on it. **A route is on one floor. Different floors are only
+  ever joined by a riser.** Routes joined directly to each other are a *floor group*; everything joined together is a *component*.
+- **Settings**: title, footer, `detailed`, `showFloor`, `showDn`, `showRisers`. **`placed`**: null, or the hand-made layout (section 3).
+
+### In: pipe-list rows (`addRows`)
+
+- A path is cut where the row is or isn't a riser, the floor changes or the route name changes (a blank Route belongs to the route above), and
+  where a branch starts. Routes without a name are "Route 1", "Route 2", ...
+- A Floor name is a floor, matched without case. A blank one and what PDF Measure writes (`Page 3`) are none: those routes wait for one. A
+  blank one joined directly to a named one is that floor. A new floor goes right above or below the floor a riser joins it to (Up / Down);
+  one with no riser to a known floor goes on top.
+- A floor change without a riser row gets a riser of blank length, and this is told ("Row 7: Level 2 follows Basement 1 without a riser, so
+  one without a length was added").
+- An End word that says what a blank would say is stored as blank ("automatic"). Every end counts what it counted in the list, except
+  beside an added riser.
+- A `Riser` row that is neither Up nor Down is a level pipe without a floor.
+
+### Out: `rowsOf`
+
+For the drawing, the table and the CSV. Components in order, those that start at a pump first; a piece, then what goes on from its far end
+with a blank From (the first listed when several leave there, and its End is then a tee), then its branches in order along it. Riser rows
+have Floor `Riser` and no Route. The rows always read back without errors: a pipe that doubles back with a blank End is written `None`.
+
+### Actions
+
+- **Floors**: add ("Floor n", on top), rename (not to another floor's name or "Riser"), move, remove when empty. After the order or a route's
+  floor changes, every riser between two different floors points the way the order says.
+- **Floor of a route**: the whole floor group goes along. The routes of one source that have none can be put on a floor together.
+- **Join** the start or end of a piece to the end of a pipe, a point along a pipe, or the free start of another component:
+  - along a pipe, it is split there with a tee and its metres shared by position (one decimal, same sum);
+  - on the end of a pipe in the middle of a route, its End becomes a tee; on a free end the route just goes on (a `Fitting` there goes, a
+    `Pump` or `Tank` at the joined start moves to that point);
+  - a dragged end on a free start: the other side goes on from it. Otherwise the dragged piece is turned round first, or else the target;
+    when neither can, "Both already have a flow. Unjoin one of them first.";
+  - between floors, a riser of blank length is put in. A route without a floor takes the other's. On a riser the join is direct.
+- **Unjoin**: a riser with nothing on it goes. A tee that a join made goes back to automatic when nothing leaves it.
+- **Routes**: rename, one DN for all, start (none, pump, tank), reverse (a root with a free far end; what is at a point stays there),
+  turn by a quarter and mirror (the floor group, Branch words too), duplicate (counts as the original), remove, add a riser on a free end.
+- **Pipes**: direction, length, DN, End, Branch; insert before or after, split in half, cut the route in two, remove (what follows closes
+  up). A changed direction or neighbour makes an elbow word beside it automatic again. A riser takes only length, DN and drawn length.
+- **Checks**: blank lengths, routes without a floor, parts not joined, a riser between routes of one floor or against the order, an End that
+  disagrees with the directions, and what loading told.
+
+### Getting routes in
 
 - **From PDF Measure.** The button opens the page and hands over the routes of all open files as pipe-list rows, the same rows the export
-  writes, so there is one reader and one set of checks. Use `postMessage` between the two tabs, checking origin and source; store nothing in the
-  browser. The tab's name includes the path, so stable and dev never share one. If the sheet already has content, ask: replace, add, or cancel.
-  The routes are sent once per click; a tab that is already open is not loaded again, and a blocked tab is reported.
-- **Loaded lists** (`js/iso/sources.js`): No. and From are renumbered, so numbers never clash. Each Floor of a list but Riser has a name box; an empty
-  box keeps the Floor as it is. Ticks go by floor and route name: a row without a Route belongs to the route above it in the path, a riser to the
-  floor it comes from, and a list without route names has no ticks. Leaving a route out changes no count: its tee stays and gets a stub, what
-  followed it starts anew, and where the shorter list would read differently, End is written in words.
-- **Load CSV**: one or several files, or drop them on the page. **Paste**: rows copied from Excel.
-- Each page or file becomes a group with a box for its floor name, and each route a tick to include it.
+  writes, so there is one reader and one set of checks. `postMessage` between the two tabs, checking origin and source; nothing is stored in
+  the browser. The tab's name includes the path, so stable and dev never share one. If the sheet already has content, ask: replace, add, or
+  cancel. The routes are sent once per click; a tab that is already open is not loaded again, and a blocked tab is reported.
+- **CSV**: one or several files, by the button or dropped on the page. **Paste**: rows copied from Excel.
 
 ## 3. The drawing
 
@@ -145,25 +191,31 @@ file can hold, are kept).
 - **Points.** Numbered from the pump: at each riser (one number, shown at both ends) and each change of DN, and at a tee whose branch is drawn. Names can be changed.
   A riser stretch with no point inside it has one number; if one end already has a name, only the other end is numbered. A pump or tank in the middle of
   a path keeps its name instead of a number. A tee whose branch is drawn gets a point but does not split the section of the pipe running through it.
+- **By hand.** The first drag freezes the picture: every pipe keeps the length it is drawn with, in grid steps, and every component its place.
+  From then on nothing is moved to keep things apart. Dragging sideways moves the whole component; up and down moves only the floor group,
+  and the risers to it get longer or shorter (at least 2 squares each). A group without risers, and a riser, move the whole component. A
+  change that isn't a drag leaves the rest of the drawing where it is. The square size and place on the sheet stay while everything is inside
+  the drawing area, else the drawing is fitted again. The length of one pipe can be set in the automatic drawing too. **Tidy** goes back to
+  automatic.
 - **Path ends** are called Pump, Tank or Fitting, otherwise Start and End, or "Start of Route 2" and "End of Route 2" when the list has route names;
   those last names are written on the drawing only when there is more than one path.
 - **Pieces not joined** (`Start`) are drawn one below another.
 
-## 4. The table and the totals
+## 4. The table
 
 **Section table**, under the drawing on the sheet: Section ("Pump to Point 1"), Floor, DN, Distance (m), and the fittings.
 
 - A new section starts where the floor or the DN changes, and where a branch starts.
 - **A fitting counts in the section of the pipe it ends** (user: any rule, as long as it is always the same). So a bend at a change of size, or at the foot
   of a riser, belongs to the section before it.
-- **Risers** have their own row and show their length. A switch, **Show riser lengths**, hides both. The bend at the end of a hidden riser then counts in the
+- **Risers** have their own row and show their length. A switch, **Risers**, hides both. The bend at the end of a hidden riser then counts in the
   next section, so bends never disappear from the table, and a line under the table says "Riser lengths not included".
-- **Fittings switch:** *Bends and tees* (two columns) or *Detailed* (90°, 45°, tees straight, tees branch).
+- **Fittings switch:** *Combined* (Bends and Tees) or *Detailed* (90°, 45°, tees straight, tees branch).
+- **Floor** and **DN** columns can each be left out; their room goes half to Section, half to the others.
 - A distance with a blank length in it shows the known part and `+ ?`. A section made only of rows with no length and no fittings is left out.
+- A route without a floor shows "-".
 - Only what is in the list is counted. A small vertical drop counts when it has a row (`Down`), and the app never adds one by itself.
-
-**Totals**, beside the sheet: by floor and DN (sections of one floor and size added together), by route, and overall. These take over from the summary
-part of the old export. They become the second sheet of the Excel file planned for later.
+- No totals are shown on screen.
 
 ## 5. The sheet
 
@@ -179,41 +231,50 @@ footer centred at about 793; grid square 14.2 along the axes.
 - Output: PDF (vector, one click), PNG, and the pipe list as CSV. For the PDF use `pdf-lib`, stored in `vendor/` and loaded only when a PDF is made.
 - Screen and PDF are drawn from one list of lines, shapes and texts, so they cannot differ.
 
-## 6. Editing (round 10)
+## 6. The page (round 9, task 32)
 
-- **Joining floors.** Each route is a block in a list. Put blocks in order, reverse one traced against the flow, turn a floor by 90° steps when its sheet
-  lies another way. Between blocks on different floors a riser is added; its length comes from floor heights typed once, or is typed.
-- **On the drawing.** Click a pipe end, press a direction key (N, S, E, W, U, D as in the list, or click one of the arrows shown), type the length, Enter; the next
-  pipe starts there. Insert a pipe, delete one (what follows closes up), change its length, DN, end symbol or branch.
-- **In the table** beside the drawing: the same columns as the CSV, always in step with the drawing. Paste from Excel works.
-- Undo and redo for everything.
+Calm and mostly icons, each with a tooltip.
 
-## 7. Saving and fine adjustment (round 11)
+- **Top bar**: undo, redo, the checks, Download (PDF, PNG, CSV).
+- **Left**: the floors as a stack, routes as rows on them, risers as lines between; routes without a floor in a tray on top. Below, the
+  sheet: title, footer, Combined / Detailed, and switches for Floor, DN and Risers.
+- **The sheet**: every route a soft block of colour under its pipe. Click to select, drag a block to move it, drag an end onto another
+  to join them.
+- **Right**: editing only what is selected (a route, a pipe or a riser).
 
-- A save file of its own (text, checked like the PDF Measure one, with a version number): list, title, footer, floor heights, switches, names and adjustments.
-- Drag a label; stretch or shorten a pipe on the drawing without changing its length; move a whole floor. **Tidy** goes back to automatic.
-- A small gap in the pipe behind where two pipes cross.
+## 7. Later
+
+- A save file of its own (text, checked like the PDF Measure one, with a version number).
+- Custom sections: a blank route, drawing new routes on the sheet.
+- Dragging labels, a small gap where two pipes cross, riser lengths from floor heights.
+- The totals by floor and size as the second sheet of an Excel file.
 
 ## 8. Code
 
 Same ground rules as ARCHITECTURE.md: plain modules, no framework, relative paths, `textContent` only.
 
 ```
-isometric.html          shell of the page
-css/iso.css             its styles; colours and controls come from app.css
+isometric.html          shell of the page (task 32)
+css/iso.css             its styles; colours and controls come from app.css (task 32)
 js/core/pipe-rows.js    routes of a file -> pipe-list rows (pure); used by Export and by the button
 js/iso/pipe-list.js     read, check and write the list (pure)
 js/iso/paths.js         which rows form a path and where each path starts (pure)
 js/iso/layout.js        rows -> positions in grid squares (pure)
-js/iso/sections.js      rows -> points, sections, totals (pure)
-js/iso/sources.js       the loaded lists, floor names and ticks -> the rows of the sheet (pure)
+js/iso/sections.js      rows -> points and sections (pure)
+js/iso/model.js         what is on the sheet and every action on it (pure); the door to the model-*.js modules:
+js/iso/model-base.js      the state, how pieces hang together, the rows out
+js/iso/model-load.js      rows in
+js/iso/model-join.js      join, unjoin, reverse
+js/iso/model-edit.js      floors, settings, routes and pipes
+js/iso/model-hand.js      laying out by hand, and the sheet of a state
+js/iso/model-checks.js    what is worth a look
 js/iso/hand-over.js     PDF Measure -> Isometric gen over postMessage, both sides
 js/iso/labels.js        label placement (pure)
 js/iso/text-width.js    Helvetica widths; cutting a text to fit (pure)
 js/iso/sheet.js         positions, table and titles -> one list of lines, shapes and texts (pure)
 js/iso/draw-svg.js      that list -> screen and PNG
 js/iso/draw-pdf.js      that list -> PDF
-js/iso/main.js          wires the page
+js/iso/main.js          wires the page (task 32)
 ```
 
 - `tools/build-site.sh` puts the DEV label on `index.html` and `isometric.html` of the dev version, and stops if stable's has one. A branch without
@@ -224,7 +285,9 @@ js/iso/main.js          wires the page
 
 - Unit tests, invented data: the list's counts and lengths equal `projectTotals` for generated files with branches, reversed branches, skewed pages, corrected elbows and
   corner tees; write then read gives the same rows; every refusal names its row; bends in the table add up to the same number with risers shown or hidden, and in both fitting views.
-- Browser tests: button to sheet, CSV and paste to sheet, PDF opens and holds the table's texts.
+- The model: one test per rule, and long random runs of actions after which every `from` exists, nothing goes in a circle, a floor group has
+  one floor, risers follow the order, the rows read back without errors, and metres and fittings changed only where the action says.
+- Browser tests (task 32): button to sheet, CSV and paste, joining and moving by drag, every edit, downloads.
 - **Private examples.** Two finished sheets and the blank one are kept outside the repo, with the rows and expected table of each in the project document
   `claude/isometric-examples.md`. The page must give those tables. Nothing from them goes into the repo.
 - The acceptance kit reads the exported CSV, so it must be updated for the new list in round 9 and sent to the user.

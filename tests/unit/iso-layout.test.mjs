@@ -67,7 +67,7 @@ test('pieces that are not joined lie one below another, on the same grid', () =>
   const [a, b, c] = [box(0, 2), box(2, 5), box(5, 8)];
   assert.ok(a.bottom < b.top && b.bottom < c.top, JSON.stringify([a, b, c]));
   for (const p of layout.at) assert.ok(onVertex(p.start));
-  // A From that names a row left out starts a new piece.
+  // A From that names a row which isn't there starts a new piece.
   const lone = layoutRows([{ ...rows[0], from: 'Start' }, { ...rows[1], no: 9, from: 77 }]);
   assert.deepEqual(lone.structure.parent, [null, null]);
 });

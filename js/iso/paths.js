@@ -5,7 +5,7 @@ export const isRiser = (row) => row.floor.trim().toLowerCase() === 'riser';
 
 /**
  * A path is a row and the rows that follow it with a blank From. It is a new piece, or a branch that leaves the tee at
- * the end of an earlier row. A From that names a row which isn't in the list (a route left out) starts a new piece.
+ * the end of an earlier row. A From that names a row which isn't in the list starts a new piece.
  * @param {import('./pipe-list.js').PipeRow[]} rows
  * @returns {{ paths: { rows: number[], from: number|null, start: 'Start'|'Pump'|'Tank' }[], pathOf: number[],
  *   parent: (number|null)[] }} rows are indexes; `parent` is the row each row starts at the end of

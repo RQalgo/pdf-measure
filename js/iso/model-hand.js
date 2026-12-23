@@ -1,0 +1,125 @@
+// The drawing laid out by hand, and the sheet of a state (docs/ISOMETRIC.md section 3). Pure.
+//
+// `placed` null is the automatic layout. The first drag freezes the picture: every pipe gets the length it is drawn
+// with (`squares`, in grid steps of its direction), and `placed` keeps the lattice point each component starts at, by
+// its root piece, with the square size and the origin of the sheet.
+
+import { COS30, perUnit } from './layout.js';
+import { childMap, componentOf, drawingOf, findPipe, floorGroup, pieceOf, pipeIndex, positionsOf, rootOf, setPipe, withPieces } from './model-base.js';
+import { buildSheet } from './sheet.js';
+
+/** A riser between floors is not made shorter than this by dragging. */
+const RISER_LEAST = 2;
+
+/**
+ * The sheet of a state, and where its things are on it.
+ * @param {import('./model-base.js').State} state
+ * @returns {{ sheet: ReturnType<typeof buildSheet>,
+ *   pipes: { id: string, piece: string, a: number[], b: number[] }[],
+ *   pieces: { id: string, kind: string, start: { point: number[], free: boolean }, end: { point: number[], free: boolean } }[],
+ *   tees: { pipe: string, piece: string, point: number[] }[], grid: { x: number, y: number } }}
+ *   `pieces` give both ends of every piece, `free` where nothing is joined. `grid` is the sheet distance of one lattice
+ *   step each way, which `dragPiece` counts in.
+ */
+export function sheetOf(state) {
+  const { rows, pipeIds, squares, roots } = drawingOf(state);
+  const sheet = buildSheet(rows, { ...state.settings, squares, roots, placed: state.placed });
+  const index = pipeIndex(state);
+  const children = childMap(state);
+  const pipes = pipeIds.map((id, i) => ({ id, piece: index.get(id).piece.id, ...sheet.ends[i] }));
+  const at = new Map(pipes.map((p) => [p.id, p]));
+  const pieces = state.pieces.map((piece) => ({
+    id: piece.id,
+    kind: piece.kind,
+    start: { point: at.get(piece.pipes[0].id).a, free: !piece.from },
+    end: { point: at.get(piece.pipes.at(-1).id).b, free: !children.has(piece.pipes.at(-1).id) },
+  }));
+  const tees = pipes.filter((p) => index.get(p.id).pipe.end.startsWith('Tee')).map((p) => ({ pipe: p.id, piece: p.piece, point: p.b }));
+  return { sheet, pipes, pieces, tees, grid: { x: sheet.square * COS30, y: sheet.square / 2 } };
+}
+
+/** The state with the square and origin that the sheet is drawn with now. */
+function fitted(state) {
+  const { sheet } = sheetOf(state);
+  return { ...state, placed: { ...state.placed, square: sheet.square, origin: sheet.origin } };
+}
+
+/** The picture as it is, as a hand-placed one. */
+function freeze(state) {
+  const at = positionsOf(state);
+  const { sheet } = sheetOf(state);
+  const frozen = withPieces(state, (piece) => ({
+    ...piece,
+    pipes: piece.pipes.map((p) => ({ ...p, squares: at.get(p.id).steps ? at.get(p.id).steps / perUnit(p.direction) : null })),
+  }));
+  const roots = Object.fromEntries(state.pieces.filter((p) => !p.from).map((p) => [p.id, at.get(p.pipes[0].id).start]));
+  return { ...frozen, placed: { square: sheet.square, origin: sheet.origin, roots } };
+}
+
+/**
+ * Moving a floor group up or down by `rel` squares against the rest: each riser pipe with one end on the group and one
+ * off it gets longer or shorter, and none shorter than it may be.
+ */
+function riserChanges(state, group, rel) {
+  // A point is named by the pipe that ends there, or by the root piece that starts there.
+  const startOf = (piece) => piece.from?.pipe ?? `root ${piece.id}`;
+  const moved = new Set(group.flatMap((p) => [startOf(p), ...p.pipes.map((pipe) => pipe.id)]));
+  const at = positionsOf(state);
+  const changes = [];
+  let [low, high] = [-Infinity, Infinity];
+  for (const riser of componentOf(state, group[0]).filter((p) => p.kind === 'riser')) {
+    riser.pipes.forEach((pipe, i) => {
+      const k = moved.has(pipe.id) - moved.has(i ? riser.pipes[i - 1].id : startOf(riser));
+      if (!k) return;
+      const sign = pipe.direction === 'Up' ? -k : k;
+      const now = pipe.squares ?? at.get(pipe.id).steps;
+      const spare = Math.max(0, now - RISER_LEAST);
+      if (sign > 0) low = Math.max(low, -spare);
+      else high = Math.min(high, spare);
+      changes.push({ id: pipe.id, now, sign });
+    });
+  }
+  const by = Math.max(low, Math.min(high, rel)) || 0;
+  return { by, changes: changes.map((c) => ({ id: c.id, squares: c.now + c.sign * by })) };
+}
+
+/**
+ * Drag a piece by whole grid vertices: `dx` and `dy` count lattice steps (see `sheetOf().grid`), and their sum is even.
+ * Sideways the whole component moves. Up and down only the floor group moves, and the risers to it give; a group without
+ * risers, and a riser, move the whole component.
+ * @returns {import('./model-base.js').State} the given state when nothing moves
+ */
+export function dragPiece(state, pieceId, [dx, dy]) {
+  const x = Math.round(dx);
+  let y = Math.round(dy);
+  if ((x + y) % 2) y += y > 0 ? 1 : -1;
+  if (!x && !y) return state;
+  let out = state.placed ? state : freeze(state);
+  const piece = pieceOf(out, pieceId);
+  const root = rootOf(out, piece);
+  const group = piece.kind === 'route' ? floorGroup(out, piece) : null;
+  const risers = group && componentOf(out, piece).some((p) => p.kind === 'riser');
+  let [mineY, restY] = [y, y];
+  if (risers) {
+    // Sideways by an odd number, the rest has to go a step up or down too, to stay on the grid.
+    restY = x % 2 ? Math.sign(y) || 1 : 0;
+    const { by, changes } = riserChanges(out, group, (y - restY) / 2);
+    mineY = restY + 2 * by;
+    for (const change of changes) out = setPipe(out, change.id, { squares: change.squares });
+  }
+  const lift = group?.some((p) => p.id === root.id) ? mineY : restY;
+  const [px, py] = out.placed.roots[root.id] ?? positionsOf(out).get(root.pipes[0].id).start;
+  return fitted({ ...out, placed: { ...out.placed, roots: { ...out.placed.roots, [root.id]: [px + x, py + lift] } } });
+}
+
+/** Sets the drawn length of one pipe, at least 1. */
+export function setSquares(state, pipeId, n) {
+  return findPipe(state, pipeId) && Number.isFinite(n) ? setPipe(state, pipeId, { squares: Math.max(1, Math.round(n)) }) : state;
+}
+
+/** Back to the automatic drawing. */
+export function tidy(state) {
+  const out = withPieces(state, (piece) => (piece.pipes.every((p) => p.squares === null) ? piece
+    : { ...piece, pipes: piece.pipes.map((p) => ({ ...p, squares: null })) }));
+  return { ...out, placed: null };
+}

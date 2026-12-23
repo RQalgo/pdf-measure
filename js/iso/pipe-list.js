@@ -19,6 +19,7 @@ const KEYS = ['no', 'floor', 'route', 'direction', 'length', 'dn', 'end', 'branc
 
 /** The eight directions on the sheet, clockwise from N, then the two vertical ones. */
 export const DIRECTIONS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW', 'Up', 'Down'];
+export const OPPOSITE = { N: 'S', NE: 'SW', E: 'W', SE: 'NW', S: 'N', SW: 'NE', W: 'E', NW: 'SE', Up: 'Down', Down: 'Up' };
 export const ENDS = ['Tee', 'Tee (straight)', 'Tee (branch)', 'Elbow 90', 'Elbow 45', 'None', 'Pump', 'Tank', 'Fitting'];
 const STARTS = ['Pump', 'Tank', 'Start'];
 
@@ -110,6 +111,12 @@ function branchMark({ direction, end, branch }, near) {
 export function endKinds(rows) {
   const near = neighbours(rows);
   return rows.map((row, i) => judge(row, near[i]).kind);
+}
+
+/** How the End and the directions of each row disagree, in words, or null. @param {PipeRow[]} rows */
+export function endMarks(rows) {
+  const near = neighbours(rows);
+  return rows.map((row, i) => judge(row, near[i]).mark);
 }
 
 // ------------------------------------------------------------------ writing
