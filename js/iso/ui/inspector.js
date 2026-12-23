@@ -201,7 +201,7 @@ export function createInspector({ container, store, actions, toast }) {
       row('tools',
         iconButton('insertBefore', 'New pipe before', add(insertBefore, -1)),
         iconButton('insertAfter', 'New pipe after', add(insertAfter, 1)),
-        iconButton('split', 'Split in two', add(split, 0)),
+        iconButton('split', 'Split in two', add(split, -1)),
         iconButton('cut', 'Cut the route after this pipe', () => run(cut, pipe.id)),
         iconButton('trash', 'Delete the pipe', () => actions.remove(), { cls: 'danger' })),
     ];

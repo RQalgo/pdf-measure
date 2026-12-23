@@ -24,7 +24,8 @@ const importer = createImport({ store, input: $('csv-input'), dialogs, toast });
 
 const stage = createStage({
   container: $('stage'), store, toast,
-  onJoined: (riser) => { if (riser) inspector.focusLength(pieceOf(store.state, riser).pipes[0].id); },
+  // After the panels have been drawn for the join.
+  onJoined: (riser) => { if (riser) setTimeout(() => inspector.focusLength(pieceOf(store.state, riser).pipes[0].id), 0); },
 });
 const inspector = createInspector({ container: $('inspector'), store, actions, toast });
 const floors = createFloors({
@@ -40,27 +41,41 @@ $('stage').append(el('div', { class: 'iso-empty' }, [
   ]),
 ]));
 
-// A field takes its value when it is left, which a press elsewhere does. Drawing the panels again before the button is up
-// would take what was pressed away from under the pointer, so that waits for the release.
+// The panels are drawn again just after a change, not in the middle of it: a field takes its value while the focus is on
+// its way to the next one, which drawing at once would take away. The same goes for a press elsewhere, which leaves a
+// field before the button is up, so then drawing waits for the release.
 let down = false;
 let stale = false;
+let waiting = false;
 const panels = () => {
-  stale = false;
   floors.render();
   inspector.render();
   topbar.render();
 };
+function schedule() {
+  if (down) stale = true;
+  else if (!waiting) {
+    waiting = true;
+    setTimeout(() => {
+      waiting = false;
+      panels();
+    }, 0);
+  }
+}
 window.addEventListener('pointerdown', () => { down = true; }, true);
-for (const type of ['pointerup', 'pointercancel']) {
-  window.addEventListener(type, () => {
+for (const type of ['pointerup', 'pointercancel', 'blur']) {
+  window.addEventListener(type, (ev) => {
+    if (type === 'blur' && ev.target !== window) return;
     down = false;
-    if (stale) setTimeout(panels, 0);
+    if (stale) {
+      stale = false;
+      schedule();
+    }
   }, true);
 }
 store.on(() => {
   stage.render();
-  if (down) stale = true;
-  else panels();
+  schedule();
 });
 
 const shortcuts = new Map();
