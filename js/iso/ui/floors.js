@@ -8,6 +8,7 @@ import {
 import { MAX_METRES } from '../pipe-list.js';
 import { icon } from '../../ui/icons.js';
 import { shortenName } from '../../ui/names.js';
+import { namesItsSource } from '../route-names.js';
 import { blockColors } from './colors.js';
 import { el, iconButton, redraw } from './dom.js';
 import { metresOf, short } from './numbers.js';
@@ -58,6 +59,7 @@ export function createFloors({ container, settings, store, actions, toast, stage
 
   const trash = (name, key, run) => iconButton('trash', `Remove ${name}`, run, { cls: 'small danger', key });
 
+  /** @param {boolean} several whether the row says where the route came from, when there is more than one place */
   function routeRow(piece, colors, hidden, several) {
     const main = el('button', {
       type: 'button', class: 'row-main', 'data-key': `row:${piece.id}`, title: piece.source ? `From ${piece.source}` : null,
@@ -67,7 +69,7 @@ export function createFloors({ container, settings, store, actions, toast, stage
       el('span', { class: 'swatch', style: `background:${colors.get(piece.id)}` }),
       el('span', { class: 'route-text' }, [
         el('span', { class: 'route-name', text: piece.name }),
-        several && piece.source ? el('span', { class: 'route-source', text: shortenName(piece.source, 30), title: piece.source }) : null,
+        several && piece.source && !namesItsSource(piece.name, piece.source) ? el('span', { class: 'route-source', text: shortenName(piece.source, 30), title: piece.source }) : null,
       ]),
       el('span', { class: 'route-metres', text: metresOf(piece.pipes) }),
     ]);
@@ -84,14 +86,15 @@ export function createFloors({ container, settings, store, actions, toast, stage
   };
 
   /** The routes without a floor, always there and always last. */
-  function unassigned(state, colors, hidden, several) {
+  function unassigned(state, colors, hidden) {
     const loose = state.pieces.filter((p) => p.kind === 'route' && !p.floor);
     const groups = [...new Set(loose.map((p) => p.source))].map((source) => {
       const rows = loose.filter((p) => p.source === source);
       // A heading to drag a whole list by.
       const head = el('div', { class: 'tray-source', title: 'Drag all of these onto a floor' }, [icon('grip'), el('span', { text: source || 'Routes' })]);
       draggable(head, { source });
-      return el('div', { class: 'tray-group' }, [head, ...rows.map((p) => routeRow(p, colors, hidden, several))]);
+      // The group's heading says the source.
+      return el('div', { class: 'tray-group' }, [head, ...rows.map((p) => routeRow(p, colors, hidden, false))]);
     });
     const section = el('section', { class: `unassigned${state.hidden.includes('none') ? ' off' : ''}`, 'aria-label': 'Unassigned routes' }, [
       el('header', {}, [el('h3', { text: 'Unassigned routes', title: 'Unassigned routes: those without a floor' }), eye('none', 'Unassigned routes')]),
@@ -202,7 +205,7 @@ export function createFloors({ container, settings, store, actions, toast, stage
     }
     const risers = (key) => (under.get(key) ?? []).map((r) => riserRow(state, r, shown));
     const floors = state.floors.map((floor, i) => [floorCard(state, floor, i, shown), ...risers(floor.id)]).reverse().flat();
-    return [...floors, ...risers('none'), unassigned(state, shown.colors, shown.hidden, several)];
+    return [...floors, ...risers('none'), unassigned(state, shown.colors, shown.hidden)];
   }
 
   function toggle(name, label, title) {

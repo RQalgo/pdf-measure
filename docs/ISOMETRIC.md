@@ -340,7 +340,8 @@ Calm and mostly icons, each with a tooltip. Works from 1280 x 720.
   without a floor. A floor's name and level (FFL) are typed in place; floors and routes each have an eye and a trash button, and a floor is
   moved up or down. A route is dragged onto a floor or onto Unassigned routes, a whole list by its heading. An automatic riser length is grey and
   slanted. Below, the sheet: title, footer, Combined / Detailed, switches for Floor, DN, Risers and Arrows, and the table's path. The Floors heading has only +. A route shows where it is from in grey under
-  its name when the sheet has routes of more than one source.
+  its name, under its floor, when the sheet has routes of more than one source and the name does not say all of it
+  already; under Unassigned routes the heading of the group says it.
 - **The sheet**: every route has a soft block of colour under its pipe, risers a grey one; neither is in a download. A click selects the
   route, the next one marks a pipe and readies its length. A block is dragged by grid steps. A round handle is on every free end, and on
   both ends of the selected piece and of the one under the pointer. It is a small ring, and round a pump or fitting a thin one that leaves
