@@ -20,13 +20,38 @@ function chordAngle(pts) {
   return segmentAngle(pts[best], pts[best + 1]);
 }
 
+/** The distance along a route of each of its points. */
+function distancesAlong(pts) {
+  const along = [0];
+  for (let i = 1; i < pts.length; i++) along.push(along[i - 1] + distance(pts[i - 1], pts[i]));
+  return along;
+}
+
+/**
+ * The page direction of the run at `span`. A run reaches to the middle of the bend that ends it, and a swept bend has
+ * some length, which would turn a short run's direction. So it is measured from where the bend before it is over to
+ * where the bend after it begins, unless nothing is left between them.
+ */
+function runAngle(route, span, byPoint) {
+  const pts = route.points;
+  const along = distancesAlong(pts);
+  const bendAt = (d, end) => {
+    const i = pts.findIndex((p, k) => Math.abs(along[k] - d) < 1e-6 && byPoint.has(p.id));
+    return i < 0 ? d : along[pts.findIndex((p) => p.id === byPoint.get(pts[i].id).group.at(end))];
+  };
+  const from = bendAt(span.from, -1);
+  const to = bendAt(span.to, 0);
+  const cut = to - from > JUNCTION_TOUCH_PT;
+  return chordAngle(routeSlice(pts, cut ? from : span.from, cut ? to : span.to));
+}
+
 /** A route's runs and fittings in the order it is stored. */
-function parts(route, b) {
+function parts(route, b, byPoint) {
   const spans = itemSpans(b);
   return b.items.flatMap((item, i) => {
     if (item.type === 'note') return [];
     if (item.type === 'fitting') return [{ fitting: item.kind, tee: b.teeOf.get(item) ?? null }];
-    return [{ run: { angle: chordAngle(routeSlice(route.points, spans[i].from, spans[i].to)), length: item.m, dn: runSize(route, spans[i]) } }];
+    return [{ run: { angle: runAngle(route, spans[i], byPoint), length: item.m, dn: runSize(route, spans[i]) } }];
   });
 }
 
@@ -34,14 +59,14 @@ function parts(route, b) {
  * The angle (at most 22.5 degrees either way) that turns a page's runs best onto the eight directions, weighted by
  * their length on paper.
  */
-function pageSkew(breakdowns, routes) {
+function pageSkew(breakdowns, routes, fits) {
   let sin = 0;
   let cos = 0;
   breakdowns.forEach((b, i) => {
     const spans = itemSpans(b);
     b.items.forEach((item, k) => {
       if (item.type !== 'run') return;
-      const eight = (8 * chordAngle(routeSlice(routes[i].points, spans[k].from, spans[k].to)) * Math.PI) / 180;
+      const eight = (8 * runAngle(routes[i], spans[k], fits[i].byPoint) * Math.PI) / 180;
       sin += item.pt * Math.sin(eight);
       cos += item.pt * Math.cos(eight);
     });
@@ -118,6 +143,20 @@ function onCircle(ways, i) {
   return false;
 }
 
+/** The pairs of routes of a page that meet end to end and nothing else: no third end, no pipe through, no tee. */
+function endToEnd(routes, fits) {
+  const ends = routes.flatMap((route, i) => ENDS.map((end) => ({ route, i, end, p: pointAtEnd(route, end) })));
+  const near = (p, q) => distance(p, q) <= JUNCTION_TOUCH_PT;
+  return ends.flatMap((a, k) => {
+    const here = ends.filter((b) => near(a.p, b.p));
+    const b = here[1];
+    if (here.length !== 2 || here[0] !== ends[k] || b.i === a.i) return [];
+    const teed = fits.some((fit) => fit.tees.some((t) => near(t, a.p)));
+    const passed = routes.some((other, i) => i !== a.i && i !== b.i && touchesPipe(other, a.route, a.end));
+    return teed || passed ? [] : [[a.route.name, b.route.name]];
+  });
+}
+
 /** Names for a message: all of one or two, else the first two and how many more. */
 const named = (names) => (names.length < 3 ? names.join(' and ') : `${names[0]}, ${names[1]} and ${names.length - 2} more`);
 
@@ -133,6 +172,7 @@ export function pipeRows(doc, { first = 1 } = {}) {
   const tees = new Map(); // row -> { kind, branch } as the app counts it
   const unscaled = [];
   const open = [];
+  const met = [];
   const pages = Object.entries(doc.pages).map(([key, page]) => ({ number: Number(key) + 1, page })).sort((a, b) => a.number - b.number);
 
   for (const { number, page } of pages) {
@@ -140,8 +180,9 @@ export function pipeRows(doc, { first = 1 } = {}) {
     const cache = new Map();
     const breakdowns = routes.map((route) => routeBreakdown(page, route, undefined, cache));
     const fits = routes.map((route) => cache.get(route));
-    const skew = pageSkew(breakdowns, routes);
+    const skew = pageSkew(breakdowns, routes, fits);
     const ways = directionsOfFlow(routes, fits);
+    met.push(...endToEnd(routes, fits));
     const rowOfTee = new Map();
     const written = new Set();
     routes.forEach((route, i) => {
@@ -154,7 +195,7 @@ export function pipeRows(doc, { first = 1 } = {}) {
       written.add(i);
       if (leftOpen(routes, route, way, join ? way.used : null)) open.push(route.name);
       const own = []; // this route's tees, in the order written
-      routeRows(route, parts(route, breakdowns[i]), way.reversed).forEach((r, k) => {
+      routeRows(route, parts(route, breakdowns[i], fits[i].byPoint), way.reversed).forEach((r, k) => {
         const row = {
           no: first + rows.length, floor: `Page ${number}`, route: route.name, direction: compass(r.angle, skew), length: r.length, dn: r.dn,
           end: r.fitting === '90' || r.fitting === '45' ? `Elbow ${r.fitting}` : '', branch: '',
@@ -176,18 +217,32 @@ export function pipeRows(doc, { first = 1 } = {}) {
     routes.forEach((_, i) => {
       if (!ways[i].join) write(i, null);
     });
-    // What is left is on circles of routes starting on each other, or hangs on one. Each circle is cut at its first route
-    // in the list, so the routes hanging on it keep their From.
-    routes.forEach((_, i) => {
-      if (!written.has(i) && onCircle(ways, i)) write(i, null);
-    });
+    // What is left is on circles of routes starting on each other, or hangs on one. A route whose other end is on a tee
+    // already written is written from there. Else a circle is cut at its first route in the list, so the routes hanging
+    // on it keep their From.
+    const waiting = () => routes.map((_, i) => i).filter((i) => !written.has(i));
+    const writtenTee = (i) => ENDS.flatMap((end) => ways[i].under[end].map((join) => ({ end, join }))).find(({ join }) => rowOfTee.has(join.tee));
+    for (;;) {
+      const late = waiting().find(writtenTee);
+      if (late !== undefined) {
+        const { end, join } = writtenTee(late);
+        ways[late] = { ...ways[late], used: end, join, reversed: end === 'end' };
+        write(late, join);
+        continue;
+      }
+      const cut = waiting().find((i) => onCircle(ways, i));
+      if (cut === undefined) break;
+      write(cut, null);
+    }
   }
 
-  // Now that every From is known: plain "Tee" where that reads as what the app counts, else the kind is written out.
+  // Now that every From is known. A tee left by one pipe has its Branch the way that pipe is written. Then plain "Tee"
+  // where that reads as what the app counts, else the kind is written out.
   rows.forEach((row, i) => {
     if (!tees.has(row)) return;
     const next = rows[i + 1]?.from === '' ? rows[i + 1].direction : null;
     const leaving = rows.filter((r) => r.from === row.no).map((r) => r.direction);
+    if (leaving.length === 1) row.branch = leaving[0];
     row.end = plainTee(row.direction, next, leaving) === tees.get(row) ? 'Tee' : `Tee (${tees.get(row)})`;
   });
 
@@ -196,5 +251,10 @@ export function pipeRows(doc, { first = 1 } = {}) {
     messages.push(`${named(unscaled)} ${unscaled.length === 1 ? 'has no scale, so its lengths are' : 'have no scale, so their lengths are'} blank.`);
   }
   if (open.length) messages.push(`${named(open)} ${open.length === 1 ? 'has an end' : 'have ends'} left open.`);
+  if (met.length) {
+    const more = met.length - 1;
+    const others = more ? `, and so do ${more} other ${more === 1 ? 'pair' : 'pairs'}` : '';
+    messages.push(`${met[0][0]} and ${met[0][1]} meet end to end${others}. Merge them to make one pipe.`);
+  }
   return { rows, messages };
 }

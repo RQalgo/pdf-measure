@@ -44,7 +44,44 @@ test('roots in list order, each followed by its branches in order along it, each
 test('pages follow each other with their own floor, and two routes meeting end to end are two starts', () => {
   const doc = { pages: { 2: page(route('B', [[0, 0], [2, 0]])), 0: page(route('A', [[0, 0], [1, 0]]), route('C', [[1, 0], [1, 2]])) } };
   assert.deepEqual(pipeRows(doc).rows.map((r) => [r.route, r.floor, r.from]), [['A', 'Page 1', 'Start'], ['C', 'Page 1', 'Start'], ['B', 'Page 3', 'Start']]);
-  assert.deepEqual(messages(doc), []);
+  assert.deepEqual(messages(doc), ['A and C meet end to end. Merge them to make one pipe.']);
+});
+
+test('end to end pairs are counted in one message; three ends or a tee there are not such a pair', () => {
+  const pair = (n, y) => [route(`${n}1`, [[0, y], [2, y]]), route(`${n}2`, [[2, y], [4, y]])];
+  assert.deepEqual(messages(file(page(...pair('A', 0), ...pair('B', 5), ...pair('C', 9)))),
+    ['A1 and A2 meet end to end, and so do 2 other pairs. Merge them to make one pipe.']);
+  assert.deepEqual(messages(file(page(route('A', [[5, 0], [0, 0]]), route('B', [[5, 0], [9, 0]]), route('C', [[5, 0], [5, 4]])))), []);
+  const teed = page(route('A', [[0, 0], [4, 0]], { markers: [tee('A', 0, 1)] }), route('B', [[4, 0], [4, 4]]));
+  assert.ok(!messages(file(teed)).some((m) => m.includes('end to end')), messages(file(teed)).join());
+});
+
+test('the run beside a swept bend is measured between the bends, not from the middle of them', () => {
+  // East, a bend of three 30 degree steps, a short leg south, the same bend back, east.
+  const pts = [[0, 0]];
+  for (const [angle, pt] of [[0, 100], [30, 2.9], [60, 2.9], [90, 10], [60, 2.9], [30, 2.9], [0, 100]]) {
+    const [x, y] = pts.at(-1);
+    pts.push([x + pt * Math.cos((angle * Math.PI) / 180), y + pt * Math.sin((angle * Math.PI) / 180)]);
+  }
+  const r = route('A', pts.map(([x, y]) => [x / M, y / M]));
+  assert.deepEqual(pipeRows(file(page(r))).rows.map((x) => x.direction), ['E', 'S', 'E']);
+});
+
+test('the Branch of a tee left by one pipe is the way that pipe is written', () => {
+  // The branch route sets off south and turns at once, so its first row is S whatever the tee\u2019s own direction says.
+  const main = route('Main', [[0, 0], [10, 0]], { markers: [tee('Main', 0, 0.4, 'left')] });
+  const rows = pipeRows(file(page(main, route('Spur', [[4, 0], [4, 3], [8, 3]])))).rows;
+  assert.equal(rows.find((r) => r.route === 'Spur').direction, 'S');
+  assert.equal(rows[0].branch, 'S');
+});
+
+test('a route on a circle whose other end is on a tee already written is written from there, and nothing is cut', () => {
+  const root = route('Root', [[-2, 8], [8, 8]]);
+  const a = route('A', [[0, 2], [6, 2], [6, 8]]); // starts on B, ends on Root
+  const b = route('B', [[3, 2], [3, 0], [0, 0], [0, 4]]); // starts on A, and A starts on it
+  const rows = pipeRows(file(page(a, b, root))).rows;
+  assert.deepEqual(rows.filter((r) => r.from === 'Start').map((r) => r.route), ['Root']);
+  assert.match(String(rows.find((r) => r.route === 'A').from), /^\d+$/);
 });
 
 test('a route joined at both ends is written from its start, and the other end is said to be open', () => {
