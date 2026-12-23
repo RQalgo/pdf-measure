@@ -48,7 +48,7 @@ export class SaveFileError extends Error {
 // ------------------------------------------------------------------ small helpers
 
 /** One line of safe text: no line breaks or control characters, however the name was typed. */
-const oneLine = (s) => String(s).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim();
+export const oneLine = (s) => String(s).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim();
 /** A file name with any folder part removed, so a local path can never end up in the file. */
 export const baseName = (name) => String(name).split(/[\\/]/).pop();
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -78,7 +78,7 @@ function checksum(jsonText) {
 const normaliseBlock = (lines) => lines.map((l) => l.replace(/\s+$/, '')).join('\n').trim();
 
 /** JSON that is easy to read and diff: anything short stays on one line (a point, a marker), longer things are spread out. */
-function pretty(value, indent = '') {
+export function pretty(value, indent = '') {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
   const entries = Array.isArray(value) ? value : Object.entries(value);
   if (entries.length <= 40) {
@@ -308,6 +308,9 @@ export function parse(text) {
   const start = lines.findIndex((l) => START_RE.test(l.trim()));
   if (start < 0) {
     if (text.startsWith('%PDF')) throw new SaveFileError('not-save-file', 'This is a PDF drawing, not a save file. Use Open PDFs for drawings, and Load for save files.');
+    if (/^\s*ISOMETRIC GEN SHEET/.test(text) || /^\s*\{\s*"format"\s*:\s*"isometric-gen"/.test(text)) {
+      throw new SaveFileError('not-save-file', 'This is a sheet of Isometric gen. Press Isometric gen, then Load it there.');
+    }
     if (/^\s*\{/.test(text) && /"format"\s*:\s*"/.test(text) && !/"format"\s*:\s*"pdf-measure"/.test(text)) {
       throw new SaveFileError('not-save-file', 'This file is not from PDF Measure. Choose a file saved by PDF Measure (its name ends in .pdf-measure.txt).');
     }
