@@ -70,6 +70,18 @@ function footElbows(rows, run, kinds, sections) {
   return sections;
 }
 
+/**
+ * A set of pumps where a run starts or ends counts as one fitting of the section there: a branch tee when the route joins
+ * the manifold in the middle, a 90 degree bend at one end of it.
+ */
+function countSets(rows, run, sections) {
+  for (const [place, section] of [[run.places[0], sections[0]], [run.places.at(-1), sections.at(-1)]]) {
+    const set = place >= 0 ? rows[place].set : rows[rowOfPlace(place)].startSet;
+    if (set) section.counts[set.join === 'Centre' ? 'teesBranch' : 'count90'] += 1;
+  }
+  return sections;
+}
+
 /** Sections as the rows make them, each with the run it is on and the places it goes between. */
 function cutSections(rows, runs, kinds, showRisers) {
   return runs.flatMap((run, p) => {
@@ -93,7 +105,8 @@ function cutSections(rows, runs, kinds, showRisers) {
       };
     });
     // Without riser rows the bend stays with the pipe that it ends.
-    return showRisers ? footElbows(rows, run, kinds, sections) : sections;
+    if (showRisers) footElbows(rows, run, kinds, sections);
+    return countSets(rows, run, sections);
   });
 }
 

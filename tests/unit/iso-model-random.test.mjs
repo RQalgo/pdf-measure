@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
   addFloor, addRiser, addRows, checks, clearPath, componentOf, cut, detach, dragPiece, duplicate, endsOf, floorGroup, freeze,
   hiddenPieces, insertAfter, insertBefore, join, mirror, moveEnd, moveFloor, newState, removeFloor, removePiece, removePipe,
-  moveLabel, renameFloor, renameRoute, reverse, rowsOf, setBranch, setDirection, setDn, setEnd, setEndItem, setFfl, setFloor, setHidden,
+  moveLabel, renameFloor, renameRoute, reverse, rowsOf, setBranch, setDirection, setDn, setEnd, setEndItem, setFfl, setFloor, setHidden, setItem,
   setLength, setPath, setRouteDn, setSettings, setSourceFloor, setSquares, setStart, sheetOf, split, splitRoute, tidy, turn,
   unjoin,
 } from '../../js/iso/model.js';
@@ -85,7 +85,10 @@ function table(state, rows, pipeIds, context) {
   const view = viewOf(state, pipeIds);
   const whole = tableOf(rows);
   for (const [kind, key] of Object.entries(COUNTS)) {
-    assert.equal(whole.sections.reduce((n, s) => n + s.counts[key], 0), endKinds(rows).filter((k) => k === kind).length, `${context}: ${key}`);
+    // A set of pumps counts as one fitting besides.
+    const sets = rows.flatMap((row) => [row.set, row.startSet]).filter(Boolean)
+      .filter((set) => kind === (set.join === 'Centre' ? 'tee-branch' : '90')).length;
+    assert.equal(whole.sections.reduce((n, s) => n + s.counts[key], 0), endKinds(rows).filter((k) => k === kind).length + sets, `${context}: ${key}`);
   }
   for (const s of tableOf(rows, view).sections) assert.ok(!s.name.includes('undefined'), `${context}: ${s.name}`);
   if (!view.path) return;
@@ -169,6 +172,15 @@ function act(state, r) {
     settings: () => setSettings(state, { showRisers: r.rnd() < 0.5, showFloor: r.rnd() < 0.5, showDn: r.rnd() < 0.5, detailed: r.rnd() < 0.5 }),
     ffl: () => (state.floors.length ? setFfl(state, r.pick(state.floors).id, r.pick([null, -3.5, 0, 3, 6.25, 10])) : state),
     endItem: () => setEndItem(state, piece.id, r.pick(['', 'Pump', 'Tank', 'Fitting'])).state,
+    item: () => {
+      // A pump or tank at a free end first, so that there is something to shape.
+      const end = r.pick(['start', 'end']);
+      const word = r.pick(['Pump', 'Tank']);
+      const at = endsOf(state, piece.id)[end];
+      const out = at.joined || at.item === word ? state : (end === 'start' ? setStart(state, piece.id, word) : setEndItem(state, piece.id, word)).state;
+      return setItem(out, piece.id, end, word === 'Pump' ? { pumps: 1 + r.int(6), join: r.pick(['Left', 'Centre', 'Right']) }
+        : { shape: r.pick(['Box', 'Round']), length: 2 + r.int(11), height: 2 + r.int(11), join: r.pick(['Top', 'Middle', 'Bottom']) });
+    },
     hide: () => setHidden(state, r.pick([piece.id, 'none', ...state.floors.map((f) => f.id)]), r.rnd() < 0.6),
     path: () => {
       const place = () => ({ pipe: r.rnd() < 0.5 ? any : r.pick(componentOf(state, piece).flatMap((p) => p.pipes)).id, at: r.pick(['start', 'end']) });
@@ -288,7 +300,11 @@ test('random runs of actions keep the state sound, the list readable and the tot
         }
       }
       const [a, b] = [totals(before), totals(after)];
-      if (UNCHANGED.has(name)) assert.deepEqual(b, a, context);
+      // A riser that turns over with the floors can make a tee on it straight where it branched, or the other way.
+      const ways = (s) => s.pieces.filter((p) => p.kind === 'riser').flatMap((p) => p.pipes.map((x) => x.direction)).join();
+      const turnedOver = (name === 'removeFloor' || name === 'ffl') && ways(before) !== ways(after);
+      if (turnedOver) assert.equal(b.metres, a.metres, context);
+      else if (UNCHANGED.has(name)) assert.deepEqual(b, a, context);
       if (FLOORS.has(name)) assert.equal(b.metres, a.metres, context);
       if (name === 'join') assert.equal(b.metres, a.metres, `${context}: metres lost`);
       if (name === 'ffl') {

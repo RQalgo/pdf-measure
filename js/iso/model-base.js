@@ -2,6 +2,7 @@
 // (docs/ISOMETRIC.md section 2). Pure. A state is never changed: every action gives a new one that shares what stayed.
 // model.js is the door to all of it.
 
+import { atEnd, atStart, fitEnd } from './ends.js';
 import { riserHeights } from './heights.js';
 import { STEPS, layoutRows } from './layout.js';
 import { OPPOSITE, endKinds } from './pipe-list.js';
@@ -11,14 +12,16 @@ import { OPPOSITE, endKinds } from './pipe-list.js';
  * @typedef {{ id: string, name: string, ffl: number|null }} Floor  `ffl` is its level in metres, when typed
  * @typedef {{ id: string, direction: import('./pipe-list.js').Direction, length: number|null, dn: number|null,
  *   end: import('./pipe-list.js').End, branch: import('./pipe-list.js').Direction|'', squares: number|null,
- *   wasEnd?: import('./pipe-list.js').End, half?: boolean, over?: number, guess?: string }} Pipe  `squares` is the drawn
+ *   wasEnd?: import('./pipe-list.js').End, half?: boolean, over?: number, guess?: string, tank?: object, set?: object }} Pipe
+ *   `tank` and `set` say what the tank or the pumps at its End are like (ends.js). `squares` is the drawn
  *   length when set by hand; `wasEnd` is the End word from before a join (or an added riser) changed it, to be put back
  *   when nothing leaves any more; `half` says that a join cut this pipe and the next one out of one, and `over` by how
  *   many squares the two are then drawn longer than the one was. `guess` marks a riser pipe whose length is a share, by
  *   where it was joined, of a typed one: the pipes of one riser with the same `guess` add up to what was typed
  * @typedef {{ id: string, kind: 'route'|'riser', name: string, floor: string|null, source: string,
  *   start: 'Start'|'Pump'|'Tank', from: null|{ pipe: string }, pipes: Pipe[], startBefore?: 'Pump'|'Tank',
- *   madeFor?: string, startFitting?: boolean, auto?: string, copy?: number }} Piece
+ *   madeFor?: string, startFitting?: boolean, auto?: string, copy?: number, startTank?: object, startSet?: object }} Piece
+ *   `startTank` and `startSet` are as a pipe's `tank` and `set`, for the start.
  *   `from` is the pipe at whose end the piece begins. `start` counts only for a piece whose `from` is null (a root).
  *   `startBefore` is what a joined piece started with before the join; `madeFor` on a riser is the route that a join
  *   made it for. `startFitting` remembers a fitting of the far end while a turn has made that end the start. `auto` is the
@@ -111,7 +114,7 @@ export const setPiece = (state, id, how) => withPieces(state, (p) => (p.id === i
 
 /** Changes one pipe; the other pieces stay the same objects. */
 export const setPipe = (state, id, how) => withPieces(state, (piece) => (piece.pipes.some((p) => p.id === id)
-  ? { ...piece, pipes: piece.pipes.map((p) => (p.id === id ? { ...p, ...how } : p)) } : piece));
+  ? { ...piece, pipes: piece.pipes.map((p) => (p.id === id ? fitEnd({ ...p, ...how }) : p)) } : piece));
 
 /** Pipes that a piece leaves (not just goes on from): their End has to be a tee. */
 function teed(state, children) {
@@ -169,7 +172,7 @@ export function leaveEnd(state, pipeId) {
     // Something still goes on from here, so only the tee goes.
     return pipe.end.startsWith('Tee') && !pipe.wasEnd.startsWith('Tee') ? setPipe(state, pipeId, { end: '', branch: '' }) : state;
   }
-  const back = { ...forgetEnd(pipe), end: pipe.wasEnd, branch: pipe.wasEnd.startsWith('Tee') ? pipe.branch : '', ...(pipe.over && { over: pipe.over }) };
+  const back = fitEnd({ ...forgetEnd(pipe), end: pipe.wasEnd, branch: pipe.wasEnd.startsWith('Tee') ? pipe.branch : '', ...(pipe.over && { over: pipe.over }) });
   const out = setPiece(state, piece.id, { pipes: piece.pipes.map((p) => (p === pipe ? back : p)) });
   // The tee that the join wrote is gone with what made it, so the two halves are one pipe again.
   return pipe.half && pipe.end === 'Tee' ? mergeNext(out, pipeId) : out;
@@ -260,7 +263,13 @@ export function rowsOf(state) {
     const { piece, from } = todo.pop();
     const riser = piece.kind === 'riser';
     piece.pipes.forEach((pipe, i) => {
+      // What the tanks and pumps at the two ends of the route are like, for the drawing and the table. A set of pumps is
+      // only where the flow begins or ends, not at one that it passes.
+      const start = i || piece.from ? {} : atStart(piece);
+      const end = atEnd(pipe);
+      if (end.set && (i < piece.pipes.length - 1 || children.has(pipe.id))) delete end.set;
       rows.push({
+        ...(start.tank && { startTank: start.tank }), ...(start.set && { startSet: start.set }), ...end,
         no: rows.length + 1, floor: riser ? 'Riser' : floors.get(piece.floor) ?? '', route: riser ? '' : piece.name,
         direction: pipe.direction, length: automatic.get(pipe.id) ?? pipe.length, dn: pipe.dn, end: pipe.end, branch: pipe.branch, from: i ? '' : from,
       });

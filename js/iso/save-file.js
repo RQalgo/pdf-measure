@@ -9,6 +9,7 @@ import { oneLine, pretty } from '../core/project.js';
 import { brokenRule, LABEL_KEY } from './invariants.js';
 import { MAX_SQUARES } from './model-hand.js';
 import { DIRECTIONS, ENDS, MAX_METRES, readPipeList } from './pipe-list.js';
+import { PUMPS_MOST, SET_JOINS, SHAPES, SIZE_LEAST, SIZE_MOST, TANK_JOINS } from './ends.js';
 
 const FORMAT = 'isometric-gen';
 /**
@@ -45,6 +46,7 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const check = (test, what) => (value, where) => (test(value) ? value : fail(`${where} is not ${what}`));
 const text = check((v) => typeof v === 'string' && v.length <= LIMITS.stringChars, 'a text');
 const yesNo = check((v) => typeof v === 'boolean', 'yes or no');
+const whole = (least, most) => check((v) => Number.isInteger(v) && v >= least && v <= most, 'a whole number in range');
 const oneOf = (words) => check((v) => words.includes(v), 'one of the known words');
 const number = (least, most) => check((v) => typeof v === 'number' && v >= least && v <= most, 'a number in range');
 const id = (letter) => {
@@ -83,7 +85,6 @@ const keyed = (pattern, of, most) => (value, where) => {
 
 const FAR = 1e9;
 const coordinate = number(-FAR, FAR);
-const whole = (least, most) => check((v) => Number.isInteger(v) && v >= least && v <= most, 'a whole number in range');
 const pairOf = (of) => (value, where) => (Array.isArray(value) && value.length === 2 ? value.map((v) => of(v, where)) : fail(`${where} is not a point`));
 const pair = pairOf(coordinate);
 /** A lattice point; a drawing is nowhere near this wide, and one that was would take all the browser's memory. */
@@ -93,15 +94,18 @@ const direction = oneOf(DIRECTIONS);
 const end = oneOf(['', ...ENDS]);
 const place = record({ pipe: id('p'), at: oneOf(['start', 'end']) });
 
+const size = whole(SIZE_LEAST, SIZE_MOST);
+const TANK = record({ shape: oneOf(SHAPES), length: size, width: size, height: size, join: oneOf(TANK_JOINS) });
+const SET = record({ pumps: whole(2, PUMPS_MOST), join: oneOf(SET_JOINS) });
 const PIPE = record({
   id: id('p'), direction, length: orNull(number(0, MAX_METRES)), dn: orNull(number(10, 2400)), end, branch: oneOf(['', ...DIRECTIONS]),
-  squares: orNull(number(1e-6, MAX_SQUARES)), wasEnd: end, half: yesNo, over: number(-1e5, 1e5), guess: id('p'),
-}, ['wasEnd', 'half', 'over', 'guess']);
+  squares: orNull(number(1e-6, MAX_SQUARES)), wasEnd: end, half: yesNo, over: number(-1e5, 1e5), guess: id('p'), tank: TANK, set: SET,
+}, ['wasEnd', 'half', 'over', 'guess', 'tank', 'set']);
 const PIECE = record({
   id: id('r'), kind: oneOf(['route', 'riser']), name: text, floor: orNull(id('f')), source: text, start: oneOf(['Start', 'Pump', 'Tank']),
   from: orNull(record({ pipe: id('p') })), pipes: list(PIPE, LIMITS.pipes), startBefore: oneOf(['Pump', 'Tank']), madeFor: id('r'),
-  startFitting: yesNo, auto: text, copy: whole(2, 1e6),
-}, ['startBefore', 'madeFor', 'startFitting', 'auto', 'copy']);
+  startFitting: yesNo, auto: text, copy: whole(2, 1e6), startTank: TANK, startSet: SET,
+}, ['startBefore', 'madeFor', 'startFitting', 'auto', 'copy', 'startTank', 'startSet']);
 const FLOOR = record({ id: id('f'), name: text, ffl: orNull(number(-MAX_METRES, MAX_METRES)) });
 const SETTINGS = record({
   title: text, footer: text, project: text, date: text, drawnBy: text, detailed: yesNo, showFloor: yesNo, showDn: yesNo,

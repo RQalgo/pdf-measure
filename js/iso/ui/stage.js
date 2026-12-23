@@ -133,8 +133,10 @@ export function createStage({ container, store, toast, onLength, onMode }) {
   /** The symbol at an end of a piece, or null. */
   function symbolAt(state, id, end) {
     const piece = pieceOf(state, id);
-    if (end === 'start') return !piece.from && piece.start !== 'Start' ? piece.start : null;
+    if (end === 'start') return piece.from || piece.start === 'Start' ? null : piece.start === 'Pump' && piece.startSet ? 'Set' : piece.start;
     const word = piece.pipes.at(-1).end;
+    // A set of pumps is round its manifold, where the handle is a plain ring.
+    if (word === 'Pump' && piece.pipes.at(-1).set) return 'Set';
     if (word === 'Fitting') return state.pieces[0] === piece ? 'LargeFitting' : 'Fitting';
     return word === 'Pump' || word === 'Tank' ? word : null;
   }
@@ -150,7 +152,7 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     const symbol = symbolAt(state, h.piece, h.end);
     let radius = (full ? HANDLE.full : HANDLE.small) / scale;
     // A tank is far bigger than a handle, so its end keeps the small ring, unfilled.
-    if (symbol) radius = symbol === 'Tank' ? radius : SYMBOL[symbol] * result.sheet.square + 2 / scale;
+    if (symbol) radius = SYMBOL[symbol] ? SYMBOL[symbol] * result.sheet.square + 2 / scale : radius;
     return svgNode('circle', {
       class: `handle${full ? ' full' : ''}${symbol ? ' round' : ''}`, cx: h.point[0], cy: h.point[1], r: radius,
       'data-piece': h.piece, 'data-end': h.end,

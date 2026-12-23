@@ -2,7 +2,7 @@
 // are all drawn from. Pure. Numbers are points on A4 portrait, from the top left.
 
 import { broken, crossingsOf } from './crossings.js';
-import { COS30, STEPS, bounds, layoutRows, tankCorners } from './layout.js';
+import { COS30, STEPS, bounds, extentOf, layoutRows } from './layout.js';
 import { crosses, placeLabels } from './labels.js';
 import { rowOfPlace } from './table-rows.js';
 import { tableOf } from './sections.js';
@@ -46,6 +46,8 @@ const WHITE = '#ffffff';
 /** A tank's lid, south face and east face. */
 const FACES = [WHITE, '#f1f2f4', '#dfe2e6'];
 const PIPE_WIDTH = 1.7;
+/** The manifold of a set of pumps. */
+const HEADER_WIDTH = 3;
 /** A label moved further than this from what it belongs to, in grid squares, gets a thin line to it. */
 const LEADER_FROM = 3;
 /** A length that found no place within this many points of its pipe gets one too. */
@@ -207,9 +209,9 @@ function gridLines(ox, oy, s, bottom) {
   return items;
 }
 
-/** The points of what shows: the ends of its pipes, and its tanks. */
+/** The points of what shows: the ends of its pipes, its tanks and its sets of pumps. */
 const shownPoints = (layout, hidden) => [...layout.at.filter((_, i) => !hidden[i]).flatMap((p) => [p.start, p.end]),
-  ...layout.symbols.flatMap((x) => (x.box ? tankCorners(x.box) : []))];
+  ...layout.symbols.flatMap(extentOf)];
 
 /** The square and origin that fit the laid out list in the area, centred. */
 function fitDrawing(layout, area, hidden) {
@@ -245,18 +247,49 @@ const around = (points, pad = 0) => ({
   top: Math.min(...points.map((p) => p[1])) - pad, bottom: Math.max(...points.map((p) => p[1])) + pad,
 });
 
+const ellipse = (cx, cy, rx, ry) => ({ type: 'ellipse', cx, cy, rx, ry, rotate: 0, stroke: PIPE, fill: WHITE, width: 1.2 });
+const edgesOf = (points) => points.map((p, i) => [p, points[(i + 1) % points.length]]);
+
+/** A pump at (x, y): a circle with a triangle that points the way of the flow, slender so that there is no mistaking it. */
+function pump([x, y], [dx, dy], r) {
+  const corner = (a, b) => [x + r * (dx * a - dy * b), y + r * (dy * a + dx * b)];
+  return [{ ...ellipse(x, y, r, r), width: 1.4 }, polygon([corner(0.92, 0), corner(-0.62, 0.56), corner(-0.62, -0.56)], PIPE, PIPE, 0.5)];
+}
+
+/** A round tank: its side, then its lid. */
+function roundTank(box, to, s) {
+  const [x, top] = to(box.corner(0, 0, 1));
+  const [, bottom] = to(box.corner(0, 0, -1));
+  // A circle of radius r on the plan is an ellipse this wide and high.
+  const [rx, ry] = [box.radius * s * Math.sqrt(1.5), box.radius * s * Math.SQRT1_2];
+  const arc = (cy, from, turn) => Array.from({ length: 17 }, (_, i) => {
+    const a = from + (turn * i) / 16;
+    return [x + rx * Math.cos(a), cy + ry * Math.sin(a)];
+  });
+  const side = [[x - rx, top], ...arc(bottom, Math.PI, -Math.PI), [x + rx, top]];
+  const lid = arc(top, 0, 2 * Math.PI).slice(1);
+  return {
+    items: [polygon(side, FACES[1], INK, 1), { ...ellipse(x, top, rx, ry), stroke: INK, width: 1 }],
+    box: around([...side, ...lid]), edges: [...edgesOf(side).slice(0, -1), ...edgesOf(lid)],
+  };
+}
+
 /** The shapes of one symbol and the box it takes. */
 function drawSymbol(symbol, to, s) {
   const [x, y] = to(symbol.at);
   const [dx, dy] = heading(symbol.direction);
-  const ellipse = (cx, cy, rx, ry) => ({ type: 'ellipse', cx, cy, rx, ry, rotate: 0, stroke: PIPE, fill: WHITE, width: 1.2 });
   const box = (r) => ({ left: x - r, right: x + r, top: y - r, bottom: y + r });
   if (symbol.type === 'pump') {
     const r = 0.65 * s;
-    const corner = (a, b) => [x + r * (dx * a - dy * b), y + r * (dy * a + dx * b)];
-    // Slender, so that which way it points can't be mistaken.
-    const triangle = polygon([corner(0.92, 0), corner(-0.62, 0.56), corner(-0.62, -0.56)], PIPE, PIPE, 0.5);
-    return { items: [{ ...ellipse(x, y, r, r), width: 1.4 }, triangle], box: box(r) };
+    if (!symbol.set) return { items: pump([x, y], [dx, dy], r), box: box(r), pumps: [[x, y]], r };
+    const header = symbol.set.header.map(to);
+    const pumps = symbol.set.pumps.map((p) => ({ at: to(p.at), on: to(p.on) }));
+    const stubs = pumps.map((p) => [p.on, p.at]);
+    return {
+      items: [line(header, PIPE, HEADER_WIDTH), ...stubs.map((points) => line(points, PIPE, PIPE_WIDTH)), ...pumps.flatMap((p) => pump(p.at, [dx, dy], r))],
+      box: around([...header, ...pumps.map((p) => p.at)], r), boxes: pumps.map((p) => around([p.at], r)), segments: [header, ...stubs],
+      pumps: pumps.map((p) => p.at), r,
+    };
   }
   if (symbol.type === 'fitting') {
     const [rx, ry] = symbol.large ? [0.8 * s, 0.45 * s] : [0.45 * s, 0.28 * s];
@@ -269,9 +302,10 @@ function drawSymbol(symbol, to, s) {
     const cap = [end[0] + dx * r, end[1] + dy * r];
     return {
       items: [line([[x, y], end], PIPE, PIPE_WIDTH), circle(cap[0], cap[1], r, WHITE, PIPE, 1.2)],
-      box: around([[x, y], cap], r), segment: [[x, y], end],
+      box: around([[x, y], cap], r), segments: [[[x, y], end]],
     };
   }
+  if (symbol.box.round) return roundTank(symbol.box, to, s);
   // A tank: the nine edges that show of its top, south and east faces.
   const c = (n, e, u) => to(symbol.box.corner(n, e, u));
   const faces = [
@@ -281,7 +315,7 @@ function drawSymbol(symbol, to, s) {
   ];
   return {
     items: faces.map((points, i) => polygon(points, FACES[i], INK, 1)),
-    box: around(faces.flat()), edges: faces.flatMap((f) => f.map((p, i) => [p, f[(i + 1) % f.length]])),
+    box: around(faces.flat()), edges: faces.flatMap(edgesOf),
   };
 }
 
@@ -457,14 +491,15 @@ function drawing(rows, layout, table, area, { showRisers, showFlow, hidden, hand
   const symbols = layout.symbols.map((x) => drawSymbol(x, to, s));
   const segments = [
     ...pipes.map((p) => [to(p.start), to(p.end)]),
-    ...symbols.flatMap((x) => (x.segment ? [x.segment] : x.edges ?? [])),
+    ...symbols.flatMap((x) => x.segments ?? x.edges ?? []),
   ];
 
   const ends = layout.at.map((p) => ({ a: to(p.start), b: to(p.end) }));
   // What a pipe's arrow has to stay off.
   const on = layout.symbols.flatMap((x, i) => {
     if (x.type === 'tank') return [{ centre: to(x.at), edges: symbols[i].edges }];
-    if (x.type !== 'pump' && x.type !== 'fitting') return [];
+    if (x.type === 'pump') return symbols[i].pumps.map((centre) => ({ centre, rx: symbols[i].r, ry: symbols[i].r }));
+    if (x.type !== 'fitting') return [];
     const { rx, ry } = symbols[i].items[0];
     return [{ centre: to(x.at), rx, ry }];
   });
@@ -473,7 +508,7 @@ function drawing(rows, layout, table, area, { showRisers, showFlow, hidden, hand
   const arrows = showFlow ? lines.map((p, i) => arrowOn(p.a, p.b, on, [...crossings[i].gaps, ...crossings[i].over])).filter(Boolean) : [];
 
   const note = corner(segments);
-  const boxes = [...[...symbols, ...arrows].map((x) => x.box), note.box];
+  const boxes = [...[...symbols, ...arrows].flatMap((x) => x.boxes ?? [x.box]), note.box];
   const labels = follow ? followed(follow, ends)
     : placedLabels(rows, layout, table, { pipes, to, boxes, segments, area, showRisers, hidden, ends, keys, moved, s });
 
