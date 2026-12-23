@@ -87,7 +87,9 @@ test('a cut off, damaged, newer or too large file is refused', () => {
   const text = writeSheet(sample());
   refused(text.slice(0, text.length / 2), /end of the file is missing/);
   refused(text.replace('"nextId"', '"nextId'), /damaged or cut off/);
-  refused(changed(sample(), (_, data) => { data.version = 2; }), /newer version.*Reload this page/);
+  refused(changed(sample(), (_, data) => { data.version = 3; }), /newer version.*Reload this page/);
+  // A file of the version before is read as it is.
+  assert.deepEqual(readSheet(changed(sample(), (_, data) => { data.version = 1; })), sample());
   refused(changed(sample(), (_, data) => { data.version = 0; }), /version is not known/);
   refused(changed(sample(), (_, data) => { data.format = 'other'; }), /not a sheet/);
   refused(' '.repeat(LIMITS.textChars + 1), /too large/);

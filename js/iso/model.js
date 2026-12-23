@@ -7,7 +7,7 @@ export { addRows } from './model-load.js';
 export { join, reverse, reverseProblem, unjoin } from './model-join.js';
 export { detach, moveEnd } from './model-move.js';
 export {
-  addFloor, addRiser, cut, duplicate, endsOf, insertAfter, insertBefore, mirror, moveFloor, removeFloor, removePiece, removePipe,
+  addFloor, addRiser, canMoveFloor, cut, duplicate, endsOf, insertAfter, insertBefore, mirror, moveFloor, newSheet, removeFloor, removePiece, removePipe,
   renameFloor, renameRoute, setBranch, setDirection, setDn, setEnd, setEndItem, setFfl, setFloor, setLength, setRouteDn, setSettings,
   setSourceFloor, setStart, split, splitRoute, turn,
 } from './model-edit.js';

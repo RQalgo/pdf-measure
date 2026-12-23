@@ -55,8 +55,23 @@ function numberPoints(rows, runs, tees, named) {
   return numbers;
 }
 
+/**
+ * The elbow where a run goes into a riser counts in the riser's section, so its row shows the bend at its foot as well as
+ * the one at its head. `sections` are those of one run.
+ */
+function footElbows(rows, run, kinds, sections) {
+  run.rows.slice(0, -1).forEach((i, k) => {
+    const next = run.rows[k + 1];
+    if ((kinds[i] !== '90' && kinds[i] !== '45') || isRiser(rows[i]) || !isRiser(rows[next])) return;
+    const holding = (row) => sections.find((s) => s.rows.includes(row)).counts;
+    holding(i)[COUNT_OF[kinds[i]]] -= 1;
+    holding(next)[COUNT_OF[kinds[i]]] += 1;
+  });
+  return sections;
+}
+
 /** Sections as the rows make them, each with the run it is on and the places it goes between. */
-function cutSections(rows, runs, kinds) {
+function cutSections(rows, runs, kinds, showRisers) {
   return runs.flatMap((run, p) => {
     const groups = [];
     run.rows.forEach((i, k) => {
@@ -64,7 +79,7 @@ function cutSections(rows, runs, kinds) {
       else groups.push({ rows: [i], from: run.places[k], to: null });
       groups.at(-1).to = run.places[k + 1];
     });
-    return groups.map((g) => {
+    const sections = groups.map((g) => {
       const counts = noCounts();
       for (const i of g.rows) if (kinds[i]) counts[COUNT_OF[kinds[i]]] += 1;
       const known = g.rows.filter((i) => rows[i].length !== null);
@@ -77,6 +92,8 @@ function cutSections(rows, runs, kinds) {
         incomplete: known.length < g.rows.length,
       };
     });
+    // Without riser rows the bend stays with the pipe that it ends.
+    return showRisers ? footElbows(rows, run, kinds, sections) : sections;
   });
 }
 
@@ -141,7 +158,7 @@ function namePath(rows, runs, sections) {
 export function tableOf(rows, { showRisers = true, showFloor = true, names = {}, hidden, path } = {}) {
   const { runs, kinds, along } = tableRows(rows, endKinds(rows), { hidden, path });
   // Fittings with no pipe and nothing to count make no section.
-  let sections = cutSections(rows, runs, kinds).filter((s) => anyCounts(s.counts) || s.rows.some((i) => rows[i].length !== 0));
+  let sections = cutSections(rows, runs, kinds, showRisers).filter((s) => anyCounts(s.counts) || s.rows.some((i) => rows[i].length !== 0));
 
   let named;
   let numbers;
