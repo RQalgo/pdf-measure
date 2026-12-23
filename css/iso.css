@@ -143,7 +143,7 @@ body:has(.dev-label) .iso-right { padding-top: 36px; }
 /* Right: editing. */
 .iso-right .in { width: 100%; min-width: 0; }
 .quiet { margin: 24px 0; text-align: center; color: var(--muted); }
-.several-title { overflow-wrap: anywhere; line-height: 1.35; }
+.iso-right .several-title { overflow-wrap: anywhere; line-height: 1.35; margin: 4px 0 10px; font-size: 14px; font-weight: 650; text-transform: none; letter-spacing: normal; color: var(--text); }
 .several-actions { display: flex; gap: 8px; }
 .several-actions .btn { flex: 1; justify-content: center; }
 .title-row { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
