@@ -130,12 +130,12 @@ const middle = async (locator) => {
 test('a label is dragged in one step of Undo, gets a line when far, and Tidy puts it back', async () => {
   await reload();
   await loadCsv(page, GROUND);
-  const label = labelNodes().filter({ hasText: '6.0m' });
+  const label = labelNodes().filter({ hasText: '6.0 m' });
   const from = await middle(label);
   await page.mouse.move(from.x, from.y);
   await page.locator('.iso-overlay .label-box').waitFor();
   assert.equal(await page.locator('.iso-canvas').evaluate((n) => n.style.cursor), 'move');
-  const lines = () => page.locator('.iso-drawing polyline[stroke="#6b6b6b"]').count();
+  const lines = () => page.locator('.iso-drawing polyline[stroke="#565e69"]').count();
   assert.equal(await lines(), 0);
   await drag(page, from, { x: from.x + 20, y: from.y + 90 });
   const state = await stateOf(page);
@@ -154,7 +154,7 @@ test('a label is dragged in one step of Undo, gets a line when far, and Tidy put
 test('where two pipes cross without meeting, one of them is broken', async () => {
   await reload();
   await loadCsv(page, LOOP);
-  assert.equal(await page.locator('.iso-drawing polyline[stroke="#1a73e8"]').count(), 5);
+  assert.equal(await page.locator('.iso-drawing polyline[stroke="#0f3d75"]').count(), 5);
   assert.equal((await toastTexts(page)).length, 0);
 });
 

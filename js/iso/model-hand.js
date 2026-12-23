@@ -4,7 +4,7 @@
 // with (`squares`, in grid steps of its direction), and `placed` keeps the lattice point each component starts at, by
 // its root piece, with the square size and the origin of the sheet.
 
-import { COS30, MARGIN, STEPS, bounds, layoutRows, perUnit, tankCorners } from './layout.js';
+import { COS30, MARGIN, STEPS, bounds, extentOf, layoutRows, perUnit } from './layout.js';
 import { childMap, componentOf, drawingOf, findPipe, floorGroup, pieceOf, pipeIndex, positionsOf, rootOf, rowsOf, setPipe, withPieces } from './model-base.js';
 import { hiddenPieces, viewOf } from './model-view.js';
 import { buildSheet } from './sheet.js';
@@ -151,12 +151,12 @@ export function movePart(state, pieceId, [dx, dy]) {
   return fitted({ ...state, placed: { ...state.placed, roots: { ...state.placed.roots, [root.id]: [px + x, py + y] } } });
 }
 
-/** The box of the drawn pipes and tanks of the floor group of a piece, in squares; null for a riser. */
+/** The box of the drawn pipes, tanks and pump sets of the floor group of a piece, in squares; null for a riser. */
 function groupBox(state, piece, { pipeIds, layout }) {
   if (piece.kind !== 'route') return null;
   const mine = new Set(floorGroup(state, piece).flatMap((p) => p.pipes.map((pipe) => pipe.id)));
   const points = pipeIds.flatMap((id, i) => (mine.has(id) ? [layout.at[i].start, layout.at[i].end,
-    ...layout.symbols.filter((s) => s.row === i && s.box).flatMap((s) => tankCorners(s.box))] : []));
+    ...layout.symbols.filter((s) => s.row === i).flatMap(extentOf)] : []));
   return bounds(points, MARGIN);
 }
 

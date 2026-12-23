@@ -27,6 +27,12 @@ function place(source) {
 
 const withoutExtension = (file) => file.replace(/\.(pdf|csv|tsv|txt)$/i, '') || file;
 
+/** Whether a route's name ends with all that its source says: its file in full, without the extension, and its page. */
+export function namesItsSource(name, source) {
+  const { file, page } = place(source);
+  return [file, withoutExtension(file)].some((f) => name.includes(`(${[f, page !== null && `p${page}`].filter(Boolean).join(', ')})`));
+}
+
 /** source -> what tells it from the other sources: its file, its page, or both. */
 function marks(sources) {
   const places = sources.map(place);

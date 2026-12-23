@@ -122,7 +122,13 @@ undo is a list of states.
   ever joined by a riser.** The level of a point is the floor of any route that ends or starts there; a point of a riser that no route
   touches has none. Routes joined directly to each other, or leaving the same point of a riser, are a *floor group*; everything joined
   together is a *component*.
-- **Settings**: title, footer, `detailed`, `showFloor`, `showDn`, `showRisers`, `showFlow`. **`placed`**: null, or the hand-made layout
+- **Tanks and pump sets** (`ends.js`). A pipe whose End is `Tank` or `Pump` may have `tank` or `set`, and a piece `startTank` or `startSet` for its
+  start: `tank` is `{ shape: Box|Round, length, width, height (2 to 12 squares), join: Top|Middle|Bottom }`, `set` is
+  `{ pumps: 2 to 6, join: Left|Centre|Right }`. The usual ones (a box of 5 by 4 by 3 joined in the middle; one pump) are left out. They belong to
+  their end and stay with it through reverse (Left and Right then change places, so the drawing stays), mirror (the same), a quarter turn
+  (length and width of a box change places), split, cut, duplicate, removed pipes and undo; a join hands them to the pipe that takes the
+  word over and unjoin hands them back. The pipe list and its CSV have no place for them.
+- **Settings**: title, footer, `project`, `date`, `drawnBy` (free text), `detailed`, `showFloor`, `showDn`, `showRisers`, `showFlow`. **`placed`**: null, or the hand-made layout
   (section 3). **`hidden`**: the floors and routes that don't show (`none` stands for the routes without a floor). **`path`**: null, or the
   two ends picked for the table (section 4). **`labels`**: the labels that were moved by hand (section 3).
 
@@ -201,6 +207,11 @@ have Floor `Riser` and no Route. The rows always read back without errors: a pip
   told; a fitting is remembered while a turn has made that end the start), reverse (a root with a free far end; what is at a point stays there), turn by a quarter and mirror (the floor group, Branch words
   too), duplicate (counts as the original), remove, split in two at a corner or along a pipe (both parts stay joined), add a riser on a
   free end.
+- **Merge** (`model-merge.js`): routes on one floor that follow each other end to start, named in any order, become one. The first in the flow
+  gives the name; lengths and DN stay with their pipes, what else leaves them stays, and a pump or tank at the outer ends stays. Each
+  former joint counts what it counted before (a tee stays with its kind), so the totals of the table stay. Refused for routes on different
+  floors, for a branch and for routes that aren't joined, each with a sentence.
+- **Tank or set of an end** (`setItem`): changes the shape and size of the tank, or the pumps, at a free start or end.
 - **Hide and show** a floor, a route or the routes without a floor. A riser is hidden when all the routes at one of its ends are.
 - **Path**: two ends of pipes, in one joined part, or none.
 - **Pipes**: direction, length, DN, End, Branch; insert before or after, split in half, cut the route in two, remove (what follows closes
@@ -226,7 +237,8 @@ have Floor `Riser` and no Route. The rows always read back without errors: a pip
 
 `js/iso/save-file.js` (pure). **Save** writes one text file, `<title>.isometric.txt` (`isometric.isometric.txt` without a title), shaped like
 the PDF Measure save file: a few lines for people, which are not read back, then the data between two marks as JSON with
-`format: 'isometric-gen'` and `version: 2` (version 1 is read too; 2 added `auto` and `copy` of a route).
+`format: 'isometric-gen'` and `version: 2` (version 1 is read too; 2 added `auto` and `copy` of a route, `project`, `date` and `drawnBy`, and `tank`, `set`, `startTank`
+and `startSet`; a file of version 2 without the later ones loads with the usual values).
 
 - It holds the whole state: floors with their typed levels, routes, risers and pipes, the settings with title and footer, the hand-made
   layout, what is hidden, the table's path, moved labels, notes and `nextId`. Not the selection, and no undo. Numbers keep every digit.
@@ -264,16 +276,25 @@ the PDF Measure save file: a few lines for people, which are not read back, then
 - **Hidden** floors and routes are left out of the drawing and the table. What leaves a hidden piece starts on its own.
 - **Grid.** NE and SW pipes are drawn in steps of two (about 16°), so what follows them stays on the grid lines. A diagonal step counts as 1.75
   squares. A From that names a row which isn't drawn starts a new piece.
-- **Keeping things apart.** Where a corner, tee or symbol would lie on a pipe it is no part of, two symbols on each other, or a pipe across a tank,
-  straight pipes are made a little longer or shorter. This is tried a fixed number of times, so a very large list is only partly tidied.
+- **Keeping things apart.** Where a corner, tee or symbol would lie on a pipe it is no part of, two symbols on each other, or a pipe across a tank or
+  set of pumps (or one of these on another), straight pipes are made a little longer or shorter. This is tried a fixed number of times, so a very large list is only partly tidied.
   Pieces that are not joined are each laid out as if alone, with their own tries, and the result is remembered by their rows, so an edit
   lays out only the part it changed. The tries of one part are also capped by the work they cost (about 80 ms), counted rather than timed,
   so the same list is always drawn the same way.
-- **Tank.** 4 squares N to S, 5 E to W, 3 high. A `Down` pipe ends in the middle of the top; other pipes meet a side. On the three sides that can't be
-  seen (north, west, bottom) the box stands off so that the pipe's end is on its outline. A diagonal pipe counts as the nearest axis.
+- **Tank.** A box, or a round one (a standing cylinder, its length the diameter), as long, wide and high as set (usually 5 squares E to W,
+  4 N to S, 3 high). A `Down` pipe ends in the middle of the lid and an `Up` pipe under the bottom; other pipes meet a side in the middle, or
+  towards the top or the bottom as set. Where that side can't be seen (north, west, bottom) the tank stands off just so far that the pipe's end
+  is on its outline, so no end and no pipe up to it is ever hidden. A diagonal pipe counts as the nearest axis.
+- **Set of pumps.** A manifold (a line of 3 pt) across the pipe in the plan, with 2 squares between pumps and each pump on a short pipe of
+  2 squares: behind the point at a start, beyond it at an end (the suction side), pumps pointing the way of the flow. The route leaves the
+  manifold at its left end, its middle or its right end, as seen looking along the flow. Across a 45° pipe it lies across the nearest axis, and
+  for a vertical pipe it runs east to west. Only at a start and at the far end of a route; a pump in the middle of a path is a single one.
+  Bounds, floors, keeping things apart and labels take the whole set.
 - **Labels.** One length per straight pipe that is drawn, its total, one decimal (two where one would show a length above 0 as 0.0; a pipe of
   0 m says so). Placed automatically: try places along both sides of the pipe, then beyond its ends and further off, and take the one that crosses
-  the fewest pipes, symbols and labels. A length more than 10 pt off its pipe has a thin line to it. Point names are placed first.
+  the fewest pipes, symbols and labels. A length more than 10 pt off its pipe has a thin line to it. Point names are placed first. A length is "3.0 m", on a white ground so that the grid doesn't run through it; "Not to scale" stands in a lower
+  corner of the drawing, and labels keep off it.
+- **Numbered points** are a small dot on the point and the number in a circle beside it, joined by a hair line; the table says "Point 1".
 - **Moved labels.** A length or a point name can be dragged on the sheet. It keeps that offset, in grid squares, from the middle of its
   pipe or from its point, so it follows moves, turns and other square sizes. Moved labels are placed before the others, which keep clear of
   them, and stay inside the drawing area. One more than 3 squares from its thing has a thin line to it. The offset is kept by the pipe (a
@@ -282,8 +303,9 @@ the PDF Measure save file: a few lines for people, which are not read back, then
   the viewer, who looks from the south-east and above (east, south and up are near); of two parts that are not joined, the later one is in
   front. The pipe behind has no gap within 2 pt of its own end; the one in front may have a corner or joint right there. There is none where
   the two share a point or run along each other. Hidden pipes make none, and an arrow moves along its pipe to stay off a crossing.
-- **Symbols.** Pump: circle with a triangle. Tank: a box. Fitting: a small ellipse, larger at the end of the main path. A tee whose branch isn't
-  in the list gets a short stub with an ellipse; a branch that is in the list and ticked is drawn in full instead.
+- **Symbols.** Pump: circle with a filled, slender triangle that points the way of the flow. Tank: a box or cylinder with shaded faces.
+  Fitting: a small ellipse, larger at the end of the main path. A tee whose branch isn't
+  in the list gets a short stub with a small open circle; a branch that is in the list and ticked is drawn in full instead.
 - **Points.** Numbered from the pump: at each change of floor or DN, so a riser has one number at its foot and the next at its head, and at
   a tee whose branch is drawn. Names can be changed. A pump or tank in the middle of a path keeps its name instead of a number. A tee whose branch is drawn gets a point but does not split the section of the pipe running through it.
 - **By hand.** The first drag freezes the picture: every pipe keeps the length it is drawn with, in grid steps, and every component its place.
@@ -299,6 +321,10 @@ the PDF Measure save file: a few lines for people, which are not read back, then
 ## 4. The table
 
 **Section table**, under the drawing on the sheet: Section ("Pump to Point 1"), Floor, DN, Distance (m), and the fittings.
+
+- **A set of pumps** (2 or more) counts as one fitting in the section that touches it: a branch tee where the route joins the manifold in the
+  middle, a 90° bend where it joins at an end. One pump counts nothing. On a path it counts only where the path starts or ends at the set.
+  The CSV has no place for a set, so it is not in the downloaded list.
 
 - A new section starts where the floor or the DN changes, and where a branch starts.
 - **A fitting counts in the section of the pipe it ends** (user: any rule, as long as it is always the same). So a bend at a change of size belongs to the
@@ -318,15 +344,22 @@ the PDF Measure save file: a few lines for people, which are not read back, then
 
 ## 5. The sheet
 
-A4 portrait: frame, underlined title, isometric grid, a line, the table on the same grid, a footer. Measured from the team's blank sheet, in points from the
-top left of 595 × 842: frame 28 to 567 across and 28 to 814 down; title centred at about 98 with its line at 105; grid from 109 to 782; dividing line at about 598;
-footer centred at about 793; grid square 14.2 along the axes.
+A4 portrait, in points from the top left of 595 × 842: a frame 28 to 567 across and 28 to 814 down; the drawing on the isometric grid from the
+top of the frame down to the table; the table; the title block. The grid is only behind the drawing. Grid square at most 19 along the axes.
 
-- The dividing line moves up when the table needs more rows. The square shrinks to fit the drawing, down to 8 pt; below that the page says the drawing is too large.
+- **Table**: a grey header band with bold words, thin rules between rows, words at the left and numbers at the right under headers at the right.
+  "Distance (m)" heads the column, so the values are plain numbers. It stands on the title block and is as high as its rows need (19 pt each, down
+  to 13 when there are many), so the drawing has the rest. The notes and the line that says how many sections are left out are under the rows.
+- **Title block**, 46 pt at the bottom: the title over the footer, and a cell at the right for each of **Project**, **Date** and **Drawn by** that
+  is filled. Without any of them title and footer have the whole width; with nothing filled there is no block and the drawing gets its room.
+  Date has no automatic value. Words that don't fit are cut short.
+- **Black and white**: pipes dark blue (`#0f3d75`, 1.7 pt), all else nearly black, small words and leaders grey, the grid light. No meaning
+  rests on a hue.
+- The square shrinks to fit the drawing, down to 8 pt; below that the page says the drawing is too large.
 - Names that don't fit their column are cut short with "...". If the table alone is too long for the sheet, the rows that fit are drawn and the page
   says how many are left out. Text widths come from one Helvetica table, for the screen and the PDF alike; a character the PDF font can't show becomes
   "?" and is reported.
-- The title and the footer are typed by the user. **The repo is public: no company name or logo in the code, tests or docs.**
+- All words of the title block are typed by the user. **The repo is public: no company name or logo in the code, tests or docs.**
 - Output: PDF (vector, one click), PNG, and the pipe list as CSV. For the PDF use `pdf-lib`, stored in `vendor/` and loaded only when a PDF is made.
 - Screen and PDF are drawn from one list of lines, shapes and texts, so they cannot differ.
 
@@ -339,8 +372,9 @@ Calm and mostly icons, each with a tooltip. Works from 1280 x 720.
 - **Left**: the floors from the top one down with their routes, risers as lines between, and last **Unassigned routes**, always there, for routes
   without a floor. A floor's name and level (FFL) are typed in place; floors and routes each have an eye and a trash button, and a floor is
   moved up or down. A route is dragged onto a floor or onto Unassigned routes, a whole list by its heading. An automatic riser length is grey and
-  slanted. Below, the sheet: title, footer, Combined / Detailed, switches for Floor, DN, Risers and Arrows, and the table's path. The Floors heading has only +. A route shows where it is from in grey under
-  its name when the sheet has routes of more than one source.
+  slanted. Below, the sheet: title, footer, Project, Date and Drawn by in one row, Combined / Detailed, switches for Floor, DN, Risers and Arrows, and the table's path. The Floors heading has only +. A route shows where it is from in grey under
+  its name, under its floor, when the sheet has routes of more than one source and the name does not say all of it
+  already; under Unassigned routes the heading of the group says it.
 - **The sheet**: every route has a soft block of colour under its pipe, risers a grey one; neither is in a download. A click selects the
   route, the next one marks a pipe and readies its length. A block is dragged by grid steps. A round handle is on every free end, and on
   both ends of the selected piece and of the one under the pointer. It is a small ring, and round a pump or fitting a thin one that leaves
@@ -352,6 +386,13 @@ Calm and mostly icons, each with a tooltip. Works from 1280 x 720.
 - **Picking** (the table's path, and splitting a route): a line at the top of the sheet says what to click, the pointer shows the point
   that would be taken, and Escape or the same button leaves. A split shows both lengths at the pointer. Where several pieces meet, the
   path takes the start of the one joined last, so it goes along when that one is moved. The two ends are marked A and B on screen only.
+- **Several routes**: Shift, Ctrl or Cmd and a click on a route, on the sheet or in the list, adds it to the selection or takes it out (risers
+  are left out). All are marked on both sides. The right bar then says which ("Route 1 and Route 2 selected"; past three, the rest are counted)
+  and has **Merge** and **Delete** only; where the routes can't be merged, Merge is off and its tooltip says why. Delete removes all of them in
+  one step of undo. A click without a key, or Escape, goes back to one or none.
+- **Tank and pumps**: under Start or End in the right bar, when that end is one. A pump: Pumps (1 to 6, with − and +) and, from two on, where the
+  route joins the manifold. A tank: Shape (Box, Round), Length (E to W), Width (N to S; off for a round one), Height, and Pipe joins at (Top,
+  Middle, Bottom; off for a pipe going up or down). Only the drawing and, for a set of pumps, its one fitting change.
 - **Right**: edits only what is selected. A route: name, floor, one DN for all, turn, mirror, reverse, duplicate, split, remove (the trash beside the name),
   what is at its start and end (a joined end says to what, with a button to unjoin), and its pipes with length and DN. A riser: its floors,
   length (typed, or automatic), DN, drawn length, its free ends, remove. Lengths on the bars show at most two decimals; the stored value
@@ -359,7 +400,7 @@ Calm and mostly icons, each with a tooltip. Works from 1280 x 720.
   The DN fields are those of PDF Measure's breakdown (`js/ui/size-fields.js`); Enter in a length goes to the next pipe's length, Tab to the DN.
   Length and DN boxes are one size. A click on a pipe's row, or a field of it taking the focus, selects the pipe: row and pipe stay marked until
   something else is selected; pointing at another row marks that one meanwhile. Under a route's name stands its source.
-- **Keys**: Ctrl+S (save), Delete (the route or riser), Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z, Escape, ? for help.
+- **Keys**: Ctrl+S (save), Delete (the route or riser, or all selected routes), Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z, Escape, ? for help.
 - Leaving the page asks first only when there is unsaved work (section 2, the sheet file).
 - While a block is dragged the labels only move along with their pipes; they are placed again on release.
 
@@ -413,6 +454,8 @@ js/iso/sections.js      rows -> points and sections (pure)
 js/iso/model.js         what is on the sheet and every action on it (pure); the door to the model-*.js modules:
 js/iso/model-base.js      the state, how pieces hang together, the rows out
 js/iso/model-load.js      rows in
+js/iso/ends.js            what a tank or a set of pumps at an end is like (pure)
+js/iso/model-merge.js     routes that follow each other made one (pure)
 js/iso/route-names.js     telling apart the default names of routes from several places (pure)
 js/iso/model-join.js      join, unjoin, reverse
 js/iso/model-move.js      taking joined ends apart and putting them elsewhere

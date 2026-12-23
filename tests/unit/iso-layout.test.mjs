@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { crosses } from '../../js/iso/labels.js';
-import { STEPS, bounds, layoutRows, share, squaresFor, tankCorners, toSquares } from '../../js/iso/layout.js';
+import { STEPS, bounds, layoutRows, share, squaresFor, toSquares } from '../../js/iso/layout.js';
 import { ORDINARY, listOf, randomLists } from './iso-helpers.mjs';
 
 const steps = (layout) => layout.at.map((p, i) => [p.end[0] - p.start[0], p.end[1] - p.start[1], i]);
@@ -15,7 +15,7 @@ function floorBoxes(rows, layout) {
   rows.forEach((row, i) => {
     if (row.floor === 'Riser') return;
     const points = floors.get(row.floor) ?? [];
-    points.push(layout.at[i].start, layout.at[i].end, ...layout.symbols.filter((s) => s.row === i && s.box).flatMap((s) => tankCorners(s.box)));
+    points.push(layout.at[i].start, layout.at[i].end, ...layout.symbols.filter((s) => s.row === i && s.box).flatMap((s) => s.box.points));
     floors.set(row.floor, points);
   });
   return [...floors].map(([floor, points]) => ({ floor, ...bounds(points) }));
@@ -91,7 +91,7 @@ test('a fitting that would lie on another pipe is moved off it', () => {
 test('a tank stands off a side that can\u2019t be seen', () => {
   const tank = (line) => layoutRows(listOf(line)).symbols.find((s) => s.type === 'tank');
   // Leaving a tank northwards: the face met is the north one, so the box is 1.5 squares further south than face to face.
-  const corners = tankCorners(tank('1,A,,N,5,100,,,Tank').box);
+  const corners = tank('1,A,,N,5,100,,,Tank').box.points;
   assert.equal(Math.max(...corners.map((c) => c[0])), 1);
 });
 
@@ -99,7 +99,7 @@ test('no pipe of another part runs across a tank', () => {
   const rows = ORDINARY.tank;
   const layout = layoutRows(rows);
   const tank = layout.symbols.find((s) => s.type === 'tank');
-  const box = bounds(tankCorners(tank.box), -0.3);
+  const box = bounds(tank.box.points, -0.3);
   for (const pipe of layout.pipes.filter((p) => !p.rows.includes(tank.row))) {
     assert.ok(!crosses(toSquares(pipe.start), toSquares(pipe.end), box), `rows ${pipe.rows}`);
   }

@@ -3,6 +3,7 @@
 // Positions are lattice points [X, Y]: X in units of cos 30 of a grid square, Y in halves of a square, y down. A grid
 // vertex has X + Y even, and every pipe ends on one. In "square units" a point is at (X cos 30, Y / 2).
 
+import { TANK } from './ends.js';
 import { crosses } from './labels.js';
 import { isRiser, pathsOf } from './paths.js';
 import { OPPOSITE } from './pipe-list.js';
@@ -107,31 +108,81 @@ function positions(rows, parent, steps) {
 
 // ------------------------------------------------------------------ symbols
 
-/** Half of a tank's size in squares: north to south, east to west, high. */
-const TANK = { n: 2, e: 2.5, u: 1.5 };
 const AXIS = { N: ['n', 1], NE: ['n', 1], S: ['n', -1], SW: ['n', -1], E: ['e', 1], SE: ['e', 1], W: ['e', -1], NW: ['e', -1], Up: ['u', 1], Down: ['u', -1] };
+/** A tank joined at the top or bottom has the pipe this far from its middle, as a share of half its height. */
+const JOIN_AT = { Top: -0.72, Middle: 0, Bottom: 0.72 };
+/** The lattice point `n` north, `e` east and `u` up of `at`, in squares. */
+const offset = ([x, y], n, e, u) => [x + n + e, y - n + e - 2 * u];
+
+/**
+ * How far a box has to stand off from the end of a pipe that meets a side it can't show, so that the end is on its
+ * outline. `top` is how far its lid is above that end.
+ */
+function standOff(axis, half, top, round) {
+  if (!round) return Math.min(...[['n', half.n], ['e', half.e], ['u', top]].filter(([k]) => k !== axis).map(([, v]) => v));
+  const r = half.e;
+  if (axis === 'u') return r / Math.SQRT2;
+  return (top < r / Math.SQRT2 ? top + Math.sqrt(r * r - top * top) : r * Math.SQRT2) - r;
+}
 
 /**
  * A tank on the end of a pipe that runs in `direction`: beyond the point when the pipe goes into it, behind the point when
- * the pipe comes out of it. The point is the middle of a face (the top, for a pipe going down into it). Where that face
- * can't be seen (north, west, bottom) the box stands off far enough for the point to be on its outline, so no pipe
- * disappears behind it.
- * @returns {{ corner: (n: number, e: number, u: number) => number[] }} `corner` takes -1 or 1 each way and gives a lattice
- *   point (not always a whole one)
+ * the pipe comes out of it. The point is on a side (towards the top or bottom as the tank says), or the middle of the lid
+ * for a pipe going down into it. Where that side can't be seen (north, west, bottom) the tank stands off far enough for
+ * the point to be on its outline, so no pipe disappears behind it.
+ * @returns {{ corner: (n: number, e: number, u: number) => number[], round: boolean, radius: number, points: number[][],
+ *   half: {n: number, e: number, u: number}, centre: {n: number, e: number, u: number} }} `corner` takes -1 to 1 each way
+ *   and gives a lattice point (not always a whole one); `points` are the outermost ones
  */
-function tankBox(at, direction, into) {
+export function tankBox(at, direction, into, tank = TANK) {
   const [axis, sign] = AXIS[direction];
   const out = into ? sign : -sign; // which way along the axis the middle of the box lies from the point
+  const round = tank.shape === 'Round';
+  const half = { n: (round ? tank.length : tank.width) / 2, e: tank.length / 2, u: tank.height / 2 };
   // Seen from the south-east and above, so the top, the south face and the east face show.
   const face = -out;
   const seen = (axis === 'u' && face === 1) || (axis === 'e' && face === 1) || (axis === 'n' && face === -1);
-  const hiddenFor = Math.min(...Object.keys(TANK).filter((k) => k !== axis).map((k) => TANK[k]));
-  const centre = { n: 0, e: 0, u: 0, [axis]: out * (TANK[axis] + (seen ? 0 : hiddenFor)) };
-  const corner = (n, e, u) => {
-    const [cn, ce, cu] = [centre.n + n * TANK.n, centre.e + e * TANK.e, centre.u + u * TANK.u];
-    return [at[0] + cn + ce, at[1] - cn + ce - 2 * cu];
+  const centre = { n: 0, e: 0, u: axis === 'u' ? 0 : JOIN_AT[tank.join] * half.u };
+  centre[axis] = out * (half[axis] + (seen ? 0 : standOff(axis, half, centre.u + half.u, round)));
+  const corner = (n, e, u) => offset(at, centre.n + n * half.n, centre.e + e * half.e, centre.u + u * half.u);
+  // A circle seen at this angle reaches as far as the square root of 2 times its radius, in lattice units.
+  const reach = half.e * Math.SQRT2;
+  const points = round
+    ? [-1, 1].flatMap((u) => [[-reach, 0], [reach, 0], [0, -reach], [0, reach]].map(([dx, dy]) => add(corner(0, 0, u), [dx, dy])))
+    : [-1, 1].flatMap((n) => [-1, 1].flatMap((e) => [-1, 1].map((u) => corner(n, e, u))));
+  return { corner, round, radius: half.e, half, centre, points };
+}
+
+/** Between two pumps on a manifold, and from the manifold to each pump, in squares. */
+export const SET_GAP = 2;
+
+/**
+ * A set of pumps on a manifold across the pipe that runs in `direction`: behind the point where the pipe comes out of it,
+ * beyond the point where the pipe goes into it. The manifold lies in the plan, across the nearest axis; for a pipe going
+ * up or down it runs east to west.
+ * @returns {{ direction: string, header: number[][], pumps: { at: number[], on: number[] }[], points: number[][] }}
+ *   `direction` is the way of the flow through the pumps, `header` the ends of the manifold, and each pump has where it is
+ *   and where its short pipe meets the manifold
+ */
+export function pumpSet(at, direction, into, { pumps, join }) {
+  const [axis, sign] = AXIS[direction];
+  const along = { n: 0, e: 0, u: 0, [axis]: sign };
+  // To the right of somebody who looks along the flow; east for a pipe going up or down.
+  const right = axis === 'u' ? { n: 0, e: 1 } : { n: -along.e, e: along.n };
+  const first = { Left: 0, Centre: -((pumps - 1) * SET_GAP) / 2, Right: -(pumps - 1) * SET_GAP }[join];
+  const stub = (into ? 1 : -1) * SET_GAP;
+  const list = Array.from({ length: pumps }, (_, i) => {
+    const across = first + i * SET_GAP;
+    const on = offset(at, across * right.n, across * right.e, 0);
+    return { on, at: offset(on, stub * along.n, stub * along.e, stub * along.u) };
+  });
+  // A pump's circle is about this far to each side and above and below, in lattice units.
+  const around = ([x, y]) => [[x - 0.75, y], [x + 0.75, y], [x, y - 1.3], [x, y + 1.3]];
+  const toward = { n: { 1: 'N', [-1]: 'S' }, e: { 1: 'E', [-1]: 'W' }, u: { 1: 'Up', [-1]: 'Down' } };
+  return {
+    direction: toward[axis][sign], header: [list[0].on, list.at(-1).on], pumps: list,
+    points: [...list.flatMap((p) => around(p.at)), list[0].on, list.at(-1).on],
   };
-  return { corner };
 }
 
 /**
@@ -145,19 +196,26 @@ function symbolsOf(rows, structure, at, hidden = []) {
   const out = [];
   const tee = new Set(paths.filter((p) => !hidden[p.rows[0]]).map((p) => p.from).filter((i) => i !== null));
   const unseen = (i) => paths.find((p) => p.from === i)?.rows[0];
-  const symbol = (type, row, point, direction, into) => {
+  const symbol = (type, row, point, direction, into, item) => {
     const s = { type: type.toLowerCase(), row, at: point, direction };
-    if (s.type === 'tank') s.box = tankBox(point, direction, into);
+    if (s.type === 'tank') s.box = tankBox(point, direction, into, item);
+    if (s.type === 'pump' && item) {
+      s.set = pumpSet(point, direction, into, item);
+      s.direction = s.set.direction;
+    }
     out.push(s);
     return s;
   };
   paths.forEach((path, p) => {
     const first = path.rows[0];
-    if (path.from === null && path.start !== 'Start') symbol(path.start, first, at[first].start, rows[first].direction, false);
+    if (path.from === null && path.start !== 'Start') {
+      const item = path.start === 'Tank' ? rows[first].startTank : rows[first].startSet;
+      symbol(path.start, first, at[first].start, rows[first].direction, false, item);
+    }
     for (const i of path.rows) {
       const { end, direction } = rows[i];
       const branch = rows[i].branch || rows[unseen(i)]?.direction;
-      if (end === 'Pump' || end === 'Tank') symbol(end, i, at[i].end, direction, true);
+      if (end === 'Pump' || end === 'Tank') symbol(end, i, at[i].end, direction, true, end === 'Tank' ? rows[i].tank : rows[i].set);
       else if (end === 'Fitting') symbol(end, i, at[i].end, direction).large = p === 0 && i === path.rows.at(-1);
       else if (end.startsWith('Tee') && !tee.has(i)) {
         const along = !branch || branch === direction || branch === OPPOSITE[direction];
@@ -170,8 +228,8 @@ function symbolsOf(rows, structure, at, hidden = []) {
 
 // ------------------------------------------------------------------ floors
 
-/** The corners of a tank, for bounds. */
-export const tankCorners = (box) => [-1, 1].flatMap((n) => [-1, 1].flatMap((e) => [-1, 1].map((u) => box.corner(n, e, u))));
+/** The outermost points of what a symbol takes up beyond its own point: those of a tank or a set of pumps. */
+export const extentOf = (symbol) => symbol.box?.points ?? symbol.set?.points ?? [];
 
 /** The box of lattice points, in square units. */
 export function bounds(points, margin = 0) {
@@ -182,8 +240,8 @@ export function bounds(points, margin = 0) {
 
 const overlap = (a, b) => a.left < b.right - 1e-9 && b.left < a.right - 1e-9 && a.top < b.bottom - 1e-9 && b.top < a.bottom - 1e-9;
 
-/** The points a row takes up: its ends and its tanks. */
-const pointsOf = (i, at, symbols) => [at[i].start, at[i].end, ...symbols.filter((s) => s.row === i && s.box).flatMap((s) => tankCorners(s.box))];
+/** The points a row takes up: its ends, its tanks and its sets of pumps. */
+const pointsOf = (i, at, symbols) => [at[i].start, at[i].end, ...symbols.filter((s) => s.row === i).flatMap(extentOf)];
 
 /** The floors: the groups of rows that are joined without a riser between them. */
 function clustersOf(rows, parent, riser) {
@@ -290,11 +348,14 @@ function clutter(rows, structure, pipes, steps) {
   let count = 0;
   for (const [place, point] of places) for (const l of lines) if (!l.mine.has(place) && toSegment(point, l.a, l.b) < CLEAR) count += 1;
   const all = symbolsOf(rows, structure, at);
-  for (const tank of all.filter((s) => s.box)) {
-    const box = bounds(tankCorners(tank.box), -0.3);
-    for (const l of lines) if (!l.rows.includes(tank.row) && crosses(l.a, l.b, box)) count += 1;
-  }
-  const symbols = all.filter((s) => s.type !== 'dot').map((s) => {
+  const bigs = all.filter((s) => s.box || s.set).map((s) => ({ row: s.row, box: bounds(extentOf(s), -0.3) }));
+  bigs.forEach((big, k) => {
+    for (const l of lines) if (!l.rows.includes(big.row) && crosses(l.a, l.b, big.box)) count += 1;
+    // Nor do two tanks or pump sets lie on each other.
+    for (const other of bigs.slice(k + 1)) if (overlap(big.box, other.box)) count += 1;
+  });
+  // Each pump of a set is a symbol of its own; those of one set are as far apart as they should be.
+  const symbols = all.filter((s) => s.type !== 'dot').flatMap((s) => (s.set ? s.set.pumps.map((p) => ({ ...s, at: p.at })) : [s])).map((s) => {
     const [x, y] = toSquares(s.at);
     if (s.type !== 'stub') return { at: [x, y], row: s.row };
     const [dx, dy] = toSquares(STEPS[s.direction]);
@@ -356,7 +417,7 @@ const remembered = new Map();
 
 /** `tidySteps`, worked out once for the same rows: after an edit only the part that changed is laid out again. */
 function stepsFor(rows, squares) {
-  const key = JSON.stringify(rows.map((r, i) => [r.direction, r.length, r.dn, r.floor, r.end, r.branch, r.from, squares[i] ?? null]));
+  const key = JSON.stringify(rows.map((r, i) => [r.direction, r.length, r.dn, r.floor, r.end, r.branch, r.from, r.tank, r.set, r.startTank, r.startSet, squares[i] ?? null]));
   let steps = remembered.get(key);
   if (steps) remembered.delete(key);
   else {

@@ -20,6 +20,9 @@ export function brokenRule(state) {
   for (const piece of state.pieces) {
     if (!piece.pipes.length) return 'a route or riser has no pipes';
     if (piece.kind === 'riser' && piece.pipes.some((p) => p.direction !== 'Up' && p.direction !== 'Down')) return 'a riser has a pipe that is not Up or Down';
+    if (piece.pipes.some((p) => (p.tank && p.end !== 'Tank') || (p.set && p.end !== 'Pump'))
+      || (piece.startTank && piece.start !== 'Tank' && piece.startBefore !== 'Tank')
+      || (piece.startSet && piece.start !== 'Pump' && piece.startBefore !== 'Pump')) return 'a tank or set of pumps is at an end that has none';
     if (piece.floor !== null && !floors.has(piece.floor)) return 'a route is on a floor that is not there';
     if (piece.from && !pipes.has(piece.from.pipe)) return 'something starts at a pipe that is not there';
     if (piece.madeFor !== undefined && (piece.kind !== 'riser' || piece.madeFor === piece.id)) return 'a riser was made for something it can\u2019t be';

@@ -8,6 +8,7 @@ import {
 import { MAX_METRES } from '../pipe-list.js';
 import { icon } from '../../ui/icons.js';
 import { shortenName } from '../../ui/names.js';
+import { namesItsSource } from '../route-names.js';
 import { blockColors } from './colors.js';
 import { el, iconButton, redraw } from './dom.js';
 import { metresOf, short } from './numbers.js';
@@ -46,8 +47,12 @@ function draggable(node, data) {
  *   stage: ReturnType<typeof import('./stage.js').createStage> }} deps
  */
 export function createFloors({ container, settings, store, actions, toast, stage }) {
-  const selected = (piece) => store.selection?.piece === piece.id;
-  const pick = (piece) => store.select({ piece: piece.id, pipe: null });
+  const selected = (piece) => store.isSelected(piece.id);
+  /** A click selects; with Shift, Ctrl or Cmd it adds a route to the selection or takes it out. */
+  const pick = (piece, ev) => {
+    if (ev.shiftKey || ev.ctrlKey || ev.metaKey) store.toggle(piece.id);
+    else store.select({ piece: piece.id, pipe: null });
+  };
 
   /** The eye of a floor, of the unassigned routes or of a route. */
   function eye(id, name) {
@@ -58,16 +63,17 @@ export function createFloors({ container, settings, store, actions, toast, stage
 
   const trash = (name, key, run) => iconButton('trash', `Remove ${name}`, run, { cls: 'small danger', key });
 
+  /** @param {boolean} several whether the row says where the route came from, when there is more than one place */
   function routeRow(piece, colors, hidden, several) {
     const main = el('button', {
       type: 'button', class: 'row-main', 'data-key': `row:${piece.id}`, title: piece.source ? `From ${piece.source}` : null,
-      'aria-pressed': String(selected(piece)), on: { click: () => pick(piece) },
+      'aria-pressed': String(selected(piece)), on: { click: (ev) => pick(piece, ev) },
     }, [
       icon('grip'),
       el('span', { class: 'swatch', style: `background:${colors.get(piece.id)}` }),
       el('span', { class: 'route-text' }, [
         el('span', { class: 'route-name', text: piece.name }),
-        several && piece.source ? el('span', { class: 'route-source', text: shortenName(piece.source, 30), title: piece.source }) : null,
+        several && piece.source && !namesItsSource(piece.name, piece.source) ? el('span', { class: 'route-source', text: shortenName(piece.source, 30), title: piece.source }) : null,
       ]),
       el('span', { class: 'route-metres', text: metresOf(piece.pipes) }),
     ]);
@@ -84,14 +90,15 @@ export function createFloors({ container, settings, store, actions, toast, stage
   };
 
   /** The routes without a floor, always there and always last. */
-  function unassigned(state, colors, hidden, several) {
+  function unassigned(state, colors, hidden) {
     const loose = state.pieces.filter((p) => p.kind === 'route' && !p.floor);
     const groups = [...new Set(loose.map((p) => p.source))].map((source) => {
       const rows = loose.filter((p) => p.source === source);
       // A heading to drag a whole list by.
       const head = el('div', { class: 'tray-source', title: 'Drag all of these onto a floor' }, [icon('grip'), el('span', { text: source || 'Routes' })]);
       draggable(head, { source });
-      return el('div', { class: 'tray-group' }, [head, ...rows.map((p) => routeRow(p, colors, hidden, several))]);
+      // The group's heading says the source.
+      return el('div', { class: 'tray-group' }, [head, ...rows.map((p) => routeRow(p, colors, hidden, false))]);
     });
     const section = el('section', { class: `unassigned${state.hidden.includes('none') ? ' off' : ''}`, 'aria-label': 'Unassigned routes' }, [
       el('header', {}, [el('h3', { text: 'Unassigned routes', title: 'Unassigned routes: those without a floor' }), eye('none', 'Unassigned routes')]),
@@ -176,7 +183,7 @@ export function createFloors({ container, settings, store, actions, toast, stage
     });
     const main = el('button', {
       type: 'button', class: 'row-main', 'data-key': `row:${piece.id}`, title: `Riser, ${piece.pipes[0].direction.toLowerCase()}`,
-      'aria-pressed': String(selected(piece)), on: { click: () => pick(piece) },
+      'aria-pressed': String(selected(piece)), on: { click: (ev) => pick(piece, ev) },
     }, [
       icon(piece.pipes[0].direction === 'Down' ? 'riserDown' : 'riser'),
       el('span', {
@@ -202,7 +209,7 @@ export function createFloors({ container, settings, store, actions, toast, stage
     }
     const risers = (key) => (under.get(key) ?? []).map((r) => riserRow(state, r, shown));
     const floors = state.floors.map((floor, i) => [floorCard(state, floor, i, shown), ...risers(floor.id)]).reverse().flat();
-    return [...floors, ...risers('none'), unassigned(state, shown.colors, shown.hidden, several)];
+    return [...floors, ...risers('none'), unassigned(state, shown.colors, shown.hidden)];
   }
 
   function toggle(name, label, title) {
@@ -227,7 +234,7 @@ export function createFloors({ container, settings, store, actions, toast, stage
   }
 
   function sheetSettings() {
-    const { title, footer, detailed } = store.state.settings;
+    const { title, footer, project, date, drawnBy, detailed } = store.state.settings;
     const field = (name, value, placeholder) => {
       const input = el('input', {
         class: 'in', value, 'data-shown': value, placeholder, 'aria-label': placeholder, 'data-key': `set:${name}`,
@@ -247,6 +254,7 @@ export function createFloors({ container, settings, store, actions, toast, stage
       el('h2', { text: 'Sheet' }),
       field('title', title, 'Title'),
       field('footer', footer, 'Footer'),
+      el('div', { class: 'sheet-cells' }, [field('project', project, 'Project'), field('date', date, 'Date'), field('drawnBy', drawnBy, 'Drawn by')]),
       el('div', { class: 'segments', role: 'group', 'aria-label': 'Table' }, [table(false, 'Combined'), table(true, 'Detailed')]),
       el('div', { class: 'chips', role: 'group', 'aria-label': 'Show' }, [
         toggle('showFloor', 'Floor', 'The Floor column of the table'),

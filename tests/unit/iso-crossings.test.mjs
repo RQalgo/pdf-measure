@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { broken, crossingsOf } from '../../js/iso/crossings.js';
-import { buildSheet } from '../../js/iso/sheet.js';
+import { buildSheet, PIPE } from '../../js/iso/sheet.js';
 import { listOf } from './iso-helpers.mjs';
 
 /** Rows as far as the depth needs them: a direction and the steps of each, joined as `parent` says. */
@@ -72,7 +72,7 @@ test('a broken pipe is drawn in the stretches beside its gaps', () => {
 
 /** East, north, back west and then south across the first pipe. */
 const LOOP = listOf('1,G,A,E,10,100,,,Start', '2,G,A,N,5,100,,,', '3,G,A,W,5,100,,,', '4,G,A,S,20,100,,,');
-const pipeLines = (sheet) => sheet.items.slice(sheet.under, sheet.over).filter((x) => x.type === 'line' && x.color === '#1a73e8');
+const pipeLines = (sheet) => sheet.items.slice(sheet.under, sheet.over).filter((x) => x.type === 'line' && x.color === PIPE);
 
 test('the sheet breaks the pipe behind, keeps labels and counts, and leaves hidden pipes out of it', () => {
   const sheet = buildSheet(LOOP);
@@ -82,7 +82,7 @@ test('the sheet breaks the pipe behind, keeps labels and counts, and leaves hidd
   assert.equal(pipeLines(buildSheet(LOOP, { hidden: [false, false, false, true] })).length, 3);
   assert.equal(sheet.labels.filter((l) => /m$/.test(l.text)).length, 4);
   // No arrow lies in a gap.
-  const arrows = sheet.items.slice(sheet.under, sheet.over).filter((x) => x.type === 'polygon' && x.fill === '#1a73e8');
+  const arrows = sheet.items.slice(sheet.under, sheet.over).filter((x) => x.type === 'polygon' && x.fill === PIPE && !x.stroke);
   assert.equal(arrows.length, 4);
   const ends = pipeLines(sheet).flatMap((l) => l.points);
   const loose = ends.filter((p) => !sheet.ends.some((e) => [e.a, e.b].some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.01)));

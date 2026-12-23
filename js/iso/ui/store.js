@@ -8,19 +8,29 @@ export function createStore(initial) {
   let state = initial;
   const past = [];
   const future = [];
-  /** @type {{ piece: string, pipe: string|null }|null} */
+  /** @type {{ piece: string|null, pipe: string|null, pieces?: string[] }|null} several routes are `pieces`, with no `piece` */
   let selection = null;
   const listeners = new Set();
 
   /** The selection, moved along with its pipe or dropped when what it names is gone. */
   function valid(sel) {
     if (!sel) return null;
+    if (sel.pieces) return several(sel.pieces.filter((id) => pieceOf(state, id)));
     if (sel.pipe) {
       const found = findPipe(state, sel.pipe);
       if (found) return { piece: found.piece.id, pipe: sel.pipe };
     }
     return pieceOf(state, sel.piece) ? { piece: sel.piece, pipe: null } : null;
   }
+
+  /** The selection of these pieces. */
+  function several(ids) {
+    if (!ids.length) return null;
+    return ids.length === 1 ? { piece: ids[0], pipe: null } : { piece: null, pipe: null, pieces: ids };
+  }
+
+  /** The ids of the pieces that are selected, one or several. */
+  const chosen = () => selection?.pieces ?? (selection ? [selection.piece] : []);
 
   function changed() {
     selection = valid(selection);
@@ -52,6 +62,15 @@ export function createStore(initial) {
     },
     select(sel) {
       selection = sel;
+      changed();
+    },
+    chosen,
+    isSelected: (id) => chosen().includes(id),
+    /** Adds a route to the selection, or takes it out. A riser is never one of several. */
+    toggle(id) {
+      if (pieceOf(state, id)?.kind !== 'route') return;
+      const routes = chosen().filter((x) => pieceOf(state, x).kind === 'route');
+      selection = several(routes.includes(id) ? routes.filter((x) => x !== id) : [...routes, id]);
       changed();
     },
     canUndo: () => past.length > 0,

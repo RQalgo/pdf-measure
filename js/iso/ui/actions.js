@@ -1,6 +1,6 @@
 // What the controls do: the model's answer is committed, and what it says is shown.
 
-import { PATH_LOST, checks, clearPath, removePiece } from '../model.js';
+import { PATH_LOST, checks, clearPath, removePieces } from '../model.js';
 
 /** @param {{ store: ReturnType<typeof import('./store.js').createStore>, toast: ReturnType<typeof import('../../ui/toast.js').createToast> }} deps */
 export function createActions({ store, toast }) {
@@ -33,9 +33,9 @@ export function createActions({ store, toast }) {
 
   return {
     run,
-    /** Delete: the selected route or riser. */
+    /** Delete: the selected route or riser, or all the selected routes in one step. */
     remove() {
-      if (store.selection) run(removePiece, store.selection.piece);
+      if (store.selection) run(removePieces, store.chosen());
     },
     /** The things to look at, those of the sheet itself among them. */
     checks: (found) => [...checks(store.state), ...found.messages.map((text) => ({ text, piece: null }))],
