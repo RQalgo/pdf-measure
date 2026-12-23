@@ -1,9 +1,10 @@
 // Joining pieces, taking them apart and turning a flow round (docs/ISOMETRIC.md section 2). Pure.
 
 import {
-  changeEnd, childMap, componentOf, done, findPipe, floorGroup, forgetEnd, freeEnd, ids, leaveEnd, orientRisers, overshoot, pieceOf,
-  positionsOf, riserSpans, rootOf, setPiece, setPipe, upOrDown, withPieces,
+  changeEnd, childMap, componentOf, done, endMemory, findPipe, floorGroup, forgetEnd, freeEnd, ids, leaveEnd, movePlaces, orientRisers,
+  overshoot, pieceOf, positionsOf, riserSpans, rootOf, setPiece, setPipe, upOrDown, withPieces,
 } from './model-base.js';
+import { riserHeights } from './heights.js';
 import { partRisers } from './model-hand.js';
 import { OPPOSITE } from './pipe-list.js';
 
@@ -33,12 +34,15 @@ function turnedRound(state, piece) {
     const before = pipes[i - 1];
     return {
       ...forgetEnd(pipe), direction: OPPOSITE[pipe.direction], end: before ? before.end : startWord,
-      branch: before ? before.branch : '', ...(before?.wasEnd !== undefined && { wasEnd: before.wasEnd }),
+      branch: before ? before.branch : '', ...endMemory(before),
     };
   }).reverse();
   // The tee that was at the end of pipe i is now at the end of pipe i + 1.
   const moved = new Map(pipes.slice(0, -1).map((pipe, i) => [pipe.id, pipes[i + 1].id]));
-  return withPieces(state, (p) => {
+  // The ends of the table stay at their points.
+  const flip = (place) => (pipes.some((p) => p.id === place.pipe) ? { ...place, at: place.at === 'end' ? 'start' : 'end' } : place);
+  const path = state.path && { from: flip(state.path.from), to: flip(state.path.to) };
+  return withPieces({ ...state, path }, (p) => {
     if (p === piece) return { ...p, start: isItem(last.end) ? last.end : 'Start', pipes: reversed };
     return p.from && moved.has(p.from.pipe) ? { ...p, from: { pipe: moved.get(p.from.pipe) } } : p;
   });
@@ -107,9 +111,9 @@ function splitAt(state, pipeId, t, take) {
   const n = pipe.squares;
   const first = n === null ? null : Math.max(1, Math.min(n - 1, Math.round(n * t)));
   const id = take('p');
-  const half = { ...pipe, id, length: a, end: 'Tee', branch: '', wasEnd: '', squares: first };
+  const half = { ...pipe, id, length: a, end: 'Tee', branch: '', wasEnd: '', half: true, squares: first };
   const pipes = piece.pipes.toSpliced(index, 1, half, { ...pipe, length: b, squares: n === null ? null : Math.max(1, n - first) });
-  return { state: setPiece(state, piece.id, { pipes }), up: id };
+  return { state: movePlaces(setPiece(state, piece.id, { pipes }), pipeId, 'start', id), up: id };
 }
 
 /** Gives the routes of a floor group the floor. */
@@ -229,11 +233,12 @@ function partNew(state, riserId, draggedId) {
 /**
  * Join the start or end of a piece to a target: the end of a pipe `{ pipe, at: 'end' }`, a point along it
  * `{ pipe, at: 0..1 }`, or the free start of a piece `{ piece, at: 'start' }`.
- * @returns {{ state: object, message: string|null, riser: string|null, note: string|null }} `message` says why nothing
- *   was joined; `riser` is the riser that was put between; `note` is something to tell the person
+ * @returns {{ state: object, message: string|null, riser: string|null, riserKnown: boolean, note: string|null }}
+ *   `message` says why nothing was joined; `riser` is the riser that was put between, and `riserKnown` whether its length
+ *   follows from the floors or other risers; `note` is something to tell the person
  */
 export function join(state, pieceId, end, target) {
-  const no = (message) => ({ state, message, riser: null, note: null });
+  const no = (message) => ({ state, message, riser: null, riserKnown: false, note: null });
   const piece = pieceOf(state, pieceId);
   const to = resolve(state, target);
   if (componentOf(state, piece).includes(to.piece)) return no('They are already joined.');
@@ -251,7 +256,8 @@ export function join(state, pieceId, end, target) {
   if (joined.riser && out.placed) out = partNew(out, joined.riser, piece.id);
   const anchor = to.start ? { pipe: to.piece.pipes[0].id, at: 'start' } : { pipe: to.pipe.id, at: 'end' };
   const turned = Boolean(way.turn?.pipes.some((p) => p.id === anchor.pipe));
-  return { state: holdStill(state, out, anchor, turned), message: null, riser: joined.riser, note: joined.note };
+  const riserKnown = Boolean(joined.riser) && riserHeights(out).lengths.has(pieceOf(out, joined.riser).pipes[0].id);
+  return { state: holdStill(state, out, anchor, turned), message: null, riser: joined.riser, riserKnown, note: joined.note };
 }
 
 /**

@@ -81,7 +81,7 @@ function addFloors(floors, names, orders, take) {
   const at = (name) => out.findIndex((f) => same(f.name, name));
   const waiting = names.filter((name, i) => at(name) < 0 && names.findIndex((n) => same(n, name)) === i);
   const put = (name, index) => {
-    out.splice(index, 0, { id: take('f'), name });
+    out.splice(index, 0, { id: take('f'), name, ffl: null });
     waiting.splice(waiting.findIndex((n) => same(n, name)), 1);
   };
   while (waiting.length) {

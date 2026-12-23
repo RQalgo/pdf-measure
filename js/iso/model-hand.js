@@ -6,6 +6,7 @@
 
 import { COS30, MARGIN, STEPS, bounds, layoutRows, perUnit, tankCorners } from './layout.js';
 import { childMap, componentOf, drawingOf, findPipe, floorGroup, pieceOf, pipeIndex, positionsOf, rootOf, rowsOf, setPipe, withPieces } from './model-base.js';
+import { hiddenPieces, viewOf } from './model-view.js';
 import { buildSheet } from './sheet.js';
 
 /** A riser between floors is not made shorter than this by dragging. */
@@ -21,16 +22,17 @@ const RISER_LEAST = 2;
  *   pieces: { id: string, kind: string, start: { point: number[], free: boolean }, end: { point: number[], free: boolean } }[],
  *   tees: { pipe: string, piece: string, point: number[] }[], grid: { x: number, y: number } }}
  *   `pieces` give both ends of every piece, `free` where nothing is joined. `grid` is the sheet distance of one lattice
- *   step each way, which `dragPiece` counts in.
+ *   step each way, which `dragPiece` counts in. What is hidden is in none of the lists.
  */
 export function sheetOf(state, { follow = null } = {}) {
   const { rows, pipeIds, squares, roots } = drawingOf(state);
-  const sheet = buildSheet(rows, { ...state.settings, squares, roots, placed: state.placed, follow });
+  const view = viewOf(state, pipeIds);
+  const sheet = buildSheet(rows, { ...state.settings, ...view, squares, roots, placed: state.placed, follow });
   const index = pipeIndex(state);
   const children = childMap(state);
-  const pipes = pipeIds.map((id, i) => ({ id, piece: index.get(id).piece.id, ...sheet.ends[i] }));
+  const pipes = pipeIds.map((id, i) => ({ id, piece: index.get(id).piece.id, ...sheet.ends[i] })).filter((_, i) => !view.hidden[i]);
   const at = new Map(pipes.map((p) => [p.id, p]));
-  const pieces = state.pieces.map((piece) => ({
+  const pieces = state.pieces.filter((piece) => at.has(piece.pipes[0].id)).map((piece) => ({
     id: piece.id,
     kind: piece.kind,
     start: { point: at.get(piece.pipes[0].id).a, free: !piece.from },
@@ -68,7 +70,10 @@ export function freeze(state, sheet = sheetOf(state, { follow: NO_LABELS }).shee
     return steps ? steps / perUnit(pipe.direction) : null;
   };
   const frozen = withPieces(state, (piece) => ({ ...piece, pipes: piece.pipes.map((p) => ({ ...p, squares: squaresOf(p) })) }));
-  const roots = Object.fromEntries(state.pieces.filter((p) => !p.from).map((p) => [p.id, at.get(p.pipes[0].id).start]));
+  // A part of which nothing shows has no place in the picture; it gets one when it is next needed.
+  const off = hiddenPieces(state);
+  const shows = (root) => componentOf(state, root).some((p) => !off.has(p.id));
+  const roots = Object.fromEntries(state.pieces.filter((p) => !p.from && shows(p)).map((p) => [p.id, at.get(p.pipes[0].id).start]));
   return { ...frozen, placed: { square, origin: [ox, oy], roots } };
 }
 
@@ -100,6 +105,14 @@ function riserChanges(state, group, rel) {
   return { by, changes: changes.map((c) => ({ id: c.id, squares: c.now + c.sign * by || null })) };
 }
 
+/** Whole lattice steps that lead from a grid vertex to a grid vertex. */
+function evenSteps(dx, dy) {
+  const x = Math.round(dx);
+  let y = Math.round(dy);
+  if ((x + y) % 2) y += y > 0 ? 1 : -1;
+  return [x, y];
+}
+
 /**
  * Drag a piece by whole grid vertices: `dx` and `dy` count lattice steps (see `sheetOf().grid`), and their sum is even.
  * Sideways the whole component moves. Up and down only the floor group moves, and the risers to it give; a group without
@@ -107,9 +120,7 @@ function riserChanges(state, group, rel) {
  * @returns {import('./model-base.js').State} the given state when nothing moves
  */
 export function dragPiece(state, pieceId, [dx, dy]) {
-  const x = Math.round(dx);
-  let y = Math.round(dy);
-  if ((x + y) % 2) y += y > 0 ? 1 : -1;
+  const [x, y] = evenSteps(dx, dy);
   if (!x && !y) return state;
   let out = freeze(state);
   const piece = pieceOf(out, pieceId);
@@ -127,6 +138,17 @@ export function dragPiece(state, pieceId, [dx, dy]) {
   const lift = group?.some((p) => p.id === root.id) ? mineY : restY;
   const [px, py] = out.placed.roots[root.id] ?? positionsOf(out).get(root.pipes[0].id).start;
   return fitted({ ...out, placed: { ...out.placed, roots: { ...out.placed.roots, [root.id]: [px + x, py + lift] } } });
+}
+
+/**
+ * In a hand-placed drawing, moves the whole component of a piece by whole grid vertices (lattice steps, as `dragPiece`
+ * counts them).
+ */
+export function movePart(state, pieceId, [dx, dy]) {
+  const [x, y] = evenSteps(dx, dy);
+  const root = rootOf(state, pieceOf(state, pieceId));
+  const [px, py] = state.placed.roots[root.id] ?? positionsOf(state).get(root.pipes[0].id).start;
+  return fitted({ ...state, placed: { ...state.placed, roots: { ...state.placed.roots, [root.id]: [px + x, py + y] } } });
 }
 
 /** The box of the drawn pipes and tanks of the floor group of a piece, in squares; null for a riser. */

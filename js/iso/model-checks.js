@@ -1,7 +1,10 @@
 // What is worth a look on a sheet (docs/ISOMETRIC.md section 2). Pure.
 
+import { riserHeights } from './heights.js';
 import { childMap, levelAt, overshoot, pipeIndex, riserSpans, rootOf, rowsOf, upOrDown } from './model-base.js';
-import { endMarks } from './pipe-list.js';
+import { viewOf } from './model-view.js';
+import { endKinds, endMarks } from './pipe-list.js';
+import { tableRows } from './table-rows.js';
 
 /**
  * @param {import('./model-base.js').State} state
@@ -14,8 +17,9 @@ export function checks(state) {
   const floorName = (id) => state.floors.find((f) => f.id === id).name;
   const nameOf = (piece) => (piece.kind === 'riser' ? 'A riser' : piece.name);
 
+  const automatic = riserHeights(state).lengths;
   for (const piece of state.pieces) {
-    const blank = piece.pipes.filter((p) => p.length === null);
+    const blank = piece.pipes.filter((p) => p.length === null && !automatic.has(p.id));
     if (!blank.length) continue;
     const what = blank.length > 1 ? `${blank.length} lengths are` : 'a length is';
     out.push({ text: `${nameOf(piece)}: ${what} blank.`, piece: piece.id, pipe: blank[0].id });
@@ -25,6 +29,13 @@ export function checks(state) {
   }
   const roots = [...new Set(state.pieces.map((p) => rootOf(state, p, pipes)))];
   if (roots.length > 1) out.push({ text: `${roots.length} parts of the sheet are not joined.`, piece: roots[1].id });
+  const levelled = state.floors.filter((f) => f.ffl !== null);
+  levelled.slice(1).forEach((upper, i) => {
+    const lower = levelled[i];
+    if (lower.ffl <= upper.ffl) return;
+    const level = (f) => `${f.name} (FFL ${f.ffl.toFixed(2)})`;
+    out.push({ text: `${level(lower)} is below ${level(upper)} in the list.`, piece: null });
+  });
   for (const riser of state.pieces.filter((p) => p.kind === 'riser')) {
     const spans = riserSpans(state, riser, pipes, children);
     const level = spans.find((s) => s.from && s.from === s.to);
@@ -59,5 +70,8 @@ export function checks(state) {
     const { piece } = pipes.get(pipeIds[i]);
     out.push({ text: `${nameOf(piece)}: ${mark}`, piece: piece.id, pipe: pipeIds[i] });
   });
+  const { problem } = tableRows(rows, endKinds(rows), viewOf(state, pipeIds));
+  if (problem === 'unjoined') out.push({ text: 'The start and end of the table are no longer joined.', piece: null });
+  if (problem === 'hidden') out.push({ text: 'The table runs through something hidden.', piece: null });
   return [...out, ...state.notes];
 }

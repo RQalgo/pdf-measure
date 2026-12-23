@@ -116,7 +116,7 @@ test('a pipe that doubles back with a blank End is written None; a route without
 
 // ------------------------------------------------------------------ floors
 
-test('floors are added, renamed, moved and removed only when empty; risers follow the order', () => {
+test('floors are added, renamed, moved and removed; routes of a removed one have no floor', () => {
   let state = load('1,B1,A,E,4,100,,,', '2,Riser,,Up,3,100,,,', '3,Riser,,Up,2,100,,,', '4,L1,A,E,4,100,,,');
   state = addFloor(state);
   assert.deepEqual(floors(state), ['B1', 'L1', 'Floor 3']);
@@ -124,8 +124,9 @@ test('floors are added, renamed, moved and removed only when empty; risers follo
   assert.match(renameFloor(state, l1, 'b1').message, /already a floor called B1/);
   assert.match(renameFloor(state, l1, 'Riser').message, /Riser/);
   assert.deepEqual(floors(renameFloor(state, l1, ' Roof ').state), ['B1', 'Roof', 'Floor 3']);
-  assert.match(removeFloor(state, b1).message, /routes on this floor/);
-  assert.deepEqual(floors(removeFloor(state, spare).state), ['B1', 'L1']);
+  const without = removeFloor(state, b1);
+  assert.deepEqual([floors(without.state), without.moved, floorOf(without.state, 'A')], [['L1', 'Floor 3'], 1, null]);
+  assert.deepEqual([floors(removeFloor(state, spare).state), removeFloor(state, spare).moved], [['B1', 'L1'], 0]);
   const swapped = moveFloor(state, l1, 0);
   assert.deepEqual(floors(swapped), ['L1', 'B1', 'Floor 3']);
   assert.deepEqual(risers(swapped)[0].pipes.map((p) => p.direction), ['Down', 'Down']);
@@ -157,9 +158,9 @@ test('join in the middle of a pipe splits it with a tee and shares the metres', 
   const out = join(state, route(state, 'C').id, 'start', { pipe: lastPipe(state, 'A'), at: 1 / 3 });
   assert.equal(out.message, null);
   assert.deepEqual(brief(out.state), ['B1 A E 4  Pump', 'B1 A N 2 Tee ', 'B1 A N 4  ', 'B1 C E 5  2']);
-  // Unjoined again, the tee the join made goes back to automatic.
+  // Unjoined again, the tee goes and the two halves are one pipe again.
   const back = unjoin(out.state, route(out.state, 'C').id).state;
-  assert.deepEqual(brief(back), ['B1 A E 4  Pump', 'B1 A N 2  ', 'B1 A N 4  ', 'B1 C E 5  Start']);
+  assert.deepEqual(brief(back), ['B1 A E 4  Pump', 'B1 A N 6  ', 'B1 C E 5  Start']);
   const blank = join(setLength(state, lastPipe(state, 'A'), null), route(state, 'C').id, 'start', { pipe: lastPipe(state, 'A'), at: 0.5 });
   assert.deepEqual(rowsOf(blank.state).rows.slice(1, 3).map((r) => r.length), [null, null]);
 });
