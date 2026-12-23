@@ -227,6 +227,12 @@ the PDF Measure save file: a few lines for people, which are not read back, then
   unique and below `nextId`, every `from` names a pipe, nothing goes in a circle, floors exist, risers are only Up and Down, and whatever
   is hidden, on the path, placed or labelled exists. A file is loaded whole or refused whole with the reason, and the sheet on screen stays.
   A file of a newer version says to reload the page. A field this version doesn't know is refused too; the writer refuses to write one.
+- **Limits**, the same where a value is typed, loaded from CSV and read from a file: a length at most 10000 m, a floor level from -10000 to
+  10000 m, a pipe drawn by hand at most 600 squares. Places in a hand-made layout are whole lattice points within 100000. The writer reads
+  its text back before it is saved, so a file that could not be loaded is never written, and the reason is said. Floor names follow the
+  rules of renaming, and a riser can be made for something else only (`madeFor`). A square under 2 pt is drawn without the grid.
+- A value still being typed goes to the sheet on screen before another is loaded or routes arrive, and counts as unsaved when leaving.
+  A save that ends after another sheet has come leaves that one without a file. One sheet file is dropped at a time.
 - A PDF, a PDF Measure save file and a CSV are each told apart by their content and get a sentence saying what they are and where they
   go. PDF Measure's Load says the same about a sheet file.
 - **Save** (Ctrl+S; Ctrl+Shift+S asks for a new file) asks where the first time in Chrome and Edge, then overwrites that file; elsewhere it
@@ -264,8 +270,8 @@ the PDF Measure save file: a few lines for people, which are not read back, then
   length by the first pipe of its straight pipe, a name by its pipe and which end) and goes when that pipe does. Not in the CSV.
 - **Crossings.** Where two pipes cross on the paper without meeting, the one behind has a gap of 3 pt each side. Behind is further from
   the viewer, who looks from the south-east and above (east, south and up are near); of two parts that are not joined, the later one is in
-  front. There is no gap within 2 pt of a pipe's own end, or where pipes run along each other. Hidden pipes make none, and an arrow moves
-  along its pipe to stay off a crossing.
+  front. The pipe behind has no gap within 2 pt of its own end; the one in front may have a corner or joint right there. There is none where
+  the two share a point or run along each other. Hidden pipes make none, and an arrow moves along its pipe to stay off a crossing.
 - **Symbols.** Pump: circle with a triangle. Tank: a box. Fitting: a small ellipse, larger at the end of the main path. A tee whose branch isn't
   in the list gets a short stub with an ellipse; a branch that is in the list and ticked is drawn in full instead.
 - **Points.** Numbered from the pump: at each change of floor or DN, so a riser has one number at its foot and the next at its head, and at

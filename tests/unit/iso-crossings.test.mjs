@@ -9,43 +9,60 @@ import { listOf } from './iso-helpers.mjs';
 /** Rows as far as the depth needs them: a direction and the steps of each, joined as `parent` says. */
 const of = (list) => ({ rows: list.map(([direction]) => ({ direction })), steps: list.map(([, n]) => n) });
 /** Two drawn pipes that cross in the middle of both, at (10, 10). */
-const CROSS = [{ rows: [0], a: [0, 10], b: [20, 10] }, { rows: [1], a: [10, 0], b: [10, 20] }];
+const CROSS = [{ rows: [0], a: [0, 10], b: [20, 10] }, { rows: [2], a: [10, 0], b: [10, 20] }];
+/** The two are rows 0 and 2: joined through a row between them, so they share no point. */
+const CHAIN = [null, 0, 1];
+const then = (direction, n) => of([['E', 2], [direction, 1], [direction, n]]);
 const gapped = (out) => out.map((x) => x.gaps.length);
 
 test('the pipe further from the viewer is broken, by 3 points each side', () => {
   // South is near, north is far: the second goes on from the end of the first, to the south or to the north.
-  const south = of([['E', 2], ['S', 8]]);
-  const out = crossingsOf(CROSS, south.rows, [null, 0], south.steps);
+  const south = then('S', 8);
+  const out = crossingsOf(CROSS, south.rows, CHAIN, south.steps);
   assert.deepEqual(gapped(out), [1, 0]);
   assert.deepEqual(out[0].gaps, [[7, 13]]);
   assert.deepEqual(out[1].over, [[7, 13]]);
-  const north = of([['E', 2], ['N', 40]]);
-  assert.deepEqual(gapped(crossingsOf(CROSS, north.rows, [null, 0], north.steps)), [0, 1]);
+  const north = then('N', 40);
+  assert.deepEqual(gapped(crossingsOf(CROSS, north.rows, CHAIN, north.steps)), [0, 1]);
 });
 
 test('what is higher is in front', () => {
   // A riser up and then a pipe that goes north: far in plan, but higher by more.
   const list = of([['E', 2], ['Up', 30], ['N', 2]]);
-  const pipes = [CROSS[0], { rows: [2], a: [10, 0], b: [10, 20] }];
-  assert.deepEqual(gapped(crossingsOf(pipes, list.rows, [null, 0, 1], list.steps)), [1, 0]);
+  assert.deepEqual(gapped(crossingsOf(CROSS, list.rows, CHAIN, list.steps)), [1, 0]);
 });
 
 test('of two parts that are not joined the later one is in front', () => {
-  const list = of([['S', 9], ['N', 9]]);
-  assert.deepEqual(gapped(crossingsOf(CROSS, list.rows, [null, null], list.steps)), [1, 0]);
-  assert.deepEqual(gapped(crossingsOf([CROSS[1], CROSS[0]], list.rows, [null, null], list.steps)), [0, 1]);
+  const list = of([['S', 9], ['N', 1], ['N', 9]]);
+  assert.deepEqual(gapped(crossingsOf(CROSS, list.rows, [null, null, null], list.steps)), [1, 0]);
+  assert.deepEqual(gapped(crossingsOf([CROSS[1], CROSS[0]], list.rows, [null, null, null], list.steps)), [0, 1]);
 });
 
-test('no gap where pipes meet at an end, run along each other, or come within 2 points of an end', () => {
-  const list = of([['E', 2], ['S', 8]]);
-  const gaps = (b) => gapped(crossingsOf([CROSS[0], { rows: [1], ...b }], list.rows, [null, 0], list.steps));
-  assert.deepEqual(gaps({ a: [20, 10], b: [20, 30] }), [0, 0], 'a corner');
-  assert.deepEqual(gaps({ a: [10, 10], b: [10, 30] }), [0, 0], 'a tee');
+test('no gap where pipes share a point, run along each other, or the one behind is within 2 points of its end', () => {
+  const list = then('S', 8);
+  const gaps = (b, parent = CHAIN) => gapped(crossingsOf([CROSS[0], { rows: [2], ...b }], list.rows, parent, list.steps));
+  assert.deepEqual(gaps({ a: [20, 10], b: [20, 30] }, [null, 0, 0]), [0, 0], 'a corner');
+  assert.deepEqual(gaps({ a: [10, 10], b: [10, 30] }, [null, 0, 0]), [0, 0], 'a tee partway along');
   assert.deepEqual(gaps({ a: [5, 10], b: [25, 10] }), [0, 0], 'along each other');
-  assert.deepEqual(gaps({ a: [1.5, 0], b: [1.5, 20] }), [0, 0], 'near the end of the other');
-  assert.deepEqual(gaps({ a: [10, 9], b: [10, 30] }), [0, 0], 'near its own end');
+  // The other is in front here and ends near the pipe: only the one behind has to be clear of its ends.
+  assert.deepEqual(gaps({ a: [1.5, 0], b: [1.5, 20] }), [0, 0], 'near the end of the one behind');
   // Just past 2 points: the gap stops short of the end.
-  assert.deepEqual(crossingsOf([CROSS[0], { rows: [1], a: [3, 0], b: [3, 20] }], list.rows, [null, 0], list.steps)[0].gaps, [[2, 6]]);
+  assert.deepEqual(crossingsOf([CROSS[0], { rows: [2], a: [3, 0], b: [3, 20] }], list.rows, CHAIN, list.steps)[0].gaps, [[2, 6]]);
+});
+
+test('a corner or joint of the pipe in front, right on the one behind, still breaks it; a shared point does not', () => {
+  // The front pipe is two straight pipes (a change of size) that meet exactly over the other; neither shares a point with it.
+  const list = of([['E', 2], ['S', 1], ['S', 4], ['S', 4]]);
+  const front = [CROSS[0], { rows: [2], a: [10, 0], b: [10, 10] }, { rows: [3], a: [10, 10], b: [10, 20] }];
+  const out = crossingsOf(front, list.rows, [null, 0, 1, 2], list.steps);
+  assert.deepEqual(out.map((x) => x.gaps.length), [2, 0, 0]);
+  assert.deepEqual(broken(front[0].a, front[0].b, out[0].gaps), [[[0, 10], [7, 10]], [[13, 10], [20, 10]]]);
+  // The same joint behind: it is at its pipes' own ends, so nothing is broken there.
+  const behind = of([['E', 2], ['N', 1], ['N', 4], ['N', 4]]);
+  assert.deepEqual(crossingsOf(front, behind.rows, [null, 0, 1, 2], behind.steps).map((x) => x.gaps.length), [0, 0, 0]);
+  // A row without length is no point of its own: what starts at its end shares the point it is at.
+  const fitting = of([['E', 2], ['E', 0], ['S', 4]]);
+  assert.deepEqual(crossingsOf([CROSS[0], { rows: [2], a: [10, 10], b: [10, 30] }], fitting.rows, CHAIN, fitting.steps).map((x) => x.gaps.length), [0, 0]);
 });
 
 test('a broken pipe is drawn in the stretches beside its gaps', () => {

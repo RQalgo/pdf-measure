@@ -130,7 +130,7 @@ createHelp({ button: topbar.help, dialogs, help: ISOMETRIC_HELP, tools: { addSho
 
 // Leaving with work that is not saved asks first.
 window.addEventListener('beforeunload', (ev) => {
-  if (!files.isDirty()) return;
+  if (!files.unsaved()) return;
   ev.preventDefault();
   ev.returnValue = '';
 });

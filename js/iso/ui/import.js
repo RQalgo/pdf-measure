@@ -9,6 +9,12 @@ import { el } from './dom.js';
 /** How many refused rows are listed before the rest are only counted. */
 const LISTED = 30;
 
+function severalOf(kind, name) {
+  if (kind === 'sheet') return 'Drop one sheet file at a time.';
+  if (kind === 'pdf') return 'PDF drawings are not opened here. Open them in PDF Measure, then press Isometric gen there.';
+  return `\u201c${name}\u201d is a PDF Measure save file. Load it in PDF Measure, then press Isometric gen there.`;
+}
+
 function errorList(errors) {
   return el('div', {}, [
     el('ul', { class: 'refused' }, errors.slice(0, LISTED).map((text) => el('li', { text }))),
@@ -50,7 +56,7 @@ export function createImport({ store, input, dialogs, toast, files }) {
       const other = read.find((r) => !['csv', 'other'].includes(kindOfFile(r.text)));
       if (!other) await loadTexts(read);
       else if (read.length === 1) await files.load(other.file);
-      else await dialogs.alert({ title: 'Nothing was loaded', message: `\u201c${other.name}\u201d is not a pipe list. Load it on its own.` });
+      else await dialogs.alert({ title: 'Nothing was loaded', message: severalOf(kindOfFile(other.text), other.name) });
     } catch (err) {
       toast.error(`The file could not be read. ${err.message}`);
     }
@@ -67,6 +73,7 @@ export function createImport({ store, input, dialogs, toast, files }) {
   }
 
   async function handedOver(sources) {
+    files.settle();
     const some = sources.filter((s) => s.rows.length);
     if (!some.length) {
       toast.info('PDF Measure has no routes yet.');

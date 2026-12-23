@@ -7,7 +7,8 @@
 
 import { oneLine, pretty } from '../core/project.js';
 import { brokenRule, LABEL_KEY } from './invariants.js';
-import { DIRECTIONS, ENDS, readPipeList } from './pipe-list.js';
+import { MAX_SQUARES } from './model-hand.js';
+import { DIRECTIONS, ENDS, MAX_METRES, readPipeList } from './pipe-list.js';
 
 const FORMAT = 'isometric-gen';
 const VERSION = 1;
@@ -77,30 +78,34 @@ const keyed = (pattern, of, most) => (value, where) => {
 
 const FAR = 1e9;
 const coordinate = number(-FAR, FAR);
-const pair = (value, where) => (Array.isArray(value) && value.length === 2 ? value.map((v) => coordinate(v, where)) : fail(`${where} is not a point`));
+const whole = (least, most) => check((v) => Number.isInteger(v) && v >= least && v <= most, 'a whole number in range');
+const pairOf = (of) => (value, where) => (Array.isArray(value) && value.length === 2 ? value.map((v) => of(v, where)) : fail(`${where} is not a point`));
+const pair = pairOf(coordinate);
+/** A lattice point; a drawing is nowhere near this wide, and one that was would take all the browser's memory. */
+const latticePoint = pairOf(whole(-1e5, 1e5));
 
 const direction = oneOf(DIRECTIONS);
 const end = oneOf(['', ...ENDS]);
 const place = record({ pipe: id('p'), at: oneOf(['start', 'end']) });
 
 const PIPE = record({
-  id: id('p'), direction, length: orNull(number(0, FAR)), dn: orNull(number(10, 2400)), end, branch: oneOf(['', ...DIRECTIONS]),
-  squares: orNull(number(1e-6, 1e5)), wasEnd: end, half: yesNo, over: number(-1e5, 1e5), guess: id('p'),
+  id: id('p'), direction, length: orNull(number(0, MAX_METRES)), dn: orNull(number(10, 2400)), end, branch: oneOf(['', ...DIRECTIONS]),
+  squares: orNull(number(1e-6, MAX_SQUARES)), wasEnd: end, half: yesNo, over: number(-1e5, 1e5), guess: id('p'),
 }, ['wasEnd', 'half', 'over', 'guess']);
 const PIECE = record({
   id: id('r'), kind: oneOf(['route', 'riser']), name: text, floor: orNull(id('f')), source: text, start: oneOf(['Start', 'Pump', 'Tank']),
   from: orNull(record({ pipe: id('p') })), pipes: list(PIPE, LIMITS.pipes), startBefore: oneOf(['Pump', 'Tank']), madeFor: id('r'),
   startFitting: yesNo,
 }, ['startBefore', 'madeFor', 'startFitting']);
-const FLOOR = record({ id: id('f'), name: text, ffl: orNull(number(-FAR, FAR)) });
+const FLOOR = record({ id: id('f'), name: text, ffl: orNull(number(-MAX_METRES, MAX_METRES)) });
 const SETTINGS = record({
   title: text, footer: text, detailed: yesNo, showFloor: yesNo, showDn: yesNo, showRisers: yesNo, showFlow: yesNo,
 });
-const PLACED = record({ square: number(0.01, 1000), origin: pair, roots: keyed(/^r[1-9]\d*$/, pair, LIMITS.pieces) });
+const PLACED = record({ square: number(1e-4, 1000), origin: pair, roots: keyed(/^r[1-9]\d*$/, latticePoint, LIMITS.pieces) });
 const NOTE = record({ text, piece: orNull(id('r')) });
 const STATE = record({
   floors: list(FLOOR, LIMITS.floors), pieces: list(PIECE, LIMITS.pieces), settings: SETTINGS, placed: orNull(PLACED),
-  notes: list(NOTE, LIMITS.notes), nextId: number(1, Number.MAX_SAFE_INTEGER),
+  notes: list(NOTE, LIMITS.notes), nextId: whole(1, 1e12),
   hidden: list(check((v) => typeof v === 'string' && /^(none|[fr][1-9]\d*)$/.test(v), 'an id'), LIMITS.floors + LIMITS.pieces),
   path: orNull(record({ from: place, to: place })), labels: keyed(LABEL_KEY, pair, 3 * LIMITS.pipes),
 });
@@ -132,10 +137,11 @@ function unknownKey(state) {
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /**
- * The text of a sheet file.
+ * The text of a sheet file. It is read back before it is given out, so a file that can't be loaded is never written.
  * @param {import('./model-base.js').State} state
  * @param {{ savedAt?: Date|string }} [meta]
  * @returns {string}
+ * @throws {SheetFileError} when the sheet holds something that the file can't
  */
 export function writeSheet(state, { savedAt } = {}) {
   const unknown = unknownKey(state);
@@ -143,7 +149,7 @@ export function writeSheet(state, { savedAt } = {}) {
   const when = new Date(savedAt ?? Date.now()).toISOString();
   const json = pretty({ format: FORMAT, version: VERSION, savedAt: when, state });
   const of = (kind) => state.pieces.filter((p) => p.kind === kind);
-  return [
+  const text = [
     HEADING,
     '='.repeat(HEADING.length),
     'This file holds one sheet of Isometric gen: its floors, routes and risers, and how it is drawn.',
@@ -160,6 +166,13 @@ export function writeSheet(state, { savedAt } = {}) {
     END_LINE,
     '',
   ].join('\n');
+  try {
+    readSheet(text);
+  } catch (err) {
+    const why = err.message.replace(/^This sheet file can\u2019t be used: /, '').replace(/ Nothing was changed\.$/, '');
+    throw new SheetFileError(`It would not load again: ${why}`);
+  }
+  return text;
 }
 
 // ------------------------------------------------------------------ reading
@@ -187,9 +200,9 @@ const ELSEWHERE = {
 /** The JSON of the file: between the marks, or the whole file when there are none. */
 function dataBlock(content) {
   const lines = content.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/);
-  const start = lines.findIndex((l) => l.trim() === START_LINE);
+  const start = lines.findIndex((l) => l.trimEnd() === START_LINE);
   if (start < 0) return content.replace(/^\uFEFF/, '');
-  const stop = lines.findIndex((l, i) => i > start && l.trim() === END_LINE);
+  const stop = lines.findIndex((l, i) => i > start && l.trimEnd() === END_LINE);
   if (stop < 0) fail('the end of the file is missing');
   return lines.slice(start + 1, stop).join('\n');
 }

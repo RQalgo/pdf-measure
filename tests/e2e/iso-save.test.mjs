@@ -157,3 +157,113 @@ test('where two pipes cross without meeting, one of them is broken', async () =>
   assert.equal(await page.locator('.iso-drawing polyline[stroke="#1a73e8"]').count(), 5);
   assert.equal((await toastTexts(page)).length, 0);
 });
+
+const dropAll = (files) => page.evaluate((files) => {
+  const data = new DataTransfer();
+  for (const f of files) data.items.add(new File([f.text], f.name));
+  for (const type of ['dragover', 'drop']) document.body.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true }));
+}, files);
+const close = () => dialog().getByRole('button').first().click();
+const titleField = () => page.getByRole('textbox', { name: /title/i });
+
+test('text still being typed counts as unsaved, and goes to the old sheet before another is loaded', async () => {
+  await reload();
+  await drop('plant.isometric.txt', sheetText);
+  await page.waitForFunction(() => window.__iso.store.state.pieces.length);
+  assert.equal(await asksToLeave(), false);
+  await titleField().click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' typed');
+  assert.equal(await asksToLeave(), true);
+  await drop('plant.isometric.txt', sheetText);
+  await dialog().getByText('Replace this sheet?').waitFor();
+  assert.equal((await stateOf(page)).settings.title, 'Invented plant typed');
+  await dialog().getByRole('button', { name: 'Replace' }).click();
+  await drawn(page);
+  assert.equal((await stateOf(page)).settings.title, 'Invented plant');
+  assert.equal(await titleField().inputValue(), 'Invented plant');
+  assert.equal(await dirty(), false);
+});
+
+test('a write that ends after another sheet was loaded leaves that sheet without a file', async () => {
+  await reload({ pickers: true });
+  await page.evaluate(() => {
+    window.log = [];
+    let n = 0;
+    window.showSaveFilePicker = async () => {
+      const name = `${n += 1}.isometric.txt`;
+      window.log.push(`pick ${name}`);
+      return {
+        name,
+        createWritable: async () => ({
+          write: async () => { window.log.push(`write ${name}`); },
+          close: () => new Promise((done) => { window.release = done; if (!window.slow) done(); }),
+        }),
+      };
+    };
+    window.slow = true;
+  });
+  await loadCsv(page, GROUND);
+  await page.keyboard.press('Control+s');
+  await page.waitForFunction(() => window.release);
+  await drop('plant.isometric.txt', sheetText);
+  await dialog().getByRole('button', { name: 'Replace' }).click();
+  await page.evaluate(() => { window.slow = false; window.release(); });
+  await page.locator('#toasts .toast').getByText(/Saved/).waitFor();
+  assert.equal(await dirty(), false, 'the loaded sheet is as its own file has it');
+  await page.keyboard.press('Control+s');
+  await page.waitForFunction(() => window.log.length === 4);
+  assert.deepEqual(await page.evaluate(() => window.log), ['pick 1.isometric.txt', 'write 1.isometric.txt', 'pick 2.isometric.txt', 'write 2.isometric.txt']);
+});
+
+test('several sheet files or PDFs dropped at once are not loaded, and it is said', async () => {
+  await reload();
+  await dropAll([{ name: 'a.txt', text: sheetText }, { name: 'b.txt', text: sheetText }]);
+  await dialog().getByText('Drop one sheet file at a time.').waitFor();
+  await close();
+  await dropAll([{ name: 'a.pdf', text: '%PDF-1.4' }, { name: 'b.pdf', text: '%PDF-1.4' }]);
+  await dialog().getByText(/PDF drawings are not opened here/).waitFor();
+  await close();
+  assert.equal((await stateOf(page)).pieces.length, 0);
+});
+
+test('the label of a point on a hidden pipe can be hovered and dragged', async () => {
+  await reload();
+  await loadCsv(page, csv('hide.csv', ['1,Ground,Low,E,6,100,,,Pump', '2,Ground,Low,N,5,100,,,', '3,Riser,,Up,4,100,,,', '4,First,High,E,6,100,,,',
+    '5,First,High,S,6,80,Fitting,,']));
+  await page.evaluate(async () => {
+    const M = await import('./js/iso/model.js');
+    const { store } = window.__iso;
+    const [low, high] = ['Low', 'High'].map((name) => store.state.pieces.find((p) => p.name === name));
+    const { state } = M.setPath(store.state, { pipe: low.pipes[0].id, at: 'start' }, { pipe: high.pipes.at(-1).id, at: 'end' });
+    store.commit(M.setHidden(state, low.id, true));
+  });
+  await drawn(page);
+  const count = await labelNodes().count();
+  for (let i = 0; i < count; i++) {
+    const at = await middle(labelNodes().nth(i));
+    await page.mouse.move(at.x, at.y);
+  }
+  for (let i = 0; i < count; i++) {
+    const from = await middle(labelNodes().nth(i));
+    await drag(page, from, { x: from.x + 30, y: from.y + 30 });
+  }
+  assert.equal(Object.keys((await stateOf(page)).labels).length, count);
+});
+
+test('a length or level beyond the limit is refused with a sentence, and nothing went wrong on the way', async () => {
+  await reload();
+  await loadCsv(page, GROUND);
+  const ffl = page.getByRole('textbox', { name: 'Finished floor level of Ground, metres' });
+  await ffl.fill('20000');
+  await ffl.press('Enter');
+  assert.match((await toastTexts(page)).join(), /from -10000 to 10000 m/);
+  await page.locator('.iso-left [data-piece] .row-main').first().click();
+  await page.locator('.heading[data-shown="Pump line"]').waitFor();
+  const length = page.getByRole('textbox', { name: 'Length of pipe 1, metres' });
+  await length.fill('10001');
+  await length.press('Enter');
+  assert.match((await toastTexts(page)).join(), /10000 m at most/);
+  assert.equal((await stateOf(page)).pieces[0].pipes[0].length, 3);
+  assert.deepEqual(t.problems, []);
+});

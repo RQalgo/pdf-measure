@@ -5,6 +5,7 @@ import {
   addFloor, clearPath, hiddenPieces, moveFloor, removeFloor, removePiece, renameFloor, riserFloors, riserHeights, riserSpans,
   setFfl, setFloor, setHidden, setSettings, setSourceFloor,
 } from '../model.js';
+import { MAX_METRES } from '../pipe-list.js';
 import { icon } from '../../ui/icons.js';
 import { blockColors } from './colors.js';
 import { el, iconButton, redraw } from './dom.js';
@@ -109,6 +110,11 @@ export function createFloors({ container, settings, store, actions, toast, stage
           const typed = input.value.trim();
           if (typed && !/^-?(\d+(\.\d*)?|\.\d+)$/.test(typed)) {
             toast.info(typed.includes(',') ? 'Use a point for decimals, for example 3.2.' : 'Enter a level in metres, for example 3.2.');
+            input.value = value;
+            return;
+          }
+          if (Math.abs(Number(typed)) > MAX_METRES) {
+            toast.info(`A level can be from -${MAX_METRES} to ${MAX_METRES} m.`);
             input.value = value;
             return;
           }

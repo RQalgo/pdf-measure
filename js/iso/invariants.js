@@ -13,12 +13,16 @@ export function brokenRule(state) {
   if (all.some((id) => !(Number(id.slice(1)) < state.nextId))) return 'the next free id is already in use';
   const pipes = pipeIndex(state);
   const floors = new Set(state.floors.map((f) => f.id));
+  const names = state.floors.map((f) => f.name.trim().toLowerCase());
+  if (names.some((name) => !name || name === 'riser' || /^page \d+$/.test(name))) return 'a floor has a name that no floor can have';
+  if (new Set(names).size !== names.length) return 'two floors have the same name';
   const clear = new Set(); // pieces from which the way back ends
   for (const piece of state.pieces) {
     if (!piece.pipes.length) return 'a route or riser has no pipes';
     if (piece.kind === 'riser' && piece.pipes.some((p) => p.direction !== 'Up' && p.direction !== 'Down')) return 'a riser has a pipe that is not Up or Down';
     if (piece.floor !== null && !floors.has(piece.floor)) return 'a route is on a floor that is not there';
     if (piece.from && !pipes.has(piece.from.pipe)) return 'something starts at a pipe that is not there';
+    if (piece.madeFor !== undefined && (piece.kind !== 'riser' || piece.madeFor === piece.id)) return 'a riser was made for something it can\u2019t be';
   }
   for (const piece of state.pieces) {
     const seen = new Set();

@@ -26,6 +26,8 @@ const DIVIDE = 598;
 const DIVIDE_HIGHEST = 260;
 const SQUARE = 14.2;
 const SQUARE_SMALLEST = 8;
+/** Below this the lines of the grid run into each other, and a tiny square would make millions of them. */
+const GRID_LEAST = 2;
 const ROW = { most: 22, least: 13, head: 24, note: 13 };
 const TEXT = 9;
 
@@ -135,6 +137,7 @@ function drawTable(table, { detailed, showFloor, showDn }) {
 /** The grid lines through the lattice whose [0, 0] is at (ox, oy), with squares of `s`. */
 function gridLines(ox, oy, s) {
   const items = [];
+  if (!(s >= GRID_LEAST)) return items;
   const { left, right } = FRAME;
   const { top, bottom } = GRID;
   const across = s * COS30;

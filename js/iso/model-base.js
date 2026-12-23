@@ -189,12 +189,29 @@ function mergeNext(state, pipeId) {
   const out = setPiece(state, piece.id, { pipes: piece.pipes.toSpliced(index, 2, one) });
   // The point between the two is gone, and the table can't begin or end there any more.
   const gone = (place) => (place.pipe === pipe.id && place.at === 'end') || (place.pipe === next.id && place.at === 'start');
-  if (out.path && (gone(out.path.from) || gone(out.path.to))) return { ...out, path: null };
-  return movePlaces(out, pipe.id, 'start', next.id);
+  const lost = out.path && (gone(out.path.from) || gone(out.path.to));
+  return movePlaces(lost ? { ...out, path: null } : out, pipe.id, 'start', next.id);
+}
+
+/**
+ * The moved labels after `movePlaces`: the name of the point goes along, and with the start of a pipe the length too, which
+ * the first pipe of a straight pipe holds.
+ */
+function moveKeys(labels, pipeId, at, newId) {
+  const keys = [[`${pipeId}:${at}`, `${newId}:${at}`], ...(at === 'start' ? [[pipeId, newId]] : [])].filter(([old]) => Object.hasOwn(labels, old));
+  if (!keys.length) return labels;
+  const out = { ...labels };
+  for (const [old, key] of keys) {
+    out[key] = out[old];
+    delete out[old];
+  }
+  return out;
 }
 
 /** After a pipe was cut, or two made one: what was at `at` of the pipe `pipeId` is now there on the pipe `newId`. */
-export function movePlaces(state, pipeId, at, newId) {
+export function movePlaces(before, pipeId, at, newId) {
+  const labels = moveKeys(before.labels, pipeId, at, newId);
+  const state = labels === before.labels ? before : { ...before, labels };
   if (!state.path) return state;
   const move = (place) => (place.pipe === pipeId && place.at === at ? { pipe: newId, at } : place);
   const [from, to] = [move(state.path.from), move(state.path.to)];

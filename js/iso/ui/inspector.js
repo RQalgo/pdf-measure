@@ -6,6 +6,7 @@ import {
 } from '../model.js';
 import { positionsOf } from '../model-base.js';
 import { perUnit } from '../layout.js';
+import { MAX_METRES } from '../pipe-list.js';
 import { DN_TYPED_MAX, nearestDn } from '../../core/dn-sizes.js';
 import { icon } from '../../ui/icons.js';
 import { arrowIcon } from './arrows.js';
@@ -65,6 +66,10 @@ export function createInspector({ container, store, actions, toast, stage, flush
       const typed = text.trim();
       if (typed && !/^(\d+(\.\d*)?|\.\d+)$/.test(typed)) {
         toast.info(typed.includes(',') ? 'Use a point for decimals, for example 3.2.' : 'Enter a length in metres, for example 3.2.');
+        return false;
+      }
+      if (Number(typed) > MAX_METRES) {
+        toast.info(`A length can be ${MAX_METRES} m at most.`);
         return false;
       }
       run(setLength, pipeId, typed ? Number(typed) : null);

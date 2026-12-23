@@ -23,6 +23,8 @@ export function createSaveLoad({ store, toast, dialogs, input, onChange, onLoad 
   let handle = null;
   let fileName = null;
   let saving = false;
+  /** Goes up when the sheet is no longer the one it was: another was loaded, or routes replaced it. */
+  let sheet = 0;
 
   function isDirty() {
     const { state } = store;
@@ -38,6 +40,7 @@ export function createSaveLoad({ store, toast, dialogs, input, onChange, onLoad 
       return;
     }
     const text = writeSheet(state);
+    const of = sheet;
     const then = JSON.stringify(state);
     const suggested = fileName ?? sheetFileName(state.settings.title);
     const again = { action: { label: 'Save as\u2026', run: () => save({ saveAs: true }) }, timeout: 15000 };
@@ -60,13 +63,16 @@ export function createSaveLoad({ store, toast, dialogs, input, onChange, onLoad 
         toast.error(`Could not save to \u201c${target.name}\u201d. The file on disk was not touched.`, again);
         return;
       }
-      handle = target;
       name = target.name;
+      // Another sheet that came while this one was being written has nothing to do with this file.
+      if (of === sheet) handle = target;
     } else downloadText(text, suggested);
-    fileName = name;
-    // What changed while the picker or the write was open is still unsaved.
-    saved = then;
-    onChange();
+    if (of === sheet) {
+      fileName = name;
+      // What changed while the picker or the write was open is still unsaved.
+      saved = then;
+      onChange();
+    }
     toast.success(canPickFiles() ? `Saved \u201c${name}\u201d.` : `Saved as the download \u201c${name}\u201d.`, { keep: true });
   }
 
@@ -86,8 +92,20 @@ export function createSaveLoad({ store, toast, dialogs, input, onChange, onLoad 
 
   const refuse = (message) => dialogs.alert({ title: 'This file cannot be loaded', message });
 
+  /** A value still being typed goes to the sheet it was typed for, before another one comes. */
+  function settle() {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  }
+
+  /** True when a field on the page holds typed text that hasn't been taken over yet. */
+  function typing() {
+    const field = document.activeElement;
+    return Boolean(field?.matches('.iso-work input, .iso-work textarea')) && field.value !== (field.dataset.shown ?? field.defaultValue);
+  }
+
   /** Puts the sheet of a file on the page. `fileHandle` lets a later save overwrite that file. */
   async function load(file, fileHandle = null) {
+    settle();
     let state;
     try {
       if (file.size > LIMITS.textChars) throw new SheetFileError('This file is too large to be a sheet of Isometric gen.');
@@ -101,6 +119,7 @@ export function createSaveLoad({ store, toast, dialogs, input, onChange, onLoad 
       title: 'Replace this sheet?', message: 'It has changes that are not saved. They can\u2019t be brought back after loading.', okLabel: 'Replace', danger: true,
     }))) return;
     onLoad();
+    sheet += 1;
     saved = JSON.stringify(state);
     handle = fileHandle;
     fileName = file.name;
@@ -128,9 +147,12 @@ export function createSaveLoad({ store, toast, dialogs, input, onChange, onLoad 
   });
 
   return {
-    save, load, choose, isDirty,
+    save, load, choose, isDirty, settle,
+    /** True when leaving would lose something: unsaved changes, or text typed in a field. */
+    unsaved: () => isDirty() || typing(),
     /** The sheet is no longer that of the file: the next save asks where. */
     forget() {
+      sheet += 1;
       handle = null;
       fileName = null;
     },

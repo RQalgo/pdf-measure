@@ -205,9 +205,13 @@ export function partRisers(state, side, riserPipes) {
   return { state: out, up };
 }
 
-/** Sets the drawn length of one pipe, at least 1. */
+/** The most squares a pipe can be drawn by hand, far more than a sheet shows. */
+export const MAX_SQUARES = 600;
+
+/** Sets the drawn length of one pipe, from 1 to MAX_SQUARES. */
 export function setSquares(state, pipeId, n) {
-  return findPipe(state, pipeId) && Number.isFinite(n) ? setPipe(state, pipeId, { squares: Math.max(1, Math.round(n)) }) : state;
+  return findPipe(state, pipeId) && Number.isFinite(n)
+    ? setPipe(state, pipeId, { squares: Math.min(MAX_SQUARES, Math.max(1, Math.round(n))) }) : state;
 }
 
 /** Back to the automatic drawing, the labels with it. */

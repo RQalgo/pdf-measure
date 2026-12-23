@@ -2,7 +2,7 @@
 // (moving a block, moving an end, moving a label) and picking a point for the table or a split. The bands, handles and
 // marks are of the screen only; downloads are drawn from the sheet alone.
 
-import { componentOf, detach, dragPiece, freeze, moveEnd, moveLabel, pieceOf, pointOf, setPath, sheetOf, splitRoute, tidy } from '../model.js';
+import { componentOf, detach, dragPiece, findPipe, freeze, moveEnd, moveLabel, pieceOf, pointOf, setPath, sheetOf, splitRoute, tidy } from '../model.js';
 import { itemNode } from '../draw-svg.js';
 import { labelBox } from '../sheet.js';
 import { wheelFactor } from '../../view/wheel.js';
@@ -280,8 +280,8 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     const found = shown.result.sheet.labels.find(({ box }) => x >= box.left - slack && x <= box.right + slack
       && y >= box.top - slack && y <= box.bottom + slack);
     if (!found) return null;
-    const id = found.key.split(':')[0];
-    return { ...found, piece: shown.result.pipes.find((p) => p.id === id).piece };
+    // Its pipe may be a hidden one: a point of the table's path where what shows begins.
+    return { ...found, piece: findPipe(shown.state, found.key.split(':')[0]).piece.id };
   }
 
   /** Moves a dragged label: its text and outline only, the rest is placed round it when it is let go. */
