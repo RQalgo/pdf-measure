@@ -4,8 +4,8 @@
 // with (`squares`, in grid steps of its direction), and `placed` keeps the lattice point each component starts at, by
 // its root piece, with the square size and the origin of the sheet.
 
-import { COS30, MARGIN, bounds, layoutRows, perUnit, tankCorners } from './layout.js';
-import { childMap, componentOf, drawingOf, findPipe, floorGroup, pieceOf, pipeIndex, positionsOf, rootOf, setPipe, withPieces } from './model-base.js';
+import { COS30, MARGIN, STEPS, bounds, layoutRows, perUnit, tankCorners } from './layout.js';
+import { childMap, componentOf, drawingOf, findPipe, floorGroup, pieceOf, pipeIndex, positionsOf, rootOf, rowsOf, setPipe, withPieces } from './model-base.js';
 import { buildSheet } from './sheet.js';
 
 /** A riser between floors is not made shorter than this by dragging. */
@@ -40,7 +40,7 @@ export function sheetOf(state, { follow = null } = {}) {
   return { sheet, pipes, pieces, tees, grid: { x: sheet.square * COS30, y: sheet.square / 2 } };
 }
 
-/** No labels: enough to find the square and origin, which don't depend on them. */
+/** No labels: enough to find the square, origin and places, which don't depend on them. */
 const NO_LABELS = { labels: [], ends: [] };
 
 /** The state with the square and origin that the sheet is drawn with now. */
@@ -51,18 +51,25 @@ function fitted(state) {
 
 /**
  * The picture as it is, as a hand-placed one. A drag does this once at its start and then moves from there.
+ * @param {import('./model-base.js').State} state
+ * @param {ReturnType<typeof buildSheet>} [sheet] the sheet of the state, when it is at hand already: laying out a large
+ *   automatic drawing again takes long enough to be felt
  * @returns {import('./model-base.js').State}
  */
-export function freeze(state) {
+export function freeze(state, sheet = sheetOf(state, { follow: NO_LABELS }).sheet) {
   if (state.placed) return state;
-  const at = positionsOf(state);
-  const { sheet } = sheetOf(state, { follow: NO_LABELS });
-  const frozen = withPieces(state, (piece) => ({
-    ...piece,
-    pipes: piece.pipes.map((p) => ({ ...p, squares: at.get(p.id).steps ? at.get(p.id).steps / perUnit(p.direction) : null })),
-  }));
+  const { square, origin: [ox, oy], ends } = sheet;
+  // Back from the sheet to the lattice, row by row.
+  const lattice = ([x, y]) => [Math.round((x - ox) / (square * COS30)), Math.round((y - oy) / (square / 2))];
+  const at = new Map(rowsOf(state).pipeIds.map((id, i) => [id, { start: lattice(ends[i].a), end: lattice(ends[i].b) }]));
+  const squaresOf = (pipe) => {
+    const { start, end } = at.get(pipe.id);
+    const steps = (end[1] - start[1]) / STEPS[pipe.direction][1];
+    return steps ? steps / perUnit(pipe.direction) : null;
+  };
+  const frozen = withPieces(state, (piece) => ({ ...piece, pipes: piece.pipes.map((p) => ({ ...p, squares: squaresOf(p) })) }));
   const roots = Object.fromEntries(state.pieces.filter((p) => !p.from).map((p) => [p.id, at.get(p.pipes[0].id).start]));
-  return { ...frozen, placed: { square: sheet.square, origin: sheet.origin, roots } };
+  return { ...frozen, placed: { square, origin: [ox, oy], roots } };
 }
 
 /**

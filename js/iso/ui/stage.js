@@ -215,7 +215,10 @@ export function createStage({ container, store, toast, onJoined }) {
     }
     let refused = null;
     for (const candidate of near) {
-      const out = join(state, drag.piece, drag.end, candidate.to);
+      // Trying a join costs a layout, so each place is tried once in a drag (along a pipe: each tenth of it).
+      const key = `${candidate.to.piece ?? candidate.to.pipe}:${candidate.to.at === 'end' ? 'end' : Math.round(candidate.to.at * 10)}`;
+      if (!drag.tried.has(key)) drag.tried.set(key, join(state, drag.piece, drag.end, candidate.to));
+      const out = drag.tried.get(key);
       if (!out.message) return { target: { ...candidate, out }, refused: null };
       refused ??= out.message;
     }
@@ -231,7 +234,7 @@ export function createStage({ container, store, toast, onJoined }) {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     if (shown.state !== store.state) render();
     const point = sheetPoint(ev);
-    const start = { x: ev.clientX, y: ev.clientY, pointer: point, moved: false, id: ev.pointerId, state: store.state };
+    const start = { x: ev.clientX, y: ev.clientY, pointer: point, moved: false, id: ev.pointerId, state: store.state, tried: new Map() };
     const handle = ev.button === 0 && handleAt(point);
     const pipe = ev.button === 0 && !handle && pipeAt(point);
     if (handle) drag = { ...start, mode: 'press-handle', piece: handle.piece, end: handle.end, from: handle.point };
@@ -290,8 +293,9 @@ export function createStage({ container, store, toast, onJoined }) {
   }
 
   function startMove() {
-    const base = freeze(store.state);
-    const sheetBefore = sheetOf(base);
+    // A frozen drawing looks as the one on screen does, so what is on screen serves as the picture from before.
+    const sheetBefore = current();
+    const base = freeze(store.state, sheetBefore.sheet);
     Object.assign(drag, { mode: 'move', base, sheetBefore, start: drag.pointer, delta: [0, 0], preview: base });
     hovered = drag.piece;
     draw({ state: base, result: sheetBefore }, { moving: true });
