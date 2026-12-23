@@ -1,6 +1,6 @@
 # Where things stand
 
-Updated 2026-12-23, after round 8, with the plan for rounds 9 to 11. Read this first in a new chat, with `docs/WORKFLOW.md`.
+Updated 2026-12-23, halfway through round 9. Read this first in a new chat, with `docs/WORKFLOW.md`.
 
 ## Done
 
@@ -16,9 +16,9 @@ Updated 2026-12-23, after round 8, with the plan for rounds 9 to 11. Read this f
 
 The plan is approved and all its questions are answered. Read `docs/ISOMETRIC.md` in full: sections 1 to 5, 8 and 9 are this round, 6 and 7 are later ones.
 
-1. Show the user a sketch of the Isometric gen screen (where the import, floor names, totals and switches sit beside the sheet) and get a yes. The sheet itself is settled.
-2. Task 30, the pipe list, as one pull request with an Opus review. Then task 31, the page, as a second one.
-3. Update the acceptance kit for the new CSV, run the full suite and the acceptance test, check the two private example sheets, and send the user the new kit.
+- **Task 30 is done** (#40): Export writes the pipe list, `js/iso/pipe-list.js` reads it. Independent review done, its findings fixed. The acceptance test passed with the updated kit.
+- **Task 31 is half done**, on branch `iso-page` (no pull request yet): placing the pipes, sections and totals, labels, the sheet, SVG, PNG and PDF, the sources behind the left column, the hand-over between the two tabs, the DEV label for the second page. Both private examples give their expected tables.
+- **Still to do:** the user's yes to the sketch of the screen (sheet in the middle; load, paste, floor names, ticks, title and footer at the left; switches, totals and "To check" at the right). Then the page itself, the button in PDF Measure, the guide and browser tests; the full suite and the acceptance test; send the user the new kit.
 
 The rows and expected tables of the private examples are in the project document `claude/isometric-examples.md` (read it with the project tool; never copy it here).
 
