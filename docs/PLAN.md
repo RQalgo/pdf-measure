@@ -18,7 +18,7 @@ Technical contracts between modules are in [ARCHITECTURE.md](ARCHITECTURE.md). T
 10. Save everything for all open PDFs to one readable text file and load it back with the same PDFs.
 11. Split a route in two, and merge two routes end to end.
 12. A list of every route in the current file, and totals with fittings for this page and the whole file.
-13. **Isometric gen** (rounds 9 and 10 done, round 11 planned): a page that turns the routes, or a list typed in Excel, into an isometric sheet of the whole system with a table by floor and DN.
+13. **Isometric gen** (rounds 9 to 11): a page that turns the routes, or a list typed in Excel, into an isometric sheet of the whole system with a table by floor and DN.
 
 ### Not in this version
 
@@ -120,7 +120,10 @@ Described in [ISOMETRIC.md](ISOMETRIC.md). The user approved this as "rounds 8 t
 | 32 | 9 | Isometric gen page: blocks and floor stack, drag to join and move, editing panel, button, CSV and paste, PDF and PNG, guide and help, DEV label | 31 | Done (#43) |
 | 33 | 10 | The user's list of 2026-12-23: floor levels (FFL) and riser lengths that follow from them or from other risers; pump, tank or fitting at both ends of a route; arrows of flow; deleting routes and floors from the left bar, Unassigned always there; an eye per floor and route; a table along a chosen path; numbers at both ends of a riser; splitting with one click; moving ends that are joined; choosing which routes PDF Measure sends; single-pipe editing taken out. Independent review of the model | 32 | Done (#45) |
 | 34 | 10 | Save file of its own; labels moved by hand; gaps where pipes cross | 33 | Done (#46) |
-| 35 | 11 | Editing single pipes on the sheet by pulling them, with drawing new routes as the same tool (ISOMETRIC.md, 7), and the user's small changes after trying round 10 | 34 | Next: settle the open points in ISOMETRIC.md, 7, then build |
+| 35 | 11 | Editing single pipes on the sheet by pulling them, with drawing new routes as the same tool (ISOMETRIC.md, 7), and the user's small changes after trying round 10 | 34 | Done (#49, #50, #51) |
+
+Round 11 in parts: #49 the small changes (bends of risers, labels of short pipes, DN fields as in PDF Measure, top bar, names of routes, floors by level);
+#50 the new look of the sheet, tanks, sets of pumps, merging routes; #51 pulling pipes and new routes.
 
 ## Decisions
 
@@ -206,6 +209,13 @@ Described in [ISOMETRIC.md](ISOMETRIC.md). The user approved this as "rounds 8 t
 | 2026-12-23 | PDF Measure asks which routes to send; only the selected one is ticked at first. Counts stay those of the whole drawing | User request |
 | 2026-12-23 | Editing single pipes (direction pad, end fitting, branch list) is taken off the page until it is designed again. The model keeps the actions | User: compass directions feel unnatural on an isometric |
 | 2026-12-23 | Single pipes are edited on the sheet itself: pull a corner, pipe or end, type the length; fittings by a click on the joint (ISOMETRIC.md, 7) | User picked it from three proposals. Turned down: editing on a flat plan beside the sheet, and a list of steps |
+| 2026-12-23 | The sheet is framed with a title block at the bottom, the grid only behind the drawing, and nothing told by colour alone | User picked it from two looks; it is likely to be printed in black and white |
+| 2026-12-23 | The elbows at both ends of a riser count in the riser's row. With risers hidden, each goes to the floor beside it, as before. Totals don't change | User: a riser between two routes should show 2 bends. Narrows "a fitting counts in the section of the pipe it ends" |
+| 2026-12-23 | A set of 2 to 6 pumps on a manifold counts as one fitting: a tee (branch) joined at the centre, a 90° bend joined at an end | User's choice |
+| 2026-12-23 | Tanks have a shape, a size and a height at which the pipe joins; this only changes the drawing | User request |
+| 2026-12-23 | Routes with the same default name from several pages or files keep it, with the page or file after it | User: renumbering made it hard to tell which was which |
+| 2026-12-23 | Arrows for 45° pipes show only while Shift is held. "2 x 45°" at a corner is left out. A pipe pulled up or down stays on its floor; risers come from joining | User's choice for the first two |
+| 2026-12-23 | Merging in Isometric gen is for routes on one floor that are joined end to start; every joint counts what it counted | User request; totals must not change by it |
 
 ## Changes to the plan
 
