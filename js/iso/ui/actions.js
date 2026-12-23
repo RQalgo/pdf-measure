@@ -1,6 +1,6 @@
 // What the controls do: the model's answer is committed, and what it says is shown.
 
-import { checks, findPipe, pieceOf, removePiece, removePipe } from '../model.js';
+import { checks, removePiece } from '../model.js';
 
 /** @param {{ store: ReturnType<typeof import('./store.js').createStore>, toast: ReturnType<typeof import('../../ui/toast.js').createToast> }} deps */
 export function createActions({ store, toast }) {
@@ -25,16 +25,9 @@ export function createActions({ store, toast }) {
 
   return {
     run,
-    /** Delete: the selected pipe, else the selected route or riser. */
+    /** Delete: the selected route or riser. */
     remove() {
-      const sel = store.selection;
-      if (!sel) return;
-      const piece = pieceOf(store.state, sel.piece);
-      if (sel.pipe && piece.kind === 'route') {
-        const { index } = findPipe(store.state, sel.pipe);
-        const next = piece.pipes[index + 1] ?? piece.pipes[index - 1];
-        if (run(removePipe, sel.pipe) && next) store.select({ piece: sel.piece, pipe: next.id });
-      } else run(removePiece, sel.piece);
+      if (store.selection) run(removePiece, store.selection.piece);
     },
     /** The things to look at, those of the sheet itself among them. */
     checks: (found) => [...checks(store.state), ...found.messages.map((text) => ({ text, piece: null }))],

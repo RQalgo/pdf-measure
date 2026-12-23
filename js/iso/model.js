@@ -1,7 +1,7 @@
 // The model of an Isometric gen sheet: floors, routes and risers, and every action on them (docs/ISOMETRIC.md
 // section 2). Pure and immutable, so undo is a list of states.
 
-export { childMap, componentOf, findPipe, floorGroup, freeEnd, newState, pieceOf, riserFloors, rowsOf } from './model-base.js';
+export { childMap, componentOf, findPipe, floorGroup, freeEnd, newState, pieceOf, pointOf, riserFloors, riserSpans, rowsOf } from './model-base.js';
 export { riserHeights } from './heights.js';
 export { addRows } from './model-load.js';
 export { join, reverse, reverseProblem, unjoin } from './model-join.js';

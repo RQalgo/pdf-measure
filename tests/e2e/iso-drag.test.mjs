@@ -1,4 +1,4 @@
-// Isometric gen: joining and moving with the mouse, every edit of the right bar, and undo and redo through all of them.
+// Isometric gen: joining and moving with the mouse, the edits of the right bar, and undo and redo through all of them.
 
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -85,6 +85,8 @@ test('a click takes a route, the next one a pipe of it', async () => {
   assert.deepEqual(await selectionOf(page), { piece: id, pipe: null });
   await clickAt(page, await onBand(page, 'Upper loop', 1));
   assert.deepEqual(await selectionOf(page), { piece: id, pipe: pipes[1].id });
+  await page.waitForFunction(() => document.activeElement.getAttribute('aria-label') === 'Length of pipe 2, metres');
+  assert.equal(await page.locator('.pipe-line.marked').count(), 1);
 });
 
 test('the route\u2019s edits: name, floor, DN, turns, mirror, reverse, duplicate, unjoin, riser, start and remove', async () => {
@@ -123,7 +125,7 @@ test('the route\u2019s edits: name, floor, DN, turns, mirror, reverse, duplicate
   assert.equal((await stateOf(page)).pieces.some((p) => p.name === 'Drain copy'), false);
 
   await (await listRow(page, 'Branch')).click();
-  await button(page, 'Unjoin').click();
+  await button(page, 'Unjoin the start').click();
   assert.equal((await piece(page, 'Branch')).from, null);
 });
 
@@ -144,52 +146,6 @@ test('the pipe list of a route takes lengths and DNs, Enter going on to the next
   assert.deepEqual([pipes[0].length, pipes[0].dn, pipes[1].length], [7.5, 80, 4]);
 });
 
-test('a pipe\u2019s edits: direction, length, DN, end, branch, drawn length, insert, split, cut and delete', async () => {
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
-  await (await listRow(page, 'Upper loop')).click();
-  await button(page, 'Pipe 2, South').click();
-  const pipes = async () => (await piece(page, 'Upper loop')).pipes;
-  await button(page, 'South-west').click();
-  assert.equal((await pipes())[1].direction, 'SW');
-  await button(page, 'Up').click();
-  assert.equal((await pipes())[1].direction, 'Up');
-  await button(page, 'South').click();
-  const length = page.getByRole('textbox', { name: 'Length, metres' });
-  await length.fill('4.5');
-  await length.press('Enter');
-  const dn = page.getByRole('textbox', { name: 'DN', exact: true });
-  await dn.fill('80');
-  await dn.press('Enter');
-  assert.deepEqual([(await pipes())[1].length, (await pipes())[1].dn], [4.5, 80]);
-  for (const [name, word] of [['45\u00b0 elbow', 'Elbow 45'], ['No fitting', 'None'], ['Fitting', 'Fitting'], ['Tank', 'Tank'], ['Pump', 'Pump'], ['90\u00b0 elbow', 'Elbow 90'], ['Tee', 'Tee']]) {
-    await button(page, name).click();
-    assert.equal((await pipes())[1].end, word);
-  }
-  await page.getByRole('combobox', { name: 'Branch direction' }).selectOption('W');
-  assert.equal((await pipes())[1].branch, 'W');
-  await button(page, 'Automatic').click();
-
-  await button(page, 'Draw it longer').click();
-  const long = (await pipes())[1].squares;
-  await button(page, 'Draw it shorter').click();
-  assert.equal((await pipes())[1].squares, long - 1);
-
-  await button(page, 'New pipe before').click();
-  assert.equal((await pipes()).length, 4);
-  await button(page, 'New pipe after').click();
-  assert.equal((await pipes()).length, 5);
-  await button(page, 'Delete the pipe').click();
-  await page.keyboard.press('Delete');
-  assert.equal((await pipes()).length, 3);
-  await button(page, 'Split in two').click();
-  assert.equal((await pipes()).length, 4);
-  const routes = (await stateOf(page)).pieces.length;
-  await button(page, 'Cut the route after this pipe').click();
-  assert.equal((await pipes()).length, 3);
-  assert.equal((await stateOf(page)).pieces.length, routes + 1);
-});
-
 test('the riser\u2019s edits: length, DN, drawn length and remove', async () => {
   await page.locator('.riser-row').first().click();
   const length = page.getByRole('textbox', { name: 'Riser length, metres' });
@@ -203,7 +159,7 @@ test('the riser\u2019s edits: length, DN, drawn length and remove', async () => 
   await button(page, 'Draw it longer').click();
   assert.ok((await riser()).pipes[0].squares > 1);
   const count = (await stateOf(page)).pieces.length;
-  await button(page, 'Remove the riser').click();
+  await page.locator('.iso-right').getByRole('button', { name: 'Remove the riser' }).click();
   assert.equal((await stateOf(page)).pieces.length, count - 1);
 });
 

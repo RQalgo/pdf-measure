@@ -1,36 +1,32 @@
 // The right bar: edits what is selected, and only that.
 
 import {
-  addRiser, cut, duplicate, findPipe, freeEnd, insertAfter, insertBefore, mirror, pieceOf, removePiece, renameRoute, reverse,
-  riserFloors, setBranch, setDirection, setDn, setEnd, setFloor, setLength, setRouteDn, setSquares, setStart, split, turn,
-  unjoin,
+  addRiser, detach, duplicate, endsOf, freeEnd, mirror, pieceOf, removePiece, renameRoute, reverse, riserFloors, riserHeights,
+  riserSpans, setDn, setEndItem, setFloor, setLength, setRouteDn, setSquares, setStart, turn,
 } from '../model.js';
 import { positionsOf } from '../model-base.js';
 import { perUnit } from '../layout.js';
-import { DIRECTIONS } from '../pipe-list.js';
 import { DN_TYPED_MAX, nearestDn } from '../../core/dn-sizes.js';
 import { icon } from '../../ui/icons.js';
 import { arrowIcon } from './arrows.js';
 import { el, focusKey, iconButton, redraw } from './dom.js';
+import { short } from './numbers.js';
 
-/** The pad as the directions lie on the sheet. */
-const PAD = [['W', 'NW', 'N', 'Up'], ['SW', null, 'NE', null], ['S', 'SE', 'E', 'Down']];
 const NAMES = {
   N: 'North', NE: 'North-east', E: 'East', SE: 'South-east', S: 'South', SW: 'South-west', W: 'West', NW: 'North-west', Up: 'Up', Down: 'Down',
 };
-const ENDS = [
-  ['', 'endAuto', 'Automatic'], ['Elbow 90', 'end90', '90\u00b0 elbow'], ['Elbow 45', 'end45', '45\u00b0 elbow'], ['None', 'endNone', 'No fitting'],
-  ['Tee', 'endTee', 'Tee'], ['Pump', 'pump', 'Pump'], ['Tank', 'tank', 'Tank'], ['Fitting', 'endFitting', 'Fitting'],
-];
-const STARTS = [['Start', 'endNone', 'Nothing at the start'], ['Pump', 'pump', 'Pump at the start'], ['Tank', 'tank', 'Tank at the start']];
+/** What can stand at an end: the word the model takes, its icon and its name. */
+const STARTS = [['Start', 'endNone', 'Nothing'], ['Pump', 'pump', 'Pump'], ['Tank', 'tank', 'Tank']];
+const ENDS = [['', 'endNone', 'Nothing'], ['Pump', 'pump', 'Pump'], ['Tank', 'tank', 'Tank'], ['Fitting', 'endFitting', 'Fitting']];
 
 /**
  * @param {{ container: HTMLElement, store: ReturnType<typeof import('./store.js').createStore>,
  *   actions: ReturnType<typeof import('./actions.js').createActions>,
- *   toast: ReturnType<typeof import('../../ui/toast.js').createToast>, flush: () => void }} deps
+ *   toast: ReturnType<typeof import('../../ui/toast.js').createToast>,
+ *   stage: ReturnType<typeof import('./stage.js').createStage>, flush: () => void }} deps
  *   `flush` draws the panels now, if that is still due
  */
-export function createInspector({ container, store, actions, toast, flush }) {
+export function createInspector({ container, store, actions, toast, stage, flush }) {
   const run = actions.run;
 
   /** A text box that takes its value on Enter or on leaving. Enter goes on to the box of `next`. */
@@ -104,8 +100,8 @@ export function createInspector({ container, store, actions, toast, flush }) {
     },
   }));
 
-  const lengthField = (pipe, label, next) => withUnit('m', field(`length:${pipe.id}`, pipe.length === null ? '' : String(pipe.length), {
-    label, next, mode: 'decimal', cls: 'length', apply: applyLength(pipe.id),
+  const lengthField = (pipe, label, next, found) => withUnit('m', field(`length:${pipe.id}`, pipe.length === null ? '' : short(pipe.length), {
+    label, next, mode: 'decimal', cls: 'length', apply: applyLength(pipe.id), placeholder: found === undefined ? null : short(found),
   }));
 
   const row = (cls, ...children) => el('div', { class: cls }, children);
@@ -122,6 +118,24 @@ export function createInspector({ container, store, actions, toast, flush }) {
       run(setFloor, piece.id, select.value === 'new' ? { new: '' } : select.value || null);
     });
     return select;
+  }
+
+  /** What stands at one end of a piece, or what it is joined to there. */
+  function endRow(piece, end) {
+    const { item, joined } = endsOf(store.state, piece.id)[end];
+    const title = end === 'start' ? 'Start' : 'End';
+    const label = el('span', { class: 'end-name', text: title });
+    if (joined) {
+      const words = `Joined to ${joined.names.join(' and ')}`;
+      return row('end-row', label, el('span', { class: 'joined', text: words, title: words }),
+        iconButton('unjoin', `Unjoin the ${end}`, () => run(detach, piece.id, end)));
+    }
+    // A tee at the far end is none of the choices, so none shows as taken.
+    const teed = end === 'end' && piece.pipes.at(-1).end.startsWith('Tee');
+    const now = end === 'start' ? piece.start : item;
+    const set = end === 'start' ? setStart : setEndItem;
+    return row('end-row', label, ...(end === 'start' ? STARTS : ENDS).map(([value, name, words]) => iconButton(name, `${words} at the ${end}`,
+      () => run(set, piece.id, value), { pressed: !teed && now === value, key: `${end}:${value}` })));
   }
 
   function route(piece) {
@@ -144,23 +158,27 @@ export function createInspector({ container, store, actions, toast, flush }) {
         const out = run(duplicate, piece.id);
         if (out) store.select({ piece: out.pieces.at(-1).id, pipe: null });
       }),
-      piece.from ? iconButton('unjoin', 'Unjoin', () => run(unjoin, piece.id)) : null,
-      freeEnd(store.state, piece) ? iconButton('riser', 'Add a riser at the end', () => run(addRiser, piece.id)) : null,
+      iconButton('cut', 'Split the route', () => stage.pick({ kind: 'split', piece: piece.id }),
+        { pressed: stage.picking() === 'split' }),
+      iconButton('riser', 'Add a riser at the end', () => run(addRiser, piece.id), { disabled: !freeEnd(store.state, piece) }),
       iconButton('trash', 'Remove the route', () => run(removePiece, piece.id), { cls: 'danger' }));
-    const start = piece.from ? null : row('choices', ...STARTS.map(([value, name_, label]) => iconButton(name_, label,
-      () => run(setStart, piece.id, value), { pressed: piece.start === value, key: `start:${value}` })));
-    const pipes = piece.pipes.map((pipe, i) => row('pipe-line',
-      iconButton(arrowIcon(pipe.direction), `Pipe ${i + 1}, ${NAMES[pipe.direction]}`,
-        () => store.select({ piece: piece.id, pipe: pipe.id }), { key: `pipe:${pipe.id}` }),
-      lengthField(pipe, `Length of pipe ${i + 1}, metres`, `dn:${pipe.id}`),
-      dnField(`dn:${pipe.id}`, pipe.dn, `DN of pipe ${i + 1}`, (size) => run(setDn, pipe.id, size),
-        piece.pipes[i + 1] && `length:${piece.pipes[i + 1].id}`)));
+    const pipes = piece.pipes.map((pipe, i) => {
+      const line = row(`pipe-line${store.selection.pipe === pipe.id ? ' marked' : ''}`,
+        el('span', { class: 'way', role: 'img', 'aria-label': NAMES[pipe.direction], title: NAMES[pipe.direction] }, [arrowIcon(pipe.direction)]),
+        lengthField(pipe, `Length of pipe ${i + 1}, metres`, `dn:${pipe.id}`),
+        dnField(`dn:${pipe.id}`, pipe.dn, `DN of pipe ${i + 1}`, (size) => run(setDn, pipe.id, size),
+          piece.pipes[i + 1] && `length:${piece.pipes[i + 1].id}`));
+      line.addEventListener('pointerenter', () => stage.mark(pipe.id));
+      line.addEventListener('pointerleave', () => stage.mark(null));
+      return line;
+    });
     return [
       name,
       row('pair', floorSelect(piece), dnField('dn-all', one, 'DN of all pipes', (size) => run(setRouteDn, piece.id, size), null,
         sizes.size > 1 ? 'mixed' : null)),
       tools,
-      start,
+      endRow(piece, 'start'),
+      endRow(piece, 'end'),
       row('pipe-list', ...pipes),
     ];
   }
@@ -173,76 +191,52 @@ export function createInspector({ container, store, actions, toast, flush }) {
       iconButton('plus', 'Draw it longer', () => run(setSquares, pipe.id, now() + 1), { key: `${key}:longer` }));
   }
 
-  function pipePanel(piece, pipe) {
-    const dirButton = (direction) => iconButton(arrowIcon(direction), NAMES[direction], () => run(setDirection, pipe.id, direction),
-      { pressed: pipe.direction === direction, key: `dir:${direction}` });
-    const pad = row('pad', ...PAD.flat().map((d) => (d ? dirButton(d) : el('span'))));
-    const tee = pipe.end.startsWith('Tee');
-    let branch = null;
-    if (tee) {
-      branch = el('select', { class: 'in', 'aria-label': 'Branch direction', title: 'Branch direction', 'data-key': 'branch' }, [
-        el('option', { value: '', text: 'Branch: as joined' }),
-        ...DIRECTIONS.map((d) => el('option', { value: d, text: `Branch: ${NAMES[d].toLowerCase()}` })),
-      ]);
-      branch.value = pipe.branch;
-      branch.addEventListener('change', () => run(setBranch, pipe.id, branch.value));
+  /** A riser pipe's length: typed, or found from floor levels or another riser. */
+  function riserPipe(piece, pipe, i, lengths) {
+    const found = lengths.get(pipe.id);
+    const { from, to } = riserSpans(store.state, piece)[i];
+    const levelled = [from, to].every((id) => store.state.floors.find((f) => f.id === id)?.ffl != null);
+    let back = null;
+    let note = null;
+    if (pipe.length === null) {
+      if (found !== undefined) note = el('div', { class: 'note', text: `Automatic, from ${levelled ? 'the floor levels' : 'another riser'}` });
+    } else if (riserHeights(setLength(store.state, pipe.id, null)).lengths.has(pipe.id)) {
+      back = iconButton('endAuto', 'Back to automatic', () => run(setLength, pipe.id, null), { key: `auto:${pipe.id}` });
     }
-    const back = el('button', { type: 'button', class: 'back', 'data-key': 'back', on: { click: () => store.select({ piece: piece.id, pipe: null }) } },
-      [icon('back'), el('span', { text: piece.name })]);
-    /** After a new pipe appears, it is the one to edit. */
-    const add = (action, offset) => () => {
-      const out = run(action, pipe.id);
-      if (!out) return;
-      const found = findPipe(out, pipe.id);
-      store.select({ piece: piece.id, pipe: found.piece.pipes[found.index + offset].id });
-    };
-    return [
-      back,
-      pad,
-      row('pair', lengthField(pipe, 'Length, metres', `dn:${pipe.id}`), dnField(`dn:${pipe.id}`, pipe.dn, 'DN', (size) => run(setDn, pipe.id, size))),
-      el('div', { class: 'caption', text: 'End' }),
-      el('div', { class: 'ends', role: 'group', 'aria-label': 'End' }, ENDS.map(([value, name, label]) => iconButton(name, label,
-        () => run(setEnd, pipe.id, value), { pressed: tee ? value === 'Tee' : pipe.end === value, key: `end:${value}` }))),
-      branch,
-      drawnLength(pipe, pipe.id),
-      row('tools',
-        iconButton('insertBefore', 'New pipe before', add(insertBefore, -1)),
-        iconButton('insertAfter', 'New pipe after', add(insertAfter, 1)),
-        iconButton('split', 'Split in two', add(split, -1)),
-        iconButton('cut', 'Cut the route after this pipe', () => run(cut, pipe.id)),
-        iconButton('trash', 'Delete the pipe', () => actions.remove(), { cls: 'danger' })),
-    ];
+    return row('riser-part',
+      row(`pair${back ? ' with-back' : ''}`,
+        lengthField(pipe, 'Riser length, metres', `dn:${pipe.id}`, found), back,
+        dnField(`dn:${pipe.id}`, pipe.dn, 'DN', (size) => run(setDn, pipe.id, size), piece.pipes[i + 1] && `length:${piece.pipes[i + 1].id}`)),
+      note,
+      drawnLength(pipe, pipe.id));
   }
 
   function riser(piece) {
     const floorName = (id) => store.state.floors.find((f) => f.id === id)?.name ?? '?';
     const { from, to } = riserFloors(store.state, piece);
+    const { lengths } = riserHeights(store.state);
+    const ends = endsOf(store.state, piece.id);
     return [
       el('h2', { class: 'riser-title', text: 'Riser' }),
       row('from-to', el('span', { text: floorName(from) }), icon('to'), el('span', { text: floorName(to) })),
-      ...piece.pipes.map((pipe, i) => row('riser-part',
-        row('pair',
-          lengthField(pipe, 'Riser length, metres', `dn:${pipe.id}`),
-          dnField(`dn:${pipe.id}`, pipe.dn, 'DN', (size) => run(setDn, pipe.id, size),
-            piece.pipes[i + 1] && `length:${piece.pipes[i + 1].id}`)),
-        drawnLength(pipe, pipe.id))),
+      ...piece.pipes.map((pipe, i) => riserPipe(piece, pipe, i, lengths)),
+      ...['start', 'end'].filter((end) => !ends[end].joined).map((end) => endRow(piece, end)),
       row('tools', iconButton('trash', 'Remove the riser', () => run(removePiece, piece.id), { cls: 'danger' })),
     ];
   }
 
   function content() {
     const sel = store.selection;
-    if (!sel) return [el('p', { class: 'quiet', text: 'Select a route, pipe or riser' })];
+    if (!sel) return [el('p', { class: 'quiet', text: 'Select a route or riser' })];
     const piece = pieceOf(store.state, sel.piece);
-    if (piece.kind === 'riser') return riser(piece);
-    return sel.pipe ? pipePanel(piece, findPipe(store.state, sel.pipe).pipe) : route(piece);
+    return piece.kind === 'riser' ? riser(piece) : route(piece);
   }
 
   /** What was shown last, so the focus and the scrolling are kept only for the same thing. */
   let subject = '';
 
   function render() {
-    const now = `${store.selection?.piece}/${store.selection?.pipe}`;
+    const now = store.selection?.piece;
     if (now !== subject) {
       container.replaceChildren();
       subject = now;
