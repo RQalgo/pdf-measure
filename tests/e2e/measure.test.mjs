@@ -416,8 +416,7 @@ describe('the Measurements list', () => {
     await addMeasure({ x: 100, y: 300 }, { x: 900, y: 300 });
     const { text } = await exportCsv(t.page);
     const lines = csvLines(text).map((l) => l.split(','));
-    assert.equal(lines.length, 6, 'a header, the route, its total, an empty row, a header and its one run');
-    assert.equal(lines[2][4], lines[1][3], 'the total is the route alone: the measurement is not in it');
+    assert.equal(lines.length, 2, 'the header and the route\u2019s one run: the measurement is not in it');
   });
 
   test('the clear toast closes itself when something else has happened since, so Undo cannot undo the wrong thing', async () => {
@@ -468,7 +467,7 @@ describe('route results', () => {
   /** The rows of the downloaded file as lists of fields (no name here holds a comma). */
   const exported = async () => csvLines((await exportCsv(t.page)).text).map((l) => l.split(','));
 
-  test('Export downloads the table of the file, and says so', async () => {
+  test('Export downloads the pipe list of the file, and says so', async () => {
     await routeWithFittings();
     await ev(async () => {
       const { createRoute, createRoutePt } = await import('./js/core/model.js');
@@ -478,9 +477,10 @@ describe('route results', () => {
     });
     assert.equal(await exportButton().getAttribute('title'), 'Downloads the table of the whole file as a CSV file, ready for Excel');
     const rows = await exported();
-    assert.deepEqual(rows[1].slice(0, 3).concat(rows[1].slice(5, 10)), ['1', 'Route 1', '5', '1', '1', '2', '0', '100']);
-    assert.match(rows[1][3], /^\d+\.\d\d$/);
-    assert.deepEqual(rows[2], ['1', 'Drain 2', '1', '', '25.4', '0', '0', '0', '0', 'none', '']);
+    assert.deepEqual(rows[0], ['No.', 'Floor', 'Route', 'Direction', 'Length (m)', 'DN', 'End', 'Branch', 'From']);
+    assert.deepEqual(rows.slice(1, -1).map((r) => r[2]), Array(rows.length - 2).fill('Route 1'));
+    assert.match(rows[1][4], /^\d+\.\d\d$/);
+    assert.deepEqual(rows.at(-1).slice(1), ['Page 1', 'Drain 2', 'E', '', '', '', '', 'Start']);
     assert.match((await state()).toasts.join(' '), /Table downloaded as “a1-landscape-1-100 - pipe lengths\.csv”\./);
     assert.equal(await t.page.getByRole('button', { name: /^Copy/ }).count(), 0, 'nothing offers Copy');
   });
@@ -492,8 +492,8 @@ describe('route results', () => {
     assert.match(await t.page.locator('.rd-big').innerText(), /^\d[\d,]*\.\d mm$/);
     assert.match(await details().innerText(), /on paper, no scale/);
     const row = (await exported())[1];
-    assert.deepEqual([row[1], row[3], row[9]], ['Route 1', '', 'none']);
-    assert.match(row[4], /^\d+\.\d$/, 'its paper length is in the table');
+    assert.deepEqual([row[2], row[4]], ['Route 1', '']);
+    assert.match((await state()).toasts.join(' '), /Route 1 has no scale, so its lengths are blank\./);
   });
 
   test('with nothing selected the block asks for a selection but Export is there', async () => {
@@ -512,7 +512,7 @@ describe('route results', () => {
     await routeWithFittings();
     await t.page.locator('.route-row .route-action').first().click(); // the pencil
     await t.page.locator('.route-name-input').fill('Renamed riser');
-    assert.equal((await exported())[1][1], 'Renamed riser');
+    assert.equal((await exported())[1][2], 'Renamed riser');
   });
 
   test('after a measurement, or with nothing selected, the last selected route stays shown, marked as such, and not highlighted', async () => {

@@ -26,14 +26,14 @@ export const JUNCTION_TOUCH_PT = 1;
  * @typedef {'straight'|'branch'} TeeKind
  * @typedef {{ routeId: string, name: string, end: 'start'|'end' }} Branch
  * @typedef {{ kind: TeeKind, auto: boolean, x: number, y: number, index: number, markerId: string|null, pointId: string|null,
- *             branches: Branch[], branch?: import('./tee-branch.js').TeeBranch }} TeeInfo
+ *             branches: Branch[], branch?: import('./tee-branch.js').TeeBranch, replaces?: TeeInfo[] }} TeeInfo
  *   `index` is the segment the tee is on (the one that starts at points[index]); an automatic tee on a corner sits on the
  *   segment that starts there (or, at the last interior corner, the one before is never needed since ends are skipped).
  *   `pointId` is the corner a tee sits on, else null. `branches` lists the routes that start or end at an automatic tee.
  *   `branch` says which way the third opening points (see tee-branch.js), present only when it is known and fits the tee's
  *   shape: a hand-placed tee's stored value; for an automatic tee, worked out from the direction the branch routes leave in
  *   (left/right of this route's travel on a straight tee, ahead/behind on a corner tee), absent when they disagree or at a
- *   three-way meeting.
+ *   three-way meeting. `replaces` is on a hand-placed tee that takes over automatic ones: those, with their `branches`.
  */
 
 const bounds = (pts, pad) => {
@@ -135,6 +135,15 @@ export function joinPartway(pipe, route, end) {
   const pass = p && passOnRoute(pipe, p, leavesTo(route.points, end), end, pipe.id === route.id);
   if (!pass || pass.loopStart || (pass.k >= 0 && distance(p, pipe.points[pass.k]) <= JUNCTION_TOUCH_PT)) return null;
   return { i: pass.i };
+}
+
+/**
+ * True when an end of `route` lies on `pipe` as on a pipe passing through (its own middle when they are the same route),
+ * whether or not a tee is counted there. @param {Route} pipe @param {Route} route @param {'start'|'end'} end
+ */
+export function touchesPipe(pipe, route, end) {
+  const p = end === 'start' ? route.points[0] : route.points.at(-1);
+  return !!passOnRoute(pipe, p, leavesTo(route.points, end), end, pipe.id === route.id);
 }
 
 /**
@@ -368,9 +377,13 @@ export function routeFittings(page, route, options) {
     if (branch) tee.branch = branch;
     placed.push(tee);
   }
-  // A tee placed by hand at an automatic junction counts once: the placed one is kept.
-  const counted = auto.filter((a) => !placed.some((m) => (a.pointId && m.pointId && base.byPoint.get(m.pointId)?.lead === a.pointId)
-    || distance(a, m) <= JUNCTION_TOUCH_PT));
+  // A tee placed by hand at an automatic junction counts once: the placed one is kept, and remembers which it replaces.
+  const samePlace = (a, m) => (a.pointId && m.pointId && base.byPoint.get(m.pointId)?.lead === a.pointId) || distance(a, m) <= JUNCTION_TOUCH_PT;
+  for (const m of placed) {
+    const replaced = auto.filter((a) => samePlace(a, m));
+    if (replaced.length) m.replaces = replaced;
+  }
+  const counted = auto.filter((a) => !placed.some((m) => samePlace(a, m)));
   const tees = [...placed, ...counted];
   const cornerTees = new Set(counted.filter((t) => t.pointId).flatMap((t) => base.byPoint.get(t.pointId).group));
   const final = cornerTees.size ? elbows(route, { ...options, teePoints: cornerTees }) : base;

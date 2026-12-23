@@ -5,7 +5,7 @@ import { addMarker, elbowState, moveMarker, removeMarker, setElbow } from '../..
 import { elbowTotals, teePlacedNote, teeRemovedNote } from '../../js/core/elbow-words.js';
 import { mergeRoutes, removePoint, reverseRoute, splitRoute } from '../../js/core/route-edit.js';
 import { routeSummary } from '../../js/core/totals.js';
-import { exportRows, rowsToCsv } from '../../js/core/results.js';
+import { pipeRows } from '../../js/core/pipe-rows.js';
 
 const mk = (pts, extra = {}) => ({ id: 'r1', name: 'Route 1', color: '#000', scaleId: 's1', bends: {}, markers: [], points: pts.map(([x, y], i) => ({ id: `p${i}`, x, y })), ...extra });
 const L = () => mk([[0, 0], [100, 0], [100, 100], [200, 100]]);
@@ -50,7 +50,7 @@ test('a tee on any point of a swept bend counts for the whole group', () => {
   for (const id of ['p1', 'p2', 'p3']) assert.deepEqual(counts(tee(plain, id)), [0, 0], id);
 });
 
-test('state, totals, copied tables follow the rule', () => {
+test('state, totals and the pipe list follow the rule', () => {
   const r = tee(L(), 'p1');
   assert.equal(elbowState(r, 'p1').kind, 'none');
   assert.equal(elbowState(r, 'p1').autoKind, 'none');
@@ -59,7 +59,7 @@ test('state, totals, copied tables follow the rule', () => {
   assert.equal(routeSummary(page, r).count90, 1);
   assert.equal(routeSummary(page, r).teesBranch, 1);
   assert.equal(routeSummary(page, r).teesStraight, 0);
-  assert.match(rowsToCsv(exportRows({ pages: { 0: page } })), /1,Route 1,\d+,[\d.]+,1,0,0,1,100,\r\n/);
+  assert.deepEqual(pipeRows({ pages: { 0: page } }).rows.map((row) => row.end), ['Tee', 'Elbow 90', '']);
 });
 
 test('split and merge follow the rule, and the notes say so', () => {

@@ -273,7 +273,7 @@ describe('totals and Export', () => {
     assert.match(text, /Set a scale to see lengths in metres$/);
   });
 
-  test('Export downloads the whole file as CSV: a summary with its totals, then every run', async () => {
+  test('Export downloads the whole file as CSV: the pipe list, and names a route without a scale', async () => {
     await openFixtures(t, 'mixed-sizes');
     for (const i of [0, 1]) await setScale(100, i);
     const M = (72 / 25.4) * 10; // page points in one metre at 1:100
@@ -285,44 +285,36 @@ describe('totals and Export', () => {
     await settle();
     const { name, text } = await exportCsv(t.page);
     assert.equal(name, 'mixed-sizes - pipe lengths.csv');
-    const note = '1 route has no scale and is not in the length (its fittings are counted)';
     assert.equal(text, `\uFEFF${[
-      'Page,Route,Runs,Length (m),Paper length (mm),90° elbows,45° elbows,Tees (straight),Tees (branch),Scale 1:N,',
-      '1,Route 1,2,5.00,50.0,1,0,0,0,100,',
-      '2,Main,2,4.00,40.0,0,0,1,0,100,',
-      '2,"Spur, west",1,3.00,30.0,0,0,0,0,100,',
-      '2,Loose,1,,25.4,0,0,0,0,none,',
-      '1,"TOTAL, 1 route",2,5.00,50.0,1,0,0,0,,',
-      `2,"TOTAL, 3 routes",4,7.00,95.4,0,0,1,0,${note},`,
-      `,"TOTAL, WHOLE FILE, 4 routes",6,12.00,145.4,1,0,1,0,${note},`,
-      ',,,,,,,,,,',
-      'Page,Route,Run,Length (m),Paper length (mm),DN,From start (m),Fitting at its end,Direction,Branch / inlet,Note',
-      '1,Route 1,1,3.00,30.0,,3.00,90° elbow,Right,,',
-      '1,Route 1,2,2.00,20.0,,5.00,End,,,',
-      '2,Main,1,2.00,20.0,,2.00,Tee (straight),,Branch right,',
-      '2,Main,2,2.00,20.0,,4.00,End,,,',
-      '2,"Spur, west",1,3.00,30.0,,3.00,End,,,Starts on Main',
-      '2,Loose,1,,25.4,,,End,,,',
+      'No.,Floor,Route,Direction,Length (m),DN,End,Branch,From',
+      '1,Page 1,Route 1,E,3.00,,Elbow 90,,Start',
+      '2,Page 1,Route 1,S,2.00,,,,',
+      '3,Page 2,Main,E,2.00,,Tee,S,Start',
+      '4,Page 2,Main,E,2.00,,,,',
+      '5,Page 2,"Spur, west",S,3.00,,,,3',
+      '6,Page 2,Loose,E,,,,,Start',
     ].join('\r\n')}\r\n`);
-    assert.match((await toasts()).join(' '), /Table downloaded as “mixed-sizes - pipe lengths\.csv”\./);
+    assert.match((await toasts()).join(' '), /Table downloaded as “mixed-sizes - pipe lengths\.csv”\. Loose has no scale, so its lengths are blank\./);
   });
 
   test('saved and loaded again, the list, totals and table are the same', async () => {
     await threePages();
     await putRoute(1, 'Loose', [[10, 10], [82, 10]], { n: null });
     const before = await ev(async () => {
-      const { exportRows, rowsToCsv } = await import('./js/core/results.js');
+      const { pipeRows } = await import('./js/core/pipe-rows.js');
+      const { writePipeList } = await import('./js/iso/pipe-list.js');
       const { store } = window.__app;
-      return { table: rowsToCsv(exportRows(store.activeDoc())), names: Object.values(store.activeDoc().pages).flatMap((p) => p.routes.map((r) => r.name)) };
+      return { table: writePipeList(pipeRows(store.activeDoc()).rows), names: Object.values(store.activeDoc().pages).flatMap((p) => p.routes.map((r) => r.name)) };
     });
     const after = await ev(async () => {
       const { serialise, parse } = await import('./js/core/project.js');
-      const { exportRows, rowsToCsv } = await import('./js/core/results.js');
+      const { pipeRows } = await import('./js/core/pipe-rows.js');
+      const { writePipeList } = await import('./js/iso/pipe-list.js');
       const { store } = window.__app;
       const doc = store.activeDoc();
       const loaded = parse(serialise(store.project)).documents[0];
       store.replaceDocumentData(doc.id, Object.fromEntries(Object.entries(loaded.pages).map(([k, p]) => [k, p])));
-      return { table: rowsToCsv(exportRows(store.activeDoc())), names: Object.values(store.activeDoc().pages).flatMap((p) => p.routes.map((r) => r.name)) };
+      return { table: writePipeList(pipeRows(store.activeDoc()).rows), names: Object.values(store.activeDoc().pages).flatMap((p) => p.routes.map((r) => r.name)) };
     });
     assert.deepEqual(after, before);
     assert.equal(await rows().count(), 6);

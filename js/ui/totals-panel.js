@@ -1,14 +1,16 @@
 // The totals pinned at the very bottom of the side panel, laid out like the selected route above them: a small label with the
 // breakdown button, the length in big type, then a quiet line with the route count and the fittings. One block for the whole file,
 // and, only when routes are on more than one page, a block for the page in front above it. Lengths and fittings only; quick measurements are not in them. A route without a
-// scale cannot be added in metres, so a quiet line says how many are left out. Export downloads the file's table (core/results.js
-// `exportRows`) as a CSV file. The sums are in core/totals.js and the wording in core/totals-text.js.
+// scale cannot be added in metres, so a quiet line says how many are left out. Export downloads the file's pipe list
+// (core/pipe-rows.js, iso/pipe-list.js) as a CSV file. The sums are in core/totals.js and the wording in core/totals-text.js.
 
-import { csvFileName, exportRows, rowsToCsv } from '../core/results.js';
+import { pipeRows } from '../core/pipe-rows.js';
+import { csvFileName } from '../core/results.js';
 import { pageTotals, projectTotals } from '../core/totals.js';
 import { quietNote, routesText } from '../core/totals-text.js';
 import { formatMetres, formatPaperMm } from '../core/format.js';
 import { fittingParts } from '../core/route-text.js';
+import { writePipeList } from '../iso/pipe-list.js';
 import { icon } from './icons.js';
 import { downloadText } from './save-io.js';
 
@@ -50,8 +52,9 @@ export function createTotalsPanel({ container, store, toast, breakdown }) {
     const doc = store.activeDoc();
     if (!doc) return;
     const name = csvFileName(doc.name);
-    downloadText(rowsToCsv(exportRows(doc)), name, 'text/csv');
-    toast.success(`Table downloaded as \u201c${name}\u201d.`, { keep: true });
+    const { rows, messages } = pipeRows(doc);
+    downloadText(writePipeList(rows), name, 'text/csv');
+    toast.success([`Table downloaded as \u201c${name}\u201d.`, ...messages].join(' '), { keep: true });
   });
 
   /**
