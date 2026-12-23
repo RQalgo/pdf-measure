@@ -7,7 +7,7 @@ import { distance, normalizeAngle, segmentAngle } from './geometry.js';
 import { JUNCTION_TOUCH_PT, isLoop, touchesPipe } from './junctions.js';
 import { runSize } from './run-size.js';
 import { teeFrame } from './tee-branch.js';
-import { DIRECTIONS, plainTee } from '../iso/pipe-list.js';
+import { DIRECTIONS, endKinds, plainTee } from '../iso/pipe-list.js';
 
 const ENDS = ['start', 'end'];
 const pointAtEnd = (route, end) => (end === 'start' ? route.points[0] : route.points.at(-1));
@@ -153,8 +153,25 @@ function endToEnd(routes, fits) {
     if (here.length !== 2 || here[0] !== ends[k] || b.i === a.i) return [];
     const teed = fits.some((fit) => fit.tees.some((t) => near(t, a.p)));
     const passed = routes.some((other, i) => i !== a.i && i !== b.i && touchesPipe(other, a.route, a.end));
-    return teed || passed ? [] : [[a.route.name, b.route.name]];
+    return teed || passed ? [] : [[a.route, b.route]];
   });
+}
+
+/** End and Branch words for what a row counts. */
+const WORDS = { 90: 'Elbow 90', 45: 'Elbow 45', 'tee-straight': 'Tee (straight)', 'tee-branch': 'Tee (branch)', null: 'None' };
+
+/**
+ * The rows of some of the routes. The counting was done on the whole list, so where a row would count something else
+ * without the rows left out, what it counts is written out; a From that named a row left out becomes `Start`.
+ * @param {import('../iso/pipe-list.js').PipeRow[]} rows @param {boolean[]} keep for each row
+ */
+function onlyRows(rows, keep) {
+  const before = endKinds(rows);
+  const wanted = before.filter((_, i) => keep[i]);
+  const numbers = new Set(rows.filter((_, i) => keep[i]).map((row) => row.no));
+  const kept = rows.filter((_, i) => keep[i])
+    .map((row) => (typeof row.from === 'number' && !numbers.has(row.from) ? { ...row, from: 'Start' } : row));
+  return endKinds(kept).map((kind, i) => (kind === wanted[i] ? kept[i] : { ...kept[i], end: WORDS[wanted[i]] }));
 }
 
 /** Names for a message: all of one or two, else the first two and how many more. */
@@ -164,11 +181,14 @@ const named = (names) => (names.length < 3 ? names.join(' and ') : `${names[0]},
  * The pipe list of a file: pages in order, on each the routes that start on no other, in list order, each followed by
  * the routes that leave its tees (in order along it), and so on.
  * @param {{ pages: Record<string, import('./model.js').PageData> }} doc
- * @param {{ first?: number }} [options] the number of the first row
+ * @param {{ first?: number, only?: Set<string> }} [options] the number of the first row; `only`: the ids of the routes to
+ *   list, the counts staying those of the whole file
  * @returns {{ rows: import('../iso/pipe-list.js').PipeRow[], messages: string[] }} `messages` are sentences to tell the user
  */
-export function pipeRows(doc, { first = 1 } = {}) {
+export function pipeRows(doc, { first = 1, only } = {}) {
+  const wanted = (route) => !only || only.has(route.id);
   const rows = [];
+  const keep = []; // for each row, whether its route is asked for
   const tees = new Map(); // row -> { kind, branch } as the app counts it
   const unscaled = [];
   const open = [];
@@ -182,18 +202,18 @@ export function pipeRows(doc, { first = 1 } = {}) {
     const fits = routes.map((route) => cache.get(route));
     const skew = pageSkew(breakdowns, routes, fits);
     const ways = directionsOfFlow(routes, fits);
-    met.push(...endToEnd(routes, fits));
+    met.push(...endToEnd(routes, fits).filter((pair) => pair.every(wanted)).map((pair) => pair.map((r) => r.name)));
     const rowOfTee = new Map();
     const written = new Set();
     routes.forEach((route, i) => {
-      if (breakdowns[i].total === null) unscaled.push(route.name);
+      if (breakdowns[i].total === null && wanted(route)) unscaled.push(route.name);
     });
 
     const write = (i, join) => {
       const route = routes[i];
       const way = ways[i];
       written.add(i);
-      if (leftOpen(routes, route, way, join ? way.used : null)) open.push(route.name);
+      if (wanted(route) && leftOpen(routes, route, way, join ? way.used : null)) open.push(route.name);
       const own = []; // this route's tees, in the order written
       routeRows(route, parts(route, breakdowns[i], fits[i].byPoint), way.reversed).forEach((r, k) => {
         const row = {
@@ -209,6 +229,7 @@ export function pipeRows(doc, { first = 1 } = {}) {
           own.push(r.tee);
         }
         rows.push(row);
+        keep.push(wanted(route));
       });
       const branches = own.flatMap((tee) => routes.map((_, k) => k).filter((k) => ways[k].join?.tee === tee));
       for (const k of branches) if (!written.has(k)) write(k, ways[k].join);
@@ -256,5 +277,5 @@ export function pipeRows(doc, { first = 1 } = {}) {
     const others = more ? `, and so do ${more} other ${more === 1 ? 'pair' : 'pairs'}` : '';
     messages.push(`${met[0][0]} and ${met[0][1]} meet end to end${others}. Merge them to make one pipe.`);
   }
-  return { rows, messages };
+  return { rows: only ? onlyRows(rows, keep) : rows, messages };
 }

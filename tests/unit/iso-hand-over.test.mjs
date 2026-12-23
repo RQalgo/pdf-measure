@@ -126,3 +126,11 @@ test('one source per page of each open file, with the file\u2019s messages once'
   const out = handOverData([{ name: 'P.pdf', pages: { 0: page(route('A')), 1: page(), 2: page(route('B')) } }, { name: 'Q.pdf', pages: {} }]);
   assert.deepEqual(out.map((s) => [s.name, s.rows.map((r) => r.route), s.messages.length]), [['P.pdf, page 1', ['A'], 1], ['P.pdf, page 3', ['B'], 0]]);
 });
+
+test('with picked routes, only those are sent, and a file or page without any gives no source', () => {
+  const route = (id) => ({ id, name: id, color: '#000', scaleId: null, bends: {}, markers: [], points: [{ id: `${id}0`, x: 0, y: 0 }, { id: `${id}1`, x: 90, y: 0 }] });
+  const page = (...routes) => ({ scales: [], measures: [], routes });
+  const docs = [{ name: 'P.pdf', pages: { 0: page(route('A'), route('B')), 1: page(route('C')) } }, { name: 'Q.pdf', pages: { 0: page(route('D')) } }];
+  const out = handOverData(docs, new Map([[docs[0], new Set(['B'])]]));
+  assert.deepEqual(out.map((s) => [s.name, s.rows.map((r) => r.route)]), [['P.pdf, page 1', ['B']]]);
+});

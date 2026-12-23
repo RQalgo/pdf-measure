@@ -198,7 +198,7 @@ topbar.enableAction('save', { run: () => saveLoad.save(), title: 'Save measureme
 topbar.enableAction('load', { run: () => saveLoad.chooseSaveFile(), title: 'Load a save file' });
 createToolbar({ container: $('topbar-tools'), tools });
 createHelp({ button: $('btn-help'), dialogs, tools });
-createIsometricButton({ button: $('btn-isometric'), store, toast });
+createIsometricButton({ button: $('btn-isometric'), store, toast, dialogs });
 createTabs({ container: $('tabs'), store, tools, onClose: closeDocuments });
 
 const snapUi = createSnapUi({

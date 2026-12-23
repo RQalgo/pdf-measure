@@ -21,11 +21,12 @@ export const tabName = (pageUrl) => `isometric ${new URL('.', pageUrl).pathname}
 /**
  * The routes of the open files: one source per page that has any. A file's messages go with its first page.
  * @param {{ name: string, pages: Record<string, import('../core/model.js').PageData> }[]} docs
+ * @param {Map<object, Set<string>>} [picked] the ids of the routes to send, by file; without it, every route
  * @returns {Loaded[]}
  */
-export function handOverData(docs) {
+export function handOverData(docs, picked) {
   return docs.flatMap((doc) => {
-    const { rows, messages } = pipeRows(doc);
+    const { rows, messages } = pipeRows(doc, { only: picked && (picked.get(doc) ?? new Set()) });
     const floors = [...new Set(rows.map((row) => row.floor))];
     return floors.map((floor, i) => ({
       name: `${doc.name}, ${floor.toLowerCase()}`,
