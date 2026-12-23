@@ -42,6 +42,14 @@ export function createStore(initial) {
       if (select !== undefined) selection = select;
       changed();
     },
+    /** Another sheet altogether, such as a loaded one: there is nothing to undo or select. */
+    reset(next) {
+      state = next;
+      past.length = 0;
+      future.length = 0;
+      selection = null;
+      changed();
+    },
     select(sel) {
       selection = sel;
       changed();

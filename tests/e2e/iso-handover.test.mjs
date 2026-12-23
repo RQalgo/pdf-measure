@@ -54,12 +54,29 @@ test('the button again asks what to do with a sheet that has routes: Cancel, Add
     await button(sheet, choice).click();
     await dialog.waitFor({ state: 'detached' });
   };
+  await sheet.evaluate(() => {
+    window.picks = 0;
+    window.showSaveFilePicker = async () => {
+      window.picks += 1;
+      return { name: 'a.isometric.txt', createWritable: async () => ({ write: async () => {}, close: async () => {} }) };
+    };
+  });
+  const save = async () => {
+    await sheet.bringToFront();
+    await button(sheet, 'Save').click();
+    await sheet.locator('[aria-label="Save"][data-dirty="false"]').waitFor();
+  };
+  await save();
   await again('Cancel');
   assert.equal(await count(), 1);
   await again('Add');
   await sheet.waitForFunction(() => window.__iso.store.state.pieces.length === 2);
+  await save();
+  assert.equal(await sheet.evaluate(() => window.picks), 1, 'routes added to a sheet leave it that file\u2019s');
   await again('Replace');
   await sheet.waitForFunction(() => window.__iso.store.state.pieces.length === 1);
+  await save();
+  assert.equal(await sheet.evaluate(() => window.picks), 2, 'after Replace, Save asks where again');
   assert.equal(t.page.context().pages().length, 2, 'the same tab every time');
 });
 

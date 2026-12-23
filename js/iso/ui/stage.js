@@ -1,9 +1,10 @@
-// The sheet on screen: zoom and pan, the soft block of colour under every route, the round handles, the two drags
-// (moving a block, moving an end) and picking a point for the table or a split. The bands, handles and marks are of the
-// screen only; downloads are drawn from the sheet alone.
+// The sheet on screen: zoom and pan, the soft block of colour under every route, the round handles, the three drags
+// (moving a block, moving an end, moving a label) and picking a point for the table or a split. The bands, handles and
+// marks are of the screen only; downloads are drawn from the sheet alone.
 
-import { componentOf, detach, dragPiece, freeze, moveEnd, pieceOf, pointOf, setPath, sheetOf, splitRoute, tidy } from '../model.js';
+import { componentOf, detach, dragPiece, freeze, moveEnd, moveLabel, pieceOf, pointOf, setPath, sheetOf, splitRoute, tidy } from '../model.js';
 import { itemNode } from '../draw-svg.js';
+import { labelBox } from '../sheet.js';
 import { wheelFactor } from '../../view/wheel.js';
 import { iconButton, el } from './dom.js';
 import { metresOf } from './numbers.js';
@@ -59,9 +60,9 @@ export function createStage({ container, store, toast, onLength, onMode }) {
   container.append(svg, hint, tip, zoom);
 
   function tidyUp() {
-    const { placed, pieces } = store.state;
+    const { placed, pieces, labels } = store.state;
     manual = false;
-    if (placed || pieces.some((p) => p.pipes.some((pipe) => pipe.squares !== null))) store.commit(tidy(store.state));
+    if (placed || Object.keys(labels).length || pieces.some((p) => p.pipes.some((pipe) => pipe.squares !== null))) store.commit(tidy(store.state));
     else {
       place();
       toast.info('The drawing is the automatic one already.');
@@ -74,6 +75,8 @@ export function createStage({ container, store, toast, onLength, onMode }) {
   let hovered = null;
   /** The handle under the pointer, as "piece:end". */
   let over = null;
+  /** The key of the label under the pointer. */
+  let overLabel = null;
   /** The pipe that the right bar points at. */
   let marked = null;
   /** @type {{ kind: 'path', from: object|null }|{ kind: 'split', piece: string }|null} */
@@ -203,6 +206,8 @@ export function createStage({ container, store, toast, onLength, onMode }) {
       if (drag.target) nodes.push(svgNode('circle', { class: 'target', cx: to[0], cy: to[1], r: 9 / scale }));
     }
     if (drag?.mode !== 'move') nodes.push(...pathMarks(picture));
+    const box = drag?.mode === 'label' ? drag.box : picture.result.sheet.labels.find((l) => l.key === overLabel)?.box;
+    if (box) nodes.push(svgNode('rect', { class: 'label-box', x: box.left - 1.5, y: box.top - 1, width: box.right - box.left + 3, height: box.bottom - box.top + 2, rx: 2 }));
     if (spot) nodes.push(svgNode('circle', { class: 'target spot', cx: spot.point[0], cy: spot.point[1], r: 7 / scale }));
     layers.overlay.replaceChildren(...nodes);
   }
@@ -266,6 +271,38 @@ export function createStage({ container, store, toast, onLength, onMode }) {
       if (distance <= BAND.reach && (!best || distance < best.distance)) best = { ...pipe, distance };
     }
     return best;
+  }
+
+  /** The label under the point, with the piece it belongs to. */
+  function labelAt(point) {
+    const [x, y] = point;
+    const slack = 1.5;
+    const found = shown.result.sheet.labels.find(({ box }) => x >= box.left - slack && x <= box.right + slack
+      && y >= box.top - slack && y <= box.bottom + slack);
+    if (!found) return null;
+    const id = found.key.split(':')[0];
+    return { ...found, piece: shown.result.pipes.find((p) => p.id === id).piece };
+  }
+
+  /** Moves a dragged label: its text and outline only, the rest is placed round it when it is let go. */
+  function dragLabel(point) {
+    const { sheet } = shown.result;
+    const { box } = drag.label;
+    const centre = [(box.left + box.right) / 2 + point[0] - drag.start[0], (box.top + box.bottom) / 2 + point[1] - drag.start[1]];
+    drag.box = labelBox(centre, box.right - box.left, box.bottom - box.top, sheet.area);
+    const index = sheet.labels.findIndex((l) => l.key === drag.label.key);
+    // The labels are the last things of the drawing.
+    const node = layers.drawing.children[layers.drawing.children.length - sheet.labels.length + index];
+    node.setAttribute('transform', `translate(${drag.box.left - box.left} ${drag.box.top - box.top})`);
+    drawOverlay(shown);
+  }
+
+  /** The place of a label that was let go, kept in grid squares from what it belongs to. */
+  function dropLabel({ label, box }) {
+    const { square } = current().sheet;
+    const offset = [(box.left + box.right) / 2 - label.at[0], (box.top + box.bottom) / 2 - label.at[1]]
+      .map((d) => Math.round((d / square) * 1000) / 1000);
+    store.commit(moveLabel(store.state, label.key, offset));
   }
 
   /**
@@ -350,6 +387,7 @@ export function createStage({ container, store, toast, onLength, onMode }) {
       picking = next;
       hovered = null;
       over = null;
+      overLabel = null;
       for (const band of layers.bands.children) band.classList.remove('hover');
       showHint();
       onMode();
@@ -447,8 +485,11 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     const point = sheetPoint(ev);
     const start = { x: ev.clientX, y: ev.clientY, pointer: point, moved: false, id: ev.pointerId, state: store.state, tried: new Map() };
     const handle = !picking && ev.button === 0 && handleAt(point);
+    // A label wins over the route under it, a handle over a label.
+    const label = !picking && ev.button === 0 && !handle && labelAt(point);
     const pipe = !picking && ev.button === 0 && !handle && pipeAt(point);
     if (picking && ev.button === 0) drag = { ...start, mode: 'pick', shift: [...shift] };
+    else if (label) drag = { ...start, mode: 'press-label', label, start: point, piece: pipe?.piece ?? label.piece, pipe: pipe?.id ?? null };
     else if (handle) drag = { ...start, mode: 'press-handle', piece: handle.piece, end: handle.end, from: handle.point };
     else if (pipe) drag = { ...start, mode: 'press', piece: pipe.piece, pipe: pipe.id };
     else drag = { ...start, mode: 'pan', shift: [...shift], deselect: ev.button === 0 };
@@ -469,12 +510,15 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     if (!shown) return;
     const point = sheetPoint(ev);
     const handle = handleAt(point);
-    const piece = handle ? null : pipeAt(point)?.piece ?? null;
-    svg.style.cursor = handle ? 'crosshair' : piece ? 'move' : 'grab';
+    const label = handle ? null : labelAt(point);
+    const piece = handle || label ? null : pipeAt(point)?.piece ?? null;
+    svg.style.cursor = handle ? 'crosshair' : label || piece ? 'move' : 'grab';
+    const key = label?.key ?? null;
     const id = handle ? `${handle.piece}:${handle.end}` : null;
     // On a handle the piece stays the one under the pointer, or the handle of a joined end would go as it is reached.
     const under = handle ? handle.piece : piece;
-    if (id === over && under === hovered) return;
+    if (id === over && under === hovered && key === overLabel) return;
+    overLabel = key;
     over = id;
     hovered = under;
     for (const band of layers.bands.children) band.classList.toggle('hover', band.dataset.piece === under);
@@ -500,6 +544,11 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     }
     if (drag.mode === 'press') startMove();
     const point = sheetPoint(latest);
+    if (drag.mode === 'press-label') drag.mode = 'label';
+    if (drag.mode === 'label') {
+      dragLabel(point);
+      return;
+    }
     if (drag.mode === 'join') {
       drag.pointer = point;
       Object.assign(drag, joinTarget(point));
@@ -554,9 +603,11 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     if (done.mode === 'pick') take(ev);
     else if (done.mode === 'pan') {
       if (!done.moved && done.deselect && store.selection) store.select(null);
-    } else if (done.mode === 'press') {
+    } else if (done.mode === 'label') {
+      dropLabel(done);
+    } else if (done.mode === 'press' || done.mode === 'press-label') {
       // The first click takes the block, the next one a pipe of it.
-      const again = store.selection?.piece === done.piece && pieceOf(store.state, done.piece).kind === 'route';
+      const again = done.pipe && store.selection?.piece === done.piece && pieceOf(store.state, done.piece).kind === 'route';
       store.select({ piece: done.piece, pipe: again ? done.pipe : null });
       if (again) onLength(done.pipe);
     } else if (done.mode === 'press-handle') {
@@ -593,9 +644,10 @@ export function createStage({ container, store, toast, onLength, onMode }) {
       tip.hidden = true;
       drawOverlay(shown);
     }
-    if (drag || (!hovered && !over)) return;
+    if (drag || (!hovered && !over && !overLabel)) return;
     hovered = null;
     over = null;
+    overLabel = null;
     if (shown) drawOverlay(shown);
     for (const band of layers.bands.children) band.classList.remove('hover');
   });
@@ -608,6 +660,12 @@ export function createStage({ container, store, toast, onLength, onMode }) {
 
   return {
     render, current, cancel, escape, pick,
+    /** Before another sheet is shown: nothing under way, and the whole of it in view. */
+    fresh() {
+      cancel();
+      stopPicking();
+      manual = false;
+    },
     /** What is being picked: 'path', 'split' or null. */
     picking: () => picking?.kind ?? null,
     /** Marks a pipe on the sheet while it is pointed at in the right bar. */

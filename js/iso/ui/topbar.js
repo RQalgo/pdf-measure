@@ -2,6 +2,7 @@
 
 import { rowsOf } from '../model.js';
 import { writePipeList } from '../pipe-list.js';
+import { fileStem } from '../save-file.js';
 import { sheetPng } from '../draw-svg.js';
 import { sheetPdf } from '../draw-pdf.js';
 import { icon } from '../../ui/icons.js';
@@ -18,16 +19,14 @@ function downloadBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-/** The title as a file name. */
-const fileName = (title) => title.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').trim().slice(0, 80) || 'isometric';
-
 /**
  * @param {{ history: HTMLElement, actionsBar: HTMLElement, store: ReturnType<typeof import('./store.js').createStore>,
  *   actions: ReturnType<typeof import('./actions.js').createActions>, stage: ReturnType<typeof import('./stage.js').createStage>,
- *   toast: ReturnType<typeof import('../../ui/toast.js').createToast> }} deps
+ *   toast: ReturnType<typeof import('../../ui/toast.js').createToast>,
+ *   files: ReturnType<typeof import('./save-load.js').createSaveLoad> }} deps
  * @returns {{ render: () => void, help: HTMLElement }} `help` is the button the help dialog hangs on
  */
-export function createTopbar({ history, actionsBar, store, actions, stage, toast }) {
+export function createTopbar({ history, actionsBar, store, actions, stage, toast, files }) {
   const help = iconButton('help', 'Help', () => {}, { title: 'Help (?)' });
   help.setAttribute('aria-haspopup', 'dialog');
 
@@ -39,7 +38,7 @@ export function createTopbar({ history, actionsBar, store, actions, stage, toast
 
   async function download(kind) {
     const { state } = store;
-    const name = fileName(state.settings.title);
+    const name = fileStem(state.settings.title);
     try {
       if (kind === 'csv') downloadText(writePipeList(rowsOf(state).rows), `${name}.csv`, 'text/csv');
       else if (kind === 'png') downloadBlob(await sheetPng(stage.current().sheet), `${name}.png`);
@@ -58,7 +57,15 @@ export function createTopbar({ history, actionsBar, store, actions, stage, toast
   }
 
   function render() {
+    const dirty = files.isDirty();
+    document.title = `${dirty ? '\u25cf ' : ''}Isometric gen`;
+    const save = iconButton('save', 'Save', () => files.save(), {
+      cls: dirty ? 'save has-changes' : 'save', title: dirty ? 'Save the sheet: there are unsaved changes (Ctrl+S)' : 'Save the sheet (Ctrl+S)',
+    });
+    save.dataset.dirty = String(dirty);
     redraw(history,
+      save,
+      iconButton('load', 'Load', () => files.choose(), { title: 'Load a sheet file' }),
       iconButton('undo', 'Undo', () => store.undo(), { disabled: !store.canUndo(), title: 'Undo (Ctrl+Z)' }),
       iconButton('redo', 'Redo', () => store.redo(), { disabled: !store.canRedo(), title: 'Redo (Ctrl+Y)' }));
     const empty = !store.state.pieces.length;

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
 import {
-  FIRST, GROUND, HEADER, SPARE, button, csv, listRow, loadCsv, openIso, piece, stateOf, toastTexts,
+  FIRST, GROUND, HEADER, SPARE, button, csv, listRow, loadCsv, openIso, piece, stateOf, toastTexts, drawn,
 } from './iso-helpers.mjs';
 
 let t;
@@ -38,6 +38,7 @@ test('CSV files come in several at once, as one step of undo, on their floors', 
   assert.equal((await piece(page, 'Pump line')).floorName, 'Ground');
   assert.equal((await piece(page, 'Upper loop')).floorName, 'First');
   assert.equal((await piece(page, 'Spare run')).floorName, null);
+  await drawn(page);
   assert.match(await page.locator('.unassigned').textContent(), /spare\.csv.*Spare run/s);
   assert.ok((await sheetTexts()).includes('Pump to Point 1'));
   await page.keyboard.press('Control+z');
@@ -50,7 +51,7 @@ test('CSV files come in several at once, as one step of undo, on their floors', 
 test('rows pasted in the dialog are added beside what is there', async () => {
   await button(page, 'Paste rows').click();
   await page.getByRole('textbox', { name: 'Rows of a pipe list' }).fill(`${HEADER}\n1,Roof,Vent,N,2,50,,,Start`);
-  await button(page, 'Load').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Load', exact: true }).click();
   await page.locator('.route-name', { hasText: 'Vent' }).waitFor();
   assert.equal((await piece(page, 'Vent')).floorName, 'Roof');
   await button(page, 'Undo').click();
@@ -70,12 +71,14 @@ test('a CSV file dropped on the page is loaded', async () => {
 test('a route and a whole group are dragged onto floors; floors are renamed, added, moved and removed', async () => {
   await (await listRow(page, 'Spare run')).locator('.row-main').dragTo(page.locator('.floor').filter({ has: page.locator('input[aria-label="Floor name"]') }).first());
   assert.equal((await piece(page, 'Spare run')).floorName, 'First');
+  await drawn(page);
   assert.equal(await page.locator('.unassigned .route-row').count(), 0);
   await button(page, 'Undo').click();
 
   await button(page, 'New floor').click();
   await page.locator('.floor').nth(2).waitFor();
   const top = page.locator('.floor-name').first();
+  await drawn(page);
   assert.equal(await top.inputValue(), 'Floor 3');
   await top.fill('Roof');
   await top.press('Enter');
@@ -94,6 +97,7 @@ test('a route and a whole group are dragged onto floors; floors are renamed, add
   await page.locator('.floor-name').first().fill('Ground');
   await page.locator('.floor-name').first().press('Enter');
   assert.match((await toastTexts(page)).join(), /already a floor called Ground/);
+  await drawn(page);
   assert.equal(await page.locator('.floor-name').first().inputValue(), 'First');
 });
 

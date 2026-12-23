@@ -10,6 +10,7 @@ import { createFloors } from './ui/floors.js';
 import { ISOMETRIC_HELP } from './ui/help-text.js';
 import { createImport } from './ui/import.js';
 import { createInspector } from './ui/inspector.js';
+import { createSaveLoad } from './ui/save-load.js';
 import { createStage } from './ui/stage.js';
 import { createStore } from './ui/store.js';
 import { createTopbar } from './ui/topbar.js';
@@ -20,7 +21,12 @@ const store = createStore(newState());
 const toast = createToast($('toasts'));
 const dialogs = createDialogs();
 const actions = createActions({ store, toast });
-const importer = createImport({ store, input: $('csv-input'), dialogs, toast });
+const files = createSaveLoad({
+  store, toast, dialogs, input: $('sheet-input'),
+  onChange: () => topbar.render(),
+  onLoad: () => stage.fresh(),
+});
+const importer = createImport({ store, input: $('csv-input'), dialogs, toast, files });
 
 const stage = createStage({
   container: $('stage'), store, toast,
@@ -34,7 +40,7 @@ const inspector = createInspector({
 const floors = createFloors({
   container: $('floors'), settings: $('sheet-settings'), store, actions, toast, stage, importCsv: importer.pick, paste: importer.paste,
 });
-const topbar = createTopbar({ history: $('history'), actionsBar: $('actions'), store, actions, stage, toast });
+const topbar = createTopbar({ history: $('history'), actionsBar: $('actions'), store, actions, stage, toast, files });
 
 $('stage').append(el('div', { class: 'iso-empty' }, [
   el('p', { text: 'Load or paste a pipe list, or press Isometric gen in PDF Measure' }),
@@ -106,11 +112,25 @@ window.addEventListener('keydown', (ev) => {
   }
 });
 
+// Ctrl+S belongs to the page, so the browser's own Save never appears; its Open, which would leave the sheet, is stopped
+// too. In a field the field is taken over first.
+window.addEventListener('keydown', (ev) => {
+  if (!(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
+  const key = ev.key.toLowerCase();
+  if (key !== 's' && key !== 'o') return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  if (key !== 's' || document.querySelector('dialog[open]')) return;
+  if (typing(ev.target)) ev.target.blur();
+  stage.cancel();
+  files.save({ saveAs: ev.shiftKey });
+}, true);
+
 createHelp({ button: topbar.help, dialogs, help: ISOMETRIC_HELP, tools: { addShortcut: (key, run) => shortcuts.set(key, run) } });
 
-// Nothing is saved, so leaving with something on the sheet asks first.
+// Leaving with work that is not saved asks first.
 window.addEventListener('beforeunload', (ev) => {
-  if (!store.state.pieces.length) return;
+  if (!files.isDirty()) return;
   ev.preventDefault();
   ev.returnValue = '';
 });

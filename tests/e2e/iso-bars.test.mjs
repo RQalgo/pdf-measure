@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import {
-  FIRST, GROUND, SPARE, button, clickAt, csv, drag, handle, listRow, loadCsv, onBand, openIso, piece, selectionOf, stateOf,
+  FIRST, GROUND, SPARE, button, clickAt, csv, drag, drawn, handle, listRow, loadCsv, onBand, openIso, piece, selectionOf, stateOf,
   toastTexts,
 } from './iso-helpers.mjs';
 
@@ -21,8 +21,6 @@ const STUB = csv('stub.csv', ['1,Ground,Stub,E,3.125,100,,,Start', '2,Ground,Stu
 
 const sheetTexts = () => page.locator('.iso-canvas text').allTextContents();
 const undo = () => page.keyboard.press('Control+z');
-/** The bars are drawn just after a change, so what they say is read once that is done. */
-const drawn = () => page.evaluate(() => new Promise((done) => { setTimeout(() => setTimeout(done, 0), 20); }));
 const fresh = async (...files) => {
   while ((await stateOf(page)).pieces.length) await undo();
   await page.keyboard.press('Escape');
@@ -39,6 +37,7 @@ const polygons = () => page.locator('.iso-canvas polygon').evaluateAll((all) => 
 test('the bars show two decimals at most, and leaving a field as it is keeps the stored length', async () => {
   await fresh(STUB);
   await (await listRow(page, 'Stub')).click();
+  await drawn(page);
   assert.equal(await (await listRow(page, 'Stub')).locator('.route-metres').textContent(), '5.13 m');
   const first = page.getByRole('textbox', { name: 'Length of pipe 1, metres' });
   assert.equal(await first.inputValue(), '3.13');
@@ -75,6 +74,7 @@ test('levels typed on the floors give the riser its length; a typed length can g
   // The length is known, so the dragged route stays selected and nothing is asked.
   assert.equal((await selectionOf(page)).piece, (await piece(page, 'Upper loop')).id);
   const row = page.locator('.riser-row');
+  await drawn(page);
   assert.equal(await row.locator('.automatic').textContent(), '3.46 m');
   assert.equal(await row.locator('.automatic').getAttribute('title'), 'From the floor levels');
   await row.locator('.row-main').click();
@@ -92,6 +92,7 @@ test('the eye takes a floor or a route off the drawing and the table', async () 
   assert.ok((await sheetTexts()).includes('First'));
   await button(page, 'Hide First').click();
   assert.ok(!(await sheetTexts()).includes('First'));
+  await drawn(page);
   assert.match(await (await listRow(page, 'Upper loop')).getAttribute('class'), /\boff\b/);
   await button(page, 'Show First').click();
   await button(page, 'Hide Branch').click();
@@ -102,13 +103,14 @@ test('the eye takes a floor or a route off the drawing and the table', async () 
 
 test('a floor and a route are removed from the left bar; routes are parked in Unassigned, which is always there', async () => {
   const unassigned = page.locator('.unassigned');
+  await drawn(page);
   assert.equal(await unassigned.locator('.floor-empty').count(), 1);
   await (await listRow(page, 'Branch')).locator('.row-main').dragTo(unassigned);
   assert.equal((await piece(page, 'Branch')).floorName, null);
   await undo();
   await button(page, 'Remove Ground').click();
   assert.match((await toastTexts(page)).join(), /2 routes are now in Unassigned\./);
-  await drawn();
+  await drawn(page);
   assert.equal(await unassigned.locator('.route-row').count(), 2);
   await undo();
   await button(page, 'Remove Branch').click();
@@ -152,14 +154,16 @@ test('the table is taken from one clicked point to another, numbered along the w
 
 test('where several pieces meet, the path takes the start of the one joined last, so it goes along when that moves', async () => {
   await fresh(GROUND);
+  await drawn(page);
   assert.equal(await page.locator('.path-pick').textContent(), 'Table: whole sheet');
   await page.locator('.path-pick').click();
   // The tee: the main ends a pipe there, and the branch starts there.
   await clickAt(page, await onBand(page, 'Branch', 0, 0));
   await clickAt(page, await onBand(page, 'Pump line', 0, 0.02));
-  await drawn();
+  await drawn(page);
   const { path } = await stateOf(page);
   assert.deepEqual(path.from, { pipe: (await piece(page, 'Branch')).pipes[0].id, at: 'start' });
+  await drawn(page);
   assert.equal(await page.locator('.path-pick').textContent(), 'Table: A to B');
   await button(page, 'Table of the whole sheet again').click();
 });
@@ -184,12 +188,14 @@ test('a joined end is dragged off, onto another route, or left where it is; Dele
   const joined = await stateOf(page);
   // Selecting the route shows the handles of both its ends, joined or not.
   await (await listRow(page, 'Spare run')).click();
+  await drawn(page);
   assert.match(await page.locator('.iso-right .end-row').first().textContent(), /Joined to Branch/);
   const from = await handle(page, 'Spare run', 'start');
   await drag(page, from, { x: from.x + 4, y: from.y + 3 });
   assert.deepEqual(await stateOf(page), joined);
   await drag(page, from, { x: from.x, y: from.y + 130 });
   await (await listRow(page, 'Spare run')).click();
+  await drawn(page);
   assert.doesNotMatch(await page.locator('.iso-right').textContent(), /Joined to/);
   await undo();
   await (await listRow(page, 'Spare run')).click();

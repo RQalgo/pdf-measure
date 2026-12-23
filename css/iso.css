@@ -20,6 +20,9 @@ body:has(.dev-label) .iso-right { padding-top: 36px; }
 .ib:disabled { color: #a6adb6; cursor: default; }
 .ib[aria-pressed="true"] { color: var(--accent); background: var(--accent-tint); }
 .ib.danger:hover { color: var(--danger); }
+/* The dot of a sheet with unsaved changes, as on PDF Measure's Save. */
+.ib.save { position: relative; }
+.ib.has-changes::after { content: ""; position: absolute; top: 2px; right: 2px; width: 8px; height: 8px; background: #d9480f; border: 1px solid var(--surface); border-radius: 50%; }
 .ib.big { width: 56px; height: 56px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
 .ib.big .icon { width: 28px; height: 28px; }
 .ib .count {
@@ -110,6 +113,8 @@ body:has(.dev-label) .iso-right { padding-top: 36px; }
 .band.riser { opacity: .18; }
 .band.hover { opacity: .36; }
 .band.selected { opacity: .46; }
+/* The outline of the label under the pointer. */
+.label-box { fill: none; stroke: var(--accent); stroke-width: 1px; vector-effect: non-scaling-stroke; pointer-events: none; }
 .sel-pipe { stroke: var(--accent); stroke-width: 4.5; stroke-linecap: round; opacity: .75; }
 .handle { fill: #fff; stroke: var(--accent); stroke-width: 1.4px; vector-effect: non-scaling-stroke; cursor: crosshair; }
 /* Round a pump, tank or fitting the ring leaves the symbol to be seen. */

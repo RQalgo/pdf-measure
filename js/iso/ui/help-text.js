@@ -8,7 +8,8 @@ export const ISOMETRIC_HELP = {
     ['Join', 'Drag the round end of a route onto another end or pipe. Between two floors a riser is added.'],
     ['Edit', 'Click a route on the sheet and change it on the right. Click again to type a pipe\u2019s length.'],
     ['Table', 'The path button at the bottom left lists only the pipes between two points you click.'],
-    ['Download', 'PDF, PNG or CSV. Nothing is saved, so download before you leave.'],
+    ['Save', 'Save keeps the sheet in a file and Load brings it back. The page keeps nothing by itself.'],
+    ['Download', 'PDF, PNG or CSV.'],
   ],
   mouse: [
     ['Drag a route', 'Moves it. Up and down, its floor moves and the risers stretch.'],
@@ -17,6 +18,7 @@ export const ISOMETRIC_HELP = {
     ['Wheel', 'Zooms at the pointer.'],
   ],
   keys: [
+    { keys: 'Ctrl+S', what: 'Save the sheet in a file' },
     { keys: 'Delete', what: 'Remove the selected route or riser' },
     { keys: 'Ctrl+Z', what: 'Undo' },
     { keys: 'Ctrl+Y', what: 'Redo' },
