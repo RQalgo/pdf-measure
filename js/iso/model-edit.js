@@ -4,8 +4,9 @@
 import { nearestDn, DN_TYPED_MAX } from '../core/dn-sizes.js';
 import {
   changeEnd, childMap, componentOf, done, endMemory, findPipe, floorGroup, forgetEnd, freeEnd, ids, keepKinds, kindsByPipe, leaveEnd,
-  movePlaces, needsTee, orientRisers, pieceOf, positionsOf, resetElbow, rootOf, routeName, setPiece, setPipe, withPieces,
+  movePlaces, needsTee, orientRisers, pieceOf, positionsOf, resetElbow, rootOf, routeName, setPiece, setPipe, sure, withPieces,
 } from './model-base.js';
+import { unjoin } from './model-join.js';
 import { sizeOf } from './layout.js';
 import { partRisers } from './model-hand.js';
 import { DIRECTIONS, ENDS } from './pipe-list.js';
@@ -115,7 +116,10 @@ function toFloor(state, pieces, floor) {
  */
 export function removeFloor(state, id) {
   const routes = state.pieces.filter((p) => p.floor === id);
-  const out = toFloor(state, routes, null);
+  // Only its own routes: others of a floor group that meets two floors keep theirs.
+  const loose = withPieces(state, (p) => (p.floor === id ? { ...p, floor: null } : p));
+  let out = done(state, orientRisers(loose, routes.map((p) => p.id)));
+  if (out.placed) for (const piece of routes) out = partMoved(state, out, piece.id);
   const floors = out.floors.filter((f) => f.id !== id);
   return { ...ok(done(out, { ...out, floors })), moved: routes.length };
 }
@@ -196,7 +200,11 @@ export function endsOf(state, pieceId) {
 export function setStart(state, pieceId, start) {
   const piece = pieceOf(state, pieceId);
   if (piece.from) return refuse(state, 'It continues from another piece, so it has no start of its own.');
-  return ok(setPiece(state, pieceId, { start }));
+  return ok(withPieces(state, (p) => {
+    if (p !== piece) return p;
+    const { startFitting, ...own } = p;
+    return { ...own, start };
+  }));
 }
 
 const turned = (quarter) => (d) => {
@@ -245,21 +253,17 @@ export function duplicate(state, pieceId) {
   return done(state, keepKinds(out, new Map(piece.pipes.map((p, i) => [pipes[i].id, counted.get(p.id)]))));
 }
 
-/** A piece that nothing holds any more: a root, which starts where it was. */
-const freed = ({ startBefore, ...piece }) => ({ ...piece, from: null, start: 'Start' });
+/** A piece that nothing holds any more: a root, with the pump or tank it had before it was joined. */
+const freed = ({ startBefore, ...piece }) => ({ ...piece, from: null, start: startBefore ?? 'Start' });
 
-/** Removes a piece; what left it becomes free. */
-export function removePiece(state, pieceId) {
+/** Removes a piece, first taking it off what it is joined to; what left it becomes free. */
+export function removePiece(before, pieceId) {
+  const state = pieceOf(before, pieceId).from ? unjoin(before, pieceId).state : before;
   const piece = pieceOf(state, pieceId);
   const mine = new Set(piece.pipes.map((p) => p.id));
   const loose = state.pieces.filter((p) => p.from && mine.has(p.from.pipe));
   let out = { ...state, pieces: state.pieces.filter((p) => p !== piece).map((p) => (loose.includes(p) ? freed(p) : p)) };
-  const changed = loose.map((p) => p.id);
-  if (piece.from) {
-    changed.push(findPipe(state, piece.from.pipe).piece.id);
-    out = leaveEnd(out, piece.from.pipe);
-  }
-  return done(state, orientRisers(out, changed));
+  return done(before, orientRisers(out, loose.map((p) => p.id)));
 }
 
 /** A riser, up and of unknown length, on the free end of a route. */
@@ -298,7 +302,30 @@ export function setDirection(state, pipeId, direction) {
 
 /** Metres, 0 or more, or null for blank. */
 export function setLength(state, pipeId, length) {
-  return length === null || (Number.isFinite(length) && length >= 0) ? setPipe(state, pipeId, { length }) : state;
+  if (!(length === null || (Number.isFinite(length) && length >= 0))) return state;
+  const found = findPipe(state, pipeId);
+  if (!found?.pipe.guess) return setPipe(state, pipeId, { length });
+  return length === null ? state : setShare(state, found, length);
+}
+
+/** One share of a typed riser length is typed: the others get what is left of it. */
+function setShare(state, { piece, pipe }, length) {
+  const others = piece.pipes.filter((p) => p !== pipe && p.guess === pipe.guess);
+  const whole = others.reduce((sum, p) => sum + p.length, 0);
+  const left = Math.round((whole + pipe.length - length) * 100) / 100;
+  // Shares still side by side stay shares of what is left; a single one is simply what is left.
+  const side = others.length > 1 && piece.pipes.indexOf(others.at(-1)) - piece.pipes.indexOf(others[0]) === others.length - 1;
+  const rest = (p) => {
+    if (left > 0 && others.length === 1) return { ...sure(p), length: left };
+    if (left > 0 && side) return { ...p, length: Math.round((left * (whole ? p.length / whole : 1 / others.length)) * 100) / 100 };
+    return { ...sure(p), length: null };
+  };
+  return setPiece(state, piece.id, {
+    pipes: piece.pipes.map((p) => {
+      if (p === pipe) return { ...sure(p), length };
+      return others.includes(p) ? rest(p) : p;
+    }),
+  });
 }
 
 export function setDn(state, pipeId, dn) {
@@ -378,7 +405,7 @@ export function cut(state, pipeId) {
   const { piece, index } = findPipe(state, pipeId);
   if (index === piece.pipes.length - 1) return refuse(state, 'There is nothing after this pipe to cut off.');
   const made = ids(state);
-  const { startBefore, ...own } = piece;
+  const { startBefore, startFitting, ...own } = piece;
   const rest = {
     ...own, id: made.take('r'), name: routeName(state.pieces), start: 'Start', from: { pipe: pipeId }, pipes: piece.pipes.slice(index + 1),
   };

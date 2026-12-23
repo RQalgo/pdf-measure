@@ -213,6 +213,6 @@ export function setSquares(state, pipeId, n) {
 /** Back to the automatic drawing. */
 export function tidy(state) {
   const out = withPieces(state, (piece) => (piece.pipes.every((p) => p.squares === null) ? piece
-    : { ...piece, pipes: piece.pipes.map((p) => ({ ...p, squares: null })) }));
+    : { ...piece, pipes: piece.pipes.map(({ over, ...p }) => ({ ...p, squares: null })) }));
   return { ...out, placed: null };
 }

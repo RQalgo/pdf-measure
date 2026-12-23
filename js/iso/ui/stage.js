@@ -584,6 +584,7 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     const shiftBy = [Math.round((point[0] - done.from[0]) / grid.x), Math.round((point[1] - done.from[1]) / grid.y)];
     const out = moveEnd(store.state, done.piece, done.end, null, shiftBy);
     store.commit(out.state, { piece: moved(out.state, done), pipe: null });
+    if (out.note) toast.info(out.note, { timeout: 9000, keep: true });
   }
   svg.addEventListener('pointercancel', cancel);
   svg.addEventListener('pointerleave', () => {

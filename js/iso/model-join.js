@@ -2,7 +2,7 @@
 
 import {
   changeEnd, childMap, componentOf, done, endMemory, findPipe, floorGroup, forgetEnd, freeEnd, ids, leaveEnd, movePlaces, orientRisers,
-  overshoot, pieceOf, positionsOf, riserSpans, rootOf, setPiece, setPipe, upOrDown, withPieces,
+  overshoot, pieceOf, positionsOf, riserSpans, rootOf, setPiece, setPipe, sure, upOrDown, withPieces,
 } from './model-base.js';
 import { riserHeights } from './heights.js';
 import { partRisers } from './model-hand.js';
@@ -29,7 +29,8 @@ export function reverseProblem(state, piece) {
 function turnedRound(state, piece) {
   const { pipes } = piece;
   const last = pipes.at(-1);
-  const startWord = isItem(piece.start) ? piece.start : '';
+  // A fitting at a start isn't drawn, but it is back when that end is the far one again.
+  const startWord = isItem(piece.start) ? piece.start : piece.startFitting ? 'Fitting' : '';
   const reversed = pipes.map((pipe, i) => {
     const before = pipes[i - 1];
     return {
@@ -43,7 +44,10 @@ function turnedRound(state, piece) {
   const flip = (place) => (pipes.some((p) => p.id === place.pipe) ? { ...place, at: place.at === 'end' ? 'start' : 'end' } : place);
   const path = state.path && { from: flip(state.path.from), to: flip(state.path.to) };
   return withPieces({ ...state, path }, (p) => {
-    if (p === piece) return { ...p, start: isItem(last.end) ? last.end : 'Start', pipes: reversed };
+    if (p === piece) {
+      const { startFitting, ...own } = p;
+      return { ...own, start: isItem(last.end) ? last.end : 'Start', ...(last.end === 'Fitting' && { startFitting: true }), pipes: reversed };
+    }
     return p.from && moved.has(p.from.pipe) ? { ...p, from: { pipe: moved.get(p.from.pipe) } } : p;
   });
 }
@@ -111,8 +115,12 @@ function splitAt(state, pipeId, t, take) {
   const n = pipe.squares;
   const first = n === null ? null : Math.max(1, Math.min(n - 1, Math.round(n * t)));
   const id = take('p');
-  const half = { ...pipe, id, length: a, end: 'Tee', branch: '', wasEnd: '', half: true, squares: first };
-  const pipes = piece.pipes.toSpliced(index, 1, half, { ...pipe, length: b, squares: n === null ? null : Math.max(1, n - first) });
+  const rest = n === null ? null : Math.max(1, n - first);
+  // The two shares of a typed riser length are guesses: only their sum was said.
+  const guess = piece.kind === 'riser' && a !== null ? { guess: pipe.guess ?? id } : {};
+  const { over, ...plain } = pipe;
+  const half = { ...plain, ...guess, id, length: a, end: 'Tee', branch: '', wasEnd: '', half: true, squares: first, ...(n !== null && first + rest > n && { over: first + rest - n }) };
+  const pipes = piece.pipes.toSpliced(index, 1, half, { ...pipe, ...guess, length: b, squares: rest });
   return { state: movePlaces(setPiece(state, piece.id, { pipes }), pipeId, 'start', id), up: id };
 }
 
@@ -260,9 +268,38 @@ export function join(state, pieceId, end, target) {
   return { state: holdStill(state, out, anchor, turned), message: null, riser: joined.riser, riserKnown, note: joined.note };
 }
 
+/** A riser that a join made, with nothing left at its far end. */
+const leadsNowhere = (state, piece) => Boolean(piece.madeFor) && freeEnd(state, piece);
+
+/**
+ * A riser that a join made, after the route it was made for left: it ends at the last point that is still used, and is
+ * then there for what is on that point. With nothing on it, it goes.
+ */
+function shorten(state, riser) {
+  const children = childMap(state);
+  const used = riser.pipes.findLastIndex((p) => children.has(p.id));
+  if (used < 0) {
+    const out = leaveEnd({ ...state, pieces: state.pieces.filter((p) => p.id !== riser.id) }, riser.from?.pipe);
+    // The riser below, if a join made it too, may now lead nowhere.
+    const below = riser.from && findPipe(out, riser.from.pipe)?.piece;
+    return below && leadsNowhere(out, below) ? shorten(out, below) : out;
+  }
+  const gone = new Set(riser.pipes.slice(used + 1).map((p) => p.guess).filter(Boolean));
+  let pipes = riser.pipes.slice(0, used + 1)
+    // A share whose other shares are gone no longer says anything.
+    .map((p) => (gone.has(p.guess) ? { ...sure(p), length: null } : p));
+  if (used < riser.pipes.length - 1) {
+    const { half, over, ...end } = pipes.at(-1);
+    pipes = [...pipes.slice(0, -1), end];
+  }
+  const there = children.get(pipes.at(-1).id);
+  const madeFor = (there.find((p) => p.kind === 'route') ?? there[0]).id;
+  return leaveEnd(setPiece(state, riser.id, { pipes, madeFor }), pipes.at(-1).id);
+}
+
 /**
  * Takes a piece off what it continues from, and puts back what was there before they were joined. A riser that a join
- * made for this route goes with it when nothing else is on it; any other riser stays.
+ * made for this route goes with it as far as nothing else is on it; any other riser stays.
  * @returns {{ state: object, message: string|null }}
  */
 export function unjoin(state, pieceId) {
@@ -272,14 +309,12 @@ export function unjoin(state, pieceId) {
   const below = findPipe(state, parent);
   const { startBefore, ...loose } = piece;
   let out = withPieces(state, (p) => (p === piece ? { ...loose, from: null, start: startBefore ?? 'Start' } : p));
-  const children = childMap(out);
-  if (below.piece.madeFor === pieceId && !below.piece.pipes.some((p) => children.has(p.id))) {
-    out = { ...out, pieces: out.pieces.filter((p) => p.id !== below.piece.id) };
-    out = leaveEnd(out, below.piece.from?.pipe);
-  } else {
-    // The pump or tank goes back with the piece, not to be there twice.
-    if (below.piece.kind === 'riser' && startBefore && below.pipe.end === startBefore) out = setPipe(out, parent, { end: '' });
-    out = leaveEnd(out, parent);
-  }
+  // The pump or tank goes back with the piece, not to be there twice.
+  if (below.piece.kind === 'riser' && startBefore && below.pipe.end === startBefore) out = setPipe(out, parent, { end: '' });
+  if (below.piece.madeFor === pieceId || leadsNowhere(out, below.piece)) {
+    out = shorten(out, pieceOf(out, below.piece.id));
+    // The point the piece left is still there when the riser goes on past it.
+    if (findPipe(out, parent)) out = leaveEnd(out, parent);
+  } else out = leaveEnd(out, parent);
   return { state: done(state, orientRisers(out, [pieceId, below.piece.id])), message: null };
 }

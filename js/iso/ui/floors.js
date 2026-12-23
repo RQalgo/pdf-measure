@@ -102,7 +102,7 @@ export function createFloors({ container, settings, store, actions, toast, stage
     const value = floor.ffl === null ? '' : short(floor.ffl);
     const input = el('input', {
       class: 'ffl', value, 'data-shown': value, 'data-key': `ffl:${floor.id}`, inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false',
-      placeholder: found === undefined ? 'FFL' : short(found), title: 'Finished floor level, metres',
+      placeholder: found === undefined ? '' : short(found), title: 'Finished floor level, metres',
       'aria-label': `Finished floor level of ${floor.name}, metres`,
       on: {
         change: () => {
@@ -117,7 +117,7 @@ export function createFloors({ container, settings, store, actions, toast, stage
         keydown: (ev) => { if (ev.key === 'Enter') input.blur(); },
       },
     });
-    return el('span', { class: 'ffl-box' }, [input, el('span', { class: 'unit', 'aria-hidden': 'true', text: 'm' })]);
+    return el('label', { class: 'ffl-box', title: 'Finished floor level, metres' }, [el('span', { 'aria-hidden': 'true', text: 'FFL' }), input]);
   }
 
   function remove(floor) {
@@ -155,10 +155,11 @@ export function createFloors({ container, settings, store, actions, toast, stage
   }
 
   function riserRow(state, piece, { hidden, lengths }) {
-    const automatic = piece.pipes.filter((p) => p.length === null && lengths.has(p.id));
+    const automatic = piece.pipes.filter((p) => p.guess || (p.length === null && lengths.has(p.id)));
     // Between two floors with typed levels it is the levels that say it; else another riser does.
     const typed = (id) => state.floors.find((f) => f.id === id)?.ffl !== null;
     const spans = riserSpans(state, piece);
+    const guessed = automatic.some((p) => p.guess && !lengths.has(p.id));
     const byLevels = automatic.every((p) => {
       const { from, to } = spans[piece.pipes.indexOf(p)];
       return typed(from) && typed(to);
@@ -170,7 +171,7 @@ export function createFloors({ container, settings, store, actions, toast, stage
       icon(piece.pipes[0].direction === 'Down' ? 'riserDown' : 'riser'),
       el('span', {
         class: automatic.length ? 'automatic' : '', text: metresOf(piece.pipes, lengths),
-        title: automatic.length ? (byLevels ? 'From the floor levels' : 'From another riser') : null,
+        title: !automatic.length ? null : guessed ? 'Shared out by where it was joined' : byLevels ? 'From the floor levels' : 'From another riser',
       }),
     ]);
     return el('div', { class: `riser-row${selected(piece) ? ' selected' : ''}${hidden.has(piece.id) ? ' off' : ''}`, 'data-piece': piece.id },
@@ -208,7 +209,7 @@ export function createFloors({ container, settings, store, actions, toast, stage
     const button = el('button', {
       type: 'button', class: 'path-pick', 'data-key': 'path', 'aria-pressed': String(picking), disabled: !store.state.pieces.length,
       title: 'Pick the start and the end of the table', on: { click: () => stage.pick({ kind: 'path', from: null }) },
-    }, [icon('path'), el('span', { text: path ? 'Table from A to B' : 'Whole sheet' })]);
+    }, [icon('path'), el('span', { text: path ? 'Table: A to B' : 'Table: whole sheet' })]);
     return el('div', { class: 'path-row' }, [
       button, path ? iconButton('close', 'Table of the whole sheet again', () => actions.run(clearPath), { cls: 'small', key: 'path:clear' }) : null,
     ]);

@@ -1,8 +1,9 @@
 // Taking joined ends apart and putting them elsewhere (docs/ISOMETRIC.md section 2). Pure.
 
-import { childMap, findPipe, freeEnd, pieceOf, riserSpans, setPipe } from './model-base.js';
+import { childMap, findPipe, freeEnd, pieceOf, pointOf, riserSpans, setPipe } from './model-base.js';
 import { freeze, movePart } from './model-hand.js';
 import { join, unjoin } from './model-join.js';
+import { PATH_LOST, setPath } from './model-view.js';
 
 /** The route that alone hangs on a riser a join made for it, or null. */
 function madeFor(state, riser) {
@@ -59,8 +60,45 @@ function keepLength(before, after, pieceId, riserId) {
   const old = from && findPipe(before, from.pipe).piece;
   if (!old || old.madeFor !== pieceId || old.pipes.length > 1 || old.pipes[0].length === null) return after;
   const made = pieceOf(after, riserId);
-  const floors = (state, riser) => riserSpans(state, riser).map((s) => `${s.from} ${s.to}`).join();
+  const floors = (state, riser) => riserSpans(state, riser).map((s) => [s.from, s.to].sort().join(' ')).join();
   return floors(before, old) === floors(after, made) ? setPipe(after, made.pipes[0].id, { length: old.pipes[0].length }) : after;
+}
+
+/** The point where a route leaves what it is joined to: below the riser that a join made for it, if there is one. */
+function teeOf(state, routeId) {
+  const piece = pieceOf(state, routeId);
+  if (!piece?.from) return null;
+  const below = findPipe(state, piece.from.pipe).piece;
+  return below.madeFor === routeId ? below.from?.pipe ?? null : piece.from.pipe;
+}
+
+/**
+ * The table's path where a move took one of its points with it: an end at the tee that the route left goes to its new tee.
+ * Where an end can't be followed the table shows the whole sheet again, and it is said.
+ * `off` is the state with the end taken off, `out` what the move gives.
+ */
+function followPath(before, off, out, routeId) {
+  if (!before.path || out.state.path) return out;
+  const [old, tee] = [teeOf(before, routeId), teeOf(out.state, routeId)];
+  const follow = (place) => {
+    if (old && pointOf(before, place) === old) return tee && { pipe: tee, at: 'end' };
+    // The place in the state with the end off: the start of a first half is now that of the whole pipe.
+    let id = place.pipe;
+    if (!findPipe(off, id)) {
+      const { piece, index } = findPipe(before, id);
+      id = place.at === 'start' ? piece.pipes.slice(index + 1).find((p) => findPipe(off, p.id))?.id : null;
+    }
+    if (!id || !findPipe(out.state, id)) return null;
+    // A pipe that the new tee cuts starts at its new first half.
+    const { piece, index } = findPipe(out.state, id);
+    let first = index;
+    while (place.at === 'start' && first && !findPipe(off, piece.pipes[first - 1].id)) first -= 1;
+    return { pipe: piece.pipes[first].id, at: place.at };
+  };
+  const [from, to] = [follow(before.path.from), follow(before.path.to)];
+  const set = from && to ? setPath(out.state, from, to) : null;
+  if (set && !set.message) return { ...out, state: set.state };
+  return { ...out, note: [out.note, PATH_LOST].filter(Boolean).join(' ') };
 }
 
 /**
@@ -79,13 +117,16 @@ export function moveEnd(state, pieceId, end, target, shift = [0, 0]) {
   const moves = !target && (shift[0] || shift[1]);
   // The picture is frozen first, so that only what comes off moves.
   const base = moves ? freeze(state) : state;
+  // The route whose riser goes and comes again: the piece itself, or the one that a riser at its far end was made for.
+  const riders = end === 'start' ? [piece]
+    : (childMap(base).get(piece.pipes.at(-1).id) ?? []).map((p) => (p.kind === 'riser' ? madeFor(base, p) : null)).filter(Boolean);
+  const rider = riders.length === 1 ? riders[0].id : null;
   const off = detach(base, pieceId, end).state;
-  if (!target) return { ...same, state: moves ? movePart(off, pieceId, shift) : off };
+  if (!target) return followPath(base, off, { ...same, state: moves ? movePart(off, pieceId, shift) : off }, pieceId);
   const to = retarget(base, off, target);
   if (!to) return { ...same, message: 'What is there goes when this end comes off.' };
   const out = join(off, pieceId, end, to);
   if (out.message) return { ...out, state };
-  if (!out.riser || end !== 'start') return out;
-  const kept = keepLength(base, out.state, pieceId, out.riser);
-  return { ...out, state: kept, riserKnown: out.riserKnown || kept !== out.state };
+  const kept = out.riser && rider ? keepLength(base, out.state, rider, out.riser) : out.state;
+  return followPath(base, off, { ...out, state: kept, riserKnown: out.riserKnown || kept !== out.state }, pieceId);
 }

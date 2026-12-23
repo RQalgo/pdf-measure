@@ -100,7 +100,8 @@ export function createInspector({ container, store, actions, toast, stage, flush
     },
   }));
 
-  const lengthField = (pipe, label, next, found) => withUnit('m', field(`length:${pipe.id}`, pipe.length === null ? '' : short(pipe.length), {
+  // A guessed share of a length is shown as what is found: grey, and gone when one is typed.
+  const lengthField = (pipe, label, next, found) => withUnit('m', field(`length:${pipe.id}`, pipe.length === null || pipe.guess ? '' : short(pipe.length), {
     label, next, mode: 'decimal', cls: 'length', apply: applyLength(pipe.id), placeholder: found === undefined ? null : short(found),
   }));
 
@@ -198,14 +199,16 @@ export function createInspector({ container, store, actions, toast, stage, flush
     const levelled = [from, to].every((id) => store.state.floors.find((f) => f.id === id)?.ffl != null);
     let back = null;
     let note = null;
-    if (pipe.length === null) {
+    if (pipe.guess && found === undefined) {
+      note = el('div', { class: 'note', text: 'Shared out by where it was joined' });
+    } else if (pipe.length === null || pipe.guess) {
       if (found !== undefined) note = el('div', { class: 'note', text: `Automatic, from ${levelled ? 'the floor levels' : 'another riser'}` });
     } else if (riserHeights(setLength(store.state, pipe.id, null)).lengths.has(pipe.id)) {
       back = iconButton('endAuto', 'Back to automatic', () => run(setLength, pipe.id, null), { key: `auto:${pipe.id}` });
     }
     return row('riser-part',
       row(`pair${back ? ' with-back' : ''}`,
-        lengthField(pipe, 'Riser length, metres', `dn:${pipe.id}`, found), back,
+        lengthField(pipe, 'Riser length, metres', `dn:${pipe.id}`, found ?? (pipe.guess ? pipe.length : undefined)), back,
         dnField(`dn:${pipe.id}`, pipe.dn, 'DN', (size) => run(setDn, pipe.id, size), piece.pipes[i + 1] && `length:${piece.pipes[i + 1].id}`)),
       note,
       drawnLength(pipe, pipe.id));

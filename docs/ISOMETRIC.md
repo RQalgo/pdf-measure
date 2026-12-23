@@ -154,6 +154,9 @@ have Floor `Riser` and no Route. The rows always read back without errors: a pip
   floors, else from typed riser lengths between floors that agree, added up over floors in between. Typed lengths of other pipes on the
   same riser between the same floors are taken off. What is found is never stored, so it follows later changes; clearing a typed length
   makes the pipe automatic again. A floor without a typed level shows the level that follows from the others.
+- **A typed riser length that a join cuts in two** is shared by position, and both shares are marked as guesses (`guess`). They are shown
+  grey and counted, but say nothing about other risers; their sum still does. As soon as the floors say the height of one part, it gets that
+  and the other the rest. Typing one share leaves the rest to the other, and leaving again gives back the typed length.
 - **Risers and floors**: each riser pipe goes between the nearest known levels before and after it on the riser, and points the way the
   order of the floors says; one with no known floors on both sides goes the way of its neighbour. This is set again after the floor order
   changes, and after a change in the component that was changed only. A riser that starts on another riser has the level of that point,
@@ -176,13 +179,17 @@ have Floor `Riser` and no Route. The rows always read back without errors: a pip
     takes the other's. On a point of a riser that no route touches the join is direct.
 - **Unjoin** puts back what was there before the join: the End word (blank, `None`, `Fitting`, an elbow), once nothing leaves the point,
   and the pump or tank at the start of the piece. A tee that was there on its own stays one. An End set by hand afterwards stays. A riser
-  that the join made for this route goes with it when nothing else is on it; a riser that was loaded or added by hand is never removed by
-  unjoining, unjoining it only frees it.
+  that the join made for this route goes with it when nothing else is on it; with other routes on it, it ends at the last of them and counts
+  as made for that one. A riser that was loaded or added by hand is never removed by unjoining, unjoining it only frees it.
+- **Remove** a route or riser: it is unjoined first, so no riser, tee or cut pipe is left behind. What left it becomes free, with the pump
+  or tank it had before it was joined, unless a riser that stays still shows it. Removing a floor takes it from its own routes only.
 - **Move an end** (`moveEnd`), joined or not: it comes off what it is joined to (`detach`), then joins the new target, or is left free and
   its part moves by that much, so that the gap shows. The far end of a riser that a join made stands for the start of the route it was made
   for, and a length typed on that riser stays when the new one is between the same floors.
+- **The table's path** goes to the new tee when the tee it ends at moves with a branch. When an end of it is gone, the path is dropped and
+  this is told.
 - **Routes**: rename, one DN for all, start (none, pump, tank), end (none, pump, tank, fitting; a tee on a free end gives way, which is
-  told), reverse (a root with a free far end; what is at a point stays there), turn by a quarter and mirror (the floor group, Branch words
+  told; a fitting is remembered while a turn has made that end the start), reverse (a root with a free far end; what is at a point stays there), turn by a quarter and mirror (the floor group, Branch words
   too), duplicate (counts as the original), remove, split in two at a corner or along a pipe (both parts stay joined), add a riser on a
   free end.
 - **Hide and show** a floor, a route or the routes without a floor. A riser is hidden when all the routes at one of its ends are.

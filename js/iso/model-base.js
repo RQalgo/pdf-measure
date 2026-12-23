@@ -11,15 +11,17 @@ import { OPPOSITE, endKinds } from './pipe-list.js';
  * @typedef {{ id: string, name: string, ffl: number|null }} Floor  `ffl` is its level in metres, when typed
  * @typedef {{ id: string, direction: import('./pipe-list.js').Direction, length: number|null, dn: number|null,
  *   end: import('./pipe-list.js').End, branch: import('./pipe-list.js').Direction|'', squares: number|null,
- *   wasEnd?: import('./pipe-list.js').End, half?: boolean }} Pipe  `squares` is the drawn length when set by hand;
- *   `wasEnd` is the End word from before a join (or an added riser) changed it, to be put back when nothing leaves any
- *   more; `half` says that a join cut this pipe and the next one out of one
+ *   wasEnd?: import('./pipe-list.js').End, half?: boolean, over?: number, guess?: string }} Pipe  `squares` is the drawn
+ *   length when set by hand; `wasEnd` is the End word from before a join (or an added riser) changed it, to be put back
+ *   when nothing leaves any more; `half` says that a join cut this pipe and the next one out of one, and `over` by how
+ *   many squares the two are then drawn longer than the one was. `guess` marks a riser pipe whose length is a share, by
+ *   where it was joined, of a typed one: the pipes of one riser with the same `guess` add up to what was typed
  * @typedef {{ id: string, kind: 'route'|'riser', name: string, floor: string|null, source: string,
  *   start: 'Start'|'Pump'|'Tank', from: null|{ pipe: string }, pipes: Pipe[], startBefore?: 'Pump'|'Tank',
- *   madeFor?: string }} Piece
+ *   madeFor?: string, startFitting?: boolean }} Piece
  *   `from` is the pipe at whose end the piece begins. `start` counts only for a piece whose `from` is null (a root).
  *   `startBefore` is what a joined piece started with before the join; `madeFor` on a riser is the route that a join
- *   made it for.
+ *   made it for. `startFitting` remembers a fitting of the far end while a turn has made that end the start.
  * @typedef {{ title: string, footer: string, detailed: boolean, showFloor: boolean, showDn: boolean, showRisers: boolean,
  *   showFlow: boolean }} Settings
  * @typedef {{ pipe: string, at: 'start'|'end' }} Place  an end of a pipe
@@ -137,10 +139,12 @@ export function resetElbow(state, pipeId) {
 }
 
 /** The pipe without what a join remembered about its end. */
-export const forgetEnd = ({ wasEnd, half, ...pipe }) => pipe;
+export const forgetEnd = ({ wasEnd, half, over, ...pipe }) => pipe;
 
 /** What a join remembered about the end of a pipe, to be carried along with that point. */
-export const endMemory = (pipe) => ({ ...(pipe?.wasEnd !== undefined && { wasEnd: pipe.wasEnd }), ...(pipe?.half && { half: true }) });
+export const endMemory = (pipe) => ({
+  ...(pipe?.wasEnd !== undefined && { wasEnd: pipe.wasEnd }), ...(pipe?.half && { half: true }), ...(pipe?.over && { over: pipe.over }),
+});
 
 /** Changes the End for a join, and remembers what was there before the first one. */
 export function changeEnd(state, pipeId, end) {
@@ -161,11 +165,14 @@ export function leaveEnd(state, pipeId) {
     // Something still goes on from here, so only the tee goes.
     return pipe.end.startsWith('Tee') && !pipe.wasEnd.startsWith('Tee') ? setPipe(state, pipeId, { end: '', branch: '' }) : state;
   }
-  const back = { ...forgetEnd(pipe), end: pipe.wasEnd, branch: pipe.wasEnd.startsWith('Tee') ? pipe.branch : '' };
+  const back = { ...forgetEnd(pipe), end: pipe.wasEnd, branch: pipe.wasEnd.startsWith('Tee') ? pipe.branch : '', ...(pipe.over && { over: pipe.over }) };
   const out = setPiece(state, piece.id, { pipes: piece.pipes.map((p) => (p === pipe ? back : p)) });
   // The tee that the join wrote is gone with what made it, so the two halves are one pipe again.
   return pipe.half && pipe.end === 'Tee' ? mergeNext(out, pipeId) : out;
 }
+
+/** The pipe with its length taken as it stands, no longer as a share of another. */
+export const sure = ({ guess, ...pipe }) => pipe;
 
 /** The pipe made one with the next, which keeps its id and its end. Only where the two still read as one. */
 function mergeNext(state, pipeId) {
@@ -173,7 +180,10 @@ function mergeNext(state, pipeId) {
   const next = piece.pipes[index + 1];
   if (!next || next.direction !== pipe.direction || next.dn !== pipe.dn || (next.length === null) !== (pipe.length === null)) return state;
   const sum = (a, b) => (a === null || b === null ? null : Math.round((a + b) * 1e6) / 1e6);
-  const one = { ...next, length: sum(pipe.length, next.length), squares: sum(pipe.squares, next.squares) };
+  const squares = sum(pipe.squares, next.squares);
+  let one = { ...next, length: sum(pipe.length, next.length), squares: squares === null ? null : Math.max(1, squares - (pipe.over ?? 0)) };
+  // The last two shares of a typed length make it whole again.
+  if (one.guess && !piece.pipes.some((p) => p !== pipe && p !== next && p.guess === one.guess)) one = sure(one);
   const out = setPiece(state, piece.id, { pipes: piece.pipes.toSpliced(index, 2, one) });
   // The point between the two is gone, and the table can't begin or end there any more.
   const gone = (place) => (place.pipe === pipe.id && place.at === 'end') || (place.pipe === next.id && place.at === 'start');
@@ -231,7 +241,7 @@ export function rowsOf(state) {
     piece.pipes.forEach((pipe, i) => {
       rows.push({
         no: rows.length + 1, floor: riser ? 'Riser' : floors.get(piece.floor) ?? '', route: riser ? '' : piece.name,
-        direction: pipe.direction, length: pipe.length ?? automatic.get(pipe.id) ?? null, dn: pipe.dn, end: pipe.end, branch: pipe.branch, from: i ? '' : from,
+        direction: pipe.direction, length: automatic.get(pipe.id) ?? pipe.length, dn: pipe.dn, end: pipe.end, branch: pipe.branch, from: i ? '' : from,
       });
       pipeIds.push(pipe.id);
       noOf.set(pipe.id, rows.length);

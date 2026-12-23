@@ -147,6 +147,19 @@ test('the table is taken from one clicked point to another, numbered along the w
   assert.deepEqual(await rows(), all);
 });
 
+test('where several pieces meet, the path takes the start of the one joined last, so it goes along when that moves', async () => {
+  await fresh(GROUND);
+  assert.equal(await page.locator('.path-pick').textContent(), 'Table: whole sheet');
+  await page.locator('.path-pick').click();
+  // The tee: the main ends a pipe there, and the branch starts there.
+  await clickAt(page, await onBand(page, 'Branch', 0, 0));
+  await clickAt(page, await onBand(page, 'Pump line', 0, 0.02));
+  const { path } = await stateOf(page);
+  assert.deepEqual(path.from, { pipe: (await piece(page, 'Branch')).pipes[0].id, at: 'start' });
+  assert.equal(await page.locator('.path-pick').textContent(), 'Table: A to B');
+  await button(page, 'Table of the whole sheet again').click();
+});
+
 test('a route is split where it is clicked, the two lengths shown at the pointer', async () => {
   await (await listRow(page, 'Pump line')).click();
   await button(page, 'Split the route').click();

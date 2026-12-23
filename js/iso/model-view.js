@@ -29,6 +29,9 @@ export function hiddenPieces(state) {
   return out;
 }
 
+/** Said when an end of the table's path went with what was changed. */
+export const PATH_LOST = 'The table shows the whole sheet again: its end point is gone.';
+
 /**
  * Lists only the pipes of the way from one point to another in the table. A place is an end of a pipe.
  * @returns {{ state: object, message: string|null }}

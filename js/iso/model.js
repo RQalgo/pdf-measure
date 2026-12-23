@@ -13,4 +13,4 @@ export {
 } from './model-edit.js';
 export { dragPiece, freeze, setSquares, sheetOf, tidy } from './model-hand.js';
 export { checks } from './model-checks.js';
-export { clearPath, hiddenPieces, setHidden, setPath } from './model-view.js';
+export { PATH_LOST, clearPath, hiddenPieces, setHidden, setPath } from './model-view.js';
