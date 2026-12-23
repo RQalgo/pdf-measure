@@ -1,33 +1,38 @@
 # Where things stand
 
-Updated 2026-12-23, end of round 9. Read this first in a new chat, with `docs/WORKFLOW.md`.
+Updated 2026-12-23, end of round 10. Read this first in a new chat, with `docs/WORKFLOW.md`.
 
 ## Done
 
 - Stable: https://rqalgo.github.io/pdf-measure/ from `main`. Dev: https://rqalgo.github.io/pdf-measure/dev/ from `dev`, with a DEV label.
-- Rounds 1 to 8 are on `main` and `dev` (last release 2026-12-23, #38).
-- Reading pipe sizes from the drawing (#33, #34) was taken out again in round 7 and is parked; docs/PLAN.md says where the code is.
-- Round 9 is Isometric gen: the export as a pipe list (task 30, #40), the model and the page (tasks 31 and 32, #43). Both private
-  examples give their expected tables.
-- 765 unit tests and 694+ browser tests pass. The real-drawing acceptance test passed on 2026-12-23, with the updated kit (it also opens Isometric gen).
-- Save files with a DN are version 2, files without one stay version 1. Both sites open both.
+- Rounds 1 to 8 are on `main` and `dev` (last release 2026-12-23, #38). Rounds 9 and 10 (Isometric gen) are on `dev` only.
+- Round 9: the export as a pipe list (#40), the model and page of Isometric gen (#43).
+- Round 10: the user's list of 15 points (#45: floor levels and automatic riser lengths, both ends of a route, eyes, Unassigned, table along a path,
+  splitting, moving joined ends, flow arrows, choosing which routes to send) and the save file, movable labels and gaps where pipes cross (#46).
+  Both parts had an independent review; what it found is fixed. Both private examples give their expected tables.
+- 865 unit tests and 720 browser tests pass. The real-drawing acceptance test passed on 2026-12-23, with the updated kit (it now goes through the route picker).
+- PDF Measure's save files with a DN are version 2, files without one stay version 1; both sites open both. Isometric gen has a save file of its own, version 1.
 
 ## Next
 
-**The user tries Isometric gen on dev.** Then **round 10** (tasks 33 and 34):
+**The user tries round 10 on dev, and picks how single pipes are edited** from three proposals (on the sheet, on a flat plan, as a list of steps), shown to
+him outside the repo. Then **round 11** (task 35): that way of editing, together with drawing new routes. The model actions for single pipes are still there and tested
+(`model-edit.js`), only the page no longer offers them.
 
-- a save file of its own, with title, footer, floors and positions;
-- custom sections: drawing new routes;
-- dragging labels, gaps where pipes cross.
+Known gaps:
 
-`docs/ISOMETRIC.md` describes the page; sections 6 and 7 are the later parts. The rows and expected tables of the private examples are in the
+- a riser joined straight onto another riser, with no route between, gets no automatic length;
+- a route that is taken off and joined again is listed last, which can change the numbers of the points;
+- removing a floor can turn a loaded riser that ran against the floor order.
+
+`docs/ISOMETRIC.md` describes the page. The rows and expected tables of the private examples are in the
 project document `claude/isometric-examples.md` (read it with the project tool; never copy it here).
 
 All work goes to `dev`; the user says when `dev` is merged into `main` (docs/WORKFLOW.md, "Dev and stable").
 
 ## Later (in docs/PLAN.md, "Planned for later")
 
-Round 10 of Isometric gen (saving, custom sections, fine adjustment) comes first. Then: reading pipe sizes from the drawing (parked); one-click route selection (vector PDFs first), then one-click tees; speed; an Excel file with a summary sheet.
+Round 11 of Isometric gen comes first. Then: two-pipe systems (supply and return side by side); reading pipe sizes from the drawing (parked); one-click route selection (vector PDFs first), then one-click tees; speed; an Excel file with a summary sheet.
 
 ## Housekeeping
 

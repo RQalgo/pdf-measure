@@ -18,7 +18,7 @@ Technical contracts between modules are in [ARCHITECTURE.md](ARCHITECTURE.md). T
 10. Save everything for all open PDFs to one readable text file and load it back with the same PDFs.
 11. Split a route in two, and merge two routes end to end.
 12. A list of every route in the current file, and totals with fittings for this page and the whole file.
-13. **Isometric gen** (round 9 done, round 10 planned): a page that turns the routes, or a list typed in Excel, into an isometric sheet of the whole system with a table by floor and DN.
+13. **Isometric gen** (rounds 9 and 10 done, round 11 planned): a page that turns the routes, or a list typed in Excel, into an isometric sheet of the whole system with a table by floor and DN.
 
 ### Not in this version
 
@@ -49,6 +49,8 @@ Technical contracts between modules are in [ARCHITECTURE.md](ARCHITECTURE.md). T
    - running one-click route selection in a worker from the start.
 4. **Excel file (.xlsx) instead of CSV**, after Isometric gen: sheet 1 the pipe list, for input; sheet 2 a summary by floor and DN and by route.
    Both PDF Measure and Isometric gen write it; only sheet 1 is read back. The user's idea of 2026-12-23, "perhaps later".
+5. **Two-pipe systems in Isometric gen** (chilled water, condenser water): one route shown as a supply and a return pipe side by side. The user's idea of 2026-12-23.
+   To decide first: how the return is counted in the table (twice the length, or rows of its own), and how the pair is drawn at tees and risers.
 
 ## Tasks
 
@@ -116,8 +118,9 @@ Described in [ISOMETRIC.md](ISOMETRIC.md). The user approved this as "rounds 8 t
 | 30 | 9 | Export becomes one pipe list with compass directions (ISOMETRIC.md, 1). Opus review: it changes counts and lengths in the export | - | Done (#40) |
 | 31 | 9 | Isometric gen model: floors, routes and risers, joining, editing, layout by hand, sheet settings (ISOMETRIC.md, 2 to 4). Independent review | 30 | Done (#43) |
 | 32 | 9 | Isometric gen page: blocks and floor stack, drag to join and move, editing panel, button, CSV and paste, PDF and PNG, guide and help, DEV label | 31 | Done (#43) |
-| 33 | 10 | Save file of its own, with title, footer, floors and positions; custom sections: drawing new routes. Opus review of the save file | 32 | Planned |
-| 34 | 10 | The fine adjustment left over: dragging labels, gaps where pipes cross, riser lengths from floor heights | 33 | Planned |
+| 33 | 10 | The user's list of 2026-12-23: floor levels (FFL) and riser lengths that follow from them or from other risers; pump, tank or fitting at both ends of a route; arrows of flow; deleting routes and floors from the left bar, Unassigned always there; an eye per floor and route; a table along a chosen path; numbers at both ends of a riser; splitting with one click; moving ends that are joined; choosing which routes PDF Measure sends; single-pipe editing taken out. Independent review of the model | 32 | Done (#45) |
+| 34 | 10 | Save file of its own; labels moved by hand; gaps where pipes cross | 33 | Done (#46) |
+| 35 | 11 | Editing single pipes again, with drawing new routes, in the way the user picks from three proposals (on the sheet, on a flat plan, as a list of steps) | the user's choice | Waiting for the user |
 
 ## Decisions
 
@@ -196,6 +199,12 @@ Described in [ISOMETRIC.md](ISOMETRIC.md). The user approved this as "rounds 8 t
 | 2026-12-23 | No company name in the code. The footer is typed by the user | The repo is public |
 | 2026-12-23 | The pipe list reader refuses or marks anything it could misread (a lone quotation mark, a comma too many, a branch without its From), always with the row number | The review found pasted rows that lost a pipe without a word |
 | 2026-12-23 | A route written against the way it was drawn is the counted sequence reversed, not the route counted again | A few shapes count differently the other way round; the list must equal the app |
+| 2026-12-23 | A riser without a typed length works it out from the floor levels, else from other risers between the same floors. Typed lengths win; ones that disagree are not used | User: going from floor A to B and back, the same height had to be typed twice |
+| 2026-12-23 | Hiding takes a route out of the drawing, the table, PDF and PNG; the CSV and the save file keep it | User's choice |
+| 2026-12-23 | With a start and an end chosen, the table shows only the way between them, numbered in order; a tee on it counts as the path goes through it | User's choice; the way is what a pump head calculation needs |
+| 2026-12-23 | Each end of a riser has its own number | User: every row of the table then reads from one point to another. Replaces one number for both ends |
+| 2026-12-23 | PDF Measure asks which routes to send; only the selected one is ticked at first. Counts stay those of the whole drawing | User request |
+| 2026-12-23 | Editing single pipes (direction pad, end fitting, branch list) is taken off the page until it is designed again. The model keeps the actions | User: compass directions feel unnatural on an isometric |
 
 ## Changes to the plan
 
@@ -219,6 +228,7 @@ Described in [ISOMETRIC.md](ISOMETRIC.md). The user approved this as "rounds 8 t
 | 2026-12-22 | All changes go to a `dev` branch, published at `/dev/` with a DEV label; `main` stays the stable site and takes `dev` only when the user says so | User request: try changes live without affecting the stable version |
 | 2026-12-23 | Isometric gen added as rounds 9 to 11 (tasks 30 to 35) | User request |
 | 2026-12-23 | Isometric gen is an editor (blocks on a stack of floors, editing on the drawing, no totals on screen). Now rounds 9 and 10 (tasks 30 to 34); save file and custom sections are round 10 | The user turned down the first screen |
+| 2026-12-23 | Round 10 took the user's list first (task 33), then the save file, labels and gaps (task 34). Drawing new routes moved to round 11, with the redesign of pipe editing | User's choice |
 
 ## Final acceptance
 
