@@ -18,10 +18,12 @@ import { OPPOSITE, endKinds } from './pipe-list.js';
  *   where it was joined, of a typed one: the pipes of one riser with the same `guess` add up to what was typed
  * @typedef {{ id: string, kind: 'route'|'riser', name: string, floor: string|null, source: string,
  *   start: 'Start'|'Pump'|'Tank', from: null|{ pipe: string }, pipes: Pipe[], startBefore?: 'Pump'|'Tank',
- *   madeFor?: string, startFitting?: boolean }} Piece
+ *   madeFor?: string, startFitting?: boolean, auto?: string, copy?: number }} Piece
  *   `from` is the pipe at whose end the piece begins. `start` counts only for a piece whose `from` is null (a root).
  *   `startBefore` is what a joined piece started with before the join; `madeFor` on a riser is the route that a join
- *   made it for. `startFitting` remembers a fitting of the far end while a turn has made that end the start.
+ *   made it for. `startFitting` remembers a fitting of the far end while a turn has made that end the start. `auto` is the
+ *   default name ("Route 1") of a route whose name has what tells its source apart after it, and `copy` says which load of
+ *   one source it is from, from the second on (route-names.js).
  * @typedef {{ title: string, footer: string, detailed: boolean, showFloor: boolean, showDn: boolean, showRisers: boolean,
  *   showFlow: boolean }} Settings
  * @typedef {{ pipe: string, at: 'start'|'end' }} Place  an end of a pipe
@@ -225,9 +227,9 @@ export function pointOf(state, { pipe, at }) {
   return index ? piece.pipes[index - 1].id : piece.from?.pipe ?? `start ${pipe}`;
 }
 
-/** "Route n" with the first n that no route has. */
+/** "Route n" with the first n that no route has, with or without what tells its source apart. */
 export function routeName(pieces) {
-  const used = new Set(pieces.map((p) => p.name));
+  const used = new Set(pieces.map((p) => p.auto ?? p.name));
   let n = 1;
   while (used.has(`Route ${n}`)) n += 1;
   return `Route ${n}`;

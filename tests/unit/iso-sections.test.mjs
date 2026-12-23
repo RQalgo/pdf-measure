@@ -12,8 +12,8 @@ const brief = (table) => table.sections.map((s) => [s.name, s.floor, s.dn, s.dis
 test('one section until the floor or size changes; a fitting counts with the pipe it ends', () => {
   assert.deepEqual(brief(tableOf(ORDINARY.simple)), [['Pump to Fitting', 'B1', 100, 23.7, 3, 1]]);
   assert.deepEqual(brief(tableOf(ORDINARY.booster)), [
-    ['Pump to Point 1', 'L5', 150, 10, 1, 2], ['Point 1 to Point 2', 'L5', 100, 6, 0, 1], ['Point 2 to Point 3', 'L5', 80, 4, 1, 0],
-    ['Point 3 to Point 4', 'Riser', 80, 6, 1, 0], ['Point 4 to Point 5', 'L4', 80, 7, 0, 1], ['Point 5 to Fitting', 'L4', 50, 3, 0, 0],
+    ['Pump to Point 1', 'L5', 150, 10, 1, 2], ['Point 1 to Point 2', 'L5', 100, 6, 0, 1], ['Point 2 to Point 3', 'L5', 80, 4, 0, 0],
+    ['Point 3 to Point 4', 'Riser', 80, 6, 2, 0], ['Point 4 to Point 5', 'L4', 80, 7, 0, 1], ['Point 5 to Fitting', 'L4', 50, 3, 0, 0],
   ]);
 });
 

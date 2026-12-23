@@ -51,6 +51,26 @@ function besidePipe({ a, b, w, h }) {
       }
     }
   }
+  // For a pipe too crowded to be labelled beside itself (short, in a corner, by a tank): beyond its ends, on its line and
+  // beside it, and further off. These cost more than every place above that is free.
+  const along = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+  const half = (Math.abs(along[0]) * w + Math.abs(along[1]) * h) / 2;
+  for (const past of [2, 10, 20, 32]) {
+    for (const [end, way] of [[a, -1], [b, 1]]) {
+      for (const d of [0, first * (reach + 2), -first * (reach + 2)]) {
+        const d2 = way * (half + past);
+        out.push({ box: boxAt(end[0] + along[0] * d2 + normal[0] * d, end[1] + along[1] * d2 + normal[1] * d, w, h), far: 22 + past + (d ? 1 : 0) });
+      }
+    }
+  }
+  for (const gap of [26, 36, 48]) {
+    for (const t of [0.5, 0.2, 0.8]) {
+      for (const side of [first, -first]) {
+        const d = side * (reach + gap);
+        out.push({ box: boxAt(a[0] + (b[0] - a[0]) * t + normal[0] * d, a[1] + (b[1] - a[1]) * t + normal[1] * d, w, h), far: 22 + gap });
+      }
+    }
+  }
   return out;
 }
 

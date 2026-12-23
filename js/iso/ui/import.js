@@ -1,6 +1,6 @@
 // Getting routes in: CSV files (the icon, or dropped on the page), pasted rows, and the hand-over from PDF Measure.
 
-import { addRows, newState } from '../model.js';
+import { addRows, newSheet } from '../model.js';
 import { listenForRoutes } from '../hand-over.js';
 import { decodeText, readPipeList } from '../pipe-list.js';
 import { kindOfFile } from '../save-file.js';
@@ -32,7 +32,7 @@ export function createImport({ store, input, dialogs, toast, files }) {
   /** Puts the routes on the sheet as one step, which Undo takes back. */
   function load(sources, { replace = false } = {}) {
     const { settings, nextId } = store.state;
-    let state = replace ? { ...newState(), settings, nextId } : store.state;
+    let state = replace ? { ...newSheet(), settings, nextId: Math.max(nextId, newSheet().nextId) } : store.state;
     for (const source of sources) state = addRows(state, source.rows, source.name, source.messages);
     store.commit(state, null);
   }

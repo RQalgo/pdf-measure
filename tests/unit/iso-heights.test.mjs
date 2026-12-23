@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addRows, checks, join, newState, riserHeights, rowsOf, setFfl, setLength } from '../../js/iso/model.js';
+import { addRows, checks, join, moveFloor, newState, riserHeights, rowsOf, setFfl, setLength } from '../../js/iso/model.js';
 import { listOf } from './iso-helpers.mjs';
 
 const load = (...lines) => addRows(newState(), listOf(...lines), 'typed');
@@ -55,7 +55,9 @@ test('heights are added up along a chain, fewest links first', () => {
 });
 
 test('a level against the order of the floors gives nothing, and two typed ones are said', () => {
-  const state = ffl(upAndDown(), { A: 3, B: 2.5 });
+  // Typed levels sort the floors, so only a floor moved against them afterwards can be out of order.
+  const sorted = ffl(upAndDown(), { A: 3, B: 2.5 });
+  const state = moveFloor(sorted, floor(sorted, 'A'), 0);
   assert.deepEqual(lengths(state), [null, null]);
   assert.ok(texts(state).includes('A (FFL 3.00) is below B (FFL 2.50) in the list.'), texts(state).join());
   // A level that would follow but lies on the wrong side of a typed one is not shown.

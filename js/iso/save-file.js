@@ -11,7 +11,8 @@ import { MAX_SQUARES } from './model-hand.js';
 import { DIRECTIONS, ENDS, MAX_METRES, readPipeList } from './pipe-list.js';
 
 const FORMAT = 'isometric-gen';
-const VERSION = 1;
+/** 2: a route can say which default name its name was made from. Files of version 1 are read as they are. */
+const VERSION = 2;
 const HEADING = 'ISOMETRIC GEN SHEET';
 const START_LINE = '----- ISOMETRIC GEN DATA START -----';
 const END_LINE = '----- ISOMETRIC GEN DATA END -----';
@@ -95,8 +96,8 @@ const PIPE = record({
 const PIECE = record({
   id: id('r'), kind: oneOf(['route', 'riser']), name: text, floor: orNull(id('f')), source: text, start: oneOf(['Start', 'Pump', 'Tank']),
   from: orNull(record({ pipe: id('p') })), pipes: list(PIPE, LIMITS.pipes), startBefore: oneOf(['Pump', 'Tank']), madeFor: id('r'),
-  startFitting: yesNo,
-}, ['startBefore', 'madeFor', 'startFitting']);
+  startFitting: yesNo, auto: text, copy: whole(2, 1e6),
+}, ['startBefore', 'madeFor', 'startFitting', 'auto', 'copy']);
 const FLOOR = record({ id: id('f'), name: text, ffl: orNull(number(-MAX_METRES, MAX_METRES)) });
 const SETTINGS = record({
   title: text, footer: text, detailed: yesNo, showFloor: yesNo, showDn: yesNo, showRisers: yesNo, showFlow: yesNo,
@@ -228,7 +229,7 @@ export function readSheet(content) {
   if (Number.isInteger(raw.version) && raw.version > VERSION) {
     throw new SheetFileError('This sheet was saved by a newer version of Isometric gen. Reload this page to get the latest, then try again. Nothing was changed.');
   }
-  if (raw.version !== VERSION) fail('its version is not known');
+  if (raw.version !== VERSION && raw.version !== 1) fail('its version is not known');
   const state = STATE(raw.state, 'the sheet');
   const total = state.pieces.reduce((n, p) => n + p.pipes.length, 0);
   if (total > LIMITS.pipes) fail(`it has more pipes than Isometric gen reads (${LIMITS.pipes})`);

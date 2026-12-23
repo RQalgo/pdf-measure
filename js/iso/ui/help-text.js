@@ -3,10 +3,10 @@
 export const ISOMETRIC_HELP = {
   title: 'How to use Isometric gen',
   steps: [
-    ['Get routes', 'Press Isometric gen in PDF Measure, load CSV files, or paste rows.'],
-    ['Floors', 'Name them, drag each route onto its floor, and type the floor levels (FFL) for the riser lengths.'],
+    ['Get routes', 'Press Isometric gen in PDF Measure, or Load CSV or Paste rows at the top. New routes wait in Unassigned routes.'],
+    ['Floors', 'Name them, drag each route onto its floor, and type the levels (FFL): floors sort by them and risers get lengths.'],
     ['Join', 'Drag the round end of a route onto another end or pipe. Between two floors a riser is added.'],
-    ['Edit', 'Click a route on the sheet and change it on the right. Click again to type a pipe\u2019s length.'],
+    ['Edit', 'Click a route on the sheet and change it on the right. A pipe\u2019s row there, or a second click, marks it.'],
     ['Table', 'The path button at the bottom left lists only the pipes between two points you click.'],
     ['Save', 'Save keeps the sheet in a file and Load brings it back. The page keeps nothing by itself.'],
     ['Download', 'PDF, PNG or CSV.'],

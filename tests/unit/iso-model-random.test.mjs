@@ -260,6 +260,8 @@ test('random runs of actions keep the state sound, the list readable and the tot
     // A stream of its own for the moved labels, so that they don't change which actions are tried.
     const side = random(seed * 53);
     let state = addRows(addRows(newState(), r.pick(readable), 'one'), r.pick(readable), 'two');
+    // Some sheets have one source twice, so their routes are numbered.
+    if (seed % 4 === 0) state = addRows(state, side.pick(readable), 'one');
     sound(state, `seed ${seed} loaded`);
     const trail = [];
     for (let step = 0; step < 220; step++) {
@@ -289,6 +291,10 @@ test('random runs of actions keep the state sound, the list readable and the tot
       if (UNCHANGED.has(name)) assert.deepEqual(b, a, context);
       if (FLOORS.has(name)) assert.equal(b.metres, a.metres, context);
       if (name === 'join') assert.equal(b.metres, a.metres, `${context}: metres lost`);
+      if (name === 'ffl') {
+        const levels = after.floors.map((f) => f.ffl).filter((ffl) => ffl !== null);
+        assert.deepEqual(levels, [...levels].sort((x, y) => x - y), `${context}: floors out of the order of their levels`);
+      }
       if (name === 'moveFloor') ordered(after, context);
       // A route put on another floor turns the risers of its own part.
       else if (FLOORS.has(name)) {

@@ -1,6 +1,7 @@
 // The DN fields of one run table: one optional text field per run, made for typing down the list. What is typed is completed to
 // a size pipes are made in and an odd number is rounded to the nearest one. Enter and the arrow keys go to the next field, "=" takes
 // the size of the run above. An empty field beside a filled one has an arrow to take its size, and one button fills all that are empty.
+// Isometric gen's right bar uses the same fields for its pipes. The styles are in app.css.
 
 import { completeDn, DN_TYPED_MAX, DN_TYPED_MIN, fillBlanks, nearestDn } from '../core/dn-sizes.js';
 import { icon } from './icons.js';
@@ -14,9 +15,12 @@ const el = (tag, className) => {
 
 /**
  * @param {{ routeName: string, toast: ReturnType<typeof import('./toast.js').createToast>,
- *   onSet: (changes: { index: number, dn: number|null }[]) => boolean }} deps `onSet` stores sizes as one step and says whether it could
+ *   onSet: (changes: { index: number, dn: number|null }[]) => boolean, what?: string, passShortcuts?: boolean }} deps
+ *   `onSet` stores sizes as one step and says whether it could. `what` is what a field's row is called. With `passShortcuts`
+ *   keys pressed with Ctrl or Cmd are left to the page.
  */
-export function createSizeFields({ routeName, toast, onSet }) {
+export function createSizeFields({ routeName, toast, onSet, what = 'run', passShortcuts = false }) {
+  const capital = what.charAt(0).toUpperCase() + what.slice(1);
   /** @type {{ input: HTMLInputElement, saved: number|null, above: HTMLButtonElement, below: HTMLButtonElement }[]} */
   const fields = [];
   const fillButton = el('button', 'bd-fill');
@@ -30,8 +34,8 @@ export function createSizeFields({ routeName, toast, onSet }) {
       const down = fields[i + 1]?.saved ?? null;
       const offer = (button, dn, where) => {
         button.hidden = !empty || dn === null;
-        button.title = `Same as the run ${where}: ${dn}`;
-        button.setAttribute('aria-label', `Run ${f.input.dataset.run}: same as the run ${where}, ${dn}`);
+        button.title = `Same as the ${what} ${where}: ${dn}`;
+        button.setAttribute('aria-label', `${capital} ${f.input.dataset.run}: same as the ${what} ${where}, ${dn}`);
       };
       offer(f.above, up, 'above');
       offer(f.below, down === up ? null : down, 'below');
@@ -48,6 +52,7 @@ export function createSizeFields({ routeName, toast, onSet }) {
       const f = fields[index];
       f.saved = dn;
       f.input.value = text(dn);
+      f.input.dataset.shown = f.input.value;
       f.input.removeAttribute('aria-invalid');
     }
     sync();
@@ -74,7 +79,7 @@ export function createSizeFields({ routeName, toast, onSet }) {
   const usedNear = (index) => fields.map((f, i) => ({ dn: f.saved, off: Math.abs(i - index) })).filter((u) => u.dn !== null)
     .sort((a, b) => a.off - b.off).map((u) => u.dn);
 
-  fillButton.title = 'Every empty DN takes the size of the run above it';
+  fillButton.title = `Every empty DN takes the size of the ${what} above it`;
   fillButton.addEventListener('click', () => {
     const filled = fillBlanks(fields.map((f) => f.saved));
     set(filled.map((dn, index) => ({ index, dn })));
@@ -95,10 +100,11 @@ export function createSizeFields({ routeName, toast, onSet }) {
       const input = el('input', 'bd-dn');
       Object.assign(input, {
         type: 'text', inputMode: 'numeric', maxLength: 4, autocomplete: 'off', placeholder: '\u2013', value: text(size),
-        title: 'Pipe size (DN), optional. Enter: next run. = : same as the run above',
+        title: `Pipe size (DN), optional. Enter: next ${what}. = : same as the ${what} above`,
       });
       input.dataset.run = String(run);
-      input.setAttribute('aria-label', `DN of run ${run} of ${routeName}, optional`);
+      input.dataset.shown = input.value;
+      input.setAttribute('aria-label', `DN of ${what} ${run} of ${routeName}, optional`);
       const take = (name, from) => {
         const button = el('button', 'bd-take');
         button.tabIndex = -1; // "=" does this from the keyboard
@@ -133,6 +139,7 @@ export function createSizeFields({ routeName, toast, onSet }) {
       input.addEventListener('keydown', (ev) => {
         const changed = input.value !== text(field.saved);
         if (ev.key === 'Escape' && !changed) return; // closes the dialog
+        if (passShortcuts && (ev.ctrlKey || ev.metaKey)) return;
         ev.stopPropagation();
         if (ev.key === 'Escape') {
           input.value = text(field.saved);

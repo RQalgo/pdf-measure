@@ -4,9 +4,10 @@
 import { nearestDn, DN_TYPED_MAX } from '../core/dn-sizes.js';
 import {
   changeEnd, childMap, componentOf, done, endMemory, findPipe, floorGroup, forgetEnd, freeEnd, ids, keepKinds, kindsByPipe, leaveEnd,
-  movePlaces, needsTee, orientRisers, pieceOf, positionsOf, resetElbow, rootOf, routeName, setPiece, setPipe, sure, withPieces,
+  movePlaces, needsTee, newState, orientRisers, pieceOf, positionsOf, resetElbow, rootOf, routeName, setPiece, setPipe, sure, withPieces,
 } from './model-base.js';
 import { unjoin } from './model-join.js';
+import { unsuffixed } from './route-names.js';
 import { sizeOf } from './layout.js';
 import { partRisers } from './model-hand.js';
 import { DIRECTIONS, ENDS, MAX_METRES } from './pipe-list.js';
@@ -39,6 +40,33 @@ export function renameFloor(state, id, name) {
   return ok({ ...state, floors: state.floors.map((f) => (f.id === id ? { ...f, name: typed } : f)) });
 }
 
+/** A sheet as the page starts it: one empty floor. */
+export const newSheet = () => addFloor(newState());
+
+/**
+ * The floors with those of typed levels in the order of their levels, lowest first. A floor without one stays right above
+ * the floor it was above, and those below every typed one stay below.
+ */
+function byLevels(floors) {
+  const below = [];
+  const groups = []; // a floor with a level and those without that stand on it
+  for (const floor of floors) {
+    if (floor.ffl !== null) groups.push([floor]);
+    else (groups.at(-1) ?? below).push(floor);
+  }
+  return [...below, ...groups.sort((a, b) => a[0].ffl - b[0].ffl).flat()];
+}
+
+/** True when the floor can go to place `toIndex` without passing a floor that its level says it may not. */
+export function canMoveFloor(state, id, toIndex) {
+  const from = state.floors.findIndex((f) => f.id === id);
+  if (toIndex < 0 || toIndex >= state.floors.length) return false;
+  const { ffl } = state.floors[from];
+  const up = toIndex > from;
+  const passed = up ? state.floors.slice(from + 1, toIndex + 1) : state.floors.slice(toIndex, from);
+  return ffl === null || passed.every((f) => f.ffl === null || (up ? ffl >= f.ffl : ffl <= f.ffl));
+}
+
 /** Moves a floor to place `toIndex`, counted from the bottom. */
 export function moveFloor(state, id, toIndex) {
   const floor = state.floors.find((f) => f.id === id);
@@ -47,11 +75,14 @@ export function moveFloor(state, id, toIndex) {
   return done(state, orientRisers({ ...state, floors }));
 }
 
-/** Sets the level of a floor in metres, or null to leave it blank. */
+/** Sets the level of a floor in metres, or null to leave it blank. The floors then stand in the order of their levels. */
 export function setFfl(state, id, ffl) {
   const floor = state.floors.find((f) => f.id === id);
   if (!floor || floor.ffl === ffl || !(ffl === null || Math.abs(ffl) <= MAX_METRES)) return state;
-  return { ...state, floors: state.floors.map((f) => (f === floor ? { ...f, ffl } : f)) };
+  const typed = state.floors.map((f) => (f === floor ? { ...f, ffl } : f));
+  const floors = byLevels(typed);
+  if (floors.every((f, i) => f === typed[i])) return { ...state, floors };
+  return done(state, orientRisers({ ...state, floors }));
 }
 
 /** The floor meant by an id, null or `{ new: name }`, with the state that has it. */
@@ -146,7 +177,9 @@ export function setSettings(state, changes) {
 
 export function renameRoute(state, pieceId, name) {
   const typed = tidyName(name);
-  return typed && pieceOf(state, pieceId).kind === 'route' ? setPiece(state, pieceId, { name: typed }) : state;
+  const piece = pieceOf(state, pieceId);
+  if (!typed || piece.kind !== 'route' || typed === piece.name) return state;
+  return withPieces(state, (p) => (p === piece ? { ...unsuffixed(p), name: typed } : p));
 }
 
 /** A DN as the model takes it: a standard size, null for blank, undefined for what is no size. */
@@ -243,7 +276,7 @@ export function duplicate(state, pieceId) {
   const piece = pieceOf(state, pieceId);
   const made = ids(state);
   const pipes = piece.pipes.map((p) => ({ ...forgetEnd(p), id: made.take('p') }));
-  const { startBefore, madeFor, ...own } = piece;
+  const { startBefore, madeFor, ...own } = unsuffixed(piece);
   const copy = {
     ...own, id: made.take('r'), from: null, start: piece.from ? 'Start' : piece.start, pipes,
     name: piece.kind === 'route' ? `${piece.name} copy` : '',
@@ -405,7 +438,7 @@ export function cut(state, pipeId) {
   const { piece, index } = findPipe(state, pipeId);
   if (index === piece.pipes.length - 1) return refuse(state, 'There is nothing after this pipe to cut off.');
   const made = ids(state);
-  const { startBefore, startFitting, ...own } = piece;
+  const { startBefore, startFitting, ...own } = unsuffixed(piece);
   const rest = {
     ...own, id: made.take('r'), name: routeName(state.pieces), start: 'Start', from: { pipe: pipeId }, pipes: piece.pipes.slice(index + 1),
   };

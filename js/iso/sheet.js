@@ -37,6 +37,8 @@ const BLACK = '#000000';
 const LEADER = '#6b6b6b';
 /** A label moved further than this from what it belongs to, in grid squares, gets a thin line to it. */
 const LEADER_FROM = 3;
+/** A length that found no place within this many points of its pipe gets one too. */
+const LEADER_OFF = 10;
 const WHITE = '#ffffff';
 const GREY = '#d8d8d8';
 
@@ -51,10 +53,14 @@ const COLUMNS = {
     ['45\u00b0', 420, 459], ['Tees|straight', 459, 510], ['Tees|branch', 510, 559]],
 };
 
-/** One decimal and the unit; "?" for what is not known, and for the unknown part of what is partly known. */
+/**
+ * One decimal and the unit; two where one would show a length above 0 as 0.0. "?" for what is not known, and for the
+ * unknown part of what is partly known.
+ */
 export function metresText({ distance, incomplete }) {
   if (distance === null) return '?';
-  return incomplete ? `${distance.toFixed(1)}m + ?` : `${distance.toFixed(1)}m`;
+  const shown = distance.toFixed(distance > 0 && distance.toFixed(1) === '0.0' ? 2 : 1);
+  return incomplete ? `${shown}m + ?` : `${shown}m`;
 }
 
 const cells = (s, detailed) => {
@@ -339,10 +345,11 @@ function placedLabels(rows, layout, table, { pipes, to, boxes, segments, area, s
     // With more than one path the table's "End of Route 2" has to be found on the drawing; a pump or tank shows itself.
     ...(branches ? table.ends.filter((e) => / of /.test(e.name)).map((e) => ({ value: e.name, ...at(e.place) })) : []),
   ];
-  const measured = pipes.filter((p) => (showRisers || !p.riser) && p.rows.some((i) => rows[i].length !== 0));
+  // Every pipe that is drawn says its length, one of 0 m too.
+  const measured = pipes.filter((p) => showRisers || !p.riser);
   const lengths = measured.map((p) => {
     const known = p.rows.filter((i) => rows[i].length !== null);
-    const distance = known.some((i) => rows[i].length > 0) ? known.reduce((sum, i) => sum + rows[i].length, 0) : null;
+    const distance = known.length === p.rows.length || known.some((i) => rows[i].length > 0) ? known.reduce((sum, i) => sum + rows[i].length, 0) : null;
     return {
       value: metresText({ distance, incomplete: known.length < p.rows.length }), anchor: [p.rows[0], p.rows.at(-1), 0.5],
       key: `${keys[p.rows[0]] ?? p.rows[0]}`, a: to(p.start), b: to(p.end),
@@ -397,7 +404,11 @@ function drawing(rows, layout, table, area, { showRisers, showFlow, hidden, hand
     ...lines.flatMap((p, i) => broken(p.a, p.b, crossings[i].gaps).map((part) => line(part, BLUE, 1.2))),
     ...arrows.map((x) => x.item),
     ...symbols.filter((x) => !x.edges).flatMap((x) => x.items),
-    ...labels.filter((l) => l.moved).flatMap((l) => leader(l, ends, LEADER_FROM * s)),
+    ...labels.flatMap((l) => {
+      if (l.moved) return leader(l, ends, LEADER_FROM * s);
+      // A length is anchored halfway along its pipe.
+      return l.anchor[2] === 0.5 ? leader(l, ends, LEADER_OFF) : [];
+    }),
     ...labels.map(({ box, text: value, bold }) => text((box.left + box.right) / 2, box.bottom - 1.2, value, { bold, anchor: 'middle' })),
   ];
   return { items, s, ox, oy, ends, labels, segments };

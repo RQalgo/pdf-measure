@@ -35,7 +35,7 @@ test('an end dragged onto a route of another floor joins it with a riser, whose 
   assert.equal((await piece(page, 0)).pipes[0].length, 3.5);
   await drawn(page);
   assert.match(await page.locator('.riser-row').textContent(), /3\.5 m/);
-  assert.equal(await focused(), 'DN');
+  assert.equal(await focused(), 'Riser length, metres', 'Enter goes on to the next length, and there is one');
 });
 
 test('Escape stops a drag, and letting go on empty paper does nothing', async () => {
@@ -102,7 +102,7 @@ test('the route\u2019s edits: name, floor, DN, turns, mirror, reverse, duplicate
   await all.fill('63');
   await all.press('Enter');
   assert.deepEqual((await piece(page, 'Drain')).pipes.map((p) => p.dn), [65, 65]);
-  assert.match((await toastTexts(page)).join(), /DN 65 is used/);
+  assert.match((await toastTexts(page)).join(), /63 rounded to DN 65/);
 
   const directions = async () => (await piece(page, 'Drain')).pipes.map((p) => p.direction).join();
   await button(page, 'Turn a quarter right').click();
@@ -121,8 +121,6 @@ test('the route\u2019s edits: name, floor, DN, turns, mirror, reverse, duplicate
 
   await button(page, 'Duplicate').click();
   await page.getByRole('textbox', { name: 'Route name' }).and(page.locator('[data-shown="Drain copy"]')).waitFor();
-  await button(page, 'Add a riser at the end').click();
-  assert.equal((await stateOf(page)).pieces.filter((p) => p.kind === 'riser').length, 2);
   await button(page, 'Remove the route').click();
   assert.equal((await stateOf(page)).pieces.some((p) => p.name === 'Drain copy'), false);
 
@@ -136,12 +134,16 @@ test('the pipe list of a route takes lengths and DNs, Enter going on to the next
   await (await listRow(page, 'Upper loop')).click();
   await page.locator('.heading[data-shown="Upper loop"]').waitFor();
   const first = page.getByRole('textbox', { name: 'Length of pipe 1, metres' });
+  const at = (name) => page.waitForFunction((n) => document.activeElement.getAttribute('aria-label') === n, name);
   await first.fill('7.5');
-  await first.press('Enter');
-  await page.waitForFunction(() => document.activeElement.getAttribute('aria-label') === 'DN of pipe 1');
+  await first.press('Tab');
+  await at('DN of pipe 1');
   await page.keyboard.type('80');
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => document.activeElement.getAttribute('aria-label') === 'Length of pipe 2, metres');
+  await at('DN of pipe 2');
+  await first.focus();
+  await page.keyboard.press('Enter');
+  await at('Length of pipe 2, metres');
   await page.keyboard.type('2,5');
   await page.keyboard.press('Enter');
   assert.match((await toastTexts(page)).join(), /Use a point for decimals/);

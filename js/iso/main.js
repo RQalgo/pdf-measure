@@ -1,6 +1,6 @@
 // Isometric gen: wires the store to the floors, the sheet, the editing bar and the top bar.
 
-import { newState } from './model.js';
+import { newSheet } from './model.js';
 import { createDialogs } from '../ui/dialogs.js';
 import { createHelp } from '../ui/help.js';
 import { createToast } from '../ui/toast.js';
@@ -17,7 +17,7 @@ import { createTopbar } from './ui/topbar.js';
 
 const $ = (id) => document.getElementById(id);
 
-const store = createStore(newState());
+const store = createStore(newSheet());
 const toast = createToast($('toasts'));
 const dialogs = createDialogs();
 const actions = createActions({ store, toast });
@@ -38,9 +38,11 @@ const inspector = createInspector({
   container: $('inspector'), store, actions, toast, stage, flush: () => { if (waiting) panels(); },
 });
 const floors = createFloors({
-  container: $('floors'), settings: $('sheet-settings'), store, actions, toast, stage, importCsv: importer.pick, paste: importer.paste,
+  container: $('floors'), settings: $('sheet-settings'), store, actions, toast, stage,
 });
-const topbar = createTopbar({ history: $('history'), actionsBar: $('actions'), store, actions, stage, toast, files });
+const topbar = createTopbar({
+  bring: $('bring'), keep: $('keep'), history: $('history'), actionsBar: $('actions'), store, actions, stage, toast, files, importer,
+});
 
 $('stage').append(el('div', { class: 'iso-empty' }, [
   el('p', { text: 'Load or paste a pipe list, or press Isometric gen in PDF Measure' }),

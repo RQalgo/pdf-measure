@@ -3,6 +3,7 @@
 import { ids, keepKinds, routeName, settle } from './model-base.js';
 import { isRiser, pathsOf } from './paths.js';
 import { endKinds } from './pipe-list.js';
+import { nameApart } from './route-names.js';
 
 const vertical = (direction) => direction === 'Up' || direction === 'Down';
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
@@ -94,19 +95,6 @@ function addFloors(floors, names, orders, take) {
 }
 
 /**
- * "Route 1" is what a route is called when nobody named it, here and in PDF Measure, so two lists often both have one.
- * One that the sheet already has gets the next free number; names that someone chose are left alone.
- */
-function renumber(there, added) {
-  const taken = new Set(there.map((p) => p.name));
-  const clashing = new Set(added.map((p) => p.name).filter((name) => /^Route \d+$/.test(name) && taken.has(name)));
-  for (const name of clashing) {
-    const fresh = routeName([...there, ...added]);
-    for (const piece of added) if (piece.name === name) piece.name = fresh;
-  }
-}
-
-/**
  * Adds a pipe list to the sheet, as pieces of their own.
  * @param {import('./model-base.js').State} state
  * @param {import('./pipe-list.js').PipeRow[]} rows as `readPipeList` or `pipeRows` give them
@@ -119,14 +107,17 @@ export function addRows(state, rows, source, messages = []) {
   const { pieces, pieceAt, added } = cut(rows, source, made.take);
   const groupOf = new Map(pieceAt.map((x) => [x.piece, x.group]));
   const names = pieceAt.map((x) => x.group.floor).filter(Boolean);
-  const floors = addFloors(state.floors, names, ordersOf(pieces, groupOf, added), made.take);
+  // The empty floor of a new sheet gives way to a list that has floors of its own.
+  const spare = names.length && untouched(state);
+  const floors = addFloors(spare ? [] : state.floors, names, ordersOf(pieces, groupOf, added), made.take);
+  const hidden = spare ? state.hidden.filter((id) => id !== spare.id) : state.hidden;
   const floorId = (name) => floors.find((f) => name && same(f.name, name))?.id ?? null;
-  renumber(state.pieces, pieces);
   for (const piece of pieces) {
     if (piece.kind !== 'route') continue;
     piece.floor = floorId(groupOf.get(piece).floor);
-    piece.name ||= routeName([...state.pieces, ...pieces]);
+    piece.name ||= routeName(pieces);
   }
+  const named = nameApart(state.pieces, pieces, source);
   const at = (name) => floors.findIndex((f) => same(f.name, name));
   const notes = messages.map((text) => ({ text, piece: null }));
   for (const { piece, below, above, row } of added) {
@@ -134,7 +125,7 @@ export function addRows(state, rows, source, messages = []) {
     const line = row.line ?? row.no;
     notes.push({ text: `Row ${line}: ${above.floor} follows ${below.floor} without a riser, so one without a length was added`, piece: piece.id });
   }
-  const out = { ...state, floors, pieces: [...state.pieces, ...pieces], notes: [...state.notes, ...notes], nextId: made.next };
+  const out = { ...state, floors, hidden, pieces: named, notes: [...state.notes, ...notes], nextId: made.next };
 
   // Each end counts what it counted in the list, except where a riser was put in next to it.
   const beside = new Set(added.map((a) => a.pipe));
@@ -145,4 +136,11 @@ export function addRows(state, rows, source, messages = []) {
   });
   // In a hand-placed drawing the new parts get places of their own, so that later edits don't move them about.
   return settle(state, keepKinds(out, wanted));
+}
+
+/** The only floor of the sheet when it is still as a new sheet has it: "Floor 1", no level, no routes. */
+function untouched({ floors, pieces }) {
+  const [floor] = floors;
+  const spare = floors.length === 1 && floor.name === 'Floor 1' && floor.ffl === null && !pieces.some((p) => p.floor === floor.id);
+  return spare ? floor : null;
 }

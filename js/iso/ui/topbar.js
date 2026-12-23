@@ -8,7 +8,7 @@ import { sheetPdf } from '../draw-pdf.js';
 import { icon } from '../../ui/icons.js';
 import { showMenu } from '../../ui/menu.js';
 import { downloadText } from '../../ui/save-io.js';
-import { el, iconButton, redraw } from './dom.js';
+import { el, redraw } from './dom.js';
 
 function downloadBlob(blob, name) {
   const url = URL.createObjectURL(blob);
@@ -19,17 +19,26 @@ function downloadBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+/** A button of the top bar as PDF Measure has them: an icon, and on the main ones its words, which a narrow window hides. */
+function button(name, label, run, { words = true, cls = '', disabled = false, title = label } = {}) {
+  return el('button', {
+    type: 'button', class: ['btn', !words && 'btn-icon', cls].filter(Boolean).join(' '), 'aria-label': label, title, disabled,
+    'data-key': label, on: { click: run },
+  }, [icon(name), words ? el('span', { class: 'btn-text', text: label }) : null]);
+}
+
 /**
- * @param {{ history: HTMLElement, actionsBar: HTMLElement, store: ReturnType<typeof import('./store.js').createStore>,
+ * @param {{ bring: HTMLElement, keep: HTMLElement, history: HTMLElement, actionsBar: HTMLElement,
+ *   store: ReturnType<typeof import('./store.js').createStore>,
  *   actions: ReturnType<typeof import('./actions.js').createActions>, stage: ReturnType<typeof import('./stage.js').createStage>,
  *   toast: ReturnType<typeof import('../../ui/toast.js').createToast>,
- *   files: ReturnType<typeof import('./save-load.js').createSaveLoad> }} deps
+ *   files: ReturnType<typeof import('./save-load.js').createSaveLoad>,
+ *   importer: ReturnType<typeof import('./import.js').createImport> }} deps
  * @returns {{ render: () => void, help: HTMLElement }} `help` is the button the help dialog hangs on
  */
-export function createTopbar({ history, actionsBar, store, actions, stage, toast, files }) {
-  const help = iconButton('help', 'Help', () => {}, { title: 'Help (?)' });
+export function createTopbar({ bring, keep, history, actionsBar, store, actions, stage, toast, files, importer }) {
+  const help = button('help', 'Help', () => {}, { words: false, title: 'Help (?)' });
   help.setAttribute('aria-haspopup', 'dialog');
-
   /** Selects what a check is about. */
   function show(check) {
     if (!check.piece) return;
@@ -59,30 +68,34 @@ export function createTopbar({ history, actionsBar, store, actions, stage, toast
   function render() {
     const dirty = files.isDirty();
     document.title = `${dirty ? '\u25cf ' : ''}Isometric gen`;
-    const save = iconButton('save', 'Save', () => files.save(), {
-      cls: dirty ? 'save has-changes' : 'save', title: dirty ? 'Save the sheet: there are unsaved changes (Ctrl+S)' : 'Save the sheet (Ctrl+S)',
+    // The id gives it PDF Measure's dot for unsaved changes (save.css).
+    const save = button('save', 'Save', () => files.save(), {
+      cls: dirty ? 'has-changes' : '', title: dirty ? 'Save the sheet: there are unsaved changes (Ctrl+S)' : 'Save the sheet (Ctrl+S)',
     });
+    save.id = 'btn-save';
     save.dataset.dirty = String(dirty);
+    redraw(bring,
+      button('csvFile', 'Load CSV', () => importer.pick(), { title: 'Load CSV files' }),
+      button('paste', 'Paste rows', () => importer.paste()));
+    redraw(keep, save, button('load', 'Load', () => files.choose(), { title: 'Load a sheet file' }));
     redraw(history,
-      save,
-      iconButton('load', 'Load', () => files.choose(), { title: 'Load a sheet file' }),
-      iconButton('undo', 'Undo', () => store.undo(), { disabled: !store.canUndo(), title: 'Undo (Ctrl+Z)' }),
-      iconButton('redo', 'Redo', () => store.redo(), { disabled: !store.canRedo(), title: 'Redo (Ctrl+Y)' }));
+      button('undo', 'Undo', () => store.undo(), { words: false, disabled: !store.canUndo(), title: 'Undo (Ctrl+Z)' }),
+      button('redo', 'Redo', () => store.redo(), { words: false, disabled: !store.canRedo(), title: 'Redo (Ctrl+Y)' }));
     const empty = !store.state.pieces.length;
     const found = empty ? [] : actions.checks(stage.current().sheet);
     let warning = null;
     if (found.length) {
       const label = `${found.length} ${found.length === 1 ? 'thing' : 'things'} to check`;
-      warning = iconButton('warning', label, (ev) => menu(ev.currentTarget, label, found.map((c) => ({ label: c.text, run: () => show(c) }))),
-        { cls: 'checks', key: 'checks' });
+      warning = button('warning', label, (ev) => menu(ev.currentTarget, label, found.map((c) => ({ label: c.text, run: () => show(c) }))),
+        { words: false, cls: 'checks' });
+      warning.dataset.key = 'checks';
       warning.append(el('span', { class: 'count', text: String(found.length) }));
     }
-    const get = el('button', {
-      type: 'button', class: 'btn btn-primary', disabled: empty, 'data-key': 'download', 'aria-haspopup': 'menu',
-      on: { click: (ev) => menu(ev.currentTarget, 'Download', [['pdf', 'PDF'], ['png', 'PNG'], ['csv', 'CSV']]
-        .map(([kind, label]) => ({ label, run: () => download(kind) }))) },
-    }, [icon('download'), el('span', { text: 'Download' })]);
-    redraw(actionsBar, warning, help, get);
+    const get = button('download', 'Download', (ev) => menu(ev.currentTarget, 'Download', [['pdf', 'PDF'], ['png', 'PNG'], ['csv', 'CSV']]
+      .map(([kind, label]) => ({ label, run: () => download(kind) }))), { cls: 'btn-primary', disabled: empty });
+    get.dataset.key = 'download';
+    get.setAttribute('aria-haspopup', 'menu');
+    redraw(actionsBar, warning, get, help);
   }
 
   return { render, help };
