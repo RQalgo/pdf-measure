@@ -27,9 +27,10 @@ const STARTS = [['Start', 'endNone', 'Nothing at the start'], ['Pump', 'pump', '
 /**
  * @param {{ container: HTMLElement, store: ReturnType<typeof import('./store.js').createStore>,
  *   actions: ReturnType<typeof import('./actions.js').createActions>,
- *   toast: ReturnType<typeof import('../../ui/toast.js').createToast> }} deps
+ *   toast: ReturnType<typeof import('../../ui/toast.js').createToast>, flush: () => void }} deps
+ *   `flush` draws the panels now, if that is still due
  */
-export function createInspector({ container, store, actions, toast }) {
+export function createInspector({ container, store, actions, toast, flush }) {
   const run = actions.run;
 
   /** A text box that takes its value on Enter or on leaving. Enter goes on to the box of `next`. */
@@ -53,6 +54,8 @@ export function createInspector({ container, store, actions, toast }) {
       if (ev.key !== 'Enter') return;
       ev.preventDefault();
       commit();
+      // Enter keeps the focus in this bar, so it is drawn now and the next field is the one that stays.
+      flush();
       const after = next && focusKey(container, next);
       if (!after) focusKey(container, key);
     });

@@ -159,6 +159,7 @@ export function createStage({ container, store, toast, onJoined }) {
     if (empty) {
       shown = null;
       manual = false;
+      for (const layer of Object.values(layers)) layer.replaceChildren();
       return;
     }
     if (hovered && !pieceOf(store.state, hovered)) hovered = null;

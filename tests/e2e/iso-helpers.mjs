@@ -21,8 +21,9 @@ export async function openIso(viewport = { width: 1440, height: 900 }) {
 }
 
 export async function loadCsv(page, ...files) {
+  const before = await page.evaluate(() => window.__iso.store.state.pieces.length);
   await page.setInputFiles('#csv-input', files);
-  await page.locator('.band').first().waitFor({ state: 'attached' });
+  await page.waitForFunction((n) => window.__iso.store.state.pieces.length > n, before);
 }
 
 /** Plain data of the sheet on screen. */

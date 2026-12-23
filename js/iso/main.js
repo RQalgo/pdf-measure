@@ -27,7 +27,9 @@ const stage = createStage({
   // After the panels have been drawn for the join.
   onJoined: (riser) => { if (riser) setTimeout(() => inspector.focusLength(pieceOf(store.state, riser).pipes[0].id), 0); },
 });
-const inspector = createInspector({ container: $('inspector'), store, actions, toast });
+const inspector = createInspector({
+  container: $('inspector'), store, actions, toast, flush: () => { if (waiting) panels(); },
+});
 const floors = createFloors({
   container: $('floors'), settings: $('sheet-settings'), store, actions, importCsv: importer.pick, paste: importer.paste,
 });
@@ -46,21 +48,18 @@ $('stage').append(el('div', { class: 'iso-empty' }, [
 // field before the button is up, so then drawing waits for the release.
 let down = false;
 let stale = false;
-let waiting = false;
+/** The timer of a drawing that is due. */
+let waiting = 0;
 const panels = () => {
+  clearTimeout(waiting);
+  waiting = 0;
   floors.render();
   inspector.render();
   topbar.render();
 };
 function schedule() {
   if (down) stale = true;
-  else if (!waiting) {
-    waiting = true;
-    setTimeout(() => {
-      waiting = false;
-      panels();
-    }, 0);
-  }
+  else waiting ||= setTimeout(panels, 0);
 }
 window.addEventListener('pointerdown', () => { down = true; }, true);
 for (const type of ['pointerup', 'pointercancel', 'blur']) {
