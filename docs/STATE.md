@@ -5,10 +5,10 @@ Updated 2026-12-23, after round 8, with the plan for rounds 9 to 11. Read this f
 ## Done
 
 - Stable: https://rqalgo.github.io/pdf-measure/ from `main`. Dev: https://rqalgo.github.io/pdf-measure/dev/ from `dev`, with a DEV label.
-- Rounds 1 to 4 (tasks 0 to 24) are on `main` and `dev`. On `dev` only: the cleaner screen of round 5 (#32), the DN field of round 7 (#35) and its faster input of round 8 (#36).
+- Rounds 1 to 8 are on `main` and `dev` (last release 2026-12-23, #38).
 - Reading pipe sizes from the drawing (#33, #34) was taken out again in round 7 and is parked; docs/PLAN.md says where the code is.
 - 648 unit tests and 666 browser tests pass. The real-drawing acceptance test passed on 2026-12-22.
-- Save files with a DN are version 2, which `main` refuses until `dev` is merged. Files without one open in both.
+- Save files with a DN are version 2, files without one stay version 1. Both sites open both.
 
 ## Next round
 
@@ -32,7 +32,7 @@ Rounds 10 and 11 of Isometric gen (joining floors, editing, saving) come first. 
 
 - Merged branches are deleted by GitHub automatically. The ruleset "Keep dev" protects `dev` from that. The old merged branches are gone.
 - Some old commits hold details from the real drawings that were replaced before merging (in round 5: a few label texts, on the first version of the branch of #33). Deleting the branches did not remove them: they can still be reached through the merged pull requests. Only GitHub Support can remove them.
-- Publishing needs two repository settings: Pages source "GitHub Actions", and `dev` allowed in the `github-pages` environment. Until `dev` is first merged into `main`, the workflow is on `dev` only, so a direct change to `main` is published by the next push to `dev`.
+- Publishing needs two repository settings: Pages source "GitHub Actions", and `dev` allowed in the `github-pages` environment.
 - Row buttons in the route list are 22 px since #24. Since #28 a row has three (rename, breakdown, delete); a route's own scale is set from its breakdown.
 
 ## Real-drawing acceptance test
