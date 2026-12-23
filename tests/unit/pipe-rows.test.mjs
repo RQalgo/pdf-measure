@@ -295,3 +295,31 @@ test('generated files: counts by route and in total equal the app\u2019s, length
   }
   for (const [what, times] of Object.entries(seen)) assert.ok(times > 20, `only ${times} ${what} generated`);
 });
+
+test('some of the routes: the counts stay, a From at a route left out is Start, and a tee is written out where needed', () => {
+  const main = route('Main', [[0, 10], [0, 4], [6, 4]]);
+  const spur = route('Spur', [[3, 8], [3, 4]]);
+  const doc = file(page(main, spur));
+  const only = (...ids) => pipeRows(doc, { only: new Set(ids) });
+  assert.deepEqual(only('Main', 'Spur'), pipeRows(doc));
+  // The tee of the branch stays on the main; that it is straight is what a plain Tee says without the branch too.
+  assert.deepEqual(only('Main').rows.map((r) => [r.end, r.branch]), [['Elbow 90', ''], ['Tee', 'S'], ['', '']]);
+  assert.deepEqual(endKinds(only('Main').rows), endKinds(pipeRows(doc).rows).slice(0, 3));
+  assert.deepEqual(only('Spur').rows.map((r) => [r.route, r.from]), [['Spur', 'Start']]);
+
+  // A route that ends on two branches: without them the plain word would read as a straight tee.
+  const ends = file(page(route('Trunk', [[0, 0], [4, 0]]), route('Left', [[4, 0], [4, -3]]), route('Right', [[4, 0], [4, 3]])));
+  const full = pipeRows(ends).rows;
+  const alone = pipeRows(ends, { only: new Set([full[0].route]) }).rows;
+  assert.deepEqual(endKinds(alone), [endKinds(full)[0]]);
+});
+
+test('some of the routes: routes of one name are told apart by id, and messages are about those asked for', () => {
+  const twin = (id, y) => ({ ...route(id, [[0, y], [2, y]]), name: 'Twin', scaleId: null });
+  const doc = file(page(twin('a', 0), twin('b', 5), route('C', [[0, 9], [1, 9]]), route('D', [[1, 9], [1, 11]])));
+  const one = pipeRows(doc, { only: new Set(['b']) });
+  assert.equal(one.rows.length, 1);
+  assert.deepEqual(one.messages, ['Twin has no scale, so its lengths are blank.']);
+  assert.deepEqual(pipeRows(doc, { only: new Set(['C']) }).messages, []);
+  assert.deepEqual(pipeRows(doc, { only: new Set(['C', 'D']) }).messages, ['C and D meet end to end. Merge them to make one pipe.']);
+});

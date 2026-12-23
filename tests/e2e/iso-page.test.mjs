@@ -38,7 +38,7 @@ test('CSV files come in several at once, as one step of undo, on their floors', 
   assert.equal((await piece(page, 'Pump line')).floorName, 'Ground');
   assert.equal((await piece(page, 'Upper loop')).floorName, 'First');
   assert.equal((await piece(page, 'Spare run')).floorName, null);
-  assert.match(await page.locator('.tray').textContent(), /spare\.csv.*Spare run/s);
+  assert.match(await page.locator('.unassigned').textContent(), /spare\.csv.*Spare run/s);
   assert.ok((await sheetTexts()).includes('Pump to Point 1'));
   await page.keyboard.press('Control+z');
   assert.equal((await stateOf(page)).pieces.length, 0);
@@ -68,9 +68,9 @@ test('a CSV file dropped on the page is loaded', async () => {
 });
 
 test('a route and a whole group are dragged onto floors; floors are renamed, added, moved and removed', async () => {
-  await (await listRow(page, 'Spare run')).dragTo(page.locator('.floor').filter({ has: page.locator('input[aria-label="Floor name"]') }).first());
+  await (await listRow(page, 'Spare run')).locator('.row-main').dragTo(page.locator('.floor').filter({ has: page.locator('input[aria-label="Floor name"]') }).first());
   assert.equal((await piece(page, 'Spare run')).floorName, 'First');
-  assert.equal(await page.locator('.tray').count(), 0);
+  assert.equal(await page.locator('.unassigned .route-row').count(), 0);
   await button(page, 'Undo').click();
 
   await button(page, 'New floor').click();

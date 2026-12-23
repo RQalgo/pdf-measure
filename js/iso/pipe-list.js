@@ -35,13 +35,16 @@ const START_WORDS = new Map(STARTS.map((s) => [loose(s), s]));
 // ------------------------------------------------------------------ what an end counts
 
 /** The angle between two directions in degrees: 0, 45, 90, 135 or 180. */
-function turn(a, b) {
+export function turnBetween(a, b) {
   if (a === b) return 0;
   const i = DIRECTIONS.indexOf(a);
   const k = DIRECTIONS.indexOf(b);
   if (i < 8 && k < 8) return Math.min(Math.abs(i - k), 8 - Math.abs(i - k)) * 45;
   return i >= 8 && k >= 8 ? 180 : 90;
 }
+
+/** The elbow that a change of direction of this angle is, if any. */
+export const elbowFor = (angle) => (angle === 45 ? '45' : angle === 90 || angle === 135 ? '90' : null);
 
 /**
  * What a plain `Tee` means. With a next pipe in the same path it is straight when that pipe goes on in the same
@@ -76,8 +79,8 @@ const disagreement = (end, but, counted) => `End says ${end}, but ${but}. ${coun
  * End meets a pipe that doubles back.
  */
 function judge({ direction, end }, { next, leaving }) {
-  const angle = next ? turn(direction, next) : null;
-  const elbow = angle === 45 ? '45' : angle === 90 || angle === 135 ? '90' : null;
+  const angle = next ? turnBetween(direction, next) : null;
+  const elbow = elbowFor(angle);
   if (end === '') return { kind: elbow, mark: null, back: angle === 180 };
   if (end.startsWith('Tee')) {
     const plain = plainTee(direction, next, leaving);
@@ -100,7 +103,7 @@ function branchMark({ direction, end, branch }, near) {
   if (branch === near.next) return `has Branch ${branch}, the way the next pipe goes. Is the Branch right?`;
   // Straight on from a branch tee is open; from a straight tee it is the pipe itself, unless a pipe goes on that way by From.
   const alongAhead = branch === direction && !near.leaving.includes(branch) && judge({ direction, end }, near).kind === 'tee-straight';
-  const along = alongAhead || (turn(branch, direction) === 180);
+  const along = alongAhead || (turnBetween(branch, direction) === 180);
   return along ? `has Branch ${branch}, which lies along the pipe itself. Is the Branch right?` : null;
 }
 

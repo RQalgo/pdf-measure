@@ -13,22 +13,24 @@ test('one section until the floor or size changes; a fitting counts with the pip
   assert.deepEqual(brief(tableOf(ORDINARY.simple)), [['Pump to Fitting', 'B1', 100, 23.7, 3, 1]]);
   assert.deepEqual(brief(tableOf(ORDINARY.booster)), [
     ['Pump to Point 1', 'L5', 150, 10, 1, 2], ['Point 1 to Point 2', 'L5', 100, 6, 0, 1], ['Point 2 to Point 3', 'L5', 80, 4, 1, 0],
-    ['Point 3 (riser)', 'Riser', 80, 6, 1, 0], ['Point 3 to Point 4', 'L4', 80, 7, 0, 1], ['Point 4 to Fitting', 'L4', 50, 3, 0, 0],
+    ['Point 3 to Point 4', 'Riser', 80, 6, 1, 0], ['Point 4 to Point 5', 'L4', 80, 7, 0, 1], ['Point 5 to Fitting', 'L4', 50, 3, 0, 0],
   ]);
 });
 
 test('points: numbered along the main path then the branches; a drawn branch doesn\u2019t split the main section', () => {
   const table = tableOf(ORDINARY.floors);
-  assert.deepEqual(table.points.map((p) => [p.name, p.places.length]), [['Point 1', 1], ['Point 2', 1], ['Point 3', 1], ['Point 4', 1]]);
+  assert.deepEqual(table.points.map((p) => p.name), ['Point 1', 'Point 2', 'Point 3', 'Point 4']);
   assert.deepEqual(table.sections.map((s) => s.name), ['Pump to Point 1', 'Point 1 to Point 3', 'Point 3 to Point 4', 'Point 4 to Fitting', 'Point 2 to Fitting', 'Point 3 to Fitting']);
   // A tee with a drawn branch is a point, and the section goes past it.
   const tee = tableOf(listOf('1,A,Main,E,4,100,Tee,S,', '2,A,Main,E,4,100,,,', '3,A,Spur,S,4,100,,,1'));
   assert.deepEqual(tee.sections.map((s) => s.name), ['Start of Main to End of Main', 'Point 1 to End of Spur']);
 });
 
-test('a riser with nothing inside has one number; a tank or the end of the list keeps its name', () => {
-  assert.deepEqual(tableOf(ORDINARY.tank).sections.map((s) => s.name), ['Pump to Point 1', 'Point 1 (riser)', 'Point 1 to Tank']);
-  assert.deepEqual(tableOf(ORDINARY.tank).points.map((p) => p.places), [[2, 3]]);
+test('both ends of a riser are points; a tank or the end of the list keeps its name', () => {
+  assert.deepEqual(tableOf(ORDINARY.tank).sections.map((s) => s.name), ['Pump to Point 1', 'Point 1 to Point 2', 'Point 2 to Tank']);
+  assert.deepEqual(tableOf(ORDINARY.tank).points.map((p) => p.places), [[2], [3]]);
+  // Without the Floor column the name says which row is the riser.
+  assert.deepEqual(tableOf(ORDINARY.tank, { showFloor: false }).sections.map((s) => s.name)[1], 'Point 1 to Point 2 (riser)');
   const top = tableOf(listOf('1,A,,E,4,100,Elbow 90,,Pump', '2,Riser,,Up,3,100,Tank,,'));
   assert.deepEqual(top.sections.map((s) => s.name), ['Pump to Point 1', 'Point 1 to Tank']);
   // A change of size inside the riser gives every place its own number.
@@ -37,12 +39,12 @@ test('a riser with nothing inside has one number; a tank or the end of the list 
 });
 
 test('names typed for points replace "Point n"', () => {
-  assert.deepEqual(tableOf(ORDINARY.tank, { names: { 1: 'Plant room' } }).sections.map((s) => s.name), ['Pump to Plant room', 'Plant room (riser)', 'Plant room to Tank']);
+  assert.deepEqual(tableOf(ORDINARY.tank, { names: { 1: 'Plant room' } }).sections.map((s) => s.name), ['Pump to Plant room', 'Plant room to Point 2', 'Point 2 to Tank']);
 });
 
 test('without riser lengths the riser\u2019s bend goes to the next section', () => {
   const table = tableOf(ORDINARY.tank, { showRisers: false });
-  assert.deepEqual(brief(table), [['Pump to Point 1', 'B1', 100, 16, 2, 1], ['Point 1 to Tank', 'Roof', 100, 17, 3, 0]]);
+  assert.deepEqual(brief(table), [['Pump to Point 1', 'B1', 100, 16, 2, 1], ['Point 2 to Tank', 'Roof', 100, 17, 3, 0]]);
   assert.equal(table.riserNote, true);
   assert.equal(tableOf(ORDINARY.simple, { showRisers: false }).riserNote, false);
   // With nothing after it the riser hands to the section before; a branch that is all riser, to the section it leaves.

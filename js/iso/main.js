@@ -1,6 +1,6 @@
 // Isometric gen: wires the store to the floors, the sheet, the editing bar and the top bar.
 
-import { newState, pieceOf } from './model.js';
+import { newState } from './model.js';
 import { createDialogs } from '../ui/dialogs.js';
 import { createHelp } from '../ui/help.js';
 import { createToast } from '../ui/toast.js';
@@ -24,14 +24,15 @@ const importer = createImport({ store, input: $('csv-input'), dialogs, toast });
 
 const stage = createStage({
   container: $('stage'), store, toast,
-  // After the panels have been drawn for the join.
-  onJoined: (riser) => { if (riser) setTimeout(() => inspector.focusLength(pieceOf(store.state, riser).pipes[0].id), 0); },
+  // After the panels have been drawn for what was done on the sheet.
+  onLength: (pipe) => setTimeout(() => inspector.focusLength(pipe), 0),
+  onMode: () => schedule(),
 });
 const inspector = createInspector({
-  container: $('inspector'), store, actions, toast, flush: () => { if (waiting) panels(); },
+  container: $('inspector'), store, actions, toast, stage, flush: () => { if (waiting) panels(); },
 });
 const floors = createFloors({
-  container: $('floors'), settings: $('sheet-settings'), store, actions, importCsv: importer.pick, paste: importer.paste,
+  container: $('floors'), settings: $('sheet-settings'), store, actions, toast, stage, importCsv: importer.pick, paste: importer.paste,
 });
 const topbar = createTopbar({ history: $('history'), actionsBar: $('actions'), store, actions, stage, toast });
 
@@ -92,7 +93,7 @@ window.addEventListener('keydown', (ev) => {
     if (key === 'y' || ev.shiftKey) store.redo();
     else store.undo();
   } else if (ev.key === 'Escape') {
-    if (stage.cancel()) ev.preventDefault();
+    if (stage.escape()) ev.preventDefault();
     else if (field) ev.target.blur();
     else store.select(null);
   } else if (!field && !ev.ctrlKey && !ev.metaKey && ev.key === 'Delete') {

@@ -568,4 +568,4 @@ Since round 8: `core/dn-sizes.js` has the standard sizes, `nearestDn` (rounding)
 
 ## Isometric gen (rounds 9 and 10)
 
-A second page, `isometric.html`, with its modules in `js/iso/`. Its file format, drawing rules and modules are in [ISOMETRIC.md](ISOMETRIC.md). The page's modules are in `js/iso/ui/`; it reuses the toasts, dialogs, menus, icons and help dialog of `js/ui/`. `js/ui/isometric-button.js` is the button in PDF Measure's top bar.
+A second page, `isometric.html`, with its modules in `js/iso/`. Its file format, drawing rules and modules are in [ISOMETRIC.md](ISOMETRIC.md). The page's modules are in `js/iso/ui/`; it reuses the toasts, dialogs, menus, icons and help dialog of `js/ui/`. `js/ui/isometric-button.js` is the button in PDF Measure's top bar, and `js/ui/isometric-picker.js` the dialog that asks which routes it sends.

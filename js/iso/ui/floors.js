@@ -1,22 +1,16 @@
-// The left bar: the floors from the top one down with their routes, the risers between them, the routes that have no
-// floor yet, and the few settings of the sheet. Routes are dragged between floors.
+// The left bar: the floors from the top one down with their routes and levels, the risers between them, the routes
+// parked without a floor, and the few settings of the sheet. Routes are dragged between floors.
 
 import {
-  addFloor, moveFloor, removeFloor, renameFloor, riserFloors, setFloor, setSettings, setSourceFloor,
+  addFloor, clearPath, hiddenPieces, moveFloor, removeFloor, removePiece, renameFloor, riserFloors, riserHeights, riserSpans,
+  setFfl, setFloor, setHidden, setSettings, setSourceFloor,
 } from '../model.js';
 import { icon } from '../../ui/icons.js';
 import { blockColors } from './colors.js';
 import { el, iconButton, redraw } from './dom.js';
+import { metresOf, short } from './numbers.js';
 
 const DRAGGED = 'application/x-isometric';
-
-/** The known metres of a piece; "+ ?" when some are not known. */
-function metres(piece) {
-  const known = piece.pipes.filter((p) => p.length !== null);
-  if (!known.length) return '? m';
-  const sum = known.reduce((total, p) => total + p.length, 0);
-  return `${sum.toFixed(1)} m${known.length < piece.pipes.length ? ' + ?' : ''}`;
-}
 
 /** Calls `run` with what was dragged when it is dropped on the element. */
 function dropTarget(node, run) {
@@ -45,78 +39,148 @@ function draggable(node, data) {
 
 /**
  * @param {{ container: HTMLElement, settings: HTMLElement, store: ReturnType<typeof import('./store.js').createStore>,
- *   actions: ReturnType<typeof import('./actions.js').createActions>, importCsv: () => void, paste: () => void }} deps
+ *   actions: ReturnType<typeof import('./actions.js').createActions>,
+ *   toast: ReturnType<typeof import('../../ui/toast.js').createToast>,
+ *   stage: ReturnType<typeof import('./stage.js').createStage>, importCsv: () => void, paste: () => void }} deps
  */
-export function createFloors({ container, settings, store, actions, importCsv, paste }) {
+export function createFloors({ container, settings, store, actions, toast, stage, importCsv, paste }) {
   const selected = (piece) => store.selection?.piece === piece.id;
   const pick = (piece) => store.select({ piece: piece.id, pipe: null });
 
-  function routeRow(piece, colors) {
-    const row = el('button', {
-      type: 'button', class: `route-row${selected(piece) ? ' selected' : ''}`, 'data-key': `row:${piece.id}`, 'data-piece': piece.id,
-      title: piece.source ? `From ${piece.source}` : null, 'aria-pressed': String(selected(piece)), on: { click: () => pick(piece) },
+  /** The eye of a floor, of the unassigned routes or of a route. */
+  function eye(id, name) {
+    const off = store.state.hidden.includes(id);
+    return iconButton(off ? 'eyeOff' : 'eye', `${off ? 'Show' : 'Hide'} ${name}`, () => actions.run(setHidden, id, !off),
+      { cls: 'small eye', key: `eye:${id}` });
+  }
+
+  const trash = (name, key, run) => iconButton('trash', `Remove ${name}`, run, { cls: 'small danger', key });
+
+  function routeRow(piece, colors, hidden) {
+    const main = el('button', {
+      type: 'button', class: 'row-main', 'data-key': `row:${piece.id}`, title: piece.source ? `From ${piece.source}` : null,
+      'aria-pressed': String(selected(piece)), on: { click: () => pick(piece) },
     }, [
       icon('grip'),
       el('span', { class: 'swatch', style: `background:${colors.get(piece.id)}` }),
       el('span', { class: 'route-name', text: piece.name }),
-      el('span', { class: 'route-metres', text: metres(piece) }),
+      el('span', { class: 'route-metres', text: metresOf(piece.pipes) }),
     ]);
-    draggable(row, { piece: piece.id });
-    return row;
+    draggable(main, { piece: piece.id });
+    return el('div', { class: `route-row${selected(piece) ? ' selected' : ''}${hidden.has(piece.id) ? ' off' : ''}`, 'data-piece': piece.id }, [
+      main, eye(piece.id, piece.name), trash(piece.name, `del:${piece.id}`, () => actions.run(removePiece, piece.id)),
+    ]);
   }
 
-  /** The floor a dragged route or group goes to. */
+  /** The floor a dragged route or group goes to; null parks it. */
   const onto = (floor) => (data) => {
     if (data.source !== undefined) actions.run(setSourceFloor, data.source, floor);
     else actions.run(setFloor, data.piece, floor);
   };
 
-  function tray(state, colors) {
+  /** The routes without a floor, always there and always last. */
+  function unassigned(state, colors, hidden) {
     const loose = state.pieces.filter((p) => p.kind === 'route' && !p.floor);
-    if (!loose.length) return null;
     const groups = [...new Set(loose.map((p) => p.source))].map((source) => {
+      const rows = loose.filter((p) => p.source === source);
+      // A heading to drag a whole list by.
       const head = el('div', { class: 'tray-source', title: 'Drag all of these onto a floor' }, [icon('grip'), el('span', { text: source || 'Routes' })]);
       draggable(head, { source });
-      return el('div', { class: 'tray-group' }, [head, ...loose.filter((p) => p.source === source).map((p) => routeRow(p, colors))]);
+      return el('div', { class: 'tray-group' }, [head, ...rows.map((p) => routeRow(p, colors, hidden))]);
     });
-    return el('section', { class: 'tray', 'aria-label': 'Routes without a floor' }, [el('h3', { text: 'No floor yet' }), ...groups]);
+    const section = el('section', { class: `unassigned${state.hidden.includes('none') ? ' off' : ''}`, 'aria-label': 'Unassigned' }, [
+      el('header', {}, [el('h3', { text: 'Unassigned', title: 'Routes without a floor' }), eye('none', 'Unassigned')]),
+      ...groups,
+      loose.length ? null : el('div', { class: 'floor-empty', title: 'Drag a route here to park it', 'aria-label': 'No routes parked' }),
+    ]);
+    dropTarget(section, onto(null));
+    return section;
   }
 
-  function floorCard(state, floor, index, colors) {
+  /** The level of a floor: typed, or in grey what follows from the others. */
+  function levelField(floor, found) {
+    const value = floor.ffl === null ? '' : short(floor.ffl);
+    const input = el('input', {
+      class: 'ffl', value, 'data-shown': value, 'data-key': `ffl:${floor.id}`, inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false',
+      placeholder: found === undefined ? '' : short(found), title: 'Finished floor level, metres',
+      'aria-label': `Finished floor level of ${floor.name}, metres`,
+      on: {
+        change: () => {
+          const typed = input.value.trim();
+          if (typed && !/^-?(\d+(\.\d*)?|\.\d+)$/.test(typed)) {
+            toast.info(typed.includes(',') ? 'Use a point for decimals, for example 3.2.' : 'Enter a level in metres, for example 3.2.');
+            input.value = value;
+            return;
+          }
+          actions.run(setFfl, floor.id, typed ? Number(typed) : null);
+        },
+        keydown: (ev) => { if (ev.key === 'Enter') input.blur(); },
+      },
+    });
+    return el('label', { class: 'ffl-box', title: 'Finished floor level, metres' }, [el('span', { 'aria-hidden': 'true', text: 'FFL' }), input]);
+  }
+
+  function remove(floor) {
+    const out = removeFloor(store.state, floor.id);
+    store.commit(out.state);
+    if (out.moved) toast.info(`${out.moved} ${out.moved === 1 ? 'route is' : 'routes are'} now in Unassigned.`);
+  }
+
+  function floorCard(state, floor, index, { colors, hidden, levels }) {
     const routes = state.pieces.filter((p) => p.kind === 'route' && p.floor === floor.id);
     const name = el('input', {
-      class: 'floor-name', value: floor.name, 'data-shown': floor.name, 'aria-label': 'Floor name', 'data-key': `floor:${floor.id}`, spellcheck: 'false',
+      class: 'floor-name', value: floor.name, 'data-shown': floor.name, title: floor.name, 'aria-label': 'Floor name',
+      'data-key': `floor:${floor.id}`, spellcheck: 'false',
       on: {
         change: () => { if (!actions.run(renameFloor, floor.id, name.value)) name.value = floor.name; },
         keydown: (ev) => { if (ev.key === 'Enter') name.blur(); },
       },
     });
-    const tools = el('span', { class: 'floor-tools' }, [
+    const moves = el('span', { class: 'floor-move' }, [
       iconButton('moveUp', `Move ${floor.name} up`, () => actions.run(moveFloor, floor.id, index + 1),
-        { disabled: index === state.floors.length - 1, key: `up:${floor.id}` }),
+        { cls: 'small', disabled: index === state.floors.length - 1, key: `up:${floor.id}` }),
       iconButton('moveDown', `Move ${floor.name} down`, () => actions.run(moveFloor, floor.id, index - 1),
-        { disabled: index === 0, key: `down:${floor.id}` }),
-      routes.length ? null : iconButton('trash', `Remove ${floor.name}`, () => actions.run(removeFloor, floor.id), { key: `del:${floor.id}` }),
+        { cls: 'small', disabled: index === 0, key: `down:${floor.id}` }),
     ]);
-    const card = el('section', { class: 'floor', 'data-floor': floor.id }, [
-      el('header', {}, [name, tools]),
-      ...routes.map((p) => routeRow(p, colors)),
+    const card = el('section', { class: `floor${state.hidden.includes(floor.id) ? ' off' : ''}`, 'data-floor': floor.id }, [
+      el('header', {}, [
+        el('span', { class: 'floor-title' }, [name, moves]), levelField(floor, levels.get(floor.id)), eye(floor.id, floor.name),
+        trash(floor.name, `del:${floor.id}`, () => remove(floor)),
+      ]),
+      ...routes.map((p) => routeRow(p, colors, hidden)),
       routes.length ? null : el('div', { class: 'floor-empty', title: 'Drag a route here', 'aria-label': 'No routes yet' }),
     ]);
     dropTarget(card, onto(floor.id));
     return card;
   }
 
-  function riserRow(piece) {
-    const row = el('button', {
-      type: 'button', class: `riser-row${selected(piece) ? ' selected' : ''}`, 'data-key': `row:${piece.id}`, 'data-piece': piece.id,
-      title: `Riser, ${piece.pipes[0].direction.toLowerCase()}`, 'aria-pressed': String(selected(piece)), on: { click: () => pick(piece) },
-    }, [icon(piece.pipes[0].direction === 'Down' ? 'riserDown' : 'riser'), el('span', { text: metres(piece) })]);
-    return row;
+  function riserRow(state, piece, { hidden, lengths }) {
+    const automatic = piece.pipes.filter((p) => p.guess || (p.length === null && lengths.has(p.id)));
+    // Between two floors with typed levels it is the levels that say it; else another riser does.
+    const typed = (id) => state.floors.find((f) => f.id === id)?.ffl !== null;
+    const spans = riserSpans(state, piece);
+    const guessed = automatic.some((p) => p.guess && !lengths.has(p.id));
+    const byLevels = automatic.every((p) => {
+      const { from, to } = spans[piece.pipes.indexOf(p)];
+      return typed(from) && typed(to);
+    });
+    const main = el('button', {
+      type: 'button', class: 'row-main', 'data-key': `row:${piece.id}`, title: `Riser, ${piece.pipes[0].direction.toLowerCase()}`,
+      'aria-pressed': String(selected(piece)), on: { click: () => pick(piece) },
+    }, [
+      icon(piece.pipes[0].direction === 'Down' ? 'riserDown' : 'riser'),
+      el('span', {
+        class: automatic.length ? 'automatic' : '', text: metresOf(piece.pipes, lengths),
+        title: !automatic.length ? null : guessed ? 'Shared out by where it was joined' : byLevels ? 'From the floor levels' : 'From another riser',
+      }),
+    ]);
+    return el('div', { class: `riser-row${selected(piece) ? ' selected' : ''}${hidden.has(piece.id) ? ' off' : ''}`, 'data-piece': piece.id },
+      [main, trash('the riser', `del:${piece.id}`, () => actions.run(removePiece, piece.id))]);
   }
 
   function list(state) {
-    const colors = blockColors(state);
+    const heights = riserHeights(state);
+    const shown = { colors: blockColors(state), hidden: hiddenPieces(state), levels: heights.ffls, lengths: heights.lengths };
     const place = new Map(state.floors.map((f, i) => [f.id, i]));
     const under = new Map();
     for (const riser of state.pieces.filter((p) => p.kind === 'riser')) {
@@ -125,9 +189,9 @@ export function createFloors({ container, settings, store, actions, importCsv, p
       const key = at < 0 ? 'none' : state.floors[at].id;
       under.set(key, [...(under.get(key) ?? []), riser]);
     }
-    const floors = state.floors.map((floor, i) => [floorCard(state, floor, i, colors), ...(under.get(floor.id) ?? []).map(riserRow)])
-      .reverse().flat();
-    return [tray(state, colors), ...floors, ...(under.get('none') ?? []).map(riserRow)];
+    const risers = (key) => (under.get(key) ?? []).map((r) => riserRow(state, r, shown));
+    const floors = state.floors.map((floor, i) => [floorCard(state, floor, i, shown), ...risers(floor.id)]).reverse().flat();
+    return [...floors, ...risers('none'), unassigned(state, shown.colors, shown.hidden)];
   }
 
   function toggle(name, label, title) {
@@ -136,6 +200,19 @@ export function createFloors({ container, settings, store, actions, importCsv, p
       type: 'button', class: 'chip', 'aria-pressed': String(on), title, 'data-key': `set:${name}`, text: label,
       on: { click: () => actions.run(setSettings, { [name]: !on }) },
     });
+  }
+
+  /** What the table lists, and the way to choose it. */
+  function tablePath() {
+    const { path } = store.state;
+    const picking = stage.picking() === 'path';
+    const button = el('button', {
+      type: 'button', class: 'path-pick', 'data-key': 'path', 'aria-pressed': String(picking), disabled: !store.state.pieces.length,
+      title: 'Pick the start and the end of the table', on: { click: () => stage.pick({ kind: 'path', from: null }) },
+    }, [icon('path'), el('span', { text: path ? 'Table: A to B' : 'Table: whole sheet' })]);
+    return el('div', { class: 'path-row' }, [
+      button, path ? iconButton('close', 'Table of the whole sheet again', () => actions.run(clearPath), { cls: 'small', key: 'path:clear' }) : null,
+    ]);
   }
 
   function sheetSettings() {
@@ -164,7 +241,9 @@ export function createFloors({ container, settings, store, actions, importCsv, p
         toggle('showFloor', 'Floor', 'The Floor column of the table'),
         toggle('showDn', 'DN', 'The DN column of the table'),
         toggle('showRisers', 'Risers', 'Riser lengths in the table and on the drawing'),
+        toggle('showFlow', 'Flow', 'Arrows that show the way of the flow'),
       ]),
+      tablePath(),
     ];
   }
 

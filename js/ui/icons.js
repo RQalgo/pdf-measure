@@ -22,6 +22,10 @@ const PATHS = {
   steps: ['M9 6h11', 'M9 12h11', 'M9 18h11', 'M3.5 6a1 1 0 1 0 2 0a1 1 0 1 0-2 0', 'M3.5 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0', 'M3.5 18a1 1 0 1 0 2 0a1 1 0 1 0-2 0'],
   trash: ['M5 7h14', 'M10 7V4h4v3', 'M7 7l1 13h8l1-13', 'M10 11v6', 'M14 11v6'],
   // Isometric gen.
+  eye: ['M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z', 'M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0'],
+  eyeOff: ['M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z', 'M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0', 'M4 20L20 4'],
+  // Two points and the way between them.
+  path: ['M4 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0', 'M16 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0', 'M8 18h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6'],
   undo: ['M9 14L4 9l5-5', 'M4 9h10a6 6 0 0 1 0 12h-3'],
   redo: ['M15 14l5-5-5-5', 'M20 9H10a6 6 0 0 0 0 12h3'],
   download: ['M12 4v11', 'M7 10l5 5 5-5', 'M4 19h16'],
@@ -46,22 +50,15 @@ const PATHS = {
   riser: ['M5 20h7V5', 'M8 9l4-4 4 4'],
   riserDown: ['M5 4h7v15', 'M8 15l4 4 4-4'],
   to: ['M4 12h15', 'M14 7l5 5-5 5'],
-  back: ['M10 6l-6 6 6 6', 'M4 12h16'],
   up: ['M12 17V4', 'M7 9l5-5 5 5', 'M6 21h12'],
   down: ['M12 7v13', 'M7 15l5 5 5-5', 'M6 3h12'],
   // What is at the end of a pipe. Fittings are drawn as pipes, with two walls, so they read without words.
   endAuto: ['M4 20L15 9', 'M17 3v6', 'M14 6h6', 'M6 5v4', 'M4 7h4', 'M19 14v4', 'M17 16h4'],
-  end90: ['M3 5h7a9 9 0 0 1 9 9v7', 'M3 11h7a3 3 0 0 1 3 3v7', 'M3 3v10', 'M11 21h10'],
-  end45: ['M3 5h9l9 9', 'M3 11h6.5l7.3 7.3', 'M3 3v10', 'M22 13l-6.5 6.5'],
   endNone: ['M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0', 'M6.5 17.5l11-11'],
-  endTee: ['M3 6h18', 'M3 12h6v8', 'M21 12h-6v8', 'M3 4v10', 'M21 4v10', 'M7 20h10'],
   pump: ['M3 13a8 8 0 1 0 16 0a8 8 0 1 0-16 0', 'M11 5h10v6h-2.3', 'M8.5 9.5l7 3.5-7 3.5z'],
   tank: ['M5 6a7 3 0 1 0 14 0a7 3 0 1 0-14 0', 'M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6', 'M8.5 15h7'],
   endFitting: ['M2 9h8', 'M2 15h8', 'M10 12a6 8 0 1 0 12 0a6 8 0 1 0-12 0'],
   // A pipe (the long box) with what is done to it.
-  insertBefore: ['M13 9h9v6h-9z', 'M5 7v10', 'M1 12h8'],
-  insertAfter: ['M2 9h9v6H2z', 'M19 7v10', 'M15 12h8'],
-  split: ['M2 9h7v6H2z', 'M15 9h7v6h-7z', 'M12 3v3', 'M12 10v4', 'M12 18v3'],
   cut: ['M3 6a3 3 0 1 0 6 0a3 3 0 1 0-6 0', 'M3 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0', 'M8.5 8L21 18', 'M8.5 16L21 6'],
   isometric: ['M12 3l8 4.5v9L12 21l-8-4.5v-9z', 'M4 7.5l8 4.5 8-4.5', 'M12 12v9'],
 };

@@ -1,10 +1,12 @@
-// The sheet on screen: zoom and pan, the soft block of colour under every route, the round handles, and the two drags
-// (moving a block, joining an end). The bands and handles are of the screen only; downloads are drawn from the sheet alone.
+// The sheet on screen: zoom and pan, the soft block of colour under every route, the round handles, the two drags
+// (moving a block, moving an end) and picking a point for the table or a split. The bands, handles and marks are of the
+// screen only; downloads are drawn from the sheet alone.
 
-import { componentOf, dragPiece, freeze, join, pieceOf, sheetOf, tidy } from '../model.js';
+import { componentOf, detach, dragPiece, freeze, moveEnd, pieceOf, pointOf, setPath, sheetOf, splitRoute, tidy } from '../model.js';
 import { itemNode } from '../draw-svg.js';
 import { wheelFactor } from '../../view/wheel.js';
 import { iconButton, el } from './dom.js';
+import { metresOf } from './numbers.js';
 import { blockColors } from './colors.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -17,6 +19,8 @@ const SYMBOL = { Pump: 0.65, Fitting: 0.45, LargeFitting: 0.8 };
 const BAND = { width: 14, reach: 9 };
 const TARGET_REACH = 12;
 const DRAG_FROM = 4;
+/** How near, in pixels, the pointer takes a point when picking, and a corner when splitting. */
+const PICK_REACH = 14;
 
 function svgNode(tag, attributes = {}) {
   const node = document.createElementNS(NS, tag);
@@ -35,9 +39,10 @@ function nearest(p, a, b) {
 /**
  * @param {{ container: HTMLElement, store: ReturnType<typeof import('./store.js').createStore>,
  *   toast: ReturnType<typeof import('../../ui/toast.js').createToast>,
- *   onJoined: (riser: string|null) => void }} deps
+ *   onLength: (pipeId: string) => void, onMode: () => void }} deps
+ *   `onLength` asks for the length field of a pipe to be made ready; `onMode` says that picking began or ended
  */
-export function createStage({ container, store, toast, onJoined }) {
+export function createStage({ container, store, toast, onLength, onMode }) {
   const svg = svgNode('svg', { class: 'iso-canvas' });
   const view = svgNode('g', { class: 'view' });
   const layers = Object.fromEntries(['paper', 'bands', 'drawing', 'table', 'overlay'].map((name) => [name, svgNode('g', { class: `iso-${name}` })]));
@@ -49,7 +54,9 @@ export function createStage({ container, store, toast, onJoined }) {
     iconButton('fit', 'Fit the sheet', () => { manual = false; place(); }),
     iconButton('tidy', 'Tidy: back to the automatic drawing', () => tidyUp()),
   ]);
-  container.append(svg, zoom);
+  const hint = el('div', { class: 'iso-hint', role: 'status', hidden: true });
+  const tip = el('div', { class: 'iso-tip', hidden: true });
+  container.append(svg, hint, tip, zoom);
 
   function tidyUp() {
     const { placed, pieces } = store.state;
@@ -67,6 +74,12 @@ export function createStage({ container, store, toast, onJoined }) {
   let hovered = null;
   /** The handle under the pointer, as "piece:end". */
   let over = null;
+  /** The pipe that the right bar points at. */
+  let marked = null;
+  /** @type {{ kind: 'path', from: object|null }|{ kind: 'split', piece: string }|null} */
+  let picking = null;
+  /** The point that a click would take while picking. */
+  let spot = null;
   /** What the pointer is doing. */
   let drag = null;
   let cache = { state: null, result: null };
@@ -108,7 +121,7 @@ export function createStage({ container, store, toast, onJoined }) {
     const paths = new Map(state.pieces.map((p) => [p.id, '']));
     for (const { piece, a, b } of result.pipes) paths.set(piece, `${paths.get(piece)}M${a[0]} ${a[1]}L${b[0]} ${b[1]}`);
     const selected = store.selection?.piece;
-    layers.bands.replaceChildren(...state.pieces.map((piece) => svgNode('path', {
+    layers.bands.replaceChildren(...state.pieces.filter((piece) => paths.get(piece.id)).map((piece) => svgNode('path', {
       class: ['band', piece.kind, piece.id === selected && 'selected', piece.id === hovered && 'hover'].filter(Boolean).join(' '),
       d: paths.get(piece.id), stroke: colors.get(piece.id), 'data-piece': piece.id,
     })));
@@ -125,7 +138,7 @@ export function createStage({ container, store, toast, onJoined }) {
 
   /**
    * A handle is a small ring at a plain end. It is full size where it is being used: under the pointer, on the selected
-   * route, and where a dragged end can go. Round a pump or fitting it is always an unfilled ring, so the symbol is seen.
+   * piece, and where a dragged end can go. Round a pump or fitting it is always an unfilled ring, so the symbol is seen.
    */
   function handleNode({ state, result }, h) {
     const id = `${h.piece}:${h.end}`;
@@ -141,20 +154,46 @@ export function createStage({ container, store, toast, onJoined }) {
     });
   }
 
-  /** Where the handles are: every free end, and both ends of the selected route. */
+  /**
+   * Where the handles are: every free end, and both ends of the selected piece and of the one under the pointer. Where
+   * two meet, the selected piece's is the last, so it lies on top.
+   */
   function handles({ state, result }) {
     const selected = store.selection?.piece;
+    const rank = (h) => (h.piece === selected ? 2 : h.piece === hovered ? 1 : 0);
     return result.pieces.flatMap((piece) => ['start', 'end']
-      .filter((end) => piece[end].free || (piece.id === selected && piece.kind === 'route'))
+      .filter((end) => piece[end].free || piece.id === selected || piece.id === hovered)
       .map((end) => ({ piece: piece.id, end, point: piece[end].point })))
-      .filter((h) => pieceOf(state, h.piece));
+      .filter((h) => pieceOf(state, h.piece))
+      .sort((a, b) => rank(a) - rank(b));
+  }
+
+  /** Where a place is on the sheet, or null when its pipe doesn't show. */
+  function pointOfPlace(result, { pipe, at }) {
+    const found = result.pipes.find((p) => p.id === pipe);
+    return found ? found[at === 'end' ? 'b' : 'a'] : null;
+  }
+
+  /** The A and B of the two ends of the table. */
+  function pathMarks({ state, result }) {
+    const chosen = picking?.kind === 'path' ? [picking.from] : [state.path?.from, state.path?.to];
+    return chosen.flatMap((place, i) => {
+      const point = place && pointOfPlace(result, place);
+      if (!point) return [];
+      // Below and left of the point: the names of points stand above them.
+      const [x, y] = [point[0] - 11 / scale, point[1] + 11 / scale];
+      const letter = svgNode('text', { class: 'mark-letter', x, y: y + 3.6 / scale, 'font-size': 10.5 / scale });
+      letter.textContent = 'AB'[i];
+      return [svgNode('circle', { class: 'mark', cx: x, cy: y, r: 8 / scale, 'data-mark': 'AB'[i] }), letter];
+    });
   }
 
   function drawOverlay(picture) {
     const nodes = [];
-    const pipe = store.selection?.pipe && picture.result.pipes.find((p) => p.id === store.selection.pipe);
+    const id = marked ?? store.selection?.pipe;
+    const pipe = id && picture.result.pipes.find((p) => p.id === id);
     if (pipe) nodes.push(svgNode('line', { class: 'sel-pipe', x1: pipe.a[0], y1: pipe.a[1], x2: pipe.b[0], y2: pipe.b[1] }));
-    if (drag?.mode !== 'move') {
+    if (drag?.mode !== 'move' && !picking) {
       for (const h of handles(picture)) nodes.push(handleNode(picture, h));
     }
     if (drag?.mode === 'join') {
@@ -163,6 +202,8 @@ export function createStage({ container, store, toast, onJoined }) {
       nodes.push(svgNode('line', { class: 'rubber', x1: from[0], y1: from[1], x2: to[0], y2: to[1] }));
       if (drag.target) nodes.push(svgNode('circle', { class: 'target', cx: to[0], cy: to[1], r: 9 / scale }));
     }
+    if (drag?.mode !== 'move') nodes.push(...pathMarks(picture));
+    if (spot) nodes.push(svgNode('circle', { class: 'target spot', cx: spot.point[0], cy: spot.point[1], r: 7 / scale }));
     layers.overlay.replaceChildren(...nodes);
   }
 
@@ -181,17 +222,24 @@ export function createStage({ container, store, toast, onJoined }) {
 
   function render() {
     if (drag) return;
+    marked = null;
+    spot = null;
+    tip.hidden = true;
+    // Splitting is of the selected route: it ends when that is no longer the one, or is gone or hidden.
+    if (picking?.kind === 'split' && (store.selection?.piece !== picking.piece || !current().pieces.some((p) => p.id === picking.piece))) stopPicking();
+    if (picking?.from && !pointOfPlace(current(), picking.from)) stopPicking();
     const empty = !store.state.pieces.length;
     container.classList.toggle('empty', empty);
     svg.toggleAttribute('hidden', empty);
     zoom.hidden = empty;
     if (empty) {
+      stopPicking();
       shown = null;
       manual = false;
       for (const layer of Object.values(layers)) layer.replaceChildren();
       return;
     }
-    if (hovered && !pieceOf(store.state, hovered)) hovered = null;
+    if (hovered && !current().pieces.some((p) => p.id === hovered)) hovered = null;
     draw({ state: store.state, result: current() });
     place();
   }
@@ -220,15 +268,31 @@ export function createStage({ container, store, toast, onJoined }) {
     return best;
   }
 
-  /** The place a dragged end would join: the nearest one the model accepts, or why the nearest one is refused. */
+  /**
+   * What a dragged end may go to: the pieces that are not of its own part once it is off what it was joined to, and
+   * which of their starts are free then.
+   */
+  function reachable(state, pieceId, end) {
+    const piece = pieceOf(state, pieceId);
+    const joined = end === 'start' ? Boolean(piece.from) : state.pieces.some((p) => p.from?.pipe === piece.pipes.at(-1).id);
+    const off = joined ? detach(state, pieceId, end).state : state;
+    // The far end of a riser that a join made takes the riser with it: it is the route's start that moves.
+    const mover = pieceOf(off, pieceId) ?? pieceOf(off, piece.madeFor);
+    const own = new Set([pieceId, ...componentOf(off, mover).map((p) => p.id)]);
+    const starts = new Set(off.pieces.filter((p) => !p.from && !own.has(p.id)).map((p) => p.id));
+    return { joined, own, starts };
+  }
+
+  /** The place a dragged end would go to: the nearest one the model accepts, or why the nearest one is refused. */
   function joinTarget(point) {
     const { state, result } = shown;
-    const { own } = drag;
-    const found = [];
+    const { own, starts } = drag;
     const reach = (at) => Math.hypot(at[0] - point[0], at[1] - point[1]) * scale;
+    // Let go about where it was, a joined end stays.
+    if (drag.joined && reach(drag.from) <= TARGET_REACH) return { target: null, refused: null, back: true };
+    const found = [];
     for (const piece of result.pieces) {
-      if (own.has(piece.id) || !piece.start.free) continue;
-      found.push({ to: { piece: piece.id, at: 'start' }, point: piece.start.point, distance: reach(piece.start.point) });
+      if (starts.has(piece.id)) found.push({ to: { piece: piece.id, at: 'start' }, point: piece.start.point, distance: reach(piece.start.point) });
     }
     for (const pipe of result.pipes) {
       if (own.has(pipe.piece)) continue;
@@ -247,12 +311,129 @@ export function createStage({ container, store, toast, onJoined }) {
     for (const candidate of near) {
       // Trying a join costs a layout, so each place is tried once in a drag (along a pipe: each tenth of it).
       const key = `${candidate.to.piece ?? candidate.to.pipe}:${candidate.to.at === 'end' ? 'end' : Math.round(candidate.to.at * 10)}`;
-      if (!drag.tried.has(key)) drag.tried.set(key, join(state, drag.piece, drag.end, candidate.to));
+      if (!drag.tried.has(key)) drag.tried.set(key, moveEnd(state, drag.piece, drag.end, candidate.to));
       const out = drag.tried.get(key);
-      if (!out.message) return { target: { ...candidate, out }, refused: null };
+      if (!out.message) return { target: { ...candidate, out }, refused: null, back: false };
       refused ??= out.message;
     }
-    return { target: null, refused };
+    return { target: null, refused, back: false };
+  }
+
+  // ---------------------------------------------------------------- picking
+
+  const HINTS = { from: 'Click the start of the table', to: 'Click the end of the table' };
+
+  function showHint() {
+    hint.hidden = !picking;
+    if (!picking) return;
+    hint.textContent = picking.kind === 'split' ? `Click where to split ${pieceOf(store.state, picking.piece).name}`
+      : HINTS[picking.from ? 'to' : 'from'];
+  }
+
+  function stopPicking() {
+    if (!picking) return false;
+    picking = null;
+    spot = null;
+    tip.hidden = true;
+    svg.style.cursor = 'grab';
+    showHint();
+    onMode();
+    return true;
+  }
+
+  /** Starts picking the ends of the table or where to split; asked for the same again, it stops. */
+  function pick(next) {
+    cancel();
+    const same = picking?.kind === next.kind;
+    stopPicking();
+    if (!same) {
+      picking = next;
+      hovered = null;
+      over = null;
+      for (const band of layers.bands.children) band.classList.remove('hover');
+      showHint();
+      onMode();
+    }
+    if (shown) drawOverlay(shown);
+  }
+
+  /**
+   * The end, corner or tee under the pointer. Where several pieces meet, it is taken as the own start of the one that was
+   * joined last, so that it goes along when that one is moved.
+   */
+  function placeAt(point) {
+    const { state, result } = shown;
+    const all = [
+      ...result.pieces.map((p) => ({ pipe: pieceOf(state, p.id).pipes[0].id, at: 'start', point: p.start.point, piece: p.id })),
+      ...result.pipes.map((p) => ({ pipe: p.id, at: 'end', point: p.b, piece: p.piece })),
+    ].map((c) => ({ ...c, distance: Math.hypot(c.point[0] - point[0], c.point[1] - point[1]) * scale }))
+      .filter((c) => c.distance <= PICK_REACH)
+      .sort((a, b) => a.distance - b.distance);
+    if (!all.length) return null;
+    const meeting = pointOf(state, all[0]);
+    const order = (c) => (c.at === 'start' && pieceOf(state, c.piece).from ? state.pieces.findIndex((p) => p.id === c.piece) : -1);
+    return all.filter((c) => pointOf(state, c) === meeting).sort((a, b) => order(b) - order(a))[0];
+  }
+
+  /** Where the route being split would be cut under the pointer, with the state after it; null off the route. */
+  function cutAt(point) {
+    const pipes = shown.result.pipes.filter((p) => p.piece === picking.piece);
+    const off = (at) => Math.hypot(at[0] - point[0], at[1] - point[1]) * scale;
+    const [corner] = pipes.slice(0, -1).filter((p) => off(p.b) <= PICK_REACH).sort((a, b) => off(a.b) - off(b.b));
+    let found = corner && { pipe: corner.id, at: 'end', point: corner.b };
+    if (!found) {
+      let best = BAND.reach * 1.5;
+      for (const p of pipes) {
+        const { t, distance } = nearest(point, p.a, p.b);
+        if (distance * scale > best) continue;
+        best = distance * scale;
+        found = { pipe: p.id, at: t, point: [0, 1].map((k) => p.a[k] + (p.b[k] - p.a[k]) * t) };
+      }
+    }
+    if (!found) return null;
+    const out = splitRoute(shown.state, found.pipe, found.at);
+    return out.message ? null : { ...found, out };
+  }
+
+  function pickHover(ev) {
+    const point = sheetPoint(ev);
+    spot = picking.kind === 'split' ? cutAt(point) : placeAt(point);
+    svg.style.cursor = spot ? 'pointer' : 'default';
+    tip.hidden = picking.kind !== 'split' || !spot;
+    if (!tip.hidden) {
+      const parts = [picking.piece, spot.out.route].map((id) => metresOf(pieceOf(spot.out.state, id).pipes));
+      tip.textContent = parts.join('  |  ');
+      const rect = container.getBoundingClientRect();
+      tip.style.left = `${ev.clientX - rect.left}px`;
+      tip.style.top = `${ev.clientY - rect.top}px`;
+    }
+    drawOverlay(shown);
+  }
+
+  function take(ev) {
+    pickHover(ev);
+    if (!spot) return;
+    const found = spot;
+    if (picking.kind === 'split') {
+      const { piece } = picking;
+      stopPicking();
+      store.commit(found.out.state, { piece, pipe: null });
+      return;
+    }
+    const place = { pipe: found.pipe, at: found.at };
+    if (!picking.from) {
+      picking.from = place;
+      showHint();
+      drawOverlay(shown);
+      return;
+    }
+    const out = setPath(store.state, picking.from, place);
+    if (out.message) {
+      toast.info(out.message);
+      return;
+    }
+    stopPicking();
+    store.commit(out.state);
   }
 
   // ---------------------------------------------------------------- pointer
@@ -265,9 +446,10 @@ export function createStage({ container, store, toast, onJoined }) {
     if (shown.state !== store.state) render();
     const point = sheetPoint(ev);
     const start = { x: ev.clientX, y: ev.clientY, pointer: point, moved: false, id: ev.pointerId, state: store.state, tried: new Map() };
-    const handle = ev.button === 0 && handleAt(point);
-    const pipe = ev.button === 0 && !handle && pipeAt(point);
-    if (handle) drag = { ...start, mode: 'press-handle', piece: handle.piece, end: handle.end, from: handle.point };
+    const handle = !picking && ev.button === 0 && handleAt(point);
+    const pipe = !picking && ev.button === 0 && !handle && pipeAt(point);
+    if (picking && ev.button === 0) drag = { ...start, mode: 'pick', shift: [...shift] };
+    else if (handle) drag = { ...start, mode: 'press-handle', piece: handle.piece, end: handle.end, from: handle.point };
     else if (pipe) drag = { ...start, mode: 'press', piece: pipe.piece, pipe: pipe.id };
     else drag = { ...start, mode: 'pan', shift: [...shift], deselect: ev.button === 0 };
     svg.setPointerCapture(ev.pointerId);
@@ -277,7 +459,7 @@ export function createStage({ container, store, toast, onJoined }) {
   let latest = null;
 
   svg.addEventListener('pointermove', (ev) => {
-    if (!drag) return hover(ev);
+    if (!drag) return picking ? shown && pickHover(ev) : hover(ev);
     latest = ev;
     drag.moved ||= Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) > DRAG_FROM;
     if (drag.moved) frame ||= requestAnimationFrame(follow);
@@ -290,19 +472,21 @@ export function createStage({ container, store, toast, onJoined }) {
     const piece = handle ? null : pipeAt(point)?.piece ?? null;
     svg.style.cursor = handle ? 'crosshair' : piece ? 'move' : 'grab';
     const id = handle ? `${handle.piece}:${handle.end}` : null;
-    if (id !== over) {
-      over = id;
-      drawOverlay(shown);
-    }
-    if (piece === hovered) return;
-    hovered = piece;
-    for (const band of layers.bands.children) band.classList.toggle('hover', band.dataset.piece === piece);
+    // On a handle the piece stays the one under the pointer, or the handle of a joined end would go as it is reached.
+    const under = handle ? handle.piece : piece;
+    if (id === over && under === hovered) return;
+    over = id;
+    hovered = under;
+    for (const band of layers.bands.children) band.classList.toggle('hover', band.dataset.piece === under);
+    drawOverlay(shown);
   }
 
   /** One step of a drag, once per frame at most. */
   function follow() {
     frame = 0;
     if (!drag || !latest) return;
+    // A drag while picking pans.
+    if (drag.mode === 'pick') Object.assign(drag, { mode: 'pan', deselect: false });
     if (drag.mode === 'pan') {
       manual = true;
       shift = [drag.shift[0] + latest.clientX - drag.x, drag.shift[1] + latest.clientY - drag.y];
@@ -312,7 +496,7 @@ export function createStage({ container, store, toast, onJoined }) {
     }
     if (drag.mode === 'press-handle') {
       drag.mode = 'join';
-      drag.own = new Set(componentOf(shown.state, pieceOf(shown.state, drag.piece)).map((p) => p.id));
+      Object.assign(drag, reachable(shown.state, drag.piece, drag.end));
     }
     if (drag.mode === 'press') startMove();
     const point = sheetPoint(latest);
@@ -339,6 +523,11 @@ export function createStage({ container, store, toast, onJoined }) {
     draw({ state: base, result: sheetBefore }, { moving: true });
   }
 
+  /** Stops picking or ends a drag without doing anything. */
+  function escape() {
+    return cancel() || stopPicking();
+  }
+
   /** Ends the drag without doing anything. */
   function cancel() {
     if (!drag) return false;
@@ -362,26 +551,48 @@ export function createStage({ container, store, toast, onJoined }) {
     cancel();
     // Something else, such as routes arriving from PDF Measure, changed the sheet during the drag: the drag is dropped.
     if (done.state !== store.state) return;
-    if (done.mode === 'pan') {
+    if (done.mode === 'pick') take(ev);
+    else if (done.mode === 'pan') {
       if (!done.moved && done.deselect && store.selection) store.select(null);
     } else if (done.mode === 'press') {
       // The first click takes the block, the next one a pipe of it.
       const again = store.selection?.piece === done.piece && pieceOf(store.state, done.piece).kind === 'route';
       store.select({ piece: done.piece, pipe: again ? done.pipe : null });
+      if (again) onLength(done.pipe);
     } else if (done.mode === 'press-handle') {
       store.select({ piece: done.piece, pipe: null });
     } else if (done.mode === 'move') {
       if (done.preview !== done.base) store.commit(done.preview, { piece: done.piece, pipe: null });
     } else if (done.target) {
       const { out } = done.target;
-      store.commit(out.state, { piece: out.riser ?? done.piece, pipe: null });
+      // Only a riser whose length nothing says is to be looked at.
+      const ask = out.riser && !out.riserKnown ? out.riser : null;
+      store.commit(out.state, { piece: ask ?? moved(out.state, done), pipe: null });
       // Among other things, that a pump was left out where its route now starts at a tee.
       if (out.note) toast.info(out.note, { timeout: 9000, keep: true });
-      onJoined(out.riser);
+      if (ask) onLength(pieceOf(out.state, ask).pipes[0].id);
     } else if (done.refused) toast.info(done.refused);
+    else if (done.joined && !done.back && done.moved) comeOff(done, sheetPoint(ev));
   });
+
+  /** The piece that stands for the dragged one afterwards. */
+  const moved = (state, done) => (pieceOf(state, done.piece) ? done.piece : pieceOf(done.state, done.piece).madeFor);
+
+  /** A joined end let go on empty paper comes off there. */
+  function comeOff(done, point) {
+    const { grid } = current();
+    const shiftBy = [Math.round((point[0] - done.from[0]) / grid.x), Math.round((point[1] - done.from[1]) / grid.y)];
+    const out = moveEnd(store.state, done.piece, done.end, null, shiftBy);
+    store.commit(out.state, { piece: moved(out.state, done), pipe: null });
+    if (out.note) toast.info(out.note, { timeout: 9000, keep: true });
+  }
   svg.addEventListener('pointercancel', cancel);
   svg.addEventListener('pointerleave', () => {
+    if (!drag && spot) {
+      spot = null;
+      tip.hidden = true;
+      drawOverlay(shown);
+    }
     if (drag || (!hovered && !over)) return;
     hovered = null;
     over = null;
@@ -395,5 +606,14 @@ export function createStage({ container, store, toast, onJoined }) {
   }, { passive: false });
   new ResizeObserver(() => { if (shown) place(); }).observe(container);
 
-  return { render, current, cancel };
+  return {
+    render, current, cancel, escape, pick,
+    /** What is being picked: 'path', 'split' or null. */
+    picking: () => picking?.kind ?? null,
+    /** Marks a pipe on the sheet while it is pointed at in the right bar. */
+    mark(pipeId) {
+      marked = pipeId;
+      if (shown && !drag) drawOverlay(shown);
+    },
+  };
 }

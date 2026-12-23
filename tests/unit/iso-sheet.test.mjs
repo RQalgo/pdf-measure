@@ -43,7 +43,7 @@ test('on ordinary lists no label lies on a pipe or on another label, and all is 
 });
 
 test('lengths have one decimal; "?" when not known; none for a riser that is hidden or a length of 0', () => {
-  assert.deepEqual(buildSheet(ORDINARY.tank).labels.map((l) => l.text), ['Point 1', 'Point 1', '4.0m', '12.0m', '18.0m', '12.0m', '4.0m', '1.0m']);
+  assert.deepEqual(buildSheet(ORDINARY.tank).labels.map((l) => l.text), ['Point 1', 'Point 2', '4.0m', '12.0m', '18.0m', '12.0m', '4.0m', '1.0m']);
   assert.ok(!buildSheet(ORDINARY.tank, { showRisers: false }).labels.some((l) => l.text === '18.0m'));
   const blank = buildSheet(listOf('1,A,,E,,100,Elbow 90,,', '2,A,,N,0,100,Elbow 90,,', '3,A,,E,5,100,,,', '4,A,,E,,100,,,'));
   assert.deepEqual(blank.labels.map((l) => l.text), ['?', '5.0m + ?']);
@@ -98,5 +98,5 @@ test('the PDF opens at A4 and holds the table\u2019s texts; what its font can\u2
   assert.equal(doc.getPageCount(), 1);
   assert.deepEqual(doc.getPage(0).getSize(), PAGE);
   const found = await pdfTexts(bytes);
-  for (const t of ['Snow ? set', 'Section', 'Pump to Point 1', 'Point 3 (riser)', '10.0m', '150', 'Invented']) assert.ok(found.includes(t), t);
+  for (const t of ['Snow ? set', 'Section', 'Pump to Point 1', 'Point 3 to Point 4', '10.0m', '150', 'Invented']) assert.ok(found.includes(t), t);
 });

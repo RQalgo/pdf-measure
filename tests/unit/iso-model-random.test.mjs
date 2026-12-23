@@ -3,14 +3,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addFloor, addRiser, addRows, checks, componentOf, cut, dragPiece, duplicate, floorGroup, freeze, insertAfter, insertBefore, join,
-  mirror, moveFloor, newState, removeFloor, removePiece, removePipe, renameFloor, renameRoute, reverse, rowsOf,
-  setBranch, setDirection, setDn, setEnd, setFloor, setLength, setRouteDn, setSettings, setSourceFloor, setSquares,
-  setStart, sheetOf, split, tidy, turn, unjoin,
+  addFloor, addRiser, addRows, checks, clearPath, componentOf, cut, detach, dragPiece, duplicate, endsOf, floorGroup, freeze,
+  hiddenPieces, insertAfter, insertBefore, join, mirror, moveEnd, moveFloor, newState, removeFloor, removePiece, removePipe,
+  renameFloor, renameRoute, reverse, rowsOf, setBranch, setDirection, setDn, setEnd, setEndItem, setFfl, setFloor, setHidden,
+  setLength, setPath, setRouteDn, setSettings, setSourceFloor, setSquares, setStart, sheetOf, split, splitRoute, tidy, turn,
+  unjoin,
 } from '../../js/iso/model.js';
 import { DIRECTIONS, ENDS, endKinds, readPipeList, writePipeList } from '../../js/iso/pipe-list.js';
-import { riserSpans } from '../../js/iso/model-base.js';
-import { randomLists } from './iso-helpers.mjs';
+import { childMap, pointOf, riserSpans } from '../../js/iso/model-base.js';
+import { pathsOf } from '../../js/iso/paths.js';
+import { tableOf } from '../../js/iso/sections.js';
+import { viewOf } from '../../js/iso/model-view.js';
+import { tableRows, wayOf } from '../../js/iso/table-rows.js';
+import { listOf, randomLists } from './iso-helpers.mjs';
 
 const readable = randomLists(600, 11).filter((rows) => !readPipeList(writePipeList(rows)).errors.length);
 
@@ -51,9 +56,12 @@ function sound(state, context) {
     }
     if (piece.kind === 'route') {
       assert.ok(piece.floor === null || state.floors.some((f) => f.id === piece.floor), `${context}: no such floor`);
-      if (!said) assert.equal(new Set(floorGroup(state, piece).map((p) => p.floor)).size, 1, `${context}: two floors in one group`);
+      if (!said) assert.ok(new Set(floorGroup(state, piece).map((p) => p.floor).filter(Boolean)).size <= 1, `${context}: two floors in one group`);
     } else assert.ok(piece.pipes.every((p) => p.direction === 'Up' || p.direction === 'Down'), `${context}: a level riser`);
   }
+  const ids = new Set(['none', ...state.floors.map((f) => f.id), ...state.pieces.map((p) => p.id)]);
+  assert.ok(state.hidden.every((id) => ids.has(id)), `${context}: a hidden id that is gone`);
+  if (state.path) for (const place of [state.path.from, state.path.to]) assert.ok(pipes.has(place.pipe), `${context}: a path on a pipe that is gone`);
   const { rows, pipeIds } = rowsOf(state);
   assert.equal(rows.length, pipes.size, `${context}: every pipe has its row`);
   assert.equal(new Set(pipeIds).size, rows.length, context);
@@ -61,6 +69,34 @@ function sound(state, context) {
   const back = readPipeList(writePipeList(rows));
   assert.deepEqual(back.errors, [], `${context}\n${writePipeList(rows)}`);
   assert.deepEqual(endKinds(back.rows), endKinds(rows), context);
+  table(state, rows, pipeIds, context);
+}
+
+const COUNTS = { 90: 'count90', 45: 'count45', 'tee-straight': 'teesStraight', 'tee-branch': 'teesBranch' };
+
+/**
+ * With nothing hidden and no path the table counts what the list counts; along a path its sections add up to the pipes of
+ * the way.
+ */
+function table(state, rows, pipeIds, context) {
+  const view = viewOf(state, pipeIds);
+  const whole = tableOf(rows);
+  for (const [kind, key] of Object.entries(COUNTS)) {
+    assert.equal(whole.sections.reduce((n, s) => n + s.counts[key], 0), endKinds(rows).filter((k) => k === kind).length, `${context}: ${key}`);
+  }
+  for (const s of tableOf(rows, view).sections) assert.ok(!s.name.includes('undefined'), `${context}: ${s.name}`);
+  if (!view.path) return;
+  const { runs, along } = tableRows(rows, endKinds(rows), view);
+  if (!along) return;
+  const listed = runs.flatMap((r) => r.rows);
+  const { parent } = pathsOf(rows);
+  const at = ({ row, at: end }) => (end === 'end' ? row : parent[row] ?? -1 - row);
+  const way = wayOf(parent, at(view.path.from), at(view.path.to));
+  assert.deepEqual(listed, way.map((s) => s.row).filter((i) => !view.hidden[i]), `${context}: the way`);
+  const found = tableOf(rows, view);
+  const sum = (list) => Math.round(list.reduce((n, x) => n + x, 0) * 1000) / 1000;
+  assert.equal(sum(found.sections.map((s) => s.distance ?? 0)), sum(listed.map((i) => rows[i].length ?? 0)), `${context}: metres of the way`);
+  assert.deepEqual(found.points.map((p) => p.number), found.points.map((_, i) => i + 1), `${context}: gaps in the numbers`);
 }
 
 /** Metres and what the ends count, over the whole sheet. */
@@ -68,7 +104,9 @@ function totals(state) {
   const { rows } = rowsOf(state);
   const out = { metres: 0, 90: 0, 45: 0, 'tee-straight': 0, 'tee-branch': 0 };
   for (const kind of endKinds(rows)) if (kind) out[kind] += 1;
-  out.metres = Math.round(rows.reduce((sum, r) => sum + (r.length ?? 0), 0) * 1000) / 1000;
+  // The typed ones: an automatic length of a riser comes and goes with what is known.
+  const typed = state.pieces.flatMap((p) => p.pipes).reduce((sum, p) => sum + (p.length ?? 0), 0);
+  out.metres = Math.round(typed * 1000) / 1000;
   return out;
 }
 
@@ -126,6 +164,16 @@ function act(state, r) {
     setFloor: () => (routes.length ? setFloor(state, r.pick(routes).id, floor()) : state),
     sourceFloor: () => setSourceFloor(state, piece.source, floor()),
     settings: () => setSettings(state, { showRisers: r.rnd() < 0.5, showFloor: r.rnd() < 0.5, showDn: r.rnd() < 0.5, detailed: r.rnd() < 0.5 }),
+    ffl: () => (state.floors.length ? setFfl(state, r.pick(state.floors).id, r.pick([null, -3.5, 0, 3, 6.25, 10])) : state),
+    endItem: () => setEndItem(state, piece.id, r.pick(['', 'Pump', 'Tank', 'Fitting'])).state,
+    hide: () => setHidden(state, r.pick([piece.id, 'none', ...state.floors.map((f) => f.id)]), r.rnd() < 0.6),
+    path: () => {
+      const place = () => ({ pipe: r.rnd() < 0.5 ? any : r.pick(componentOf(state, piece).flatMap((p) => p.pipes)).id, at: r.pick(['start', 'end']) });
+      return r.rnd() < 0.15 ? clearPath(state) : setPath(state, place(), place()).state;
+    },
+    splitRoute: () => splitRoute(state, any, r.pick(['end', 0, r.rnd()])).state,
+    detach: () => detach(state, piece.id, r.pick(['start', 'end'])).state,
+    moveEnd: () => moveEnd(state, piece.id, r.pick(['start', 'end']), r.rnd() < 0.3 ? null : target(), [r.int(9) - 4, r.int(9) - 4]).state,
     load: () => (state.pieces.length < 8 ? addRows(state, r.pick(readable), 'more') : state),
     freeze: () => freeze(state),
     // Several lists on top of a picture that was dragged.
@@ -143,8 +191,46 @@ function act(state, r) {
   return [name, actions[name]()];
 }
 
-const UNCHANGED = new Set(['freeze', 'reverse', 'turn', 'mirror', 'drag', 'squares', 'tidy', 'insert', 'split', 'start', 'settings', 'renameRoute', 'renameFloor', 'addFloor', 'removeFloor']);
+const UNCHANGED = new Set(['freeze', 'reverse', 'turn', 'mirror', 'drag', 'squares', 'tidy', 'insert', 'split', 'start', 'settings', 'renameRoute',
+  'renameFloor', 'addFloor', 'removeFloor', 'ffl', 'hide', 'path', 'splitRoute']);
 const FLOORS = new Set(['moveFloor', 'setFloor', 'sourceFloor']);
+
+/**
+ * The rows without their numbers, in an order that does not depend on which of two branches is listed first. A loaded
+ * riser may go against the floor order, which any join then puts right, so Up and Down are one here. The Branch of a tee
+ * names whichever of two pipes does not go on, and a route that was joined again is listed last, so it is left out. `None`
+ * is also how the list writes a pipe that the next one doubles back on, which says nothing more than a blank.
+ */
+const rowSet = (state) => rowsOf(state).rows
+  .map((r) => [r.floor, r.route, r.floor === 'Riser' ? 'Up' : r.direction, r.length, r.dn, r.end === 'None' ? '' : r.end].join(' ')).sort();
+
+test('an end taken off and put back at the same point gives the same rows', () => {
+  let tried = 0;
+  for (let seed = 1; seed <= 300; seed++) {
+    const r = random(seed * 31);
+    let state = addRows(addRows(newState(), r.pick(readable), 'one'), r.pick(readable), 'two');
+    for (let k = 0; k < 6; k++) {
+      const pipe = r.pick(state.pieces.flatMap((p) => p.pipes));
+      const out = join(state, r.pick(state.pieces).id, r.pick(['start', 'end']), { pipe: pipe.id, at: r.pick(['end', r.rnd()]) });
+      state = out.state;
+    }
+    // Where two floors already meet without a riser, a join rightly puts one in.
+    if (meets(state)) continue;
+    for (const piece of state.pieces.filter((p) => p.from && p.kind === 'route')) {
+      const back = { pipe: piece.from.pipe, at: 'end' };
+      // A fitting at the point, which only a loaded list can have there, gives way to a join as it always has.
+      const word = state.pieces.flatMap((p) => p.pipes).find((p) => p.id === back.pipe).end;
+      if (word === 'Fitting' || word === 'None' || word.startsWith('Elbow')) continue;
+      const again = moveEnd(state, piece.id, 'start', back);
+      // A point that goes with the detach, such as the far end of a riser made for the route, can't be named again.
+      if (again.message) continue;
+      if (pointOf(again.state, { pipe: again.state.pieces.find((p) => p.id === piece.id).pipes[0].id, at: 'start' }) === null) continue;
+      tried += 1;
+      assert.deepEqual(rowSet(again.state), rowSet(state), `seed ${seed} ${piece.id}`);
+    }
+  }
+  assert.ok(tried > 100, `${tried}`);
+});
 
 test('random runs of actions keep the state sound, the list readable and the totals where they belong', () => {
   const done = new Map();
@@ -164,10 +250,17 @@ test('random runs of actions keep the state sound, the list readable and the tot
       if (after === before) continue;
       done.set(name, (done.get(name) ?? 0) + 1);
       sound(after, context);
+      for (const p of after.pieces) endsOf(after, p.id);
+      hiddenPieces(after);
       // No action but loading a list may bring two floors together.
       if (!meets(before) && !name.startsWith('load')) assert.equal(meets(after), 0, `${context}: floors brought together`);
       // What a drag froze stays where it is under every change that isn't about it.
-      if (after.placed) for (const p of after.pieces) if (!p.from) assert.ok(after.placed.roots[p.id], `${context}: a part without a place`);
+      if (after.placed) {
+        const off = hiddenPieces(after);
+        for (const p of after.pieces) {
+          if (!p.from && componentOf(after, p).some((x) => !off.has(x.id))) assert.ok(after.placed.roots[p.id] || name === 'hide', `${context}: a part without a place`);
+        }
+      }
       const [a, b] = [totals(before), totals(after)];
       if (UNCHANGED.has(name)) assert.deepEqual(b, a, context);
       if (FLOORS.has(name)) assert.equal(b.metres, a.metres, context);
@@ -183,10 +276,62 @@ test('random runs of actions keep the state sound, the list readable and the tot
       if (step % 40 === 0) {
         const { sheet, pipes } = sheetOf(state);
         assert.ok(pipes.every((p) => [...p.a, ...p.b].every(Number.isFinite)), context);
-        assert.equal(pipes.length, sheet.ends.length, context);
+        const off = hiddenPieces(state);
+        assert.equal(sheet.ends.length, rowsOf(state).rows.length, context);
+        assert.equal(pipes.length, state.pieces.filter((p) => !off.has(p.id)).reduce((n, p) => n + p.pipes.length, 0), context);
         assert.ok(checks(state).every((c) => c.text && !c.text.includes('undefined')), context);
       }
     }
   }
-  for (const name of ['join', 'unjoin', 'reverse', 'drag', 'cut', 'removePipe', 'addRiser', 'moveFloor']) assert.ok(done.get(name) > 3, `${name}: ${done.get(name)}`);
+  for (const name of ['join', 'unjoin', 'reverse', 'drag', 'cut', 'removePipe', 'addRiser', 'moveFloor', 'ffl', 'endItem', 'hide', 'path', 'splitRoute',
+    'detach', 'moveEnd']) assert.ok(done.get(name) > 3, `${name}: ${done.get(name)}`);
+});
+
+/** A route run the same whichever end it starts from: the two ways of writing it, the first in order. */
+function eitherWay(piece) {
+  const back = { N: 'S', S: 'N', E: 'W', W: 'E', NE: 'SW', SW: 'NE', NW: 'SE', SE: 'NW' };
+  const parts = piece.pipes.map((p) => [p.direction, p.length, p.dn]);
+  const reversed = [...parts].reverse().map(([d, ...rest]) => [back[d], ...rest]);
+  return `${piece.name} ${[JSON.stringify(parts), JSON.stringify(reversed)].sort()[0]}`;
+}
+
+test('twelve moves of starts keep every metre and leave no riser or pipe that nothing asked for', () => {
+  for (let seed = 1; seed <= 300; seed++) {
+    const r = random(seed * 17);
+    let state = newState();
+    for (let i = 0, count = 3 + r.int(3); i < count; i++) {
+      let last = null;
+      const size = 1 + r.int(4);
+      const lines = Array.from({ length: size }, (_, j) => {
+        let way;
+        do way = r.pick(['N', 'E', 'S', 'W', 'NE']); while (last && way !== last && DIRECTIONS.indexOf(way) % 4 === DIRECTIONS.indexOf(last) % 4);
+        last = way;
+        const end = r.pick(j === size - 1 ? ['', 'Pump', 'Fitting', 'Tee'] : ['', '', 'Tee', 'None']);
+        return `${j + 1},${['A', 'B', ''][i % 3]},R${i},${way},${r.pick([1, 2.5, 7.3, 0.1])},100,${end},,${j ? '' : r.pick(['Start', 'Pump', 'Tank'])}`;
+      });
+      state = addRows(state, listOf(...lines), 'typed');
+    }
+    if (r.rnd() < 0.4) state = freeze(state);
+    const loaded = state;
+    const metres = (s) => Math.round(s.pieces.flatMap((p) => p.pipes).reduce((n, p) => n + (p.length ?? 0), 0) * 1e4) / 1e4;
+    for (let step = 0; step < 12; step++) {
+      const pipe = r.pick(r.pick(state.pieces).pipes);
+      const target = r.rnd() < 0.15 ? null : { pipe: pipe.id, at: r.pick(['end', r.rnd(), r.rnd()]) };
+      state = moveEnd(state, r.pick(loaded.pieces).id, 'start', target, [2, 2]).state;
+      const context = `seed ${seed} step ${step}`;
+      assert.equal(metres(state), metres(loaded), context);
+      const children = childMap(state);
+      for (const riser of state.pieces.filter((p) => p.kind === 'riser')) assert.ok(children.has(riser.pipes.at(-1).id), `${context}: a riser to nowhere`);
+      const joins = state.pieces.filter((p) => p.from).length;
+      const pipes = (s) => s.pieces.filter((p) => p.kind === 'route').reduce((n, p) => n + p.pipes.length, 0);
+      assert.ok(pipes(state) <= pipes(loaded) + joins, `${context}: pipes left over`);
+    }
+    for (let guard = 0; state.pieces.some((p) => p.from); guard++) {
+      assert.ok(guard < 40, `seed ${seed}: endless`);
+      const piece = r.pick(state.pieces.filter((p) => p.from));
+      const parent = state.pieces.find((p) => p.pipes.some((x) => x.id === piece.from.pipe));
+      state = r.rnd() < 0.5 ? detach(state, piece.id, 'start').state : detach(state, parent.id, 'end').state;
+    }
+    assert.deepEqual(state.pieces.map(eitherWay).sort(), loaded.pieces.map(eitherWay).sort(), `seed ${seed}`);
+  }
 });

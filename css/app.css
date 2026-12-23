@@ -479,6 +479,17 @@ body.dragging::after {
 .field .error { margin: 4px 0 0; font-size: 12.5px; color: var(--danger); }
 .field .error:empty { display: none; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+/* Which routes go to Isometric gen. */
+.picker { max-height: 50vh; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; padding: 4px 0; }
+.picker-row { display: flex; align-items: center; gap: 8px; padding: 4px 10px; cursor: pointer; }
+.picker-row:hover { background: var(--accent-tint); }
+.picker-row input { flex: none; margin: 0; }
+.picker-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker-file { font-weight: 700; }
+.picker-page { font-weight: 600; color: var(--muted); }
+.picker-route { padding-left: 30px; }
+.picker-swatch { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.picker-length { flex: none; color: var(--muted); }
 
 /* ---------------------------------------------------------------- routes panel */
 .toast { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

@@ -76,7 +76,7 @@ let uid = 0;
 export function createDialogs() {
   let queue = Promise.resolve();
 
-  function open({ title, message, content = null, wide = false, className = '', focusField = null, requireAll = false, fields = [], okLabel = 'OK', cancelLabel = 'Cancel', otherLabel = null, focus = null, danger = false, showCancel = true }) {
+  function open({ title, message, content = null, wide = false, className = '', focusField = null, requireAll = false, fields = [], okLabel = 'OK', cancelLabel = 'Cancel', otherLabel = null, focus = null, danger = false, showCancel = true, setup = null, onSubmit = null }) {
     const run = async () => {
       await afterRelease();
       return new Promise((resolve) => {
@@ -143,6 +143,7 @@ export function createDialogs() {
           form.addEventListener('change', update);
           update();
         }
+        setup?.(okBtn);
 
         let result = null;
         const finish = (value) => {
@@ -151,6 +152,8 @@ export function createDialogs() {
         };
         form.addEventListener('submit', (ev) => {
           ev.preventDefault();
+          // Called inside the click or key press itself, for what a browser only allows there (opening a tab).
+          onSubmit?.();
           if (!fields.length) return finish(true);
           const raw = {};
           for (const f of fields) raw[f.name] = controls[f.name].input.value;
