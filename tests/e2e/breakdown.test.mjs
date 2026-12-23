@@ -39,8 +39,8 @@ const rows = () => t.page.locator('#panel-routes .route-row');
 const rowNamed = (name) => rows().filter({ has: t.page.locator('.route-name', { hasText: new RegExp(`^${name}$`) }) });
 const rowButton = (name) => rowNamed(name).getByRole('button', { name: `Breakdown of ${name}` });
 const dialog = () => t.page.locator('dialog.breakdown-dialog');
-/** The table rows of the dialog as "1 | 3.00 | 90° elbow right". */
-const lines = (table = dialog()) => table.locator('.bd-table tbody tr').evaluateAll((all) => all.map((tr) => [...tr.cells].map((c) => c.textContent).join(' | ')));
+/** The table rows of the dialog as "1 | 3.00 | 90° elbow right"; the DN fields are left out. */
+const lines = (table = dialog()) => table.locator('.bd-table tbody tr').evaluateAll((all) => all.map((tr) => [...tr.cells].filter((c, i) => i !== 2).map((c) => c.textContent).join(' | ')));
 const tableRow = (i) => dialog().locator('.bd-table tbody tr').nth(i);
 const headline = async () => flatten(await dialog().locator('.bd-headline').innerText());
 const title = async () => flatten(await dialog().locator('h2').innerText());
@@ -111,7 +111,7 @@ describe('one route', () => {
     await dialog().waitFor();
     assert.equal(await title(), 'Route 1');
     assert.equal(await headline(), EXAMPLE_LINE);
-    assert.deepEqual(await dialog().locator('.bd-table th').allInnerTexts(), ['Run', 'Length (m)', 'Fitting at its end']);
+    assert.deepEqual(await dialog().locator('.bd-table th').allInnerTexts(), ['Run', 'Length (m)', 'DN', 'Fitting at its end']);
     assert.deepEqual(await lines(), EXAMPLE_ROWS);
     await shot('route-example-1280x720');
     await dialog().getByRole('button', { name: 'Close' }).click();
@@ -218,7 +218,7 @@ describe('one route', () => {
     await rowButton('Route 1').click();
     await dialog().waitFor();
     assert.match(await headline(), /^\d+\.\d mm on paper \/ 1 × 90°$/);
-    assert.deepEqual(await dialog().locator('.bd-table th').allInnerTexts(), ['Run', 'Length (mm)', 'Fitting at its end']);
+    assert.deepEqual(await dialog().locator('.bd-table th').allInnerTexts(), ['Run', 'Length (mm)', 'DN', 'Fitting at its end']);
     assert.match((await lines())[0], /^1 \| \d+\.\d \| 90° elbow right$/);
     assert.equal(await scaleButton().evaluate((b) => b.classList.contains('is-own')), true);
     await shot('route-no-scale-1280x720');
@@ -474,29 +474,29 @@ describe('the dialog beside the drawing', () => {
     await shot('docked-1280x720');
   });
 
-  test('a click on a step centres the view on the free part of the drawing, right of the dialog, keeps the zoom, and changes no selection or history', async () => {
+  test('a click on a row zooms to its run with some drawing around it, right of the dialog, and changes no selection or history', async () => {
     await onePage();
     await putRoute(0, 'Route 1', EXAMPLE);
     await settle();
     await rowButton('Route 1').click();
     await dialog().waitFor();
-    await ev(() => {
-      const { viewport } = window.__app;
-      viewport.zoomAt({ x: 0, y: 0 }, 4);
-      viewport.panBy(-200, 0);
-    });
     const before = await snapshot();
-    const scale = await ev(() => window.__app.viewport.scale);
-    await tableRow(1).click(); // the 2 m run from (3, 0) to (3, 2)
-    const centre = await ev(({ M }) => {
+    const place = (from, to) => ev(({ M, from, to }) => {
       const { viewport } = window.__app;
-      const s = viewport.toScreen({ x: 100 + 3 * M, y: 100 + 1 * M });
+      const [a, b] = [from, to].map(([x, y]) => viewport.toScreen({ x: 100 + x * M, y: 100 + y * M }));
       const stage = document.getElementById('stage').getBoundingClientRect();
       const free = document.querySelector('dialog.breakdown-dialog').getBoundingClientRect().right - stage.left;
-      return { dx: s.x - (free + viewport.stageWidth) / 2, dy: s.y - viewport.stageHeight / 2, scale: viewport.scale };
-    }, { M });
-    assert.ok(Math.abs(centre.dx) < 1.5 && Math.abs(centre.dy) < 1.5, `centred ${JSON.stringify(centre)}`);
-    assert.equal(centre.scale, scale, 'zoom unchanged');
+      return { dx: (a.x + b.x) / 2 - (free + viewport.stageWidth) / 2, dy: (a.y + b.y) / 2 - viewport.stageHeight / 2, left: Math.min(a.x, b.x) - free, right: viewport.stageWidth - Math.max(a.x, b.x),
+        top: Math.min(a.y, b.y), bottom: viewport.stageHeight - Math.max(a.y, b.y), scale: viewport.scale, around: 45 * viewport.scale };
+    }, { M, from, to });
+    for (const [row, from, to] of [[1, [3, 0], [3, 2]], [0, [0, 0], [3, 0]]]) {
+      await tableRow(row).locator('td').nth(1).click();
+      const p = await place(from, to);
+      assert.ok(Math.abs(p.dx) < 1.5 && Math.abs(p.dy) < 1.5, `centred ${JSON.stringify(p)}`);
+      for (const side of ['left', 'right', 'top', 'bottom']) assert.ok(p[side] >= p.around - 1, `room at the ${side} ${JSON.stringify(p)}`);
+      assert.ok(Math.min(p.left, p.top) < p.around + 40, `no closer look is possible ${JSON.stringify(p)}`);
+      assert.equal(await ev(() => document.activeElement.className), 'bd-dn', 'ready to type its size');
+    }
     assert.equal(await snapshot(), before, 'no selection or history change');
   });
 });
@@ -528,7 +528,7 @@ describe('the dialog and the drawing on small windows', () => {
         for (let i = 0; i < count; i++) {
           const li = tableRow(i);
           await li.scrollIntoViewIfNeeded();
-          await li.click();
+          await li.locator('td').nth(1).click(); // the DN field is a control of its own
           const hit = await ev(() => {
             window.__app.overlay.flush();
             const mark = document.querySelector('[data-layer=breakdown] .bd-mark')?.getBoundingClientRect();
@@ -714,5 +714,150 @@ describe('a long route', () => {
     for (let i = 1; i < labels.length; i++) assert.ok(labels[i].l > labels[i - 1].r, `${labels[i - 1].text} touches ${labels[i].text}`);
     const first = Number((await strip.locator('.bd-strip-tee-straight').getAttribute('x1')).replace('%', ''));
     assert.ok(Math.abs(first - (0.8 / 29.7) * 100) < 0.05, `the first tee is 0.8 m along: ${first}%`);
+  });
+});
+
+describe('the DN field', () => {
+  const field = (i) => dialog().locator('.bd-dn').nth(i);
+  const stored = () => ev(() => window.__app.store.activePage().routes.map((r) => r.markers.filter((m) => m.kind === 'size').map((m) => m.dn)));
+  const start = async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await setScale(100);
+    await putRoute(0, 'Main', [[2 * M, 2 * M], [6 * M, 2 * M], [6 * M, 5 * M], [9 * M, 5 * M]]);
+    await settle();
+    await rowButton('Main').click();
+  };
+
+  test('is empty until typed in; Enter goes to the next run; each size is one undo step', async () => {
+    await start();
+    assert.deepEqual(await dialog().locator('.bd-dn').evaluateAll((all) => all.map((f) => f.value)), ['', '', '']);
+    const before = await headline();
+    await field(0).click();
+    await t.page.keyboard.type('150');
+    await t.page.keyboard.press('Enter');
+    await t.page.keyboard.type('100');
+    await t.page.keyboard.press('Tab');
+    assert.deepEqual(await stored(), [[150, 100]]);
+    assert.equal(await headline(), before);
+    await shot('dn-field');
+    await dialog().getByRole('button', { name: 'Close' }).click();
+    await rowButton('Main').click();
+    assert.deepEqual(await dialog().locator('.bd-dn').evaluateAll((all) => all.map((f) => f.value)), ['150', '100', '']);
+    await t.page.getByRole('button', { name: /^Undo/ }).click();
+    assert.deepEqual(await stored(), [[150]]);
+    assert.equal(await field(1).inputValue(), '');
+  });
+
+  const values = () => dialog().locator('.bd-dn').evaluateAll((all) => all.map((f) => f.value));
+  const view = () => ev(() => { const v = window.__app.viewport; return [v.scale, v.tx, v.ty].join(); });
+  /** The runs that offer to take a size, with the arrows shown: ["2 above below"]. */
+  const offers = () => dialog().locator('.bd-size').evaluateAll((all) => all.map((c, i) => [i + 1, ...[...c.querySelectorAll('.bd-take')].filter((b) => b.offsetWidth).map((b) => (/above/.test(b.title) ? 'above' : 'below'))].join(' ')));
+
+  test('clicking or typing in it does not move the drawing or use a tool key; Esc takes back what was typed', async () => {
+    await start();
+    const before = await view();
+    await field(2).click();
+    await t.page.keyboard.type('65 t');
+    assert.equal(await view(), before);
+    assert.equal(await ev(() => window.__app.tools.active.id), 'select');
+    assert.equal(await t.page.locator('.bd-mark').count() > 0, true, 'its run is marked on the drawing');
+    await t.page.keyboard.press('Escape');
+    assert.equal(await field(2).inputValue(), '');
+    assert.equal(await dialog().count(), 1);
+    await t.page.keyboard.press('Escape');
+    assert.equal(await dialog().count(), 0);
+  });
+
+  test('typing from run to run: digits are completed, Enter zooms to the next run, = repeats the size above', async () => {
+    await start();
+    await tableRow(0).locator('td').nth(0).click();
+    const first = await view();
+    const tags = () => t.page.locator('[data-layer=routes] .labels:visible').count();
+    assert.equal(await tags(), 0, 'no length tag over the printed sizes while typing');
+    await t.page.keyboard.type('1');
+    assert.equal(await field(0).inputValue(), '100');
+    await t.page.keyboard.type('5'); // replaces the added digits
+    assert.equal(await field(0).inputValue(), '15');
+    await t.page.keyboard.type('0');
+    await t.page.keyboard.press('Enter');
+    assert.notEqual(await view(), first, 'the drawing went to run 2');
+    await t.page.keyboard.press('=');
+    await t.page.keyboard.type('6');
+    await t.page.keyboard.press('Backspace');
+    assert.equal(await field(2).inputValue(), '6', 'the added digit can be taken away');
+    await t.page.keyboard.press('Backspace');
+    await t.page.keyboard.type('8');
+    await t.page.keyboard.press('Enter');
+    assert.deepEqual(await values(), ['150', '150', '80']);
+    assert.deepEqual(await stored(), [[150, 150, 80]]);
+    await field(2).click();
+    await t.page.keyboard.press('ArrowUp');
+    assert.equal(await ev(() => document.activeElement.dataset.run), '2');
+    await dialog().getByRole('button', { name: 'Close' }).click();
+    assert.equal(await tags(), 1, 'the tags are back');
+  });
+
+  test('an odd size is rounded to the nearest one, and it says so', async () => {
+    await start();
+    await field(0).fill('63');
+    await field(0).press('Enter');
+    assert.equal(await field(0).inputValue(), '65');
+    assert.deepEqual(await stored(), [[65]]);
+    assert.match(await t.page.locator('#toasts').innerText(), /63 rounded to DN 65/);
+  });
+
+  test('an empty field offers the size above and below; one button fills all empty ones in one step', async () => {
+    await start();
+    assert.deepEqual(await offers(), ['1', '2', '3']);
+    assert.equal(await dialog().locator('.bd-fill:visible').count(), 0, 'nothing to fill from');
+    await field(0).fill('150');
+    await field(0).press('Tab');
+    await field(2).fill('80');
+    await field(2).press('Tab');
+    assert.deepEqual(await offers(), ['1', '2 above below', '3']);
+    await shot('dn-inherit');
+    const before = await view();
+    await dialog().getByRole('button', { name: 'Run 2: same as the run below, 80' }).click();
+    assert.deepEqual(await stored(), [[150, 80, 80]].map((r) => r.sort((a, b) => b - a)));
+    assert.deepEqual(await values(), ['150', '80', '80']);
+    assert.equal(await view(), before);
+    assert.deepEqual(await offers(), ['1', '2', '3']);
+    await field(0).fill('');
+    await field(0).press('Tab');
+    await field(1).fill('');
+    await field(1).press('Tab');
+    await dialog().getByRole('button', { name: 'Fill 2 empty DN' }).click();
+    assert.deepEqual(await values(), ['80', '80', '80']);
+    await t.page.getByRole('button', { name: /^Undo/ }).click();
+    assert.deepEqual(await values(), ['', '', '80'], 'one undo step');
+  });
+
+  test('a size that is no number in range is refused; an emptied field clears the size', async () => {
+    await start();
+    await field(0).fill('80');
+    await field(0).press('Enter');
+    await field(0).fill('abc');
+    await field(0).press('Tab');
+    assert.equal(await field(0).getAttribute('aria-invalid'), 'true');
+    assert.deepEqual(await stored(), [[80]]);
+    await field(0).fill('');
+    await field(0).press('Tab');
+    assert.deepEqual(await stored(), [[]]);
+  });
+
+  test('works in the breakdown of a page and of the file', async () => {
+    await start();
+    await dialog().getByRole('button', { name: 'Close' }).click();
+    for (const [name, dn] of [[/every route on this page/, '50'], [/every route in this file/, '40']]) {
+      const button = t.page.getByRole('button', { name });
+      if (!(await button.count())) continue;
+      await button.first().click();
+      await dialog().locator('.bd-toggle').first().click();
+      await field(1).fill(dn);
+      await field(1).press('Enter');
+      assert.deepEqual(await stored(), [[Number(dn)]]);
+      await dialog().getByRole('button', { name: 'Close' }).click();
+    }
+    assert.deepEqual(await stored(), [[40]]);
   });
 });

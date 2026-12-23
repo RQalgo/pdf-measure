@@ -265,7 +265,7 @@ describe('dashes', () => {
 });
 
 describe('pages without lines', () => {
-  test('a scan has no lines to snap to: status none, no hits, and the status bar says so', async () => {
+  test('a scan has no lines to snap to: status none, no hits, and the live line says so', async () => {
     await show('scan');
     const state = await t.page.evaluate(() => ({
       status: window.__app.snap.status,
@@ -273,7 +273,7 @@ describe('pages without lines', () => {
       length: window.__app.snap.segments().length,
       text: document.getElementById('status-snap').textContent,
     }));
-    assert.deepEqual(state, { status: 'none', hit: null, length: 0, text: 'No lines to snap to on this page' });
+    assert.deepEqual(state, { status: 'none', hit: null, length: 0, text: 'No lines to snap to' });
   });
 });
 
@@ -328,7 +328,7 @@ describe('reading the lines', () => {
         hit: window.__app.snap.query({ x: 100, y: 100 }, 5000, { enabled: true }),
         text: document.getElementById('status-snap').textContent,
       }));
-      assert.deepEqual(state, { status: 'failed', hit: null, text: 'Couldn’t read lines on this page. Snapping is off here.' });
+      assert.deepEqual(state, { status: 'failed', hit: null, text: 'Couldn’t read lines' });
       assert.equal(logged.length, 1);
     } finally {
       await u.close();
@@ -450,7 +450,7 @@ describe('the interface', () => {
     assert.equal((await t.page.evaluate(() => window.__downs))[0].snap, null);
   });
 
-  test('the Snap button and the N key switch snapping, and the status bar tells what is going on', async () => {
+  test('the Snap button and the N key switch snapping, and only reading and problems are told', async () => {
     await t.page.evaluate(() => {
       const { store } = window.__app;
       for (const d of [...store.project.documents]) store.removeDocument(d.id);
@@ -461,17 +461,17 @@ describe('the interface', () => {
     assert.equal(await t.page.textContent('#status-snap'), '', 'nothing to say without a file');
     await openFixtures(t, 'a3-portrait-single-line');
     await t.page.evaluate(() => window.__app.snap.whenReady());
-    assert.deepEqual(await t.page.evaluate(() => window.__seen), [['loading', 'Reading lines…'], ['ready', 'Snap ready']]);
+    assert.deepEqual(await t.page.evaluate(() => window.__seen), [['loading', 'Reading lines…'], ['ready', '']]);
     assert.equal(await t.page.getAttribute('#btn-snap', 'aria-pressed'), 'true');
 
     await t.page.click('#btn-snap');
     assert.equal(await t.page.getAttribute('#btn-snap', 'aria-pressed'), 'false');
-    assert.equal(await t.page.textContent('#status-snap'), 'Snap off');
+    assert.equal(await t.page.textContent('#status-snap'), '', 'the button shows that it is off');
     assert.equal(await t.page.evaluate(() => window.__app.snap.query({ x: 100, y: 100 }, 500, { enabled: true })), null);
 
     await t.page.keyboard.press('n');
     assert.equal(await t.page.getAttribute('#btn-snap', 'aria-pressed'), 'true');
-    assert.equal(await t.page.textContent('#status-snap'), 'Snap ready');
+    assert.equal(await t.page.textContent('#status-snap'), '');
     await t.page.keyboard.press('n');
     assert.equal(await t.page.evaluate(() => window.__app.snap.enabled), false);
     await t.page.keyboard.press('n');

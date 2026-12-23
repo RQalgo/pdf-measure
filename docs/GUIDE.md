@@ -4,7 +4,7 @@ Trace pipe routes on a PDF plan and read their lengths, elbows and tees. It runs
 
 ## Opening files and pages
 
-Click **Open PDFs** in the top bar or drop files on the window. Each file gets a tab; click a tab to change file. A file with more than one page shows a page box in the top bar: type a number, use the arrows, or press PageUp and PageDown. Wheel zooms (or use the zoom buttons), middle-button drag pans, `0` fits the page.
+Click **Open PDFs** in the top bar or drop files on the window. Each file gets a tab; click a tab to change file. Long names are shortened only when the tab row is full, and the arrow button at its right lists all open files (Alt+Left and Alt+Right, or [ and ], step through them). A file with more than one page shows a page box in the top bar: type a number, use the arrows, or press PageUp and PageDown. Wheel zooms (or use the zoom buttons), middle-button drag pans, `0` fits the page.
 
 ## The scale
 
@@ -23,7 +23,7 @@ Everything depends on it. A page has **one scale**, set in the **Scale** section
 
 ## Tracing
 
-Press **T**, click along the pipe, and double-click to finish (or press Enter or right-click). The length shows as you go. Backspace removes the last corner, Esc cancels. To change a route, press **V** and click it. Drag a corner, drag a **+** between corners to add one, Alt+click a corner to remove it, Delete removes the route. Routes joined at a corner or end move together when you drag it, and a branch joined partway along a pipe follows when that pipe moves; hold **Ctrl** (or **Cmd**) while dragging to move only the selected route, for example to take a branch off (on a Mac, Ctrl+click opens the corner menu, so use Cmd or press Ctrl after the drag has started). Ctrl+Z and Ctrl+Y undo and redo.
+Press **T**, click along the pipe, and right-click to finish (or double-click, or press Enter). The length shows as you go. Backspace removes the last corner, Esc cancels. To change a route, press **V** and click it. Drag a corner, drag a **+** between corners to add one, Alt+click a corner to remove it, Delete removes the route. Routes joined at a corner or end move together when you drag it, and a branch joined partway along a pipe follows when that pipe moves; hold **Ctrl** (or **Cmd**) while dragging to move only the selected route, for example to take a branch off (on a Mac, Ctrl+click opens the corner menu, so use Cmd or press Ctrl after the drag has started). Ctrl+Z and Ctrl+Y undo and redo.
 
 **Snapping.** The pointer snaps first to the ends, corners and any point along routes you have already drawn, then to the drawing's own lines. Tracing a branch from the middle of another route therefore lands exactly on it. The magnet button, or **N**, switches snapping off and on. Holding **Alt** while you click ignores it for that click. **Shift** locks the direction to 45-degree steps; this also works on scans.
 
@@ -45,7 +45,7 @@ Select a route and press **Split**, then click where to cut. To join, select one
 
 ## Quick measure
 
-Press **M** and click two points to read a distance. Quick measures are listed under Measurements and are never in the totals. They always use the **page scale**, so measuring inside a detail at another scale reads wrong. Trace a route there instead.
+Press **M** and click two points to read a distance. Quick measures are listed under Measurements (collapsed until you open it; its heading shows how many) and are never in the totals. They always use the **page scale**, so measuring inside a detail at another scale reads wrong. Trace a route there instead.
 
 ## Routes, totals and Excel
 
@@ -53,9 +53,11 @@ The **Routes** list holds every route of the file, grouped by page; the page you
 
 The bottom of the panel shows the selected route, and the totals: **This page** and, below it, **This file** when routes are on more than one page (otherwise only **This file**). Each shows the length in big type, then the number of routes, elbows and tees; **Export** is on the file block. Routes without a scale are named and left out of the length.
 
-The **list button** (three lines with dots) shows a route's breakdown. It is on each row, beside the selected route, and beside the counts of **This page** and **This file**. For one route it shows the total and the fittings on one line (`19.64 m total / 7 × 90° / 12 tees (str) / 2 tees (br)`), a small strip of the route drawn straight and to scale with its elbows and tees, and a table of the runs, each with the fitting at its end. The fitting pictures always have the inlet at the left, whatever way the pipe lies on the drawing. Left and right are as seen on the drawing, in the direction of travel. Hover a row to mark that run and fitting, and click it to centre the drawing there. For a page or a file it lists every route with its length and counts; click a route's name to open its table. The ruler icon at the top right changes the route's scale; it is blue when the route has its own scale or none. The dialog sits at the bottom left of the drawing and does not block it. It closes with Esc or Close, when you open, close or switch files, and when its route is deleted.
+The **list button** (three lines with dots) shows a route's breakdown. It is on each row, beside the selected route, and beside the counts of **This page** and **This file**. For one route it shows the total and the fittings on one line (`19.64 m total / 7 × 90° / 12 tees (str) / 2 tees (br)`), a small strip of the route drawn straight and to scale with its elbows and tees, and a table of the runs, each with the fitting at its end. The fitting pictures always have the inlet at the left, whatever way the pipe lies on the drawing. Left and right are as seen on the drawing, in the direction of travel. Hover a row to mark that run and fitting, and click it to zoom to it. For a page or a file it lists every route with its length and counts; click a route's name to open its table. The ruler icon at the top right changes the route's scale; it is blue when the route has its own scale or none. The dialog sits at the bottom left of the drawing and does not block it. It closes with Esc or Close, when you open, close or switch files, and when its route is deleted.
 
-**Export** downloads a CSV file named after the PDF ("… - pipe lengths.csv") that opens in Excel. It has two tables: first one row per route with its number of runs, length, elbows, tees and scale, followed by the totals (each page, then the file); then, after an empty row, every run of every route with its length, the distance from the start of the route to its end, and the fitting there.
+**Pipe size.** Each run has an optional **DN** field. Click a run to zoom to it with its field ready, type the size printed there, and press Enter: the drawing goes to the next run. The first digits are completed (6 becomes 65), and an odd number is rounded to the nearest standard size (15, 20, 25, 32, 40, 50, 65, 80, 100, 125, 150, 200, 225, 250, 300, 350, 375, 400, 450, 500, 600 and up to 1200). `=` repeats the size of the run above, and the up and down arrow keys move between runs. An empty field beside a filled one has small arrows that take the size from above or below, and **Fill empty DN** gives every empty run the size above it. Empty a field to clear it. When a run is cut in two by a new corner or branch, the size stays on one half and the other is empty.
+
+**Export** downloads a CSV file named after the PDF ("… - pipe lengths.csv") that opens in Excel. It has two tables: first one row per route with its number of runs, length, elbows, tees and scale, followed by the totals (each page, then the file); then, after an empty row, every run of every route with its length, the distance from the start of the route to its end, and the fitting there. **DN** is the size you typed for the run, if any.
 
 ## Saving and loading
 

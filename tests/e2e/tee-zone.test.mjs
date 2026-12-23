@@ -72,7 +72,7 @@ describe('a click near a tee means that tee', () => {
     assert.equal((await routes()).length, 2);
     for (const [dx, dy] of [[0, 9], [9, 0], [-9, 0], [0, 12]]) {
       await hoverNear({ x: 500, y: 200 }, dx, dy);
-      assert.match(await hint(), /^Counted automatically because Route 2 starts here\. Zoom in to place another tee here\.$/);
+      assert.match(await hint(), /^Counted automatically because Route 2 starts here\.$/);
       assert.ok((await ring()) > 0, 'a ring marks the tee before the click');
       await clickNear({ x: 500, y: 200 }, dx, dy);
       assert.deepEqual(await markers(), [0, 0], `nothing placed at ${dx},${dy}`);
@@ -92,7 +92,7 @@ describe('a click near a tee means that tee', () => {
     await placeNear({ x: 700, y: 200 });
     assert.deepEqual(await markers(), [1, 0]);
     await hoverNear({ x: 700, y: 200 }, 10, 0);
-    assert.match(await hint(), /^Click to remove this tee\. Zoom in to place another tee here\.$/);
+    assert.match(await hint(), /^Click to remove$/);
     await clickNear({ x: 700, y: 200 }, 10, 0);
     assert.deepEqual(await markers(), [0, 0]);
   });
@@ -132,7 +132,7 @@ describe('a tee on another route', () => {
     const b = await neighbour(5);
     await select(b.id);
     await hoverNear({ x: 500, y: b.y }, 0, 0);
-    assert.equal(await hint(), 'Click a route to place a tee, then click where its branch points. Click a tee to remove it. Esc leaves the tool.');
+    assert.equal(await hint(), 'Click a route');
     await placeNear({ x: 500, y: b.y });
     assert.deepEqual(await markers(), [0, 0, 1], 'the tee went on the selected pipe');
   });
@@ -156,16 +156,6 @@ describe('a tee on another route', () => {
     assert.deepEqual(await markers(), [0, 0, 0]);
   });
 
-  test('the zoom-in hint shows only when zooming in would separate the pointer from the tee', async () => {
-    await junction();
-    await hoverNear({ x: 500, y: 200 }, 0, 0);
-    assert.equal(await hint(), 'Counted automatically because Route 2 starts here.', 'on the tee itself');
-    await hoverNear({ x: 500, y: 200 }, 8, 0);
-    assert.match(await hint(), /Zoom in to place another tee here\.$/);
-    await placeNear({ x: 700, y: 200 });
-    await hoverNear({ x: 700, y: 200 }, 0, 0);
-    assert.equal(await hint(), 'Click to remove this tee.');
-  });
 });
 
 describe('messages follow the page', () => {

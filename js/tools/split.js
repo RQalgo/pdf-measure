@@ -117,7 +117,7 @@ export function createSplitTool(ops) {
       };
       stageEl.addEventListener('pointerleave', out);
       cleanups.push(() => stageEl.removeEventListener('pointerleave', out));
-      ctx.status.hint('Click on the route where it should be cut. Esc cancels.');
+      ctx.status.hint('Click where to cut');
     },
 
     /** Starts cutting this route. */

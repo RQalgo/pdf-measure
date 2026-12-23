@@ -74,7 +74,7 @@ describe('placing, removing and undoing', () => {
     await fitting();
     assert.equal(await ev(() => window.__app.tools.active.id), 'fitting');
     assert.equal(await t.page.locator('.fitting-switch').count(), 0, 'there is no switch: the tool places tees only');
-    assert.match(await hint(), /place a tee/);
+    assert.match(await hint(), /^Click a route$/);
     await move({ x: 350, y: 205 }); // 5 pt off the first segment
     const [ghost] = await ghosts();
     assert.equal(ghost.kind, 'tee');
@@ -103,7 +103,7 @@ describe('placing, removing and undoing', () => {
     await placeTee({ x: 650, y: 400 });
     assert.deepEqual((await markers()).map((m) => m.kind), ['tee']);
     await move({ x: 300, y: 205 });
-    assert.match(await hint(), /place a tee/);
+    assert.match(await hint(), /^Click a route$/);
   });
 
   test('a click on a corner makes t = 0 on the segment that starts there, and on the ends too', async () => {
@@ -125,7 +125,7 @@ describe('placing, removing and undoing', () => {
     await placeTee({ x: 350, y: 200 });
     await placeTee({ x: 650, y: 400 });
     await move({ x: 352, y: 203 });
-    assert.match(await hint(), /remove this tee/);
+    assert.match(await hint(), /^Click to remove$/);
     assert.deepEqual(await ghosts(), [], 'no ghost over an existing fitting');
     await click({ x: 352, y: 203 });
     assert.deepEqual((await markers()).map((m) => m.kind), ['tee']);
@@ -149,18 +149,18 @@ describe('placing, removing and undoing', () => {
     const before = await routes();
     await click({ x: 350, y: 330 });
     assert.deepEqual(await routes(), before);
-    assert.match(await hint(), /No route here/);
+    assert.match(await hint(), /^No route here$/);
     assert.equal((await labels()).undo, 'Add route');
     assert.deepEqual(await ghosts(), []);
     await move({ x: 650, y: 400 });
-    assert.match(await hint(), /place a tee/);
+    assert.match(await hint(), /^Click a route$/);
   });
 
   test('a page with no route gets a different hint, and Esc leaves the tool', async () => {
     await openFixtures(t, 'a1-landscape-1-100');
     await fitting();
     await click({ x: 350, y: 330 });
-    assert.match(await hint(), /no route on this page/);
+    assert.match(await hint(), /^No routes on this page$/);
     await press('Escape');
     assert.equal(await ev(() => window.__app.tools.active.id), 'select');
   });
@@ -202,7 +202,7 @@ describe('review fixes', () => {
     const c = await at({ x: 350, y: 200 });
     await t.page.mouse.dblclick(c.x, c.y);
     assert.equal((await markers()).length, 0, 'the second press of the double-click did not place the tee');
-    assert.match(await hint(), /Click on the side the branch leaves/, 'the tee is pinned, waiting for its direction');
+    assert.match(await hint(), /^Click the branch side$/, 'the tee is pinned, waiting for its direction');
     await t.page.mouse.move(c.x, c.y + 40, { steps: 3 });
     await t.page.mouse.click(c.x, c.y + 40);
     assert.equal((await markers()).length, 1);
@@ -245,7 +245,7 @@ describe('review fixes', () => {
     assert.equal((await ghosts()).length, 1);
     await ev((tee) => window.__app.viewport.zoomAt({ x: tee.x + 30, y: tee.y }, 0.3), tee); // zoomed out about the pointer: the tee is now 9 px from it
     assert.deepEqual(await ghosts(), []);
-    assert.match(await hint(), /remove this tee/);
+    assert.match(await hint(), /^Click to remove$/);
   });
 
   test('no elbow tags are drawn, for hovered or selected routes either', async () => {
@@ -349,7 +349,7 @@ describe('review fixes', () => {
     await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
     await click({ x: 500, y: 300 }); // where the tee is
     assert.equal((await markers()).length, 1, 'no removal');
-    assert.match(await hint(), /Zoom in to place tees here/);
+    assert.match(await hint(), /^Zoom in to place tees$/);
     await t.page.waitForTimeout(DOUBLE_CLICK_WAIT);
     await click({ x: 600, y: 300 });
     assert.equal((await markers()).length, 1, 'no placing');
@@ -413,7 +413,7 @@ describe('the select tool', () => {
     assert.deepEqual(await sel(), { type: 'marker', id: tee.id, routeId: id });
     assert.equal((await symbols()).find((s) => s.markerId === tee.id) !== undefined, true);
     assert.equal(await t.page.locator('.route-row.selected').count(), 1);
-    assert.match(await hint(), /slide it along/);
+    assert.equal(await hint(), '', 'the select tool shows no hint');
     const from = await at({ x: 350, y: 200 });
     const to = await at({ x: 505, y: 300 });
     await t.page.mouse.move(from.x, from.y);

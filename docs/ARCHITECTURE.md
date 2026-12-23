@@ -37,7 +37,7 @@ js/view/stage.js      canvases and pointer handling
 js/view/overlay.js    SVG overlay with named layers
 js/tools/manager.js   active tool, event routing
 js/tools/*.js         trace, select, scale, measure, fitting
-js/ui/*.js            tabs, topbar, toolbar, panels, dialogs, status bar, toasts, file open
+js/ui/*.js            tabs, topbar, toolbar, panels, dialogs, live line, toasts, file open
 tests/unit/*.test.mjs       `node --test`, pure modules
 tests/e2e/*.test.mjs        Playwright, real browser
 tests/fixtures/make.mjs     generates every test PDF into tests/fixtures/out (git-ignored)
@@ -545,3 +545,23 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
 - Buttons: the `steps` icon (`ui/icons.js`) on each route row after the pencil (`Breakdown of <name>`), on the selected route's head (`rd-steps`) and at the start of the counts row of "This file" and "This page" (`tt-steps`; the end of that row is under Export). Row buttons are 22 px with tight gaps so a name keeps 14 or more characters at 1280x720. `main.js` passes the dialog to the routes panel, route details and totals panel. No new key.
 - Mark and centre: no renderer change. While open, an overlay layer `breakdown` (z 24) draws the hovered or focused row of a single route (its run as a polyline, the fitting at its end as a ring) from `itemSpans` and `routeSlice` in `core/breakdown.js`, only when that route's page is on show. A click on a row pans the view to it with `viewport.panBy` (zoom unchanged; no selection, no undo step).
 - Core additions: `ownScaleN` on a route breakdown ("own scale 1:50" in the page and file lists); `autoJunctions(page, route)` in `junctions.js`, used for the "starts on" notes so a tee placed by hand at a junction keeps them. The side of a tee (branch) off any corner is given only at the start of a closed loop (last segment into the first); at a three-way meeting the route has no turn of its own, so no side.
+
+## Changed in round 5 (screen)
+
+Where this differs from the sections above, this holds.
+
+- There is no status bar. Sheet size, zoom and the status-bar scale readout are gone; `pageSizeLabel` with them. A page with no scale says so in the Scale section.
+- The live line `#live` is one pill at the top right of `#stage` (`pointer-events: none` except the `#status-waiting` link; at most 55% of the stage, so it stays right of the docked breakdown; hidden by CSS while empty). It holds `#status-hint`, `#status-busy`, `#status-opening` (role=status), `#status-waiting` and `#status-snap`. `createStatus({ element, store })` gives `hint(text)` and `text`; the hint is hidden with no file open. A hint is only the next step when it is not obvious, or a problem: the select tool shows none, and keys and modifiers are listed in Help. `#status-snap` speaks only while lines are read, when there are none and when reading failed.
+- The Measurements section starts collapsed (`createPanelSections(panel, { collapsed })`), shows the page's count beside its name, and nothing opens it but the person.
+- File tabs: `ui/tabs.js` writes the longest labels the row has room for (full names, else `tabLabels(names, n, { keepStart: true })` with n from 90 down to 26, else `tabLabels(names, 26)` and the strip scrolls), again on every change of the files or dots and on a `ResizeObserver` of the row. The list button is a chevron icon, "All open files".
+- The page control has no page list.
+
+## Added in round 7: DN field
+
+`core/run-size.js`: `runSize(route, span)` and `setRunSize(route, span, dn|null)` read and set the size the user typed for a run (`span` is `runSpan` of a row of `runRows`). It is stored as a marker `{ id, kind: 'size', pointId, t, dn }` in the middle of the run (dn a whole number 10 to 2400), which is not an active marker (`core/valves.js`): never drawn, clicked or counted. `ui/breakdown-dialog.js` has one text field per run and does not redraw while a field stores its value; `core/results.js` has a DN column in the runs table. A save file with sizes is version 2; one without is still written as version 1. Nothing is read from the drawing.
+
+Since round 8: `core/dn-sizes.js` has the standard sizes, `nearestDn` (rounding), `completeDn` (what typed digits become) and `fillBlanks`. `ui/size-fields.js` makes the fields of one table and their keys, arrows and fill button, and stores through one callback, so the dialog alone knows the store. A field that gets the focus by keyboard or by a click on its row zooms to its run (`viewport.fitRect(rect, { left })` leaves out the part the dialog covers); a click in the field itself does not move the drawing. While a DN field has the focus, `#stage` has the class `is-reading-sizes`, which hides the length tags of the routes. Fields store on blur themselves rather than on `change`, which browsers can skip for a value completed by script.
+
+## Planned: Isometric gen (rounds 9 to 11)
+
+A second page, `isometric.html`, with its modules in `js/iso/`. Its file format, drawing rules and modules are in [ISOMETRIC.md](ISOMETRIC.md). When task 30 is built, the pipe list replaces the Export described under "Changed in Task 16".

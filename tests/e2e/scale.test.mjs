@@ -140,7 +140,7 @@ describe('scale from a known dimension', () => {
       const after = await state();
       assert.equal(after.page.activeScaleId, s[0].id);
       assert.equal(after.tool, 'select');
-      assert.match(await t.page.locator('#status-scale').innerText(), /^1:(99\.[6-9]|100|100\.[0-4])$/);
+      assert.match(await t.page.locator('#h-scale .section-summary').innerText(), /^1:(99\.[6-9]|100|100\.[0-4])$/);
     });
   }
 
@@ -314,13 +314,13 @@ describe('a page with no scale', () => {
     await shot('01-no-scale');
   });
 
-  test('the heading says "not set" in the warning colour, and the status bar agrees', async () => {
+  test('the heading says "not set" in the warning colour, and the panel says lengths are paper mm', async () => {
     await openFixtures(t, 'a1-landscape-1-100');
     assert.equal(await heading().innerText(), 'SCALE\nnot set');
     const warn = await t.page.locator('#h-scale .section-summary').evaluate((n) => getComputedStyle(n).color);
     const normal = await t.page.locator('#h-scale .section-name').evaluate((n) => getComputedStyle(n).color);
     assert.notEqual(warn, normal);
-    assert.match(await t.page.locator('#status-scale').innerText(), /not set/);
+    assert.match(await panel().innerText(), /Lengths show paper mm/);
   });
 
   test('with no file open the section says what to do and has no summary', async () => {
@@ -341,7 +341,7 @@ describe('scale from a ratio', () => {
     assert.equal(s.method, 'ratio');
     assert.equal((await state()).page.activeScaleId, s.id);
     assert.match((await toasts()).join(' '), /Scale 1:100 set for this page\./);
-    assert.equal(await t.page.locator('#status-scale').innerText(), '1:100');
+    assert.equal(await t.page.locator('#h-scale .section-summary').innerText(), '1:100');
     assert.equal(await undoToast().count(), 1);
     await undoToast().click();
     assert.equal((await scales()).length, 0);
@@ -1169,6 +1169,7 @@ ${JSON.stringify({
     assert.deepEqual(lengths, ['25.40 m', '12.70 m'], 'every length is as it was');
     assert.equal(await t.page.locator('.route-row').nth(0).locator('.route-scale-chip').innerText(), '1:100', 'a route that used the other scale keeps it as its own');
     assert.equal(await t.page.locator('.route-row').nth(1).locator('.route-scale-chip').count(), 0);
+    await t.page.locator('#h-measurements button').click(); // the section starts collapsed
     const rows = await t.page.locator('.measure-row').allInnerTexts();
     assert.match(rows[0].replace(/\s+/g, ' '), /M1 25\.40 m 1:100/, 'a measurement that used the other scale shows it');
     assert.doesNotMatch(rows[1], /1:\d/);
@@ -1411,6 +1412,6 @@ describe('own scales: review fixes', () => {
     assert.equal(await panel().locator('.sc-intro').innerText(), 'No scale yet. Lengths show paper mm.');
     await ownRatio(0, '75');
     await openSection();
-    assert.equal(await panel().locator('.sc-intro').innerText(), 'Page scale not set.');
+    assert.equal(await panel().locator('.sc-intro').innerText(), 'Page scale not set. Other lengths show paper mm.');
   });
 });

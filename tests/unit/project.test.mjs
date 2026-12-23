@@ -204,7 +204,7 @@ test('wrong kinds of file get a specific message', () => {
 });
 
 test('a newer version is refused with advice, a bad one is damaged', () => {
-  const newer = failure(withData((d) => { d.version = 2; }));
+  const newer = failure(withData((d) => { d.version = 3; }));
   assert.equal(newer.code, 'newer-version');
   assert.match(newer.message, /newer version/);
   assert.match(newer.message, /Nothing was changed/);
@@ -424,5 +424,16 @@ test('an older file with two scales on a page loads with every length unchanged:
   // And saving it again keeps the format version.
   const again = parse(serialise({ documents: loaded.documents }, { savedAt: AT }));
   assert.deepEqual(strip(again.documents), strip(loaded.documents));
+  assert.match(serialise({ documents: loaded.documents }, { savedAt: AT }), /"version": 1/);
+});
+
+test('a pipe size is saved and read back as version 2; a bad one is refused; without one the file stays version 1', () => {
+  const pages = (dn) => `{"format":"pdf-measure","version":2,"documents":[{"name":"a.pdf","byteLength":1,"fingerprint":"${'a'.repeat(64)}","pageCount":1,"pageSizes":[[100,100]],"pages":{"0":{"scales":[],"activeScaleId":null,"routes":[{"id":"r","name":"r","color":"#000","scaleId":null,"points":[{"id":"a","x":0,"y":0},{"id":"b","x":9,"y":9}],"bends":{},"markers":[{"id":"m","kind":"size","pointId":"a","t":0.5,"dn":${dn}}]}],"measures":[]}}}]}`;
+  const loaded = parse(withData(() => pages(150)));
+  const text = serialise({ documents: loaded.documents }, { savedAt: AT });
+  assert.match(text, /"version": 2/);
+  assert.deepEqual(parse(text).documents[0].pages[0].routes[0].markers, [{ id: 'm', kind: 'size', pointId: 'a', t: 0.5, dn: 150 }]);
+  for (const dn of ['9', '2401', '50.5', '"50"', 'null']) assert.equal(failure(withData(() => pages(dn))).code, 'damaged', dn);
+  loaded.documents[0].pages[0].routes[0].markers = [];
   assert.match(serialise({ documents: loaded.documents }, { savedAt: AT }), /"version": 1/);
 });

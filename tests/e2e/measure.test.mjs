@@ -145,11 +145,11 @@ describe('placing a measurement', () => {
     await openFixtures(t, 'a1-landscape-1-100');
     await press('m');
     await click({ x: 200, y: 200 });
-    assert.match(await t.page.locator('#status-hint').innerText(), /other end/);
+    assert.match(await t.page.locator('#status-hint').innerText(), /^$/, 'nothing more to say after the first point');
     await press('Escape');
     assert.equal((await state()).tool, 'measure');
     assert.equal(await ev(() => window.__app.tools.active.ownsHistory()), false);
-    assert.match(await t.page.locator('#status-hint').innerText(), /Click one end/);
+    assert.match(await t.page.locator('#status-hint').innerText(), /^Click two points$/);
     await press('Escape');
     assert.equal((await state()).tool, 'select');
     assert.equal((await measures()).length, 0);
@@ -386,6 +386,7 @@ describe('the Measurements list', () => {
     await setScale(100);
     const ids = [];
     for (let i = 0; i < 3; i++) ids.push(await addMeasure({ x: 100, y: 100 + i * 200 }, { x: 100 + (i + 1) * 300, y: 100 + i * 200 }));
+    await t.page.locator('#h-measurements button').click(); // the section starts collapsed
     assert.deepEqual(await t.page.locator('.measure-row .measure-name').allInnerTexts(), ['M1', 'M2', 'M3']);
     assert.deepEqual((await layerLabels()).sort(), ['M1 · 10.58 m', 'M2 · 21.17 m', 'M3 · 31.75 m']);
     assert.match(await t.page.locator('.measure-note').innerText(), /Not part of route totals/);
@@ -416,7 +417,7 @@ describe('the Measurements list', () => {
     const { text } = await exportCsv(t.page);
     const lines = csvLines(text).map((l) => l.split(','));
     assert.equal(lines.length, 6, 'a header, the route, its total, an empty row, a header and its one run');
-    assert.equal(lines[2].at(-6), lines[1][3], 'the total is the route alone: the measurement is not in it');
+    assert.equal(lines[2][4], lines[1][3], 'the total is the route alone: the measurement is not in it');
   });
 
   test('the clear toast closes itself when something else has happened since, so Undo cannot undo the wrong thing', async () => {
@@ -477,9 +478,9 @@ describe('route results', () => {
     });
     assert.equal(await exportButton().getAttribute('title'), 'Downloads the table of the whole file as a CSV file, ready for Excel');
     const rows = await exported();
-    assert.deepEqual(rows[1].slice(0, 3).concat(rows[1].slice(5)), ['1', 'Route 1', '5', '1', '1', '2', '0', '100']);
+    assert.deepEqual(rows[1].slice(0, 3).concat(rows[1].slice(5, 10)), ['1', 'Route 1', '5', '1', '1', '2', '0', '100']);
     assert.match(rows[1][3], /^\d+\.\d\d$/);
-    assert.deepEqual(rows[2], ['1', 'Drain 2', '1', '', '25.4', '0', '0', '0', '0', 'none']);
+    assert.deepEqual(rows[2], ['1', 'Drain 2', '1', '', '25.4', '0', '0', '0', '0', 'none', '']);
     assert.match((await state()).toasts.join(' '), /Table downloaded as “a1-landscape-1-100 - pipe lengths\.csv”\./);
     assert.equal(await t.page.getByRole('button', { name: /^Copy/ }).count(), 0, 'nothing offers Copy');
   });
@@ -585,11 +586,12 @@ describe('the side panel at 1280 x 720', () => {
     assert.ok((await t.page.locator('#panel-scroll').evaluate((n) => n.scrollHeight)) < before - 200);
     assert.equal(await t.page.locator('#h-routes button').getAttribute('aria-expanded'), 'false');
     await t.page.locator('#h-routes button').click();
-    // selecting a measurement opens a collapsed Measurements section
-    await t.page.locator('#h-measurements button').click();
+    // selecting a measurement leaves the Measurements section as it was
+    const measurements = t.page.locator('#h-measurements button');
+    if ((await measurements.getAttribute('aria-expanded')) === 'true') await measurements.click(); // left open by an earlier test
     assert.equal(await t.page.locator('#h-measurements button').getAttribute('aria-expanded'), 'false');
     await ev(() => window.__app.store.setSelection({ type: 'measure', id: window.__app.store.activePage().measures[0].id }));
-    assert.equal(await t.page.locator('#h-measurements button').getAttribute('aria-expanded'), 'true');
+    assert.equal(await t.page.locator('#h-measurements button').getAttribute('aria-expanded'), 'false');
     assert.deepEqual(t.problems, []);
   });
 });

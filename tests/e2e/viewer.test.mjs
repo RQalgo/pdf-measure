@@ -129,9 +129,8 @@ describe('wheel zoom', () => {
 });
 
 describe('zoom controls and keys', () => {
-  test('buttons zoom in, out and fit; the status bar shows the percentage', async () => {
+  test('buttons zoom in, out and fit', async () => {
     await openFixtures(t, 'a1-landscape-1-100');
-    const pct = () => t.page.locator('#status-zoom').innerText();
     const s0 = (await view()).scale;
     await t.page.click('#btn-zoom-in');
     await idle();
@@ -140,8 +139,6 @@ describe('zoom controls and keys', () => {
     await t.page.click('#btn-zoom-out');
     await idle();
     assert.ok(Math.abs((await view()).scale / s0 - 1.25) < 0.001);
-    const shown = Math.round(((await view()).scale / (96 / 72)) * 100);
-    assert.equal(await pct(), `${shown}%`);
     await t.page.click('#btn-zoom-fit');
     await idle();
     const v = await view();
@@ -186,7 +183,6 @@ describe('zoom controls and keys', () => {
   test('100% is actual paper size: 96 CSS pixels per inch', async () => {
     await openFixtures(t, 'a3-portrait-single-line');
     const { w } = await t.page.evaluate(() => { const v = window.__app.viewport; v.zoomAt({ x: 400, y: 300 }, (96 / 72) / v.scale); return { w: document.querySelector('.paper').getBoundingClientRect().width }; });
-    assert.equal(await t.page.locator('#status-zoom').innerText(), '100%');
     assert.ok(Math.abs(w - (841.89 / 72) * 96) < 0.01, `A3 is 11.69 in wide: ${w} px`);
   });
 
@@ -377,7 +373,7 @@ describe('panning', () => {
 });
 
 describe('what is drawn, and when', () => {
-  test('first picture and sharp picture are drawn; the status shows no "Drawing" afterwards', async () => {
+  test('first picture and sharp picture are drawn; the live line shows no "Drawing" afterwards', async () => {
     await openFixtures(t, 'a1-landscape-1-100');
     const s = await t.page.evaluate(() => {
       const st = window.__app.stage;
@@ -461,7 +457,7 @@ describe('what is drawn, and when', () => {
     assert.ok(t.problems.length === 0, t.problems.join('\n'));
   });
 
-  test('"Drawing…" shows in the status bar during a long render and clears after', async () => {
+  test('"Drawing…" shows over the drawing during a long render and clears after', async () => {
     const opening = openFixtures(t, 'a0-dense');
     await t.page.waitForSelector('#status-busy:not([hidden])', { timeout: 20000 });
     assert.equal(await t.page.locator('#stage-progress').isVisible(), true);

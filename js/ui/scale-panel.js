@@ -208,7 +208,7 @@ export function createScalePanel({ container, store, actions, carry, sections, r
     const scale = pageScaleOf(page);
     if (scale) container.appendChild(scaleBlock(page, scale));
     else {
-      container.appendChild(h('p', 'sc-intro', ownScaledRoutes(page).length ? 'Page scale not set.' : 'No scale yet. Lengths show paper mm.'));
+      container.appendChild(h('p', 'sc-intro', ownScaledRoutes(page).length ? 'Page scale not set. Other lengths show paper mm.' : 'No scale yet. Lengths show paper mm.'));
       const suggestions = suggestionsBlock();
       if (suggestions) container.appendChild(suggestions);
       container.appendChild(waysBlock(page));

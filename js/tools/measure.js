@@ -18,11 +18,6 @@ const DUPLICATE_PX = 4; // a press this close (on screen) to the one before, soo
 const LABEL_OFFSET_PX = 18;
 const DOUBLE_CLICK_MS = 500;
 
-const HINTS = {
-  idle: 'Click one end of what you want to measure. Hold Shift to lock to 45° steps. Esc leaves the tool.',
-  second: 'Click the other end. Hold Shift to lock to 45° steps. Esc takes back the first point.',
-};
-
 export function createMeasureTool() {
   let ctx = null;
   let stageEl = null;
@@ -65,7 +60,7 @@ export function createMeasureTool() {
   function hint() {
     ctx.tools.notifyHistory();
     ctx.measuresLayer.setDimmed(!!first);
-    ctx.status.hint(first ? HINTS.second : HINTS.idle);
+    ctx.status.hint(first ? '' : 'Click two points');
   }
 
   function drop() {

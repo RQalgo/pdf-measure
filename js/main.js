@@ -68,7 +68,7 @@ const stage = createStage({
     toast.error('The drawing could not be drawn. Try another zoom level, or reopen the file.');
   },
 });
-const status = createStatus({ store, viewport });
+const status = createStatus({ element: $('status-hint'), store });
 const routesLayer = createRoutesLayer({ store, viewport, overlay });
 const scaleRefLayer = createScaleRefLayer({ store, viewport, overlay });
 const fittingsLayer = createFittingsLayer({ store, viewport, overlay });
@@ -200,7 +200,7 @@ createHelp({ button: $('btn-help'), dialogs, tools });
 createTabs({ container: $('tabs'), store, tools, onClose: closeDocuments });
 
 const snapUi = createSnapUi({
-  snap, tools, viewport, overlay, store, stageEl: $('stage'), toolContainer: $('topbar-tools'), statusBar: document.querySelector('.statusbar'),
+  snap, tools, viewport, overlay, store, stageEl: $('stage'), toolContainer: $('topbar-tools'), statusEl: $('status-snap'),
 });
 
 const ctx = { store, viewport, overlay, snap, toast, dialogs, status, tools, routesLayer, fittingsLayer, measuresLayer };
@@ -215,7 +215,7 @@ tools.register(createMergeTool(routeOps));
 const scaleActions = createScaleActions({ store, toast, tools, snap });
 tools.register(createScaleTool(scaleActions));
 tools.use('select');
-const panelSections = createPanelSections($('panel'));
+const panelSections = createPanelSections($('panel'), { collapsed: ['panel-measurements'] });
 const breakdown = createBreakdownDialog({ store, overlay, viewport, toast, actions: scaleActions });
 createRoutesPanel({ container: $('panel-routes'), store, viewport, tools, toast, sections: panelSections, breakdown, whenShown: () => display });
 createMeasuresPanel({ container: $('panel-measurements'), store, viewport, toast, sections: panelSections, tools });

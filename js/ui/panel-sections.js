@@ -1,9 +1,12 @@
 // Makes each section of the side panel collapsible: its heading becomes a button that hides or shows the section's body.
 // A section can show a short summary beside its name, so a collapsed one still says what it holds ("SCALE  1:100").
-// The state is kept for the session only. Headings stay at the top of the panel while their section scrolls.
+// A section starts open unless listed as collapsed. The state is kept for the session only. Headings stay at the top of the panel while their section scrolls.
 
-/** @param {HTMLElement} panel the element holding the `.panel-section` elements */
-export function createPanelSections(panel) {
+/**
+ * @param {HTMLElement} panel the element holding the `.panel-section` elements
+ * @param {{ collapsed?: string[] }} [opts] ids of the section bodies that start collapsed
+ */
+export function createPanelSections(panel, { collapsed = [] } = {}) {
   /** @type {Map<string, { set: (open: boolean) => void, isOpen: () => boolean, summary: HTMLElement, listeners: Set<(open: boolean) => void> }>} */
   const sections = new Map();
   for (const section of panel.querySelectorAll('.panel-section')) {
@@ -20,7 +23,6 @@ export function createPanelSections(panel) {
     summary.className = 'section-summary';
     summary.hidden = true;
     toggle.append(name, summary);
-    toggle.setAttribute('aria-expanded', 'true');
     toggle.setAttribute('aria-controls', body.id);
     toggle.title = 'Collapse or expand this section';
     heading.replaceChildren(toggle);
@@ -29,6 +31,7 @@ export function createPanelSections(panel) {
       section.classList.toggle('collapsed', !open);
       toggle.setAttribute('aria-expanded', String(open));
     };
+    set(!collapsed.includes(body.id));
     const listeners = new Set();
     // Only a click by the person is reported: a section opened or closed by the app is not.
     toggle.addEventListener('click', () => {
@@ -38,8 +41,6 @@ export function createPanelSections(panel) {
     sections.set(body.id, { set, isOpen, summary, listeners });
   }
   return {
-    /** Opens the section whose body has this id. */
-    open: (bodyId) => sections.get(bodyId)?.set(true),
     /** Opens or closes the section (the app's doing, not the person's). */
     setOpen: (bodyId, open) => sections.get(bodyId)?.set(open),
     isOpen: (bodyId) => sections.get(bodyId)?.isOpen() ?? false,

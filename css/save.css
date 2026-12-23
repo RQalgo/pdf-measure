@@ -1,4 +1,4 @@
-/* Save and load: the unsaved dot, the waiting link in the status bar and the load report. */
+/* Save and load: the unsaved dot, the waiting link over the drawing and the load report. */
 
 #btn-save { position: relative; }
 #btn-save.has-changes::after {
@@ -21,6 +21,7 @@
   padding: 0;
   text-decoration: underline;
   cursor: pointer;
+  pointer-events: auto;
 }
 
 .dialog-wide { width: min(620px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; }

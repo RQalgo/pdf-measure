@@ -32,10 +32,11 @@ const MIN_SHARED = 8; // a shared start shorter than this is not worth hiding
  * Labels for a row of tabs. Names that start the same way ("XX-12345 Sample Level 2 Sheet 1", "... Sheet 2")
  * lose the shared start, so the part that tells them apart fits on the tab; what is left is cut in the middle if
  * it is still longer than `max`. The cut is at a word boundary, and a name always keeps some of its own text.
+ * With `keepStart`, only as much of the shared start is hidden as `max` requires, so wider tabs show more of it.
  * @param {string[]} fileNames the full file names, in tab order
  * @returns {string[]} one label per name
  */
-export function tabLabels(fileNames, max = 26) {
+export function tabLabels(fileNames, max = 26, { keepStart = false } = {}) {
   const bases = fileNames.map(displayName);
   const chars = bases.map((b) => Array.from(b));
   let strip = 0;
@@ -50,7 +51,12 @@ export function tabLabels(fileNames, max = 26) {
     const space = chars[0].slice(0, Math.max(0, room)).lastIndexOf(' ');
     strip = space + 1 >= MIN_SHARED ? space + 1 : 0;
   }
-  const labels = bases.map((base) => shortenName(strip ? `\u2026${Array.from(base).slice(strip).join('')}` : base, max));
+  const labels = bases.map((base, i) => {
+    if (!strip || (keepStart && chars[i].length <= max)) return shortenName(base, max);
+    const rest = chars[i].slice(strip).join('');
+    const head = keepStart ? chars[i].slice(0, Math.max(0, max - 1 - (chars[i].length - strip))).join('') : '';
+    return shortenName(`${head}\u2026${rest}`, max);
+  });
 
   // Different files must never share a label. Where cutting made two the same, show the part that differs instead.
   const groups = new Map();
@@ -89,23 +95,4 @@ function windowAround(chars, max, from, to) {
   else if (end - 1 >= from + span) end -= 1;
   if (start > from) start = from;
   return `${start > 0 ? '\u2026' : ''}${chars.slice(start, end).join('')}${end < chars.length ? '\u2026' : ''}`;
-}
-
-const MM_PER_POINT = 25.4 / 72;
-const TOLERANCE_MM = 3; // crop boxes and printers are rarely exact
-
-// Short side first, in millimetres.
-const SHEETS = [
-  ['A0', 841, 1189], ['A1', 594, 841], ['A2', 420, 594], ['A3', 297, 420], ['A4', 210, 297], ['A5', 148, 210],
-  ['Letter', 215.9, 279.4], ['Legal', 215.9, 355.6], ['Tabloid', 279.4, 431.8],
-];
-
-/** "A3 landscape", "A4 portrait", or the size in millimetres for an unusual sheet. Sizes are in page points. */
-export function pageSizeLabel(width, height) {
-  const w = width * MM_PER_POINT;
-  const h = height * MM_PER_POINT;
-  const [short, long] = w <= h ? [w, h] : [h, w];
-  const sheet = SHEETS.find(([, s, l]) => Math.abs(s - short) <= TOLERANCE_MM && Math.abs(l - long) <= TOLERANCE_MM);
-  const tilt = Math.abs(w - h) <= TOLERANCE_MM ? '' : w > h ? ' landscape' : ' portrait';
-  return sheet ? `${sheet[0]}${tilt}` : `${Math.round(w)} × ${Math.round(h)} mm`;
 }

@@ -52,11 +52,12 @@ export function createViewport() {
 
   const emit = (reason) => emitter.emit('change', { scale, tx, ty, reason });
 
-  function applyRect(rect, margin) {
-    const w = Math.max(stageW - 2 * margin, 1);
+  /** `left`: px at the left of the stage that something else covers. */
+  function applyRect(rect, margin, left = 0) {
+    const w = Math.max(stageW - left - 2 * margin, 1);
     const h = Math.max(stageH - 2 * margin, 1);
     scale = clampScale(Math.min(w / rect.width, h / rect.height));
-    tx = (stageW - rect.width * scale) / 2 - rect.x * scale;
+    tx = (left + stageW - rect.width * scale) / 2 - rect.x * scale;
     ty = (stageH - rect.height * scale) / 2 - rect.y * scale;
     clampPan();
   }
@@ -169,10 +170,10 @@ export function createViewport() {
       emit('fit');
     },
 
-    /** Zooms to show a page-space rectangle, centred. */
-    fitRect(rect) {
+    /** Zooms to show a page-space rectangle, centred in the stage without its first `left` px. @param {Rect} rect @param {{ left?: number }} [options] */
+    fitRect(rect, { left = 0 } = {}) {
       if (!(rect.width > 0 && rect.height > 0 && stageW > 0)) return;
-      applyRect(rect, FIT_MARGIN);
+      applyRect(rect, FIT_MARGIN, left);
       fitted = false;
       emit('fitRect');
     },

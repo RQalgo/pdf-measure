@@ -1,5 +1,6 @@
 // The tab strip of open files.
-//   - long names are shortened in the middle; the full name is the tooltip
+//   - names show in full while the row has room; in a full row they are shortened in the middle, down to a minimum, and
+//     the full name is the tooltip
 //   - the strip scrolls (mouse wheel) and a list of all files sits at its right end
 //   - the active tab is always scrolled into view
 //   - a dot marks files that have routes or measurements
@@ -12,7 +13,8 @@ import { isTypingTarget } from '../tools/manager.js';
 import { showMenu } from './menu.js';
 import { displayName, tabLabels } from './names.js';
 
-const NAME_CHARS = 26;
+const MIN_CHARS = 26; // a full row shortens names to this, then scrolls
+const MAX_CHARS = 90; // however much room there is
 
 /** True when any page of the document has a route or a measurement. */
 const hasMeasurements = (doc) => Object.values(doc.pages).some((p) => p.routes.length > 0 || p.measures.length > 0);
@@ -34,6 +36,9 @@ export function createTabs({ container, store, tools, onClose }) {
   listButton.type = 'button';
   listButton.className = 'tabs-list-button';
   listButton.setAttribute('aria-haspopup', 'menu');
+  listButton.title = 'All open files';
+  listButton.setAttribute('aria-label', 'All open files');
+  listButton.appendChild(icon('chevron'));
   container.replaceChildren(strip, empty, listButton);
 
   /** @type {Map<string, HTMLElement>} */
@@ -102,16 +107,42 @@ export function createTabs({ container, store, tools, onClose }) {
     return tab;
   }
 
-  function updateTab(tab, doc, text) {
+  function updateTab(tab, doc) {
     const active = doc.id === store.activeDocId;
     tab.setAttribute('aria-selected', String(active));
     const label = tab.querySelector('.tab-label');
-    label.textContent = text;
     label.title = doc.name;
     tab.querySelector('.tab-close').setAttribute('aria-label', `Close ${doc.name}`);
     tab.classList.toggle('has-data', hasMeasurements(doc));
     tab.classList.toggle('active', active);
   }
+
+  /** Writes the labels: the longest that the row has room for, between MIN_CHARS and MAX_CHARS. */
+  function fitLabels() {
+    const names = store.project.documents.map((d) => d.name);
+    const labels = [...strip.children].map((tab) => tab.querySelector('.tab-label'));
+    const scrolled = strip.scrollLeft;
+    const write = (texts) => labels.forEach((label, i) => {
+      if (label.textContent !== texts[i]) label.textContent = texts[i];
+    });
+    const fits = () => strip.scrollWidth <= strip.clientWidth;
+    const full = names.map(displayName);
+    const cutTo = (max) => tabLabels(names, max, { keepStart: true });
+    write(full.some((n) => Array.from(n).length > MAX_CHARS) ? cutTo(MAX_CHARS) : full);
+    if (fits()) return;
+    let low = MIN_CHARS;
+    let high = MAX_CHARS;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      write(cutTo(mid));
+      if (fits()) low = mid;
+      else high = mid - 1;
+    }
+    write(low > MIN_CHARS ? cutTo(low) : tabLabels(names, MIN_CHARS));
+    strip.scrollLeft = scrolled;
+  }
+
+  const showActive = () => nodes.get(store.activeDocId)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
   function render() {
     const docs = store.project.documents;
@@ -122,27 +153,31 @@ export function createTabs({ container, store, tools, onClose }) {
         nodes.delete(id);
       }
     }
-    const labels = tabLabels(docs.map((d) => d.name), NAME_CHARS);
     docs.forEach((doc, i) => {
       let tab = nodes.get(doc.id);
       if (!tab) {
         tab = makeTab(doc);
         nodes.set(doc.id, tab);
       }
-      updateTab(tab, doc, labels[i]);
+      updateTab(tab, doc);
       if (strip.children[i] !== tab) strip.insertBefore(tab, strip.children[i] ?? null);
     });
     empty.hidden = docs.length > 0;
     listButton.hidden = docs.length < 2;
-    listButton.textContent = String(docs.length);
-    listButton.title = `All open files (${docs.length}). Previous file: Alt+Left or [. Next file: Alt+Right or ].`;
-    listButton.setAttribute('aria-label', `All open files, ${docs.length}`);
-    const activeTab = nodes.get(store.activeDocId);
-    if (activeTab) activeTab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    fitLabels();
+    showActive();
   }
 
   function refreshMarks() {
-    for (const doc of store.project.documents) nodes.get(doc.id)?.classList.toggle('has-data', hasMeasurements(doc));
+    let changed = false;
+    for (const doc of store.project.documents) {
+      const tab = nodes.get(doc.id);
+      const has = hasMeasurements(doc);
+      if (!tab || tab.classList.contains('has-data') === has) continue;
+      tab.classList.toggle('has-data', has);
+      changed = true; // the dot takes room
+    }
+    if (changed) fitLabels();
   }
 
   // The list of every file, for when the strip is too long to see them all.
@@ -236,5 +271,10 @@ export function createTabs({ container, store, tools, onClose }) {
   store.on('active', render);
   store.on('page', refreshMarks);
   render();
+  // The row's own width does not depend on the labels, so fitting them cannot set this off again.
+  new ResizeObserver(() => {
+    fitLabels();
+    showActive();
+  }).observe(container);
   return { render };
 }

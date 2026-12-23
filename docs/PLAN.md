@@ -2,7 +2,7 @@
 
 A browser app for measuring pipe lengths on PDF floor plans (plumbing, sanitary and similar).
 This file is the running record: what is being built, why, and what changed along the way.
-Technical contracts between modules are in [ARCHITECTURE.md](ARCHITECTURE.md).
+Technical contracts between modules are in [ARCHITECTURE.md](ARCHITECTURE.md). The second page, Isometric gen, is described in [ISOMETRIC.md](ISOMETRIC.md).
 
 ## Scope
 
@@ -18,16 +18,20 @@ Technical contracts between modules are in [ARCHITECTURE.md](ARCHITECTURE.md).
 10. Save everything for all open PDFs to one readable text file and load it back with the same PDFs.
 11. Split a route in two, and merge two routes end to end.
 12. A list of every route in the current file, and totals with fittings for this page and the whole file.
+13. **Isometric gen** (planned, rounds 9 to 11): a page that turns the routes, or a list typed in Excel, into an isometric sheet of the whole system with a table by floor and DN.
 
 ### Not in this version
 
-- Valves (switched off for now), risers and drops, equivalent lengths, routes that span sheets, touch support.
+- Valves (switched off for now), equivalent lengths, touch support.
+- In PDF Measure itself: risers and drops, and routes that span sheets. Isometric gen adds these.
 
 ### Planned for later
 
-1. **Pipe sizes along a route.** Read the size labels printed next to the pipe and match them to the traced route, so each
-   part of the route knows its diameter. Needs: text positions from the PDF, matching a label to the nearest parallel pipe,
-   size changes along a route, and text recognition for scans.
+1. **Reading pipe sizes from the drawing (parked, KIV).** Built twice in rounds 5 and 6 and taken out again in round 7: it needs far more work to be dependable on drawings from different offices.
+   Everything is in the history of `dev`: `8d59d88` (#33: labels beside pipes, drawn widths) and `0e8fefc` (#34: leaders, insulated and dashed pipes, colours per service). What was learned:
+   - Offices differ: labels beside the pipe or on leaders with arrows; pipes drawn to scale as two walls, with or without insulation, or as single lines. Drawn width against the outside diameter is the best check of a size.
+   - Measured on four real drawings: 23 of 26, 181 of 195, 197 of 198 and 168 of 168 pipes right, but it was tuned on those same drawings.
+   - Not covered: sizes in inches, scans, drawings where all pipes have one line weight, sizes drawn nearly as wide as each other (25 and 32).
 2. **One-click route selection.** Click a pipe once and the app traces the whole route. It must follow the right pipe where
    lines overlap or cross, through gaps, fittings and symbols, and ask at a branch when the way on isn't clear. The line
    data read for snapping and the route format are designed for this.
@@ -43,6 +47,8 @@ Technical contracts between modules are in [ARCHITECTURE.md](ARCHITECTURE.md).
    - reading lines with the parse already done for display, instead of a second one;
    - keeping the lines and snap index of recent pages, within a memory limit;
    - running one-click route selection in a worker from the start.
+4. **Excel file (.xlsx) instead of CSV**, after Isometric gen: sheet 1 the pipe list, for input; sheet 2 a summary by floor and DN and by route.
+   Both PDF Measure and Isometric gen write it; only sheet 1 is read back. The user's idea of 2026-12-23, "perhaps later".
 
 ## Tasks
 
@@ -91,6 +97,28 @@ review per task; from round 3 the leaner way in `docs/WORKFLOW.md` applies.
 | 22 | Breakdown as a table of runs, each with the fitting at its end, under a totals line and a strip to scale; up to 15 rows, then the table scrolls and Close stays in view; the scale is behind a ruler icon | - | Done (#30) |
 | 23 | Export downloads one CSV file: a summary, then every run of every route | 22 | Done (#30) |
 | 24 | Dragging a corner where routes are joined moves it on all of them, and branches partway along a moved pipe follow; Ctrl moves only the selected route | - | Done (#30) |
+
+### Rounds 5 to 8 (user, 2026-12-22)
+
+| # | Task | Needs | Status |
+|---|---|---|---|
+| 25 | Cleaner screen: no bottom bar, live info as one short line at the top right, Measurements collapsed, file tabs use the free width, file list as an icon, no page dropdown | - | Done (#32) |
+| 26, 27 | Pipe sizes read from the drawing | - | Taken out in round 7 (#33, #34); see "Planned for later" |
+| 28 | DN as a plain optional field per run in the breakdown and the CSV | - | Done (#35) |
+| 29 | Faster DN input: standard sizes completed and rounded, take the size above or below, fill all empty, a click or Enter zooms to the run | 28 | Done (#36) |
+
+### Rounds 9 to 11: Isometric gen (approved by the user, 2026-12-23)
+
+Described in [ISOMETRIC.md](ISOMETRIC.md). The user approved this as "rounds 8 to 10"; round 8 had by then been used for task 29.
+
+| # | Round | Task | Needs | Status |
+|---|---|---|---|---|
+| 30 | 9 | Export becomes one pipe list with compass directions (ISOMETRIC.md, 1). Opus review: it changes counts and lengths in the export | - | Next |
+| 31 | 9 | Isometric gen page: button, hand-over, CSV and paste, floor names, drawing, section table, totals, both switches, PDF and PNG. DEV label on the new page | 30 | Next |
+| 32 | 10 | Joining floors: order, reverse, turn, risers from floor heights | 31 | Planned |
+| 33 | 10 | Editing on the drawing and in the table, undo and redo, CSV back out. Opus review of the list changes | 31 | Planned |
+| 34 | 11 | Save file; moving labels and floors, stretching pipes; gaps where pipes cross. Opus review of the save file | 32, 33 | Planned |
+| 35 | 11 | User guide and help for Isometric gen, full test | 34 | Planned |
 
 ## Decisions
 
@@ -155,6 +183,18 @@ review per task; from round 3 the leaner way in `docs/WORKFLOW.md` applies.
 | 2026-12-22 | Breakdown: every run is listed, with no grouping of repeats. The symbol of a fitting always has the inlet at the left, whatever the drawing shows | User's choice from drawn examples |
 | 2026-12-22 | Export is a plain CSV download with no formatting, and replaces copying. Summary first, one list of all runs below it | User's choice |
 | 2026-12-22 | A joined corner moves on every route that has a point there. A branch joined partway along a straight pipe follows when that pipe moves, keeping its share of the pipe's length; dragging the branch's own end still takes it off | User request |
+| 2026-12-22 | Reading pipe sizes from the drawing is parked and all its code removed; DN is typed by hand, optional | User: harder than it seems without heavy investment. Nothing of it may cost speed |
+| 2026-12-22 | DN takes standard sizes only: other numbers are rounded to the nearest, halfway up, and it says so. A click on a run zooms to it (it only centred before) | User: sizes are fixed; read the printed size faster |
+| 2026-12-22 | Label wording from real drawings must not be used as an example in code, comments or tests | It happened once in round 5 and had to be taken out |
+| 2026-12-23 | The export becomes one list that can be edited and read back; the summary above it goes. Its totals are shown in Isometric gen, by floor and DN and by route, and later on a second sheet of an Excel file | User's choice. Two tables in one CSV break easily when edited. Replaces the decision of 2026-12-22 |
+| 2026-12-23 | Directions in the list are compass directions on the sheet (N is up), with Up and Down, not left and right | Left and right can't be drawn without a first direction, and one mistake turns everything after it |
+| 2026-12-23 | Risers show their length and have their own table row, with a switch to hide them | User's choice; the hand-drawn sheets leave them out |
+| 2026-12-23 | A fitting counts in the section of the pipe it ends, always | User: any rule, as long as it is consistent |
+| 2026-12-23 | The section table shows either bends and tees, or 90°, 45°, tees straight and tees branch; the user switches | User's choice |
+| 2026-12-23 | Small vertical drops count only when they have a row. Differences from a hand-counted sheet are not copied | User: such differences are either mistakes or small drops left out of the calculation |
+| 2026-12-23 | The main path is drawn with stubs at the tees; a branch is drawn in full only when its route is included | User's choice |
+| 2026-12-23 | Isometric gen shares no code or plan with the user's separate isometric piping app | User: separate but similar |
+| 2026-12-23 | No company name in the code. The footer is typed by the user | The repo is public |
 
 ## Changes to the plan
 
@@ -175,6 +215,8 @@ review per task; from round 3 the leaner way in `docs/WORKFLOW.md` applies.
 | 2026-12-21 | Round 3: tasks 19 and 20. Decided with the user: two clicks for every hand-placed tee, also on corners (a branch tee can be fitted two ways); no compatibility work for old save files (a tee without a direction just shows none); removed keys are gone, not just hidden (0/Home, PgUp/PgDn, F2 still work but are not in the help) | User request |
 | 2026-12-21 | Leaner way of working from round 3: a new chat per round, one list per round, design confirmed first, one Sonnet coder per chat, Opus review only for logic and data, tests by scope (docs/WORKFLOW.md, docs/STATE.md) | User: too much usage per round |
 | 2026-12-22 | Planned for later: one-click route selection starts with vector PDFs only; tees go back to one click once it is in; speed improvements added | User request |
+| 2026-12-22 | All changes go to a `dev` branch, published at `/dev/` with a DEV label; `main` stays the stable site and takes `dev` only when the user says so | User request: try changes live without affecting the stable version |
+| 2026-12-23 | Isometric gen added as rounds 9 to 11 (tasks 30 to 35) | User request |
 
 ## Final acceptance
 

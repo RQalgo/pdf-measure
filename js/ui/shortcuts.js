@@ -11,7 +11,7 @@ export const HELP_KEYS = ['?', 'f1'];
 export const STEPS = [
   ['Open', 'Open PDFs, or drop them on the window.'],
   ['Set the scale', 'Measure a printed dimension, or type 1:100.'],
-  ['Trace', 'Click along a pipe, double-click to finish.'],
+  ['Trace', 'Click along a pipe, right-click to finish.'],
   ['Tees', 'Counted at corners and junctions. Place others with the tee tool: two clicks, where, then which way.'],
   ['Save / Export', 'One save file for all PDFs. Export downloads a table for Excel.'],
 ];
@@ -23,8 +23,12 @@ export const STEPS = [
 export const MOUSE = [
   ['Wheel', 'Zoom'],
   ['Middle-drag, or Space and drag', 'Pan'],
-  ['Double-click', 'Finish the route'],
+  ['Right-click or double-click', 'Finish the route'],
+  ['Double-click a route end', 'Carry on tracing'],
+  ['Drag a +', 'Add a corner'],
+  ['Alt+click a corner', 'Remove it'],
   ['Right-click a corner', 'Change what it counts as'],
+  ['Ctrl (Cmd) and drag', 'Move only the selected route'],
   ['Shift', 'Lock to 45°'],
   ['Alt', 'Ignore snapping'],
 ];
@@ -45,6 +49,7 @@ export const KEYS = [
   { keys: 'Esc', what: 'Cancel or leave the tool', combos: [] },
   { keys: 'Ctrl+Z, Ctrl+Y', what: 'Undo, redo', combos: ['ctrl+z', 'ctrl+y', 'ctrl+shift+z'] },
   { keys: 'Ctrl+S', what: 'Save', combos: [] },
+  { keys: 'Alt+\u2190 \u2192, [ ]', what: 'Previous, next file', combos: [] },
   { keys: '?, F1', what: 'This help', combos: [...HELP_KEYS] },
 ];
 
