@@ -120,7 +120,7 @@ Described in [ISOMETRIC.md](ISOMETRIC.md). The user approved this as "rounds 8 t
 | 32 | 9 | Isometric gen page: blocks and floor stack, drag to join and move, editing panel, button, CSV and paste, PDF and PNG, guide and help, DEV label | 31 | Done (#43) |
 | 33 | 10 | The user's list of 2026-12-23: floor levels (FFL) and riser lengths that follow from them or from other risers; pump, tank or fitting at both ends of a route; arrows of flow; deleting routes and floors from the left bar, Unassigned always there; an eye per floor and route; a table along a chosen path; numbers at both ends of a riser; splitting with one click; moving ends that are joined; choosing which routes PDF Measure sends; single-pipe editing taken out. Independent review of the model | 32 | Done (#45) |
 | 34 | 10 | Save file of its own; labels moved by hand; gaps where pipes cross | 33 | Done (#46) |
-| 35 | 11 | Editing single pipes again, with drawing new routes, in the way the user picks from three proposals (on the sheet, on a flat plan, as a list of steps) | the user's choice | Waiting for the user |
+| 35 | 11 | Editing single pipes on the sheet by pulling them, with drawing new routes as the same tool (ISOMETRIC.md, 7), and the user's small changes after trying round 10 | 34 | Next: settle the open points in ISOMETRIC.md, 7, then build |
 
 ## Decisions
 
@@ -205,6 +205,7 @@ Described in [ISOMETRIC.md](ISOMETRIC.md). The user approved this as "rounds 8 t
 | 2026-12-23 | Each end of a riser has its own number | User: every row of the table then reads from one point to another. Replaces one number for both ends |
 | 2026-12-23 | PDF Measure asks which routes to send; only the selected one is ticked at first. Counts stay those of the whole drawing | User request |
 | 2026-12-23 | Editing single pipes (direction pad, end fitting, branch list) is taken off the page until it is designed again. The model keeps the actions | User: compass directions feel unnatural on an isometric |
+| 2026-12-23 | Single pipes are edited on the sheet itself: pull a corner, pipe or end, type the length; fittings by a click on the joint (ISOMETRIC.md, 7) | User picked it from three proposals. Turned down: editing on a flat plan beside the sheet, and a list of steps |
 
 ## Changes to the plan
 
