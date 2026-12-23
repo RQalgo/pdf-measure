@@ -7,9 +7,9 @@ Updated 2026-12-23, end of round 9. Read this first in a new chat, with `docs/WO
 - Stable: https://rqalgo.github.io/pdf-measure/ from `main`. Dev: https://rqalgo.github.io/pdf-measure/dev/ from `dev`, with a DEV label.
 - Rounds 1 to 8 are on `main` and `dev` (last release 2026-12-23, #38).
 - Reading pipe sizes from the drawing (#33, #34) was taken out again in round 7 and is parked; docs/PLAN.md says where the code is.
-- Round 9 is Isometric gen: the export as a pipe list (task 30, #40), the model (task 31, #42) and the page (task 32, #43). Both private
+- Round 9 is Isometric gen: the export as a pipe list (task 30, #40), the model and the page (tasks 31 and 32, #43). Both private
   examples give their expected tables.
-- 765 unit tests and 694+ browser tests pass. The real-drawing acceptance test passed on 2026-12-22.
+- 765 unit tests and 694+ browser tests pass. The real-drawing acceptance test passed on 2026-12-23, with the updated kit (it also opens Isometric gen).
 - Save files with a DN are version 2, files without one stay version 1. Both sites open both.
 
 ## Next
