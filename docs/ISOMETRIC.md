@@ -116,11 +116,21 @@ file can hold, are kept).
 - **45° pipes** lie off the grid lines, or SE and NW would look like risers. They are drawn halfway between the N-S axis and their true
   isometric angle: SE and NW at 60° from horizontal (SE down to the left, NW up to the right), NE and SW at 15° (NE up to the right, SW down to the left).
 - **Risers** are drawn as long as needed for the floors not to overlap, at least 4 squares. Short vertical pipes on a floor use the normal rule.
+- **Grid.** NE and SW pipes are drawn in steps of two (about 16°), so what follows them stays on the grid lines. A diagonal step counts as 1.75
+  squares. A From that names a row which isn't drawn starts a new piece.
+- **Keeping things apart.** Where a corner, tee or symbol would lie on a pipe it is no part of, two symbols on each other, or a pipe across a tank,
+  straight pipes are made a little longer or shorter. This is tried a fixed number of times, so a very large list is only partly tidied.
+- **Tank.** 4 squares N to S, 5 E to W, 3 high. A `Down` pipe ends in the middle of the top; other pipes meet a side. On the three sides that can't be
+  seen (north, west, bottom) the box stands off so that the pipe's end is on its outline. A diagonal pipe counts as the nearest axis.
 - **Labels.** One length per straight pipe, its total, one decimal. Placed automatically: try places along both sides of the pipe and take the one
   that crosses the fewest pipes, symbols and labels. Point names are placed first.
 - **Symbols.** Pump: circle with a triangle. Tank: a box. Fitting: a small ellipse, larger at the end of the main path. A tee whose branch isn't
   in the list gets a short stub with an ellipse; a branch that is in the list and ticked is drawn in full instead.
 - **Points.** Numbered from the pump: at each riser (one number, shown at both ends) and each change of DN, and at a tee whose branch is drawn. Names can be changed.
+  A riser stretch with no point inside it has one number; if one end already has a name, only the other end is numbered. A pump or tank in the middle of
+  a path keeps its name instead of a number. A tee whose branch is drawn gets a point but does not split the section of the pipe running through it.
+- **Path ends** are called Pump, Tank or Fitting, otherwise Start and End, or "Start of Route 2" and "End of Route 2" when the list has route names;
+  those last names are written on the drawing only when there is more than one path.
 - **Pieces not joined** (`Start`) are drawn one below another.
 
 ## 4. The table and the totals
@@ -133,6 +143,7 @@ file can hold, are kept).
 - **Risers** have their own row and show their length. A switch, **Show riser lengths**, hides both. The bend at the end of a hidden riser then counts in the
   next section, so bends never disappear from the table, and a line under the table says "Riser lengths not included".
 - **Fittings switch:** *Bends and tees* (two columns) or *Detailed* (90°, 45°, tees straight, tees branch).
+- A distance with a blank length in it shows the known part and `+ ?`. A section made only of rows with no length and no fittings is left out.
 - Only what is in the list is counted. A small vertical drop counts when it has a row (`Down`), and the app never adds one by itself.
 
 **Totals**, beside the sheet: by floor and DN (sections of one floor and size added together), by route, and overall. These take over from the summary
@@ -145,6 +156,9 @@ top left of 595 × 842: frame 28 to 567 across and 28 to 814 down; title centred
 footer centred at about 793; grid square 14.2 along the axes.
 
 - The dividing line moves up when the table needs more rows. The square shrinks to fit the drawing, down to 8 pt; below that the page says the drawing is too large.
+- Names that don't fit their column are cut short with "...". If the table alone is too long for the sheet, the rows that fit are drawn and the page
+  says how many are left out. Text widths come from one Helvetica table, for the screen and the PDF alike; a character the PDF font can't show becomes
+  "?" and is reported.
 - The title and the footer are typed by the user. **The repo is public: no company name or logo in the code, tests or docs.**
 - Output: PDF (vector, one click), PNG, and the pipe list as CSV. For the PDF use `pdf-lib`, stored in `vendor/` and loaded only when a PDF is made.
 - Screen and PDF are drawn from one list of lines, shapes and texts, so they cannot differ.
@@ -173,9 +187,11 @@ isometric.html          shell of the page
 css/iso.css             its styles; colours and controls come from app.css
 js/core/pipe-rows.js    routes of a file -> pipe-list rows (pure); used by Export and by the button
 js/iso/pipe-list.js     read, check and write the list (pure)
+js/iso/paths.js         which rows form a path and where each path starts (pure)
 js/iso/layout.js        rows -> positions in grid squares (pure)
 js/iso/sections.js      rows -> points, sections, totals (pure)
 js/iso/labels.js        label placement (pure)
+js/iso/text-width.js    Helvetica widths; cutting a text to fit (pure)
 js/iso/sheet.js         positions, table and titles -> one list of lines, shapes and texts (pure)
 js/iso/draw-svg.js      that list -> screen and PNG
 js/iso/draw-pdf.js      that list -> PDF
