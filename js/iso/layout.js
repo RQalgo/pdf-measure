@@ -315,6 +315,59 @@ function unclutter(rows, structure, pipes, fixed, steps) {
   }
 }
 
+/** The steps of an automatic drawing of one set of joined rows, where nothing else is to be kept clear of. */
+function tidySteps(rows, squares) {
+  const structure = pathsOf(rows);
+  const pipes = straightPipes(rows, structure.paths);
+  const steps = stepsOf(rows, pipes);
+  const fixed = rows.map((_, i) => (squares[i] ?? null) !== null);
+  rows.forEach((row, i) => { if (fixed[i]) steps[i] = squares[i] * perUnit(row.direction); });
+  const riser = rows.map(() => false);
+  for (const pipe of pipes) if (pipe.riser) for (const i of pipe.rows) riser[i] = true;
+  partFloors(rows, structure, riser, fixed, steps);
+  unclutter(rows, structure, pipes, fixed, steps);
+  partFloors(rows, structure, riser, fixed, steps);
+  return steps;
+}
+
+/** How many sets of joined rows are remembered; the oldest goes first. */
+const REMEMBERED = 400;
+const remembered = new Map();
+
+/** `tidySteps`, worked out once for the same rows: after an edit only the part that changed is laid out again. */
+function stepsFor(rows, squares) {
+  const key = JSON.stringify(rows.map((r, i) => [r.direction, r.length, r.dn, r.floor, r.end, r.branch, r.from, squares[i] ?? null]));
+  let steps = remembered.get(key);
+  if (steps) remembered.delete(key);
+  else {
+    steps = tidySteps(rows, squares);
+    if (remembered.size >= REMEMBERED) remembered.delete(remembered.keys().next().value);
+  }
+  remembered.set(key, steps);
+  return steps;
+}
+
+/**
+ * The automatic steps of every row. Sets of rows that are not joined can't lie on each other (each gets its own place),
+ * so each is laid out as a list of its own.
+ */
+function automaticSteps(rows, parent, squares) {
+  const root = rows.map((_, i) => ancestors(parent, i).at(-1));
+  const parts = new Map();
+  root.forEach((r, i) => parts.set(r, [...(parts.get(r) ?? []), i]));
+  const steps = rows.map(() => 0);
+  for (const own of parts.values()) {
+    const place = new Map(own.map((i, k) => [i, k]));
+    // The same list with its row numbers counted from 1 in this part.
+    const list = own.map((i, k) => {
+      const tee = typeof rows[i].from === 'number' ? parent[i] : null;
+      return { ...rows[i], no: k + 1, from: tee === null ? rows[i].from : place.get(tee) + 1 };
+    });
+    stepsFor(list, own.map((i) => squares[i] ?? null)).forEach((n, k) => { steps[own[k]] = n; });
+  }
+  return steps;
+}
+
 /**
  * Moves each unjoined piece to its place: where `roots` says (by its first row), else below the ones before it, centred
  * on the first, by whole grid vertices.
@@ -360,16 +413,11 @@ function stackPieces(rows, structure, at, symbols, roots) {
 export function layoutRows(rows, { squares = [], roots = null } = {}) {
   const structure = pathsOf(rows);
   const pipes = straightPipes(rows, structure.paths);
-  const steps = stepsOf(rows, pipes);
-  const fixed = rows.map((_, i) => (squares[i] ?? null) !== null);
-  rows.forEach((row, i) => { if (fixed[i]) steps[i] = squares[i] * perUnit(row.direction); });
-  if (!roots) {
-    const riser = rows.map(() => false);
-    for (const pipe of pipes) if (pipe.riser) for (const i of pipe.rows) riser[i] = true;
-    partFloors(rows, structure, riser, fixed, steps);
-    unclutter(rows, structure, pipes, fixed, steps);
-    partFloors(rows, structure, riser, fixed, steps);
-  }
+  let steps;
+  if (roots) {
+    steps = stepsOf(rows, pipes);
+    rows.forEach((row, i) => { if ((squares[i] ?? null) !== null) steps[i] = squares[i] * perUnit(row.direction); });
+  } else steps = automaticSteps(rows, structure.parent, squares);
   const first = positions(rows, structure.parent, steps);
   const at = stackPieces(rows, structure, first, symbolsOf(rows, structure, first), roots);
   return {

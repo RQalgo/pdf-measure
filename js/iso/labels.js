@@ -27,7 +27,7 @@ const boxAt = (x, y, w, h) => ({ left: x - w / 2, right: x + w / 2, top: y - h /
 /** Places to try beside a point, nearest first. */
 function aroundPoint({ at: [x, y], w, h }) {
   const out = [];
-  for (const gap of [3, 7, 12, 20, 30]) {
+  for (const gap of [6, 10, 15, 23, 33]) {
     for (const [dx, dy] of [[1, -1], [-1, -1], [1, 1], [-1, 1], [1, 0], [-1, 0], [0, -1], [0, 1]]) {
       out.push({ box: boxAt(x + dx * (w / 2 + gap * (dy ? 0.6 : 1)), y + dy * (h / 2 + gap * (dx ? 0.6 : 1)), w, h), far: gap });
     }
@@ -62,12 +62,20 @@ function besidePipe({ a, b, w, h }) {
  */
 export function placeLabels(labels, { segments, boxes, area }) {
   const taken = [];
+  // The box of each segment: most are nowhere near a label, and this says so without the exact test.
+  const reach = segments.map(([p, q]) => ({
+    p, q, left: Math.min(p[0], q[0]), right: Math.max(p[0], q[0]), top: Math.min(p[1], q[1]), bottom: Math.max(p[1], q[1]),
+  }));
   return labels.map((label) => {
     let best = null;
     for (const { box, far } of label.at ? aroundPoint(label) : besidePipe(label)) {
+      // A place costs at least how far off it is.
+      if (best && far >= best.cost - 1e-9) continue;
       const outside = label.w * label.h - overlapArea(box, area);
       let hits = 0;
-      for (const [p, q] of segments) if (crosses(p, q, box)) hits += 1;
+      for (const s of reach) {
+        if (s.right >= box.left && s.left <= box.right && s.bottom >= box.top && s.top <= box.bottom && crosses(s.p, s.q, box)) hits += 1;
+      }
       let covered = 0;
       for (const other of boxes) covered += overlapArea(box, other);
       let onLabel = 0;

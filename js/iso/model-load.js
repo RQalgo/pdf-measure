@@ -94,6 +94,19 @@ function addFloors(floors, names, orders, take) {
 }
 
 /**
+ * "Route 1" is what a route is called when nobody named it, here and in PDF Measure, so two lists often both have one.
+ * One that the sheet already has gets the next free number; names that someone chose are left alone.
+ */
+function renumber(there, added) {
+  const taken = new Set(there.map((p) => p.name));
+  const clashing = new Set(added.map((p) => p.name).filter((name) => /^Route \d+$/.test(name) && taken.has(name)));
+  for (const name of clashing) {
+    const fresh = routeName([...there, ...added]);
+    for (const piece of added) if (piece.name === name) piece.name = fresh;
+  }
+}
+
+/**
  * Adds a pipe list to the sheet, as pieces of their own.
  * @param {import('./model-base.js').State} state
  * @param {import('./pipe-list.js').PipeRow[]} rows as `readPipeList` or `pipeRows` give them
@@ -108,6 +121,7 @@ export function addRows(state, rows, source, messages = []) {
   const names = pieceAt.map((x) => x.group.floor).filter(Boolean);
   const floors = addFloors(state.floors, names, ordersOf(pieces, groupOf, added), made.take);
   const floorId = (name) => floors.find((f) => name && same(f.name, name))?.id ?? null;
+  renumber(state.pieces, pieces);
   for (const piece of pieces) {
     if (piece.kind !== 'route') continue;
     piece.floor = floorId(groupOf.get(piece).floor);

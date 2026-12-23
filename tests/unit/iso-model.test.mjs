@@ -473,3 +473,15 @@ test('undo is the old state: an action never changes it, and shares what it left
   assert.deepEqual(state, copy);
   assert.equal(next.pieces[1], state.pieces[1]);
 });
+
+test('a route that nobody named keeps a name of its own on the sheet, whichever list it came from', () => {
+  const rows = (route) => readPipeList(`No.,Floor,Route,Direction,Length (m),DN,End,Branch,From\n1,A,${route},N,2,50,,,Start`).rows;
+  let state = addRows(newState(), rows(''), 'one');
+  state = addRows(state, rows('Route 1'), 'two');
+  state = addRows(state, rows(''), 'three');
+  state = addRows(state, rows('Route 2'), 'four');
+  assert.deepEqual(state.pieces.map((p) => p.name), ['Route 1', 'Route 2', 'Route 3', 'Route 4']);
+  // A name that someone chose is theirs, also twice.
+  state = addRows(addRows(newState(), rows('Ring'), 'one'), rows('Ring'), 'two');
+  assert.deepEqual(state.pieces.map((p) => p.name), ['Ring', 'Ring']);
+});

@@ -49,18 +49,18 @@ body:has(.dev-label) .iso-right { padding-top: 36px; }
 .floor-tools .ib { width: 24px; height: 24px; }
 .floor:hover .floor-tools, .floor:focus-within .floor-tools { opacity: 1; }
 .floor-empty { height: 24px; margin: 2px 4px; border: 1px dashed var(--border-strong); border-radius: 5px; }
-.route-row, .riser-row {
-  display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 6px 4px 2px; font: inherit; color: var(--text);
-  text-align: left; background: none; border: 0; border-radius: 6px; cursor: pointer;
+.iso .route-row, .riser-row {
+  margin: 0; border: 0; display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 6px 4px 2px; font: inherit; color: var(--text);
+  text-align: left; background: none; border-radius: 6px; cursor: pointer;
 }
-.route-row:hover, .riser-row:hover { background: #eef0f3; }
-.route-row.selected, .riser-row.selected { background: var(--accent-tint); }
+.iso .route-row:hover, .riser-row:hover { background: #eef0f3; }
+.iso .route-row.selected, .riser-row.selected { background: var(--accent-tint); }
 .route-row > .icon { width: 14px; height: 14px; color: var(--border-strong); stroke-width: 2.6; cursor: grab; }
 .tray-source .icon { width: 14px; height: 14px; stroke-width: 2.6; }
 .swatch { flex: none; width: 10px; height: 10px; border-radius: 3px; }
 .route-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .route-metres { color: var(--muted); font-size: 12px; }
-.riser-row { width: auto; margin-left: 18px; padding: 2px 8px 2px 8px; gap: 6px; border-left: 2px solid var(--border-strong); border-radius: 0 6px 6px 0; color: var(--muted); font-size: 12px; }
+.riser-row { width: calc(100% - 8px); margin: 0 4px; padding: 2px 6px; gap: 6px; border-left: 2px solid var(--border-strong); border-radius: 0 6px 6px 0; color: var(--muted); font-size: 12px; }
 .riser-row .icon { width: 14px; height: 14px; }
 
 /* Left: the sheet. */
@@ -82,7 +82,10 @@ body:has(.dev-label) .iso-right { padding-top: 36px; }
 .band.hover { opacity: .36; }
 .band.selected { opacity: .46; }
 .sel-pipe { stroke: var(--accent); stroke-width: 4.5; stroke-linecap: round; opacity: .75; }
-.handle { fill: #fff; stroke: var(--accent); stroke-width: 1.6px; vector-effect: non-scaling-stroke; cursor: crosshair; }
+.handle { fill: #fff; stroke: var(--accent); stroke-width: 1.4px; vector-effect: non-scaling-stroke; cursor: crosshair; }
+/* Round a pump, tank or fitting the ring leaves the symbol to be seen. */
+.handle.round { fill: none; stroke-width: 1px; stroke-opacity: .7; }
+.handle.round.full { stroke-width: 2px; stroke-opacity: 1; }
 .rubber { stroke: var(--accent); stroke-width: 1.5px; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
 .target { fill: rgb(11 98 181 / .2); stroke: var(--accent); stroke-width: 2px; vector-effect: non-scaling-stroke; }
 .iso-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 2px; padding: 3px; background: var(--surface); border: 1px solid var(--border); border-radius: 9px; }
@@ -97,18 +100,24 @@ body:has(.dev-label) .iso-right { padding-top: 36px; }
 .iso-right .heading { font-size: 15px; font-weight: 650; border-color: transparent; background: none; margin-bottom: 8px; padding-left: 4px; }
 .iso-right .heading:hover { border-color: var(--border); }
 .iso-right .heading:focus { border-color: var(--accent); background: var(--surface); }
-.pair { display: grid; grid-template-columns: minmax(0, 1fr) 78px; gap: 6px; margin-bottom: 10px; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) 82px; gap: 6px; margin-bottom: 10px; }
 .tools, .choices { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 10px; }
-.choices.ends { display: grid; grid-template-columns: repeat(4, 30px); justify-content: space-between; }
 .pipe-list { border-top: 1px solid var(--border); padding-top: 8px; }
-.pipe-line { display: grid; grid-template-columns: 30px minmax(0, 1fr) 62px; gap: 6px; margin-bottom: 4px; align-items: center; }
+.pipe-line { display: grid; grid-template-columns: 30px minmax(0, 1fr) 72px; gap: 6px; margin-bottom: 4px; align-items: center; }
 .back { display: flex; align-items: center; gap: 6px; max-width: 100%; margin-bottom: 12px; padding: 4px 6px 4px 2px; font: inherit; font-size: 15px; font-weight: 650; color: var(--text); background: none; border: 0; border-radius: 6px; cursor: pointer; }
 .back:hover { background: #e8ebef; }
 .back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pad { display: grid; grid-template-columns: repeat(3, 40px); grid-auto-rows: 36px; gap: 4px; justify-content: center; margin-bottom: 4px; }
-.pad .ib { width: 40px; height: 36px; background: var(--surface); box-shadow: 0 0 0 1px var(--border); }
-.pad .ib[aria-pressed="true"] { background: var(--accent-tint); box-shadow: 0 0 0 1px var(--accent); }
-.pad + .choices { justify-content: center; }
+/* The direction pad and the End icons share one grid, so their edges line up. */
+.pad, .ends { display: grid; grid-template-columns: repeat(4, 40px); grid-auto-rows: 36px; gap: 4px; margin-bottom: 10px; }
+.pad .ib, .ends .ib { width: 40px; height: 36px; background: var(--surface); box-shadow: 0 0 0 1px var(--border); }
+.pad .ib[aria-pressed="true"], .ends .ib[aria-pressed="true"] { background: var(--accent-tint); box-shadow: 0 0 0 1px var(--accent); }
+.caption { margin-bottom: 4px; font-size: 11px; color: var(--muted); }
+.with-unit { position: relative; display: block; min-width: 0; }
+.with-unit .unit { position: absolute; top: 50%; transform: translateY(-50%); font-size: 11.5px; color: var(--muted); pointer-events: none; }
+.with-unit.after .in { padding-right: 24px; }
+.with-unit.after .unit { right: 8px; }
+.with-unit.before .in { padding-left: 29px; }
+.with-unit.before .unit { left: 8px; }
 .iso-right select { margin-bottom: 0; }
 .iso-right > select { margin-bottom: 10px; }
 .drawn { display: flex; align-items: center; gap: 2px; margin-bottom: 10px; }

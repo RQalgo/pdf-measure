@@ -126,6 +126,7 @@ undo is a list of states.
 
 - A path is cut where the row is or isn't a riser, the floor changes or the route name changes (a blank Route belongs to the route above), and
   where a branch starts. Routes without a name are "Route 1", "Route 2", ...
+  A "Route n" that the sheet already has gets the next free number; a name that someone chose is kept, also twice.
 - A Floor name is a floor, matched without case. A blank one and what PDF Measure writes (`Page 3`) are none: those routes wait for one. A
   blank one joined directly to a named one is that floor. A new floor goes right above or below the floor a riser joins it to (Up / Down);
   one with no riser to a known floor goes on top.
@@ -182,6 +183,8 @@ have Floor `Riser` and no Route. The rows always read back without errors: a pip
   squares. A From that names a row which isn't drawn starts a new piece.
 - **Keeping things apart.** Where a corner, tee or symbol would lie on a pipe it is no part of, two symbols on each other, or a pipe across a tank,
   straight pipes are made a little longer or shorter. This is tried a fixed number of times, so a very large list is only partly tidied.
+  Pieces that are not joined are each laid out as if alone, with their own tries, and the result is remembered by their rows, so an edit
+  lays out only the part it changed.
 - **Tank.** 4 squares N to S, 5 E to W, 3 high. A `Down` pipe ends in the middle of the top; other pipes meet a side. On the three sides that can't be
   seen (north, west, bottom) the box stands off so that the pipe's end is on its outline. A diagonal pipe counts as the nearest axis.
 - **Labels.** One length per straight pipe, its total, one decimal. Placed automatically: try places along both sides of the pipe and take the one
@@ -241,7 +244,8 @@ Calm and mostly icons, each with a tooltip. Works from 1280 x 720.
   title, footer, Combined / Detailed, and switches for Floor, DN and Risers.
 - **The sheet**: every route has a soft block of colour under its pipe, risers a grey one; neither is in a download. A click selects the
   route, the next one a pipe of it. A block is dragged by grid steps. A free end, or an end of the selected route, is a round handle: dragged
-  onto an end, a pipe or a riser, the place lights up and letting go joins. A new riser is selected with its length ready to type. Escape
+  onto an end, a pipe or a riser, the place lights up and letting go joins. A handle is a small ring, and round a pump or fitting a thin
+  one that leaves the symbol to be seen; it is larger under the pointer, on the selected route and on a place a dragged end can go. A new riser is selected with its length ready to type. Escape
   stops a drag; letting go elsewhere does nothing. Zoom in, zoom out, fit and tidy sit bottom right; the wheel zooms at the pointer and
   empty paper pans.
 - **Right**: edits only what is selected. A route: name, floor, one DN for all, turn, mirror, reverse, duplicate, unjoin, add riser, remove,

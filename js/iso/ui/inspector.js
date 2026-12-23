@@ -14,7 +14,7 @@ import { arrowIcon } from './arrows.js';
 import { el, focusKey, iconButton, redraw } from './dom.js';
 
 /** The pad as the directions lie on the sheet. */
-const PAD = [['W', 'NW', 'N'], ['SW', null, 'NE'], ['S', 'SE', 'E']];
+const PAD = [['W', 'NW', 'N', 'Up'], ['SW', null, 'NE', null], ['S', 'SE', 'E', 'Down']];
 const NAMES = {
   N: 'North', NE: 'North-east', E: 'East', SE: 'South-east', S: 'South', SW: 'South-west', W: 'West', NW: 'North-west', Up: 'Up', Down: 'Down',
 };
@@ -90,7 +90,11 @@ export function createInspector({ container, store, actions, toast, flush }) {
     return { size };
   }
 
-  const dnField = (key, value, label, apply, next, placeholder = 'DN') => field(key, value ?? '', {
+  /** A box with its unit inside it. */
+  const withUnit = (unit, input) => el('span', { class: `with-unit ${unit === 'DN' ? 'before' : 'after'}` },
+    [input, el('span', { class: 'unit', 'aria-hidden': 'true', text: unit })]);
+
+  const dnField = (key, value, label, apply, next, placeholder) => withUnit('DN', field(key, value ?? '', {
     label, next, placeholder, mode: 'numeric', cls: 'dn',
     apply: (text) => {
       const read = dnFrom(text);
@@ -98,11 +102,11 @@ export function createInspector({ container, store, actions, toast, flush }) {
       apply(read.size);
       return true;
     },
-  });
+  }));
 
-  const lengthField = (pipe, label, next) => field(`length:${pipe.id}`, pipe.length === null ? '' : String(pipe.length), {
-    label, next, placeholder: 'm', mode: 'decimal', cls: 'length', apply: applyLength(pipe.id),
-  });
+  const lengthField = (pipe, label, next) => withUnit('m', field(`length:${pipe.id}`, pipe.length === null ? '' : String(pipe.length), {
+    label, next, mode: 'decimal', cls: 'length', apply: applyLength(pipe.id),
+  }));
 
   const row = (cls, ...children) => el('div', { class: cls }, children);
 
@@ -154,7 +158,7 @@ export function createInspector({ container, store, actions, toast, flush }) {
     return [
       name,
       row('pair', floorSelect(piece), dnField('dn-all', one, 'DN of all pipes', (size) => run(setRouteDn, piece.id, size), null,
-        sizes.size > 1 ? 'mixed' : 'DN')),
+        sizes.size > 1 ? 'mixed' : null)),
       tools,
       start,
       row('pipe-list', ...pipes),
@@ -195,10 +199,10 @@ export function createInspector({ container, store, actions, toast, flush }) {
     return [
       back,
       pad,
-      row('choices', dirButton('Up'), dirButton('Down')),
       row('pair', lengthField(pipe, 'Length, metres', `dn:${pipe.id}`), dnField(`dn:${pipe.id}`, pipe.dn, 'DN', (size) => run(setDn, pipe.id, size))),
-      row('choices ends', ...ENDS.map(([value, name, label]) => iconButton(name, label, () => run(setEnd, pipe.id, value),
-        { pressed: tee ? value === 'Tee' : pipe.end === value, key: `end:${value}` }))),
+      el('div', { class: 'caption', text: 'End' }),
+      el('div', { class: 'ends', role: 'group', 'aria-label': 'End' }, ENDS.map(([value, name, label]) => iconButton(name, label,
+        () => run(setEnd, pipe.id, value), { pressed: tee ? value === 'Tee' : pipe.end === value, key: `end:${value}` }))),
       branch,
       drawnLength(pipe, pipe.id),
       row('tools',

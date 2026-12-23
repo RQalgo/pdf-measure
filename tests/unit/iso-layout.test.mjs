@@ -104,3 +104,16 @@ test('no pipe of another part runs across a tank', () => {
     assert.ok(!crosses(toSquares(pipe.start), toSquares(pipe.end), box), `rows ${pipe.rows}`);
   }
 });
+
+test('rows that are not joined are laid out each as they would be alone', () => {
+  const shape = (layout, from, to) => layout.at.slice(from, to).map((p) => [p.end[0] - p.start[0], p.end[1] - p.start[1]]);
+  const lists = randomLists(60);
+  for (let i = 0; i + 1 < lists.length; i += 2) {
+    const [a, b] = [lists[i], lists[i + 1]];
+    // The second list behind the first, its row numbers counted on.
+    const after = b.map((row, k) => ({ ...row, no: a.length + k + 1, from: typeof row.from === 'number' ? row.from + a.length : row.from }));
+    const both = layoutRows([...a.map((row, k) => ({ ...row, no: k + 1 })), ...after]);
+    assert.deepEqual(shape(both, 0, a.length), shape(layoutRows(a), 0, a.length));
+    assert.deepEqual(shape(both, a.length), shape(layoutRows(b), 0, b.length));
+  }
+});

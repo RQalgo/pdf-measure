@@ -110,8 +110,8 @@ export function createFloors({ container, settings, store, actions, importCsv, p
   function riserRow(piece) {
     const row = el('button', {
       type: 'button', class: `riser-row${selected(piece) ? ' selected' : ''}`, 'data-key': `row:${piece.id}`, 'data-piece': piece.id,
-      title: 'Riser', 'aria-pressed': String(selected(piece)), on: { click: () => pick(piece) },
-    }, [icon('riser'), el('span', { text: metres(piece) })]);
+      title: `Riser, ${piece.pipes[0].direction.toLowerCase()}`, 'aria-pressed': String(selected(piece)), on: { click: () => pick(piece) },
+    }, [icon(piece.pipes[0].direction === 'Down' ? 'riserDown' : 'riser'), el('span', { text: metres(piece) })]);
     return row;
   }
 

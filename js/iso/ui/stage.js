@@ -11,7 +11,9 @@ const NS = 'http://www.w3.org/2000/svg';
 const PAD = 16;
 const [SCALE_MIN, SCALE_MAX] = [0.25, 8];
 /** Distances on screen, in pixels. */
-const HANDLE = { radius: 5.5, reach: 10 };
+const HANDLE = { full: 5.5, small: 3, reach: 10 };
+/** The radius of a pump and of a fitting on the sheet, in grid squares. */
+const SYMBOL = { Pump: 0.65, Fitting: 0.45, LargeFitting: 0.8 };
 const BAND = { width: 14, reach: 9 };
 const TARGET_REACH = 12;
 const DRAG_FROM = 4;
@@ -63,6 +65,8 @@ export function createStage({ container, store, toast, onJoined }) {
   let scale = 1;
   let shift = [0, 0];
   let hovered = null;
+  /** The handle under the pointer, as "piece:end". */
+  let over = null;
   /** What the pointer is doing. */
   let drag = null;
   let cache = { state: null, result: null };
@@ -110,6 +114,33 @@ export function createStage({ container, store, toast, onJoined }) {
     })));
   }
 
+  /** The symbol at an end of a piece, or null. */
+  function symbolAt(state, id, end) {
+    const piece = pieceOf(state, id);
+    if (end === 'start') return !piece.from && piece.start !== 'Start' ? piece.start : null;
+    const word = piece.pipes.at(-1).end;
+    if (word === 'Fitting') return state.pieces[0] === piece ? 'LargeFitting' : 'Fitting';
+    return word === 'Pump' || word === 'Tank' ? word : null;
+  }
+
+  /**
+   * A handle is a small ring at a plain end. It is full size where it is being used: under the pointer, on the selected
+   * route, and where a dragged end can go. Round a pump or fitting it is always an unfilled ring, so the symbol is seen.
+   */
+  function handleNode({ state, result }, h) {
+    const id = `${h.piece}:${h.end}`;
+    const joining = drag?.mode === 'join' && !drag.own.has(h.piece) && (h.end === 'start' || result.pieces.find((p) => p.id === h.piece).end.free);
+    const full = joining || id === over || store.selection?.piece === h.piece;
+    const symbol = symbolAt(state, h.piece, h.end);
+    let radius = (full ? HANDLE.full : HANDLE.small) / scale;
+    // A tank is far bigger than a handle, so its end keeps the small ring, unfilled.
+    if (symbol) radius = symbol === 'Tank' ? radius : SYMBOL[symbol] * result.sheet.square + 2 / scale;
+    return svgNode('circle', {
+      class: `handle${full ? ' full' : ''}${symbol ? ' round' : ''}`, cx: h.point[0], cy: h.point[1], r: radius,
+      'data-piece': h.piece, 'data-end': h.end,
+    });
+  }
+
   /** Where the handles are: every free end, and both ends of the selected route. */
   function handles({ state, result }) {
     const selected = store.selection?.piece;
@@ -124,9 +155,7 @@ export function createStage({ container, store, toast, onJoined }) {
     const pipe = store.selection?.pipe && picture.result.pipes.find((p) => p.id === store.selection.pipe);
     if (pipe) nodes.push(svgNode('line', { class: 'sel-pipe', x1: pipe.a[0], y1: pipe.a[1], x2: pipe.b[0], y2: pipe.b[1] }));
     if (drag?.mode !== 'move') {
-      for (const h of handles(picture)) {
-        nodes.push(svgNode('circle', { class: 'handle', cx: h.point[0], cy: h.point[1], r: HANDLE.radius / scale, 'data-piece': h.piece, 'data-end': h.end }));
-      }
+      for (const h of handles(picture)) nodes.push(handleNode(picture, h));
     }
     if (drag?.mode === 'join') {
       const from = drag.from;
@@ -194,7 +223,7 @@ export function createStage({ container, store, toast, onJoined }) {
   /** The place a dragged end would join: the nearest one the model accepts, or why the nearest one is refused. */
   function joinTarget(point) {
     const { state, result } = shown;
-    const own = new Set(componentOf(state, pieceOf(state, drag.piece)).map((p) => p.id));
+    const { own } = drag;
     const found = [];
     const reach = (at) => Math.hypot(at[0] - point[0], at[1] - point[1]) * scale;
     for (const piece of result.pieces) {
@@ -260,6 +289,11 @@ export function createStage({ container, store, toast, onJoined }) {
     const handle = handleAt(point);
     const piece = handle ? null : pipeAt(point)?.piece ?? null;
     svg.style.cursor = handle ? 'crosshair' : piece ? 'move' : 'grab';
+    const id = handle ? `${handle.piece}:${handle.end}` : null;
+    if (id !== over) {
+      over = id;
+      drawOverlay(shown);
+    }
     if (piece === hovered) return;
     hovered = piece;
     for (const band of layers.bands.children) band.classList.toggle('hover', band.dataset.piece === piece);
@@ -276,7 +310,10 @@ export function createStage({ container, store, toast, onJoined }) {
       svg.style.cursor = 'grabbing';
       return;
     }
-    if (drag.mode === 'press-handle') drag.mode = 'join';
+    if (drag.mode === 'press-handle') {
+      drag.mode = 'join';
+      drag.own = new Set(componentOf(shown.state, pieceOf(shown.state, drag.piece)).map((p) => p.id));
+    }
     if (drag.mode === 'press') startMove();
     const point = sheetPoint(latest);
     if (drag.mode === 'join') {
@@ -345,8 +382,10 @@ export function createStage({ container, store, toast, onJoined }) {
   });
   svg.addEventListener('pointercancel', cancel);
   svg.addEventListener('pointerleave', () => {
-    if (drag || !hovered) return;
+    if (drag || (!hovered && !over)) return;
     hovered = null;
+    over = null;
+    if (shown) drawOverlay(shown);
     for (const band of layers.bands.children) band.classList.remove('hover');
   });
   svg.addEventListener('wheel', (ev) => {
