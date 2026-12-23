@@ -1,0 +1,358 @@
+// Where every pipe of a list goes on the isometric grid (docs/ISOMETRIC.md section 3). Pure.
+//
+// Positions are lattice points [X, Y]: X in units of cos 30 of a grid square, Y in halves of a square, y down. A grid
+// vertex has X + Y even, and every pipe ends on one. In "square units" a point is at (X cos 30, Y / 2).
+
+import { crosses } from './labels.js';
+import { isRiser, pathsOf } from './paths.js';
+
+export const COS30 = Math.sqrt(3) / 2;
+
+/** One step in each direction. The 45 degree ones lie off the grid lines, so that they don't look like risers. */
+export const STEPS = {
+  N: [1, -1], NE: [2, -1], E: [1, 1], SE: [-1, 3], S: [-1, 1], SW: [-2, 1], W: [-1, -1], NW: [1, -3], Up: [0, -2], Down: [0, 2],
+};
+/**
+ * What the length of a straight pipe is counted in: squares per unit, and grid steps per unit. A step along NE or SW ends
+ * between two vertices, so those go two at a time.
+ */
+const UNIT = { NE: [3.5, 2], SW: [3.5, 2], SE: [1.75, 1], NW: [1.75, 1] };
+const RISER_SQUARES = 4;
+/** Room kept round a floor's pipes for symbols and labels, in square units: two floors end up 1.5 squares apart. */
+const MARGIN = 0.75;
+/** Between two pieces that are not joined. */
+const PIECE_GAP = 1;
+
+export const toSquares = ([x, y]) => [x * COS30, y / 2];
+const add = ([x, y], [dx, dy], times = 1) => [x + dx * times, y + dy * times];
+
+/** The squares a straight pipe of so many metres is drawn with. */
+export const squaresFor = (metres) => Math.max(1, Math.round(1.6 * Math.sqrt(metres)));
+
+/** `total` whole parts shared by weight, at least one each (largest remainder). */
+export function share(total, weights) {
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const quota = weights.map((w) => (sum > 0 ? (total * w) / sum : total / weights.length));
+  const out = quota.map((q) => Math.max(1, Math.floor(q)));
+  let left = total - out.reduce((a, b) => a + b, 0);
+  const best = (sign) => out.reduce((at, n, i) => {
+    if (sign < 0 && n <= 1) return at;
+    return at < 0 || sign * (quota[i] - n) > sign * (quota[at] - out[at]) ? i : at;
+  }, -1);
+  for (; left > 0; left--) out[best(1)] += 1;
+  for (; left < 0 && best(-1) >= 0; left++) out[best(-1)] -= 1;
+  return out;
+}
+
+/** Runs of rows of one path with one direction, size and floor: what is drawn and labelled as one straight pipe. */
+function straightPipes(rows, paths) {
+  return paths.flatMap((path, p) => {
+    const pipes = [];
+    for (const i of path.rows) {
+      const last = pipes.at(-1);
+      const first = last && rows[last.rows[0]];
+      if (first && first.direction === rows[i].direction && first.dn === rows[i].dn && first.floor === rows[i].floor) last.rows.push(i);
+      else pipes.push({ path: p, rows: [i], direction: rows[i].direction, riser: isRiser(rows[i]) && STEPS[rows[i].direction][0] === 0 });
+    }
+    return pipes;
+  });
+}
+
+/** The grid steps of every row, before risers are made longer. A row of length 0 takes none. */
+function stepsOf(rows, pipes) {
+  const steps = rows.map(() => 0);
+  for (const pipe of pipes) {
+    const drawn = pipe.rows.filter((i) => rows[i].length !== 0);
+    if (!drawn.length) continue;
+    const blank = drawn.filter((i) => rows[i].length === null);
+    const known = drawn.filter((i) => rows[i].length !== null);
+    const metres = known.reduce((sum, i) => sum + rows[i].length, 0);
+    const [size, perUnit] = UNIT[pipe.direction] ?? [1, 1];
+    // A blank length takes one unit of its own.
+    const squares = pipe.riser ? RISER_SQUARES : known.length ? squaresFor(metres) : 0;
+    const units = Math.max(drawn.length, Math.round(squares / size) + (pipe.riser ? 0 : blank.length));
+    const spare = units - blank.length;
+    const parts = known.length ? share(spare, known.map((i) => rows[i].length)) : [];
+    blank.forEach((i) => { steps[i] = perUnit * (known.length ? 1 : Math.max(1, Math.floor(units / blank.length))); });
+    known.forEach((i, k) => { steps[i] = perUnit * parts[k]; });
+  }
+  return steps;
+}
+
+/** The start and end of every row. A new piece starts at [0, 0]. */
+function positions(rows, parent, steps) {
+  const at = [];
+  rows.forEach((row, i) => {
+    const start = parent[i] === null ? [0, 0] : at[parent[i]].end;
+    at.push({ start, end: add(start, STEPS[row.direction], steps[i]) });
+  });
+  return at;
+}
+
+// ------------------------------------------------------------------ symbols
+
+/** Half of a tank's size in squares: north to south, east to west, high. */
+const TANK = { n: 2, e: 2.5, u: 1.5 };
+const AXIS = { N: ['n', 1], NE: ['n', 1], S: ['n', -1], SW: ['n', -1], E: ['e', 1], SE: ['e', 1], W: ['e', -1], NW: ['e', -1], Up: ['u', 1], Down: ['u', -1] };
+
+/**
+ * A tank on the end of a pipe that runs in `direction`: beyond the point when the pipe goes into it, behind the point when
+ * the pipe comes out of it. The point is the middle of a face (the top, for a pipe going down into it). Where that face
+ * can't be seen (north, west, bottom) the box stands off far enough for the point to be on its outline, so no pipe
+ * disappears behind it.
+ * @returns {{ corner: (n: number, e: number, u: number) => number[] }} `corner` takes -1 or 1 each way and gives a lattice
+ *   point (not always a whole one)
+ */
+function tankBox(at, direction, into) {
+  const [axis, sign] = AXIS[direction];
+  const out = into ? sign : -sign; // which way along the axis the middle of the box lies from the point
+  // Seen from the south-east and above, so the top, the south face and the east face show.
+  const face = -out;
+  const seen = (axis === 'u' && face === 1) || (axis === 'e' && face === 1) || (axis === 'n' && face === -1);
+  const hiddenFor = Math.min(...Object.keys(TANK).filter((k) => k !== axis).map((k) => TANK[k]));
+  const centre = { n: 0, e: 0, u: 0, [axis]: out * (TANK[axis] + (seen ? 0 : hiddenFor)) };
+  const corner = (n, e, u) => {
+    const [cn, ce, cu] = [centre.n + n * TANK.n, centre.e + e * TANK.e, centre.u + u * TANK.u];
+    return [at[0] + cn + ce, at[1] - cn + ce - 2 * cu];
+  };
+  return { corner };
+}
+
+const OPPOSITE = { N: 'S', NE: 'SW', E: 'W', SE: 'NW', S: 'N', SW: 'NE', W: 'E', NW: 'SE', Up: 'Down', Down: 'Up' };
+
+/**
+ * The symbols of a list: pumps, tanks, fittings, and at a tee whose branch isn't drawn a stub or a dot.
+ * @returns {{ type: 'pump'|'tank'|'fitting'|'stub'|'dot', row: number, at: number[], direction: string, large?: boolean,
+ *   box?: ReturnType<typeof tankBox> }[]} `row` is the row the symbol belongs to
+ */
+function symbolsOf(rows, structure, at) {
+  const { paths } = structure;
+  const out = [];
+  const tee = new Set(paths.map((p) => p.from).filter((i) => i !== null));
+  const symbol = (type, row, point, direction, into) => {
+    const s = { type: type.toLowerCase(), row, at: point, direction };
+    if (s.type === 'tank') s.box = tankBox(point, direction, into);
+    out.push(s);
+    return s;
+  };
+  paths.forEach((path, p) => {
+    const first = path.rows[0];
+    if (path.from === null && path.start !== 'Start') symbol(path.start, first, at[first].start, rows[first].direction, false);
+    for (const i of path.rows) {
+      const { end, direction, branch } = rows[i];
+      if (end === 'Pump' || end === 'Tank') symbol(end, i, at[i].end, direction, true);
+      else if (end === 'Fitting') symbol(end, i, at[i].end, direction).large = p === 0 && i === path.rows.at(-1);
+      else if (end.startsWith('Tee') && !tee.has(i)) {
+        const along = !branch || branch === direction || branch === OPPOSITE[direction];
+        symbol(along ? 'dot' : 'stub', i, at[i].end, along ? direction : branch);
+      }
+    }
+  });
+  return out;
+}
+
+// ------------------------------------------------------------------ floors
+
+/** The corners of a tank, for bounds. */
+export const tankCorners = (box) => [-1, 1].flatMap((n) => [-1, 1].flatMap((e) => [-1, 1].map((u) => box.corner(n, e, u))));
+
+/** The box of lattice points, in square units. */
+export function bounds(points, margin = 0) {
+  const xs = points.map((p) => p[0] * COS30);
+  const ys = points.map((p) => p[1] / 2);
+  return { left: Math.min(...xs) - margin, right: Math.max(...xs) + margin, top: Math.min(...ys) - margin, bottom: Math.max(...ys) + margin };
+}
+
+const overlap = (a, b) => a.left < b.right - 1e-9 && b.left < a.right - 1e-9 && a.top < b.bottom - 1e-9 && b.top < a.bottom - 1e-9;
+
+/** The points a row takes up: its ends and its tanks. */
+const pointsOf = (i, at, symbols) => [at[i].start, at[i].end, ...symbols.filter((s) => s.row === i && s.box).flatMap((s) => tankCorners(s.box))];
+
+/** The floors: the groups of rows that are joined without a riser between them. */
+function clustersOf(rows, parent, riser) {
+  const of = [];
+  const clusters = [];
+  rows.forEach((row, i) => {
+    if (riser[i]) return of.push(null);
+    const up = parent[i];
+    if (up !== null && !riser[up]) of.push(of[up]);
+    else of.push(clusters.push([]) - 1);
+    clusters[of[i]].push(i);
+    return null;
+  });
+  return clusters;
+}
+
+/** The rows from `i` back to the start of its piece. */
+function ancestors(parent, i) {
+  const out = [];
+  for (let k = i; k !== null; k = parent[k]) out.push(k);
+  return out;
+}
+
+/**
+ * The riser to make longer so that floor `b` moves away from floor `a`, and by how many squares: the last one on the way
+ * from `a` to `b`. Null when no riser is between them.
+ */
+function riserBetween(rows, parent, riser, a, b, boxA, boxB) {
+  const upA = ancestors(parent, a[0]);
+  const upB = ancestors(parent, b[0]);
+  const between = [...upB.filter((i) => !upA.includes(i)).map((i) => ({ row: i, moves: 'b' })),
+    ...upA.filter((i) => !upB.includes(i)).reverse().map((i) => ({ row: i, moves: 'a' }))];
+  const found = between.find((x) => riser[x.row]);
+  if (!found) return null;
+  const up = rows[found.row].direction === 'Up';
+  const [moving, still] = found.moves === 'b' ? [boxB, boxA] : [boxA, boxB];
+  const need = up ? moving.bottom - still.top : still.bottom - moving.top;
+  return need > 1e-9 ? { row: found.row, squares: Math.ceil(need - 1e-9) } : null;
+}
+
+/** Makes risers longer until no two floors of a piece overlap, or no riser can part them. */
+function partFloors(rows, structure, riser, steps) {
+  const { parent } = structure;
+  const clusters = clustersOf(rows, parent, riser);
+  for (let round = 0; round < 200; round++) {
+    const at = positions(rows, parent, steps);
+    const symbols = symbolsOf(rows, structure, at);
+    const boxes = clusters.map((c) => bounds(c.flatMap((i) => pointsOf(i, at, symbols)), MARGIN));
+    let longer = null;
+    for (let a = 0; a < clusters.length && !longer; a++) {
+      for (let b = a + 1; b < clusters.length && !longer; b++) {
+        if (ancestors(parent, clusters[a][0]).at(-1) !== ancestors(parent, clusters[b][0]).at(-1)) continue;
+        if (overlap(boxes[a], boxes[b])) longer = riserBetween(rows, parent, riser, clusters[a], clusters[b], boxes[a], boxes[b]);
+      }
+    }
+    if (!longer) return;
+    steps[longer.row] += longer.squares;
+  }
+}
+
+// ------------------------------------------------------------------ things lying on each other
+
+/** How near, in squares, a corner or symbol may come to a pipe it isn't part of, or to another symbol. */
+const CLEAR = 0.6;
+const CLEAR_SYMBOL = 1.2;
+/** The most lengths that are tried in one drawing. */
+const TRIES = 600;
+
+/** How far a point is from a segment; anything well clear of its box is just "far", which saves most of the work. */
+function toSegment([px, py], [ax, ay], [bx, by]) {
+  if ((px < ax - CLEAR && px < bx - CLEAR) || (px > ax + CLEAR && px > bx + CLEAR)) return Infinity;
+  if ((py < ay - CLEAR && py < by - CLEAR) || (py > ay + CLEAR && py > by + CLEAR)) return Infinity;
+  const [dx, dy] = [bx - ax, by - ay];
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+}
+
+/**
+ * How often a corner, a tee or a symbol lies on a pipe it is no part of, two symbols on each other, or a pipe runs across a tank. Isometric views
+ * do this easily: a pipe going east and then south can end right on the riser it left.
+ */
+function clutter(rows, structure, pipes, steps) {
+  const { parent, pathOf } = structure;
+  const at = positions(rows, parent, steps);
+  // A row that takes no squares is at the same place as the one it starts at.
+  const placeOf = (i) => {
+    if (steps[i]) return i;
+    return parent[i] === null ? -1 - pathOf[i] : placeOf(parent[i]);
+  };
+  const startOf = (i) => (parent[i] === null ? -1 - pathOf[i] : placeOf(parent[i]));
+  const places = new Map();
+  rows.forEach((_, i) => {
+    places.set(startOf(i), toSquares(at[i].start));
+    places.set(placeOf(i), toSquares(at[i].end));
+  });
+  const lines = pipes.filter((p) => p.rows.some((i) => steps[i])).map((p) => ({
+    a: toSquares(at[p.rows[0]].start), b: toSquares(at[p.rows.at(-1)].end), mine: new Set([startOf(p.rows[0]), ...p.rows.map(placeOf)]), rows: p.rows,
+  }));
+  let count = 0;
+  for (const [place, point] of places) for (const l of lines) if (!l.mine.has(place) && toSegment(point, l.a, l.b) < CLEAR) count += 1;
+  const all = symbolsOf(rows, structure, at);
+  for (const tank of all.filter((s) => s.box)) {
+    const box = bounds(tankCorners(tank.box), -0.3);
+    for (const l of lines) if (!l.rows.includes(tank.row) && crosses(l.a, l.b, box)) count += 1;
+  }
+  const symbols = all.filter((s) => s.type !== 'dot').map((s) => {
+    const [x, y] = toSquares(s.at);
+    if (s.type !== 'stub') return { at: [x, y], row: s.row };
+    const [dx, dy] = toSquares(STEPS[s.direction]);
+    const length = Math.hypot(dx, dy);
+    return { at: [x + dx / length, y + dy / length], row: s.row, stub: true };
+  });
+  symbols.forEach((s, k) => {
+    if (s.stub) for (const l of lines) if (!l.rows.includes(s.row) && toSegment(s.at, l.a, l.b) < CLEAR) count += 1;
+    for (const other of symbols.slice(k + 1)) if (Math.hypot(s.at[0] - other.at[0], s.at[1] - other.at[1]) < CLEAR_SYMBOL) count += 1;
+  });
+  return count;
+}
+
+/** The drawing is not to scale, so a pipe is made a little longer or shorter where that takes things off each other. */
+function unclutter(rows, structure, pipes, steps) {
+  let score = clutter(rows, structure, pipes, steps);
+  let tries = TRIES; // a very large list is only partly tidied, so that drawing it stays quick
+  for (let pass = 0; pass < 3 && score && tries > 0; pass++) {
+    for (const pipe of pipes) {
+      const drawn = pipe.rows.filter((i) => steps[i]);
+      if (!drawn.length || !score) continue;
+      const i = drawn.reduce((a, b) => (steps[b] > steps[a] ? b : a));
+      const [, unit] = UNIT[pipe.direction] ?? [1, 1];
+      // A riser keeps at least the length that parts its floors.
+      for (const delta of pipe.riser ? [1, 2, 3] : [1, -1, 2, -2, 3]) {
+        if (steps[i] + delta * unit < unit || tries <= 0) continue;
+        tries -= 1;
+        steps[i] += delta * unit;
+        const now = clutter(rows, structure, pipes, steps);
+        if (now < score) {
+          score = now;
+          break;
+        }
+        steps[i] -= delta * unit;
+      }
+    }
+  }
+}
+
+/** Moves each unjoined piece below the ones before it, centred on the first, by whole grid vertices. */
+function stackPieces(rows, structure, at, symbols) {
+  const { parent } = structure;
+  const root = rows.map((_, i) => ancestors(parent, i).at(-1));
+  const moved = new Map();
+  let above = null;
+  for (const start of new Set(root)) {
+    const mine = rows.map((_, i) => i).filter((i) => root[i] === start);
+    const box = bounds(mine.flatMap((i) => pointsOf(i, at, symbols)), MARGIN);
+    let by = [0, 0];
+    if (above) {
+      const x = Math.round((above.centre - (box.left + box.right) / 2) / COS30);
+      let y = Math.ceil((above.bottom + PIECE_GAP - box.top) * 2 - 1e-9);
+      if ((x + y) % 2 !== 0) y += 1;
+      by = [x, y];
+    }
+    moved.set(start, by);
+    above = { centre: above?.centre ?? (box.left + box.right) / 2, bottom: box.bottom + by[1] / 2 };
+  }
+  return at.map((p, i) => ({ start: add(p.start, moved.get(root[i])), end: add(p.end, moved.get(root[i])) }));
+}
+
+/**
+ * Lay out a list.
+ * @param {import('./pipe-list.js').PipeRow[]} rows
+ * @returns {{ at: { start: number[], end: number[] }[], pipes: { path: number, rows: number[], direction: string, riser: boolean,
+ *   start: number[], end: number[] }[], symbols: ReturnType<typeof symbolsOf>, structure: ReturnType<typeof pathsOf> }}
+ */
+export function layoutRows(rows) {
+  const structure = pathsOf(rows);
+  const pipes = straightPipes(rows, structure.paths);
+  const steps = stepsOf(rows, pipes);
+  const riser = rows.map(() => false);
+  for (const pipe of pipes) if (pipe.riser) for (const i of pipe.rows) riser[i] = true;
+  partFloors(rows, structure, riser, steps);
+  unclutter(rows, structure, pipes, steps);
+  partFloors(rows, structure, riser, steps);
+  const first = positions(rows, structure.parent, steps);
+  const at = stackPieces(rows, structure, first, symbolsOf(rows, structure, first));
+  return {
+    at, structure, symbols: symbolsOf(rows, structure, at),
+    pipes: pipes.map((p) => ({ ...p, start: at[p.rows[0]].start, end: at[p.rows.at(-1)].end })),
+  };
+}
