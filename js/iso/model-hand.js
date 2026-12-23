@@ -46,7 +46,7 @@ export function sheetOf(state, { follow = null } = {}) {
 const NO_LABELS = { labels: [], ends: [] };
 
 /** The state with the square and origin that the sheet is drawn with now. */
-function fitted(state) {
+export function fitted(state) {
   const { sheet } = sheetOf(state, { follow: NO_LABELS });
   return { ...state, placed: { ...state.placed, square: sheet.square, origin: sheet.origin } };
 }

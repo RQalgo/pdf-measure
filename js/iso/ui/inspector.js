@@ -1,19 +1,18 @@
 // The right bar: edits what is selected, and only that.
 
 import {
-  detach, duplicate, endsOf, merge, mergeProblem, mirror, pieceOf, removePiece, renameRoute, reverse, riserFloors, riserHeights,
+  deletePipe, detach, duplicate, endsOf, merge, mergeProblem, mirror, pieceOf, removePiece, renameRoute, reverse, riserFloors, riserHeights,
   riserSpans, setDn, setEndItem, setFloor, setItem, setLength, setRouteDn, setSquares, setStart, turn,
 } from '../model.js';
 import { atEnd, atStart, PUMPS_MOST, SET_JOINS, SHAPES, SIZE_LEAST, SIZE_MOST, TANK, TANK_JOINS } from '../ends.js';
 import { positionsOf } from '../model-base.js';
 import { perUnit } from '../layout.js';
-import { MAX_METRES } from '../pipe-list.js';
 import { icon } from '../../ui/icons.js';
 import { shortenName } from '../../ui/names.js';
 import { createSizeFields } from '../../ui/size-fields.js';
 import { arrowIcon } from './arrows.js';
 import { el, focusKey, iconButton, redraw } from './dom.js';
-import { short } from './numbers.js';
+import { parseLength, short } from './numbers.js';
 
 const NAMES = {
   N: 'North', NE: 'North-east', E: 'East', SE: 'South-east', S: 'South', SW: 'South-west', W: 'West', NW: 'North-west', Up: 'Up', Down: 'Down',
@@ -68,16 +67,12 @@ export function createInspector({ container, store, actions, toast, stage, flush
   /** Metres as typed; false when it is no length. */
   function applyLength(pipeId) {
     return (text) => {
-      const typed = text.trim();
-      if (typed && !/^(\d+(\.\d*)?|\.\d+)$/.test(typed)) {
-        toast.info(typed.includes(',') ? 'Use a point for decimals, for example 3.2.' : 'Enter a length in metres, for example 3.2.');
+      const { value, error } = parseLength(text);
+      if (error) {
+        toast.info(error);
         return false;
       }
-      if (Number(typed) > MAX_METRES) {
-        toast.info(`A length can be ${MAX_METRES} m at most.`);
-        return false;
-      }
-      run(setLength, pipeId, typed ? Number(typed) : null);
+      run(setLength, pipeId, value);
       return true;
     };
   }
@@ -233,7 +228,11 @@ export function createInspector({ container, store, actions, toast, stage, flush
       const next = piece.pipes[i + 1];
       return pipeRow('pipe-line', piece, pipe,
         el('span', { class: 'way', role: 'img', 'aria-label': NAMES[pipe.direction], title: NAMES[pipe.direction] }, [arrowIcon(pipe.direction)]),
-        lengthField(pipe, `Length of pipe ${i + 1}, metres`, next && `length:${next.id}`), dn.boxes[i]);
+        lengthField(pipe, `Length of pipe ${i + 1}, metres`, next && `length:${next.id}`), dn.boxes[i],
+        store.selection.pipe === pipe.id ? iconButton('trash', `Remove pipe ${i + 1}`, (ev) => {
+          ev.stopPropagation();
+          run(deletePipe, pipe.id);
+        }, { cls: 'small danger', key: 'remove-pipe' }) : null);
     });
     return [
       titleRow(name, 'Remove the route', piece),
@@ -323,6 +322,7 @@ export function createInspector({ container, store, actions, toast, stage, flush
 
   /** What was shown last, so the focus and the scrolling are kept only for the same thing. */
   let subject = '';
+  let scrolled = null;
 
   function render() {
     const now = store.selection?.pieces ? 'several' : store.selection?.piece;
@@ -331,6 +331,10 @@ export function createInspector({ container, store, actions, toast, stage, flush
       subject = now;
     }
     redraw(container, ...content());
+    // A pipe picked on the sheet is brought into view here.
+    const pipe = store.selection?.pipe ?? null;
+    if (pipe && pipe !== scrolled) container.querySelector('.marked')?.scrollIntoView({ block: 'nearest' });
+    scrolled = pipe;
   }
 
   // The pipe whose row is pointed at is marked on the sheet; off the rows, the selected one is again.

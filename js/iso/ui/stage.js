@@ -2,7 +2,12 @@
 // (moving a block, moving an end, moving a label) and picking a point for the table or a split. The bands, handles and
 // marks are of the screen only; downloads are drawn from the sheet alone.
 
-import { componentOf, detach, dragPiece, findPipe, freeze, moveEnd, moveLabel, pieceOf, pointOf, setPath, sheetOf, splitRoute, tidy } from '../model.js';
+import {
+  componentOf, detach, directionsAt, dragPiece, findPipe, fittingAt, freeze, movable, moveEnd, moveLabel, pieceOf, placeOf, pointOf, pull, setPath,
+  sheetOf, slide, splitRoute, tidy,
+} from '../model.js';
+import { STEPS, perUnit, sizeOf } from '../layout.js';
+import { createPull, sheetWay } from './pull.js';
 import { itemNode } from '../draw-svg.js';
 import { labelBox } from '../sheet.js';
 import { wheelFactor } from '../../view/wheel.js';
@@ -20,8 +25,15 @@ const SYMBOL = { Pump: 0.65, Fitting: 0.45, LargeFitting: 0.8 };
 const BAND = { width: 14, reach: 9 };
 const TARGET_REACH = 12;
 const DRAG_FROM = 4;
+const DOUBLE_CLICK = 500;
 /** How near, in pixels, the pointer takes a point when picking, and a corner when splitting. */
 const PICK_REACH = 14;
+/** How near the pointer takes a corner, tee or end of the selected route. */
+const POINT_REACH = 10;
+/** The squares of a pipe that is pulled by a click on its arrow. */
+const CLICK_SQUARES = 3;
+/** Drags during which nothing of the pulling shows. */
+const BUSY = new Set(['join', 'move', 'label', 'slide', 'arrow']);
 
 function svgNode(tag, attributes = {}) {
   const node = document.createElementNS(NS, tag);
@@ -46,7 +58,7 @@ function nearest(p, a, b) {
 export function createStage({ container, store, toast, onLength, onMode }) {
   const svg = svgNode('svg', { class: 'iso-canvas' });
   const view = svgNode('g', { class: 'view' });
-  const layers = Object.fromEntries(['paper', 'bands', 'chosen', 'drawing', 'table', 'overlay'].map((name) => [name, svgNode('g', { class: `iso-${name}` })]));
+  const layers = Object.fromEntries(['paper', 'bands', 'chosen', 'drawing', 'table', 'overlay', 'pull'].map((name) => [name, svgNode('g', { class: `iso-${name}` })]));
   view.append(...Object.values(layers));
   svg.append(view);
   const zoom = el('div', { class: 'zoom-controls iso-zoom' }, [
@@ -58,6 +70,10 @@ export function createStage({ container, store, toast, onLength, onMode }) {
   const hint = el('div', { class: 'iso-hint', role: 'status', hidden: true });
   const tip = el('div', { class: 'iso-tip', hidden: true });
   container.append(svg, hint, tip, zoom);
+  const pulling = createPull({ container, layer: layers.pull, store, toast, redraw: () => { if (shown) drawOverlay(shown); } });
+  /** Where on the selected pipe it was clicked: `{ pipe, t }`. */
+  let clicked = null;
+  let shiftDown = false;
 
   function tidyUp() {
     const { placed, pieces, labels } = store.state;
@@ -103,6 +119,7 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     }
     view.setAttribute('transform', `translate(${shift[0]} ${shift[1]}) scale(${scale})`);
     if (shown) drawOverlay(shown);
+    pulling.placeBox();
   }
 
   function zoomAt(factor, point) {
@@ -192,14 +209,129 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     });
   }
 
+  // ---------------------------------------------------------------- the selected point or pipe
+
+  /** Where a place is on the sheet, also along a pipe; null when its pipe doesn't show. */
+  function pointOnSheet(result, { pipe, at }) {
+    const found = result.pipes.find((p) => p.id === pipe);
+    if (!found) return null;
+    const t = { start: 0, end: 1 }[at] ?? at;
+    return [0, 1].map((k) => found.a[k] + (found.b[k] - found.a[k]) * t);
+  }
+
+  const onScreen = ([x, y]) => [x * scale + shift[0], y * scale + shift[1]];
+  const screenPoint = (ev) => onScreen(sheetPoint(ev));
+
+  /** The point or the spot of a pipe that the arrows stand round, with where it is; null for none. */
+  function focus({ state, result }) {
+    const sel = store.selection;
+    if (!sel?.piece || (!sel.point && !sel.pipe)) return null;
+    let { point: place } = sel;
+    if (!place) place = placeOf(state, { pipe: sel.pipe, at: clicked?.pipe === sel.pipe ? clicked.t : 0.5 });
+    const anchor = place && pointOnSheet(result, place);
+    return anchor ? { place, anchor } : null;
+  }
+
+  function drawPull(picture) {
+    const found = !picking && !BUSY.has(drag?.mode) && !pulling.boxOpen() && focus(picture);
+    if (!found) {
+      pulling.draw(null);
+      return;
+    }
+    const { width, height } = svg.getBoundingClientRect();
+    const anchor = onScreen(found.anchor);
+    // Panned out of sight, its arrows would stand round nothing.
+    if (anchor[0] < 0 || anchor[1] < 0 || anchor[0] > width || anchor[1] > height) {
+      pulling.draw(null);
+      return;
+    }
+    pulling.draw({
+      place: found.place,
+      anchor,
+      directions: directionsAt(picture.state, found.place).filter((d) => ['NE', 'SE', 'SW', 'NW'].includes(d) === shiftDown),
+      fitting: store.selection.point ? fittingAt(picture.state, found.place) : null,
+      lines: picture.result.pipes.map((p) => [onScreen(p.a), onScreen(p.b)]),
+      scale, shift, width, height,
+    });
+  }
+
+  /** The corner or pipe that is selected, when the pointer is on it and it can be slid. */
+  function slidable(point) {
+    const sel = store.selection;
+    if (!sel?.piece) return null;
+    let thing = null;
+    if (sel.point) {
+      const at = pointOnSheet(shown.result, sel.point);
+      if (at && Math.hypot(at[0] - point[0], at[1] - point[1]) * scale <= POINT_REACH) thing = { at: sel.point };
+    } else if (sel.pipe && !labelAt(point) && !handleAt(point) && !pointNear(point) && pipeAt(point)?.id === sel.pipe) thing = { pipe: sel.pipe };
+    return thing && movable(shown.state, thing) ? thing : null;
+  }
+
+  /** The corner, tee or end of the selected piece that is under the point. */
+  function pointNear(point) {
+    const sel = store.selection;
+    const piece = sel?.piece && pieceOf(shown.state, sel.piece);
+    if (!piece) return null;
+    const places = [{ pipe: piece.pipes[0].id, at: 'start' }, ...piece.pipes.map((p) => ({ pipe: p.id, at: 'end' }))];
+    let best = null;
+    for (const place of places) {
+      const at = pointOnSheet(shown.result, place);
+      const distance = at ? Math.hypot(at[0] - point[0], at[1] - point[1]) * scale : Infinity;
+      if (distance <= POINT_REACH && (!best || distance < best.distance)) best = { place, distance };
+    }
+    return best && placeOf(shown.state, best.place);
+  }
+
+  /** One unit of a direction on the sheet. */
+  function unitOf(direction) {
+    const { grid } = current();
+    return [STEPS[direction][0] * grid.x * perUnit(direction), STEPS[direction][1] * grid.y * perUnit(direction)];
+  }
+
+  /** How many units of its direction the pointer has pulled an arrow. */
+  function pulledSquares(point) {
+    const [ux, uy] = unitOf(drag.direction);
+    return Math.max(1, Math.round(((point[0] - drag.anchor[0]) * ux + (point[1] - drag.anchor[1]) * uy) / (ux * ux + uy * uy)));
+  }
+
+  function pullPipe(place, direction, squares) {
+    const out = pull(store.state, place, direction, squares);
+    if (out.message) {
+      toast.info(out.message);
+      return;
+    }
+    const at = place.at === 'start' ? 'start' : 'end';
+    store.commit(out.state, { piece: out.piece, pipe: null, point: { pipe: out.pipe, at } });
+    askLength(out.pipe, at);
+  }
+
+  /** The length box at the end `at` of a pipe. */
+  function askLength(pipe, at) {
+    if (shown?.state !== store.state) render();
+    pulling.ask(pipe, () => {
+      const point = shown && pointOnSheet(shown.result, { pipe, at });
+      return point && onScreen(point);
+    });
+  }
+
   function drawOverlay(picture) {
     const nodes = [];
     const id = marked ?? store.selection?.pipe;
     const pipe = id && picture.result.pipes.find((p) => p.id === id);
     // The mark lies under the drawing, so the pipe and its arrow stay as sharp on it.
     layers.chosen.replaceChildren(...(pipe ? [svgNode('line', { class: 'sel-pipe', x1: pipe.a[0], y1: pipe.a[1], x2: pipe.b[0], y2: pipe.b[1] })] : []));
-    if (drag?.mode !== 'move' && !picking) {
+    if (drag?.mode !== 'move' && drag?.mode !== 'slide' && !picking) {
       for (const h of handles(picture)) nodes.push(handleNode(picture, h));
+      const at = store.selection?.point && pointOnSheet(picture.result, store.selection.point);
+      if (at) nodes.push(svgNode('circle', { class: 'sel-point', cx: at[0], cy: at[1], r: 6 / scale }));
+      // Along a selected pipe, where the arrows stand.
+      const spotted = !store.selection?.point && !pulling.boxOpen() && focus(picture);
+      if (spotted) nodes.push(svgNode('circle', { class: 'sel-spot', cx: spotted.anchor[0], cy: spotted.anchor[1], r: 3.5 / scale }));
+    }
+    if (drag?.mode === 'arrow' && drag.squares) {
+      const [ux, uy] = unitOf(drag.direction);
+      const to = [drag.anchor[0] + ux * drag.squares, drag.anchor[1] + uy * drag.squares];
+      nodes.push(svgNode('line', { class: 'pull-line', x1: drag.anchor[0], y1: drag.anchor[1], x2: to[0], y2: to[1] }));
     }
     if (drag?.mode === 'join') {
       const from = drag.from;
@@ -207,11 +339,12 @@ export function createStage({ container, store, toast, onLength, onMode }) {
       nodes.push(svgNode('line', { class: 'rubber', x1: from[0], y1: from[1], x2: to[0], y2: to[1] }));
       if (drag.target) nodes.push(svgNode('circle', { class: 'target', cx: to[0], cy: to[1], r: 9 / scale }));
     }
-    if (drag?.mode !== 'move') nodes.push(...pathMarks(picture));
+    if (drag?.mode !== 'move' && drag?.mode !== 'slide') nodes.push(...pathMarks(picture));
     const box = drag?.mode === 'label' ? drag.box : picture.result.sheet.labels.find((l) => l.key === overLabel)?.box;
     if (box) nodes.push(svgNode('rect', { class: 'label-box', x: box.left - 1.5, y: box.top - 1, width: box.right - box.left + 3, height: box.bottom - box.top + 2, rx: 2 }));
     if (spot) nodes.push(svgNode('circle', { class: 'target spot', cx: spot.point[0], cy: spot.point[1], r: 7 / scale }));
     layers.overlay.replaceChildren(...nodes);
+    drawPull(picture);
   }
 
   /** Draws a picture; during a drag only what moves. */
@@ -243,7 +376,9 @@ export function createStage({ container, store, toast, onLength, onMode }) {
       stopPicking();
       shown = null;
       manual = false;
-      for (const layer of Object.values(layers)) layer.replaceChildren();
+      for (const layer of Object.values(layers)) if (layer !== layers.pull) layer.replaceChildren();
+      pulling.draw(null);
+      pulling.placeBox();
       return;
     }
     if (hovered && !current().pieces.some((p) => p.id === hovered)) hovered = null;
@@ -485,17 +620,36 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     if (shown.state !== store.state) render();
     const point = sheetPoint(ev);
     const start = { x: ev.clientX, y: ev.clientY, pointer: point, moved: false, id: ev.pointerId, state: store.state, tried: new Map() };
+    // An arrow lies over everything, with Shift held too; then the selected corner or pipe, which is slid.
+    const arrow = !picking && ev.button === 0 && pulling.arrowAt(screenPoint(ev));
+    if (arrow) {
+      const { place, anchor } = focus(shown);
+      drag = { ...start, mode: 'arrow', direction: arrow, place, anchor, squares: 0 };
+      svg.setPointerCapture(ev.pointerId);
+      drawOverlay(shown);
+      return;
+    }
+    const thing = !picking && ev.button === 0 && !(ev.shiftKey || ev.ctrlKey || ev.metaKey) && slidable(point);
+    if (thing) {
+      drag = { ...start, mode: 'press-thing', thing, piece: store.selection.piece };
+      svg.setPointerCapture(ev.pointerId);
+      return;
+    }
     const handle = !picking && ev.button === 0 && handleAt(point);
     // A label wins over the route under it, a handle over a label.
     const label = !picking && ev.button === 0 && !handle && labelAt(point);
     const pipe = !picking && ev.button === 0 && !handle && pipeAt(point);
+    // A corner, tee or end of the selected route is taken before the pipes that meet there.
+    // It is also before the handle of another route that leaves there, which a drag from here still takes.
+    const node = !picking && ev.button === 0 && !label && handle?.piece !== store.selection?.piece ? pointNear(point) : null;
     // With Shift, Ctrl or Cmd a route is added to the selection or taken out, and nothing is dragged.
     const adding = !picking && ev.button === 0 && (ev.shiftKey || ev.ctrlKey || ev.metaKey);
     const under = adding && (pipeAt(point)?.piece ?? labelAt(point)?.piece ?? handleAt(point)?.piece);
     if (adding) drag = { ...start, mode: 'add', piece: under ?? null };
     else if (picking && ev.button === 0) drag = { ...start, mode: 'pick', shift: [...shift] };
     else if (label) drag = { ...start, mode: 'press-label', label, start: point, piece: pipe?.piece ?? label.piece, pipe: pipe?.id ?? null };
-    else if (handle) drag = { ...start, mode: 'press-handle', piece: handle.piece, end: handle.end, from: handle.point };
+    else if (handle) drag = { ...start, mode: 'press-handle', piece: handle.piece, end: handle.end, from: handle.point, node };
+    else if (node) drag = { ...start, mode: 'press', piece: store.selection.piece, pipe: null, node };
     else if (pipe) drag = { ...start, mode: 'press', piece: pipe.piece, pipe: pipe.id };
     else drag = { ...start, mode: 'pan', shift: [...shift], deselect: ev.button === 0 };
     svg.setPointerCapture(ev.pointerId);
@@ -504,7 +658,17 @@ export function createStage({ container, store, toast, onLength, onMode }) {
   let frame = 0;
   let latest = null;
 
+  /** Shift turns the arrows to the 45 degree directions, as long as it is held. */
+  function setShift(on) {
+    if (on === shiftDown) return;
+    shiftDown = on;
+    if (shown && !drag) drawOverlay(shown);
+  }
+  for (const type of ['keydown', 'keyup']) window.addEventListener(type, (ev) => setShift(ev.shiftKey));
+  window.addEventListener('blur', () => setShift(false));
+
   svg.addEventListener('pointermove', (ev) => {
+    if (!drag) setShift(ev.shiftKey);
     if (!drag) return picking ? shown && pickHover(ev) : hover(ev);
     latest = ev;
     drag.moved ||= Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) > DRAG_FROM;
@@ -514,10 +678,11 @@ export function createStage({ container, store, toast, onLength, onMode }) {
   function hover(ev) {
     if (!shown) return;
     const point = sheetPoint(ev);
-    const handle = handleAt(point);
-    const label = handle ? null : labelAt(point);
-    const piece = handle || label ? null : pipeAt(point)?.piece ?? null;
-    svg.style.cursor = handle ? 'crosshair' : label || piece ? 'move' : 'grab';
+    const arrow = pulling.arrowAt(screenPoint(ev));
+    const handle = arrow ? null : handleAt(point);
+    const label = arrow || handle ? null : labelAt(point);
+    const piece = arrow || handle || label ? null : pipeAt(point)?.piece ?? null;
+    svg.style.cursor = arrow ? 'pointer' : handle ? 'crosshair' : label || piece ? 'move' : 'grab';
     const key = label?.key ?? null;
     const id = handle ? `${handle.piece}:${handle.end}` : null;
     // On a handle the piece stays the one under the pointer, or the handle of a joined end would go as it is reached.
@@ -549,6 +714,12 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     }
     if (drag.mode === 'press') startMove();
     const point = sheetPoint(latest);
+    if (drag.mode === 'press-thing') startSlide();
+    if (drag.mode === 'arrow') {
+      drag.squares = pulledSquares(point);
+      drawOverlay(shown);
+      return;
+    }
     if (drag.mode === 'press-label') drag.mode = 'label';
     if (drag.mode === 'label') {
       dragLabel(point);
@@ -561,10 +732,12 @@ export function createStage({ container, store, toast, onLength, onMode }) {
       return;
     }
     const { grid } = drag.sheetBefore;
-    const delta = [Math.round((point[0] - drag.start[0]) / grid.x), Math.round((point[1] - drag.start[1]) / grid.y)];
+    const sliding = drag.mode === 'slide';
+    // A block moves by whole grid steps; a slide rounds by the axes it slides along.
+    const delta = [(point[0] - drag.start[0]) / grid.x, (point[1] - drag.start[1]) / grid.y].map((v) => (sliding ? v : Math.round(v)));
     if (String(delta) === String(drag.delta)) return;
     drag.delta = delta;
-    drag.preview = dragPiece(drag.base, drag.piece, delta);
+    drag.preview = sliding ? slide(drag.base, drag.thing, delta) : dragPiece(drag.base, drag.piece, delta);
     draw({ state: drag.preview, result: sheetOf(drag.preview, { follow: drag.sheetBefore.sheet }) }, { moving: true });
   }
 
@@ -574,6 +747,13 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     const base = freeze(store.state, sheetBefore.sheet);
     Object.assign(drag, { mode: 'move', base, sheetBefore, start: drag.pointer, delta: [0, 0], preview: base });
     hovered = drag.piece;
+    draw({ state: base, result: sheetBefore }, { moving: true });
+  }
+
+  function startSlide() {
+    const sheetBefore = current();
+    const base = freeze(store.state, sheetBefore.sheet);
+    Object.assign(drag, { mode: 'slide', base, sheetBefore, start: drag.pointer, delta: [0, 0], preview: base });
     draw({ state: base, result: sheetBefore }, { moving: true });
   }
 
@@ -605,7 +785,14 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     cancel();
     // Something else, such as routes arriving from PDF Measure, changed the sheet during the drag: the drag is dropped.
     if (done.state !== store.state) return;
-    if (done.mode === 'add') {
+    if (done.mode === 'arrow') {
+      const squares = done.moved ? done.squares : Math.max(1, Math.round(CLICK_SQUARES / sizeOf(done.direction)));
+      pullPipe(done.place, done.direction, squares);
+    } else if (done.mode === 'slide') {
+      if (done.preview !== done.base) store.commit(done.preview);
+    } else if (done.mode === 'press-thing') {
+      if (done.thing.pipe) tapPipe(done.thing.pipe, done.pointer, ev);
+    } else if (done.mode === 'add') {
       if (done.piece) store.toggle(done.piece);
     } else if (done.mode === 'pick') take(ev);
     else if (done.mode === 'pan') {
@@ -613,12 +800,19 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     } else if (done.mode === 'label') {
       dropLabel(done);
     } else if (done.mode === 'press' || done.mode === 'press-label') {
-      // The first click takes the block, the next one a pipe of it.
-      const again = done.pipe && store.selection?.piece === done.piece && pieceOf(store.state, done.piece).kind === 'route';
-      store.select({ piece: done.piece, pipe: again ? done.pipe : null });
-      if (again) onLength(done.pipe);
+      // The first click takes the block, the next one a pipe, corner or tee of it.
+      const again = store.selection?.piece === done.piece;
+      if (done.node) store.select({ piece: done.piece, pipe: null, point: done.node });
+      else if (again && done.pipe) {
+        store.select({ piece: done.piece, pipe: done.pipe });
+        spotOn(done.pipe, done.pointer);
+      } else store.select({ piece: done.piece, pipe: null });
+    } else if (done.mode === 'press-handle' && done.node) {
+      store.select({ piece: store.selection.piece, pipe: null, point: done.node });
     } else if (done.mode === 'press-handle') {
-      store.select({ piece: done.piece, pipe: null });
+      const { pipes } = pieceOf(store.state, done.piece);
+      const point = { pipe: pipes.at(done.end === 'end' ? -1 : 0).id, at: done.end };
+      store.select({ piece: done.piece, pipe: null, ...(store.selection?.piece === done.piece && { point }) });
     } else if (done.mode === 'move') {
       if (done.preview !== done.base) store.commit(done.preview, { piece: done.piece, pipe: null });
     } else if (done.target) {
@@ -632,6 +826,25 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     } else if (done.refused) toast.info(done.refused);
     else if (done.joined && !done.back && done.moved) comeOff(done, sheetPoint(ev));
   });
+
+  /** The last click on the selected pipe. The page takes the pointer for itself, so it counts double clicks too. */
+  let tapped = { pipe: null, time: 0, x: 0, y: 0 };
+
+  /** A click on the selected pipe moves the arrows to that spot; two quick ones go to its length. */
+  function tapPipe(id, point, ev) {
+    const again = tapped.pipe === id && ev.timeStamp - tapped.time < DOUBLE_CLICK && Math.hypot(ev.clientX - tapped.x, ev.clientY - tapped.y) <= DRAG_FROM;
+    tapped = { pipe: id, time: ev.timeStamp, x: ev.clientX, y: ev.clientY };
+    if (again) onLength(id);
+    else spotOn(id, point);
+  }
+
+  /** Keeps where on a pipe it was clicked, for the arrows to stand there. */
+  function spotOn(id, point) {
+    const pipe = shown?.result.pipes.find((p) => p.id === id);
+    if (!pipe) return;
+    clicked = { pipe: id, t: nearest(point, pipe.a, pipe.b).t };
+    drawOverlay(shown);
+  }
 
   /** The piece that stands for the dragged one afterwards. */
   const moved = (state, done) => (pieceOf(state, done.piece) ? done.piece : pieceOf(done.state, done.piece).madeFor);
@@ -668,7 +881,7 @@ export function createStage({ container, store, toast, onLength, onMode }) {
   new ResizeObserver(() => { if (shown) place(); }).observe(container);
 
   return {
-    render, current, cancel, escape, pick,
+    render, current, cancel, escape, pick, askLength,
     /** Before another sheet is shown: nothing under way, and the whole of it in view. */
     fresh() {
       cancel();

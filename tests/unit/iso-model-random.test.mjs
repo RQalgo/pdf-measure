@@ -7,12 +7,12 @@ import {
   hiddenPieces, insertAfter, insertBefore, join, mirror, moveEnd, moveFloor, newState, removeFloor, removePiece, removePipe,
   merge, moveLabel, removePieces, renameFloor, renameRoute, reverse, rowsOf, setBranch, setDirection, setDn, setEnd, setEndItem, setFfl, setFloor, setHidden, setItem,
   setLength, setPath, setRouteDn, setSettings, setSourceFloor, setSquares, setStart, sheetOf, split, splitRoute, tidy, turn,
-  unjoin,
+  unjoin, deletePipe, directionsAt, fittingAt, newRoute, pull, setFitting, slide,
 } from '../../js/iso/model.js';
 import { DIRECTIONS, ENDS, endKinds, readPipeList, writePipeList } from '../../js/iso/pipe-list.js';
 import { brokenRule } from '../../js/iso/invariants.js';
 import { FIELDS, readSheet, writeSheet } from '../../js/iso/save-file.js';
-import { childMap, pointOf, riserSpans } from '../../js/iso/model-base.js';
+import { childMap, pointOf, positionsOf, riserSpans } from '../../js/iso/model-base.js';
 import { pathsOf } from '../../js/iso/paths.js';
 import { tableOf } from '../../js/iso/sections.js';
 import { viewOf } from '../../js/iso/model-view.js';
@@ -103,6 +103,20 @@ function table(state, rows, pipeIds, context) {
   const sum = (list) => Math.round(list.reduce((n, x) => n + x, 0) * 1000) / 1000;
   assert.equal(sum(found.sections.map((s) => s.distance ?? 0)), sum(listed.map((i) => rows[i].length ?? 0)), `${context}: metres of the way`);
   assert.deepEqual(found.points.map((p) => p.number), found.points.map((_, i) => i + 1), `${context}: gaps in the numbers`);
+}
+
+/** Every pipe that was there still ends where it did, in a drawing where every part had its place. */
+function stays(before, after, context) {
+  const was = freeze(before);
+  const rooted = was.pieces.every((p) => p.from || was.placed.roots[p.id]);
+  if (!rooted || hiddenPieces(was).size) return;
+  const [old, now] = [positionsOf(was), positionsOf(after)];
+  // A pipe of one square that is cut gets one square longer.
+  const over = (s) => s.pieces.flatMap((p) => p.pipes).filter((p) => p.over).length;
+  if (over(after) > over(before)) return;
+  for (const [id, place] of old) {
+    assert.deepEqual(now.get(id).end, place.end, `${context}: ${id} moved`);
+  }
 }
 
 /** Metres and what the ends count, over the whole sheet. */
@@ -210,13 +224,27 @@ function act(state, r) {
       const out = join(state, r.pick(routes).id, 'start', { pipe: r.pick(riser.pipes).id, at: 0.5 }).state;
       return moveFloor(out, r.pick(out.floors).id, r.int(out.floors.length));
     },
+    pull: () => {
+      if (state.pieces.length > 14) return state;
+      const at = r.pick([{ pipe: any, at: 'end' }, { pipe: any, at: 'end' }, { pipe: piece.pipes[0].id, at: 'start' }, { pipe: any, at: r.rnd() }]);
+      const free = directionsAt(state, at);
+      return free.length ? pull(state, at, r.pick(free), 1 + r.int(5)).state : state;
+    },
+    slide: () => slide(state, r.rnd() < 0.5 ? { pipe: any } : { at: { pipe: any, at: 'end' } }, [r.int(13) - 6, r.int(13) - 6]),
+    fitting: () => {
+      const at = { pipe: any, at: r.pick(['end', 'end', 'start']) };
+      const fitting = fittingAt(state, at);
+      return fitting ? setFitting(state, at, r.pick(fitting.choices)).state : state;
+    },
+    deletePipe: () => (state.pieces.length > 3 ? deletePipe(state, any).state : state),
+    newRoute: () => (state.pieces.length < 10 ? newRoute(state).state : state),
   };
   const name = r.rnd() < 0.2 ? 'join' : r.pick(Object.keys(actions));
   return [name, actions[name]()];
 }
 
 const UNCHANGED = new Set(['freeze', 'reverse', 'turn', 'mirror', 'drag', 'squares', 'tidy', 'insert', 'split', 'start', 'settings', 'renameRoute',
-  'renameFloor', 'addFloor', 'removeFloor', 'ffl', 'hide', 'path', 'splitRoute']);
+  'renameFloor', 'addFloor', 'removeFloor', 'ffl', 'hide', 'path', 'splitRoute', 'slide', 'newRoute']);
 const FLOORS = new Set(['moveFloor', 'setFloor', 'sourceFloor']);
 
 /**
@@ -316,6 +344,16 @@ test('random runs of actions keep the state sound, the list readable and the tot
       else if (UNCHANGED.has(name)) assert.deepEqual(b, a, context);
       if (FLOORS.has(name)) assert.equal(b.metres, a.metres, context);
       if (name === 'join') assert.equal(b.metres, a.metres, `${context}: metres lost`);
+      // Pulling types no metres and loses none; what was drawn stays where it was.
+      if (name === 'pull') {
+        assert.equal(b.metres, a.metres, context);
+        stays(before, after, context);
+      }
+      // A fitting is a choice about one point: no metres with it.
+      if (name === 'fitting') assert.equal(b.metres, a.metres, context);
+      // Sliding changes drawn lengths only.
+      if (name === 'slide') assert.deepEqual(rowsOf(after).rows, rowsOf(before).rows, `${context}: rows`);
+      if (name === 'deletePipe') assert.ok(b.metres <= a.metres + 1e-9, context);
       // A merge loses nothing that was counted; a joint may become an elbow that nothing counted before.
       if (name === 'merge') {
         assert.equal(b.metres, a.metres, context);
@@ -351,7 +389,7 @@ test('random runs of actions keep the state sound, the list readable and the tot
     }
   }
   for (const name of ['join', 'unjoin', 'reverse', 'drag', 'cut', 'removePipe', 'addRiser', 'moveFloor', 'ffl', 'endItem', 'hide', 'path', 'splitRoute',
-    'detach', 'moveEnd', 'merge']) assert.ok(done.get(name) > 3, `${name}: ${done.get(name)}`);
+    'detach', 'moveEnd', 'merge', 'pull', 'slide', 'fitting', 'deletePipe', 'newRoute']) assert.ok(done.get(name) > 3, `${name}: ${done.get(name)}`);
   // The sheet file has been tried with every field it knows, so none can be forgotten in it.
   for (const [kind, fields] of Object.entries(FIELDS)) assert.deepEqual([...seen[kind]].sort(), [...fields].sort(), kind);
 });

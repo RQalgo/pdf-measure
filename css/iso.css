@@ -125,6 +125,26 @@ body:has(.dev-label) .iso-right { padding-top: 36px; }
 /* Round a pump, tank or fitting the ring leaves the symbol to be seen. */
 .handle.round { fill: none; stroke-width: 1px; stroke-opacity: .7; }
 .handle.round.full { stroke-width: 2px; stroke-opacity: 1; }
+/* The one selected point, and the round arrows that pipes are pulled out with. */
+.sel-point, .sel-spot { fill: var(--accent); stroke: #fff; stroke-width: 1.5px; vector-effect: non-scaling-stroke; pointer-events: none; }
+.pull-arrow { cursor: pointer; }
+.pull-arrow circle { fill: #fff; stroke: var(--accent); stroke-width: 1.6px; }
+.pull-arrow path { fill: none; stroke: var(--accent); stroke-width: 1.8px; stroke-linecap: round; stroke-linejoin: round; }
+.pull-arrow:hover circle { fill: var(--accent-tint); }
+.pull-arrow.half circle, .pull-arrow.half path { stroke: #b35309; }
+.iso-pull.fresh .fade, .fit-pop, .pull-box { animation: pull-in .14s ease-out; }
+@keyframes pull-in { from { opacity: 0; } }
+.pull-line { stroke: var(--accent); stroke-width: 2.5px; stroke-dasharray: 7 5; vector-effect: non-scaling-stroke; pointer-events: none; }
+.fit-pop { position: absolute; display: flex; gap: 2px; padding: 3px; background: var(--surface); border: 1px solid var(--border); border-radius: 9px; box-shadow: 0 2px 8px rgb(0 0 0 / .14); }
+.fit-pop[hidden] { display: none; }
+.fit-word { height: 28px; padding: 0 10px; font: inherit; font-size: 12.5px; white-space: nowrap; color: var(--text); background: none; border: 0; border-radius: 6px; cursor: pointer; }
+.fit-word:hover { background: #e8ebef; }
+.fit-word[aria-pressed="true"] { color: var(--accent); background: var(--accent-tint); }
+.pull-box { position: absolute; width: 96px; box-shadow: 0 2px 8px rgb(0 0 0 / .14); border-radius: 6px; }
+.pull-box .in { display: block; width: 100%; height: 30px; padding: 0 22px 0 8px; font: inherit; text-align: right; color: var(--text); background: var(--surface); border: 1px solid var(--accent); border-radius: 6px; outline: none; }
+.iso-stage .pull-box .unit { left: auto; right: 8px; }
+.pipe-line .ib.small { color: var(--muted); }
+.pipe-line .ib.small:hover { color: var(--danger); }
 .rubber { stroke: var(--accent); stroke-width: 1.5px; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
 .target { fill: rgb(11 98 181 / .2); stroke: var(--accent); stroke-width: 2px; vector-effect: non-scaling-stroke; }
 .mark { fill: var(--accent); }
@@ -166,7 +186,7 @@ body:has(.dev-label) .iso-right { padding-top: 36px; }
 .segments button:disabled { color: #a6adb6; cursor: default; }
 .joined { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pipe-list { margin-top: 4px; border-top: 1px solid var(--border); padding-top: 6px; }
-.pipe-line { display: grid; grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr); gap: 6px; padding: 3px; align-items: center; border-radius: 6px; cursor: pointer; }
+.pipe-line { display: grid; grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr) 24px; gap: 4px; padding: 3px; align-items: center; border-radius: 6px; cursor: pointer; }
 .riser-part { padding: 4px 3px 0; margin: 0 -3px; border-radius: 6px; cursor: pointer; }
 .pipe-line:hover, .riser-part:hover { background: var(--accent-tint); }
 /* The selected pipe, in the colour it has on the sheet (.sel-pipe). */

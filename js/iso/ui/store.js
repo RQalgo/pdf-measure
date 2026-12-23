@@ -1,6 +1,6 @@
 // The state on screen, what is selected, and undo. A state is never changed, so undo is the list of the ones before.
 
-import { findPipe, pieceOf } from '../model.js';
+import { findPipe, pieceAt, pieceOf, placeOf } from '../model.js';
 
 const DEPTH = 200;
 
@@ -8,7 +8,11 @@ export function createStore(initial) {
   let state = initial;
   const past = [];
   const future = [];
-  /** @type {{ piece: string|null, pipe: string|null, pieces?: string[] }|null} several routes are `pieces`, with no `piece` */
+  /**
+   * A route or riser; one `pipe` of it, or one `point` of it (a corner, tee or end, as model-pull.js names a place). Several
+   * routes are `pieces`, with no `piece`.
+   * @type {{ piece: string|null, pipe: string|null, point?: { pipe: string, at: 'start'|'end' }, pieces?: string[] }|null}
+   */
   let selection = null;
   const listeners = new Set();
 
@@ -16,6 +20,10 @@ export function createStore(initial) {
   function valid(sel) {
     if (!sel) return null;
     if (sel.pieces) return several(sel.pieces.filter((id) => pieceOf(state, id)));
+    if (sel.point) {
+      const point = placeOf(state, sel.point);
+      if (point) return { piece: pieceAt(state, sel.piece, point), pipe: null, point };
+    }
     if (sel.pipe) {
       const found = findPipe(state, sel.pipe);
       if (found) return { piece: found.piece.id, pipe: sel.pipe };
@@ -41,6 +49,13 @@ export function createStore(initial) {
     get state() { return state; },
     get selection() { return selection; },
     on: (listener) => listeners.add(listener),
+    /** The same step of undo goes on: the length of a pipe just pulled belongs to the pulling. */
+    amend(next) {
+      if (next === state) return;
+      state = next;
+      future.length = 0;
+      changed();
+    },
     /** A new state, as one step of undo. Nothing happens to the history when it is the same state. */
     commit(next, select) {
       if (next !== state) {
