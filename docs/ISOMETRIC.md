@@ -1,6 +1,6 @@
 # Isometric gen: what it does and how it is built
 
-Approved by the user on 2026-12-23. Nothing here is built yet; rounds and tasks are in [PLAN.md](PLAN.md). Change this file in the
+Approved by the user on 2026-12-23. Built so far: the pipe list (section 1) and Export. Rounds and tasks are in [PLAN.md](PLAN.md). Change this file in the
 same pull request when something is built differently.
 
 **Purpose.** The team draws an isometric sheet by hand for each pump set: the pipe path on an isometric grid with lengths, and a table
@@ -25,46 +25,90 @@ exports it, Isometric gen reads and writes it, and a person can type it in Excel
 
 | Column | Values |
 |---|---|
-| No. | Any whole number, used only by From. May be blank or out of order (a row inserted in Excel); the order of the rows is what counts. Two rows with one number is an error only if a From uses it |
+| No. | Any whole number, used only by From. Anything else counts as blank. May be blank or out of order (a row inserted in Excel); the order of the rows is what counts. Two rows with one number is an error only if a From uses it |
 | Floor | Free text. `Riser` marks the pipe between floors |
 | Route | Free text, may be blank |
 | Direction | `N NE E SE S SW W NW Up Down`. N is the top of the drawing sheet, not true north |
 | Length (m) | Metres. `3.2 m` is fine; `3200 mm` and `3,2` are refused with an example, as everywhere in the app. Blank: see "Checks" |
 | DN | A size, `DN100` is fine, may be blank. Same standard sizes and rounding as the DN field (`core/dn-sizes.js`), and it says so |
-| End | What is at the end of the pipe: blank, `Tee`, `Elbow 90`, `Elbow 45`, `None`, `Pump`, `Tank`, `Fitting`. Also `Tee (straight)` and `Tee (branch)` |
+| End | What is at the end of the pipe: blank, `Tee`, `Elbow 90`, `Elbow 45`, `None`, `Pump`, `Tank`, `Fitting`. Also `Tee (straight)` and `Tee (branch)`. Only the tees and elbows count |
 | Branch | For a tee: the direction its branch leaves, same words as Direction. May be blank |
 | From | Blank: follows the row above. A number: leaves the tee at the end of that row. `Pump` or `Tank`: the list starts here with that symbol. `Start`: a new piece that is not joined to anything yet |
 
 **Elbows follow from the directions.** The export writes them so the file reads well; they can be left out when typing. With End blank, a
 change of direction of 45 is a 45° elbow, 90 or 135 a 90° elbow (the same limits as `core/bends.js`), and 180 is an error. `None` means a
-turn that counts nothing. A plain `Tee` is straight when the next pipe goes on in the same direction and a branch tee when it turns.
+turn that counts nothing. The next pipe of a row is the row below it when that row's From is blank. Up and Down are 90 from the eight
+directions and 180 from each other.
 
-**When End and the directions disagree**, End decides the count, Direction decides the drawing, and the row is marked with a message.
+**A plain `Tee`** is straight when the next pipe goes on in the same direction and a branch tee when it turns. At the end of a path (no
+next pipe) it is straight when a pipe that leaves it by From goes on in the same direction, or none leaves; else a branch tee. One
+function says this (`plainTee`), for writing and reading.
+
+**When End and the directions disagree**, End decides the count, Direction decides the drawing, and the row is marked with a message
+that says what is wrong and what is counted ("Row 7: End says Elbow 90, but the pipe goes straight on. The elbow is counted, the drawing
+follows the directions."). A mark never stops an import. Disagreeing are: an elbow word with another turn to the next
+pipe (also 180); `Tee (straight)` or `Tee (branch)` where the plain word would mean the other and there is a pipe to compare with;
+`Pump`, `Tank` or `Fitting` on a turn. `None` never disagrees. 180 is an error only when End is blank.
+
+**Also marked:** a Branch on a row whose End is no tee (none is counted); a Branch back along the pipe, the way the next pipe goes, or, on a
+straight tee that no pipe leaves that way, straight on; a blank From on a row whose Route differs from the Route of the row above (both
+filled in): is its From missing?
 
 **Reading** (`js/iso/pipe-list.js`): columns are found by header name in any order, case ignored; unknown columns are ignored and named.
 Without a header row the order above is assumed. Comma, semicolon and tab are accepted, with or without a byte order mark, so rows pasted
-from Excel work. An export from before this change is refused with "Export it again from PDF Measure". The name guard against formulas
-(`rowsToCsv`) is undone when reading.
+from Excel work; the delimiter is the one that fits the header. A file is decoded as UTF-8, as UTF-16 when it has that byte order mark,
+else as windows-1252, which is how Excel saves a plain CSV (`decodeText`). An export from before this change is refused with "Export it
+again from PDF Measure". The name guard against formulas (`rowsToCsv`: one apostrophe before a name that starts, after any apostrophes, with
+`= + - @`) is undone when reading. A header without a From, End or Floor column is noted, with what follows from that.
+
+- A header is recognised by its names ("No", "No.", "Length", "Length (m)"). A header without a Direction or a Length column is refused,
+  naming it.
+- Values are matched without case, spaces, degree signs, brackets, dots and hyphens (`90° elbow`, `Elbow 90°`, `North`, `Tee straight`).
+- Empty rows are skipped. Row numbers in messages count as Excel does: with a header, it is row 1.
+- The first row with a blank From counts as `Start`. Nothing is filled in from the row above.
+- A length of 0 is fine, a negative one is not.
 
 **Checks.** A row that can't be read (direction, length, DN, or a From that names no earlier tee) stops the import; every such row is
-listed by row number and nothing is loaded. A blank length is allowed: the pipe is drawn one square long with "?", and its section says the
-distance is incomplete. A blank DN groups by itself as "-".
+listed by row number and nothing is loaded. So do a row with more cells than the header (without a header, a filled cell beyond the ninth),
+usually a comma in a number or name, and signs of a lone quotation mark, which would take in the rows after it: a quote never closed, text
+after a closing quote, or a tab inside a quoted cell of pasted rows. A blank length is allowed: the pipe is drawn one square long with "?", and its section says the
+distance is incomplete. A blank DN groups by itself as "-". A DN that is not a standard size is rounded and noted (sizes from 1301 to 2400, which only a save
+file can hold, are kept).
 
 ### What PDF Measure writes
 
 - **Direction.** A run's direction is the straight line from its start to its end on the page. All routes of a page are first turned by one
   angle of at most 22.5°, the length-weighted best fit to the eight directions, so a building drawn askew still gives N and E. Then each is
-  rounded to the nearest of the eight.
-- **End.** Always what PDF Measure counts (`routeFittings`), so the counts of the list equal the app's totals. A tee is written plain, or as
-  `Tee (straight)` / `Tee (branch)` when the rounded directions would say otherwise. A turn corrected to "not an elbow" does not split a run, as today.
-- **Branch.** From `teeFrame(...).third` (`core/tee-branch.js`), turned and rounded the same way; for an automatic tee it works already. Blank when unknown.
-- **From.** A route that starts on another route's tee gets that row's number. A route that *ends* on another route is written reversed
-  (`reverseRoute`), so branches always lead away. Every other route begins with `Start`. A branch comes after the route it leaves. A route joined at
-  both ends is written as a branch from its start, and the app says its other end is left open.
+  rounded to the nearest of the eight. Beside a swept bend the line is taken from where the bend before the run is over to where the bend
+  after it begins.
+- **End.** Always what PDF Measure counts (`routeFittings`), so the counts of the list equal the app's totals. An elbow is always written
+  with its word; a free end is blank. A tee is written plain, or as `Tee (straight)` / `Tee (branch)` when plain would read as the other
+  kind. A turn corrected to "not an elbow" does not split a run, as today.
+- **Counted once, as stored.** Runs and fittings come from `routeBreakdown` of the route as it is stored. A route written the other way
+  round is that sequence reversed (rows, ends, directions turned by 180), never the reversed route counted again, because a few shapes
+  count differently the other way round. DN is the size typed for the run (`runSize`).
+- **A fitting with no pipe before it** (two fittings in one place, or a tee at the start of a route as written) has a row of its own with
+  length 0.00 and the direction and DN of the pipe that arrives there, else of the one that leaves. Round a closed loop the last pipe
+  arrives at the start. Such a row takes no squares in the drawing.
+- **Branch.** From `teeFrame(...).third` (`core/tee-branch.js`), turned and rounded like a direction; it is an absolute direction, so
+  writing the route reversed does not change it. A hand-placed tee without one takes that of the automatic tee it replaces. Blank when unknown.
+  When exactly one route leaves the tee by From, Branch is the direction of that route's first row.
+- **From and which way a route is written**, in this order: its start is on another route's tee: as it is, From that row. Else its end is:
+  reversed, From that row. Else `Start`, reversed when its start is on its own middle, or when it owns a three-way tee at its start and
+  none at its end (so it ends with the tee). An end that only meets another end makes no link. An end is on a tee when the app joins it
+  there, or a tee placed by hand is at that place (`routeFittings` gives such a tee the automatic ones it `replaces`).
+- **Ends left open**, named after Export: the second end of a route that is on a tee; an end on the route's own middle; an end on a pipe
+  where the app counts no tee (a corner corrected to an elbow).
+- **Order.** Pages in order. On each, the routes that start with `Start`, in list order, each followed by the routes on its tees (in
+  order along it), each with theirs. A route left over whose other end is on a tee already written starts there. Routes that start on each
+  other in a circle: the first route of the circle in the list begins with
+  `Start`, and the routes hanging on the circle keep their From.
+- **Routes that only meet end to end** are two starts. The message after Export names the first such pair and the number of others, to be merged.
 - **Three ends at one place:** the route that owns the tee ends with `Tee`; the other two leave that row.
 - **Floor.** PDF Measure knows no floors, so it writes `Page 1`, `Page 2`. The name is typed in Isometric gen or in Excel.
-- **Route without a scale:** lengths are blank and the export message names it.
-- Lengths have two decimals. The file keeps its name, "<PDF name> - pipe lengths.csv".
+- **Route without a scale:** lengths are blank (0.00 on a row with no pipe) and the export message names it.
+- Lengths have two decimals. The file keeps its name, "<PDF name> - pipe lengths.csv". The message after Export names at most two
+  routes of each kind and the number of the rest.
 
 ## 2. Getting routes in
 

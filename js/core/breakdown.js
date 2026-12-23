@@ -17,8 +17,8 @@ import { ownScaleOf } from './scale-ops.js';
  *   points a known way: 'left'/'right' on a tee (straight), 'ahead' (inlet at straight) or 'behind' (inlet at branch) on a tee (branch).
  * @typedef {{ count90: number, count45: number, teesStraight: number, teesBranch: number }} FittingCounts
  * @typedef {{ name: string, total: number|null, paperMm: number, lengthPt: number, scaleN: number|null, ownScaleN: number|null,
- *   items: BreakdownItem[], counts: FittingCounts }} RouteBreakdown
- *   `ownScaleN` is the ratio when the route has a scale of its own (not the page's), else null.
+ *   items: BreakdownItem[], teeOf: Map<BreakdownItem, import('./junctions.js').TeeInfo>, counts: FittingCounts }} RouteBreakdown
+ *   `teeOf` gives the tee behind each tee item. `ownScaleN` is the ratio when the route has a scale of its own (not the page's), else null.
  */
 
 /** Positions closer than this (page points) along the route are one place. */
@@ -92,6 +92,7 @@ export function routeBreakdown(page, route, options, cache) {
     if (id !== info.lead || info.kind === 'none') continue;
     found.push({ pos: at(pts.findIndex((p) => p.id === id)), item: { type: 'fitting', kind: info.kind, side: sideOf(groupTurn(pts, info.group)), auto: info.auto } });
   }
+  const teeOf = new Map();
   for (const tee of fit.tees) {
     const corner = tee.pointId ? fit.byPoint.get(tee.pointId) : null;
     let pos;
@@ -109,6 +110,7 @@ export function routeBreakdown(page, route, options, cache) {
     const item = { type: 'fitting', kind: tee.kind === 'branch' ? 'tee-branch' : 'tee-straight', auto: tee.auto };
     if (tee.kind === 'branch' && side) item.side = side;
     if (tee.branch) item.branch = tee.branch;
+    teeOf.set(item, tee);
     found.push({ pos, item });
   }
   found.sort((a, b) => a.pos - b.pos);
@@ -134,7 +136,7 @@ export function routeBreakdown(page, route, options, cache) {
     if (notes.end) items.push({ type: 'note', text: notes.end });
   }
   return {
-    name: route.name, total: n == null ? null : metres(lengthPt, n), paperMm: ptToMm(lengthPt), lengthPt, scaleN: n, ownScaleN: ownScaleOf(page, route)?.n ?? null, items,
+    name: route.name, total: n == null ? null : metres(lengthPt, n), paperMm: ptToMm(lengthPt), lengthPt, scaleN: n, ownScaleN: ownScaleOf(page, route)?.n ?? null, items, teeOf,
     counts: { count90: fit.count90, count45: fit.count45, teesStraight: fit.teesStraight, teesBranch: fit.teesBranch },
   };
 }
@@ -172,7 +174,7 @@ export function itemSpans(b) {
  */
 
 /**
- * The route as a table: one row per run with the fitting that ends it, for the dialog and the CSV file. A fitting with no
+ * The route as a table: one row per run with the fitting that ends it, for the dialog. A fitting with no
  * run before it gets a row of its own (`run` and `number` null). `end` is what stands in the fitting's place at the end of
  * the route: "End" after the last run, or "ends on Route 1". `start` is "starts on Route 1", or null.
  * @param {RouteBreakdown} b @returns {{ start: string|null, rows: RunRow[] }}
