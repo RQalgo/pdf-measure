@@ -7,6 +7,7 @@ import {
   removeFloor, removePiece, removePipe, renameFloor, renameRoute, reverse, rowsOf, setDirection, setDn, setEnd, setFloor,
   setLength, setRouteDn, setSettings, setSourceFloor, setSquares, setStart, sheetOf, split, tidy, turn, unjoin,
 } from '../../js/iso/model.js';
+import { positionsOf } from '../../js/iso/model-base.js';
 import { endKinds, readPipeList, writePipeList } from '../../js/iso/pipe-list.js';
 import { ORDINARY, listOf, randomLists } from './iso-helpers.mjs';
 
@@ -391,6 +392,54 @@ test('a change that isn\u2019t a drag leaves the rest of a hand-placed drawing w
   const turned = reverse(state, route(state, 'C').id).state;
   stays(turned, a1, a2);
   assert.deepEqual(starts(turned).get(c), sheetOf(state).pipes.find((p) => p.id === c).b.map((n) => Math.round(n * 10) / 10));
+});
+
+/** Where a pipe starts on the lattice, which a new fit of the sheet doesn't change. */
+const spot = (state, id) => positionsOf(state).get(id).start;
+
+/** The boxes of the routes named, on the sheet, and whether they are clear of each other. */
+const apart = (state, a, b) => {
+  const found = sheetOf(state);
+  const box = (name) => {
+    const ids = new Set(route(state, name).pipes.map((p) => p.id));
+    const points = found.pipes.filter((p) => ids.has(p.id)).flatMap((p) => [p.a, p.b]);
+    return [0, 1].map((k) => [Math.min(...points.map((p) => p[k])), Math.max(...points.map((p) => p[k]))]);
+  };
+  const [one, two_] = [box(a), box(b)];
+  return [0, 1].some((k) => one[k][1] < two_[k][0] || two_[k][1] < one[k][0]);
+};
+/** Two loops a floor, big enough that a riser of 4 squares leaves them on each other. */
+const loops = (floorB) => load(
+  '1,B1,A,E,40,100,,,', '2,B1,A,S,40,100,,,', '3,B1,A,W,40,100,,,', '4,L1,Z,E,1,100,,,Start',
+  `5,${floorB},C,E,40,100,,,Start`, `6,${floorB},C,S,40,100,,,`, `7,${floorB},C,W,40,100,,,`,
+);
+
+test('a riser that a join puts into a hand-placed drawing is long enough at once, and only the joined side moves', () => {
+  let state = moveFloor(loops('L1'), loops('L1').floors[1].id, 1);
+  state = dragPiece(state, route(state, 'Z').id, [2, 0]);
+  const out = join(state, route(state, 'C').id, 'start', endOf(state, route(state, 'A').id));
+  assert.ok(out.riser && out.state.placed);
+  assert.ok(apart(out.state, 'A', 'C'), 'the two floors are clear of each other');
+  for (const name of ['A', 'Z']) for (const p of route(state, name).pipes) assert.deepEqual(spot(out.state, p.id), spot(state, p.id));
+  // The other way round: C is dragged by its end onto the free start of A, so C is the side that moves.
+  const under = join(state, route(state, 'C').id, 'end', { piece: route(state, 'A').id, at: 'start' });
+  assert.ok(apart(under.state, 'A', 'C'));
+  for (const p of route(state, 'A').pipes) assert.deepEqual(spot(under.state, p.id), spot(state, p.id));
+});
+
+test('a route put on another floor of a hand-placed drawing goes clear of what its riser joins, and nothing else moves', () => {
+  let state = loops('L1');
+  state = join(state, route(state, 'C').id, 'start', endOf(state, route(state, 'A').id)).state;
+  state = addFloor(state);
+  state = moveFloor(state, state.floors.at(-1).id, 0);
+  state = dragPiece(state, route(state, 'Z').id, [2, 0]);
+  assert.ok(apart(state, 'A', 'C'));
+  for (const [name, other] of [['C', 'A'], ['A', 'C']]) {
+    // The lowest floor is below A, the floor C moves to; then A moves below C's floor.
+    const out = setFloor(state, route(state, name).id, name === 'C' ? state.floors[0].id : { new: 'High' });
+    assert.ok(apart(out, 'A', 'C'), name);
+    for (const p of [...route(state, other).pipes, ...route(state, 'Z').pipes]) assert.deepEqual(spot(out, p.id), spot(state, p.id), `${name}: ${other} moved`);
+  }
 });
 
 test('the length of one pipe set by hand holds in the automatic drawing too', () => {

@@ -3,10 +3,11 @@
 
 import { nearestDn, DN_TYPED_MAX } from '../core/dn-sizes.js';
 import {
-  childMap, done, dropTee, findPipe, floorGroup, freeEnd, ids, keepKinds, kindsByPipe, needsTee, orientRisers, pieceOf,
-  resetElbow, routeName, setPiece, setPipe, withPieces,
+  childMap, componentOf, done, dropTee, findPipe, floorGroup, freeEnd, ids, keepKinds, kindsByPipe, needsTee, orientRisers, pieceOf,
+  positionsOf, resetElbow, rootOf, routeName, setPiece, setPipe, withPieces,
 } from './model-base.js';
 import { sizeOf } from './layout.js';
+import { partRisers } from './model-hand.js';
 import { DIRECTIONS, ENDS } from './pipe-list.js';
 
 const refuse = (state, message) => ({ state, message });
@@ -61,12 +62,47 @@ function floorFor(state, floor) {
   return { state: out, id };
 }
 
+/** The riser pipes with one end on the group and one off it. */
+function risersOf(state, group) {
+  const points = new Set(group.flatMap((p) => [p.from?.pipe, ...p.pipes.map((pipe) => pipe.id)]).filter(Boolean));
+  return componentOf(state, group[0]).filter((p) => p.kind === 'riser').flatMap((riser) => riser.pipes.filter((pipe, i) => {
+    const start = i ? riser.pipes[i - 1].id : riser.from?.pipe;
+    return points.has(start) !== points.has(pipe.id);
+  }).map((pipe) => pipe.id));
+}
+
+/**
+ * In a hand-placed drawing, a floor group whose risers turned over goes to the other side of what they join: it is drawn
+ * with risers long enough for the floors not to overlap, and nothing else moves.
+ */
+function partMoved(before, after, pieceId) {
+  const group = floorGroup(after, pieceOf(after, pieceId));
+  const risers = risersOf(after, group);
+  const flipped = risers.filter((id) => findPipe(before, id).pipe.direction !== findPipe(after, id).pipe.direction);
+  if (!flipped.length) return after;
+  const side = new Set(group.map((p) => p.id));
+  const root = rootOf(after, group[0]).id;
+  const shift = (state, [dx, dy]) => {
+    const [x, y] = state.placed.roots[root];
+    return { ...state, placed: { ...state.placed, roots: { ...state.placed.roots, [root]: [x + dx, y + dy] } } };
+  };
+  let out = after;
+  if (!side.has(root)) return partRisers(out, side, risers).state;
+  // The group holds the start of the drawing, so the far end of a riser is what has to stay.
+  const far = flipped.find((id) => !side.has(findPipe(out, id).piece.from?.pipe));
+  const [was, is] = [positionsOf(before).get(far).end, positionsOf(out).get(far).end];
+  out = shift(out, [was[0] - is[0], was[1] - is[1]]);
+  const parted = partRisers(out, side, risers);
+  return shift(parted.state, [0, -2 * parted.up]);
+}
+
 function toFloor(state, pieces, floor) {
   if (!pieces.length) return state;
   const made = floorFor(state, floor);
   const moving = new Set(pieces.flatMap((p) => floorGroup(state, p)).map((p) => p.id));
-  const out = withPieces(made.state, (p) => (moving.has(p.id) ? { ...p, floor: made.id } : p));
-  return done(state, orientRisers(out));
+  let out = done(state, orientRisers(withPieces(made.state, (p) => (moving.has(p.id) ? { ...p, floor: made.id } : p))));
+  if (out.placed) for (const piece of pieces) out = partMoved(state, out, piece.id);
+  return out;
 }
 
 /** Puts a route, with its whole floor group, on a floor: an id, null for none, or `{ new: name }`. */

@@ -23,7 +23,7 @@ export const sizeOf = (direction) => UNIT[direction]?.[0] ?? 1;
 export const perUnit = (direction) => UNIT[direction]?.[1] ?? 1;
 const RISER_SQUARES = 4;
 /** Room kept round a floor's pipes for symbols and labels, in square units: two floors end up 1.5 squares apart. */
-const MARGIN = 0.75;
+export const MARGIN = 0.75;
 /** Between two pieces that are not joined. */
 const PIECE_GAP = 1;
 

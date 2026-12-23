@@ -4,6 +4,7 @@ import {
   childMap, componentOf, done, dropTee, findPipe, floorGroup, freeEnd, ids, needsTee, orientRisers, pieceOf, positionsOf,
   resetElbow, rootOf, setPiece, setPipe, upOrDown, withPieces,
 } from './model-base.js';
+import { partRisers } from './model-hand.js';
 import { OPPOSITE } from './pipe-list.js';
 
 const isItem = (word) => word === 'Pump' || word === 'Tank';
@@ -158,6 +159,28 @@ function holdStill(before, after, anchor, turned) {
   return { ...after, placed: { ...after.placed, roots: { ...after.placed.roots, [root]: [x + p[0] - q[0], y + p[1] - q[1]] } } };
 }
 
+/** Lengthens the riser a join put into a hand-placed drawing until its floors are apart; only the dragged side moves. */
+function partNew(state, riserId, draggedId) {
+  const riser = pieceOf(state, riserId);
+  const pipes = new Set(riser.pipes.map((p) => p.id));
+  const all = componentOf(state, riser);
+  // Everything beyond the riser.
+  const beyond = new Set();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const p of all) {
+      if (beyond.has(p.id) || !p.from) continue;
+      const parent = findPipe(state, p.from.pipe);
+      if (pipes.has(p.from.pipe) || beyond.has(parent.piece.id)) {
+        beyond.add(p.id);
+        grew = true;
+      }
+    }
+  }
+  const side = beyond.has(draggedId) ? beyond : new Set(all.filter((p) => p.id !== riserId && !beyond.has(p.id)).map((p) => p.id));
+  return partRisers(state, side, [...pipes]).state;
+}
+
 /**
  * Join the start or end of a piece to a target: the end of a pipe `{ pipe, at: 'end' }`, a point along it
  * `{ pipe, at: 0..1 }`, or the free start of a piece `{ piece, at: 'start' }`.
@@ -179,6 +202,7 @@ export function join(state, pieceId, end, target) {
   if (way.t !== undefined && way.t < 1) ({ state: out, up } = splitAt(out, up, way.t, made.take));
   const joined = attach(out, up, way.child.id, made.take);
   out = done(state, orientRisers({ ...joined.state, nextId: made.next }), new Set(way.turn ? [way.turn.id] : []));
+  if (joined.riser && out.placed) out = partNew(out, joined.riser, piece.id);
   const anchor = to.start ? { pipe: to.piece.pipes[0].id, at: 'start' } : { pipe: to.pipe.id, at: 'end' };
   const turned = Boolean(way.turn?.pipes.some((p) => p.id === anchor.pipe));
   return { state: holdStill(state, out, anchor, turned), message: null, riser: joined.riser, note: joined.note };

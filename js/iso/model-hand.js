@@ -4,7 +4,7 @@
 // with (`squares`, in grid steps of its direction), and `placed` keeps the lattice point each component starts at, by
 // its root piece, with the square size and the origin of the sheet.
 
-import { COS30, perUnit } from './layout.js';
+import { COS30, MARGIN, bounds, layoutRows, perUnit, tankCorners } from './layout.js';
 import { childMap, componentOf, drawingOf, findPipe, floorGroup, pieceOf, pipeIndex, positionsOf, rootOf, setPipe, withPieces } from './model-base.js';
 import { buildSheet } from './sheet.js';
 
@@ -119,6 +119,60 @@ export function dragPiece(state, pieceId, [dx, dy]) {
   const lift = group?.some((p) => p.id === root.id) ? mineY : restY;
   const [px, py] = out.placed.roots[root.id] ?? positionsOf(out).get(root.pipes[0].id).start;
   return fitted({ ...out, placed: { ...out.placed, roots: { ...out.placed.roots, [root.id]: [px + x, py + lift] } } });
+}
+
+/** The box of the drawn pipes and tanks of the floor group of a piece, in squares; null for a riser. */
+function groupBox(state, piece, { pipeIds, layout }) {
+  if (piece.kind !== 'route') return null;
+  const mine = new Set(floorGroup(state, piece).flatMap((p) => p.pipes.map((pipe) => pipe.id)));
+  const points = pipeIds.flatMap((id, i) => (mine.has(id) ? [layout.at[i].start, layout.at[i].end,
+    ...layout.symbols.filter((s) => s.row === i && s.box).flatMap((s) => tankCorners(s.box))] : []));
+  return bounds(points, MARGIN);
+}
+
+/** Every pipe's place in the drawing as it is, with the tanks. */
+function drawn(state) {
+  const { rows, pipeIds, squares, roots } = drawingOf(state);
+  return { pipeIds, layout: layoutRows(rows, { squares, roots }) };
+}
+
+/**
+ * In a hand-placed drawing, gives the riser pipes between the pieces of `side` and the rest the lengths that keep the two
+ * floors of each apart, moving `side` up or down as little as that takes. `rest` doesn't move against itself.
+ * @param {State} state a hand-placed one @param {Set<string>} side ids of pieces @param {string[]} riserPipes
+ * @returns {{ state: State, up: number }} `up` is how far `side` went up against the rest, in squares; where the drawing is
+ *   anchored is left to the caller
+ */
+export function partRisers(state, side, riserPipes) {
+  const now = drawn(state);
+  const pipes = pipeIndex(state);
+  const onSide = new Set(state.pieces.filter((p) => side.has(p.id)).flatMap((p) => p.pipes.map((pipe) => pipe.id)));
+  let [low, high] = [-Infinity, Infinity];
+  const changes = riserPipes.map((id) => {
+    const { piece, index, pipe } = pipes.get(id);
+    const before = index ? piece.pipes[index - 1].id : piece.from?.pipe;
+    const atEnd = side.has(piece.id) || state.pieces.some((p) => p.from?.pipe === id && side.has(p.id));
+    const above = atEnd === (pipe.direction === 'Up');
+    const length = now.layout.steps[now.pipeIds.indexOf(id)];
+    // The routes on each side of this pipe.
+    const ends = [before && pipes.get(before).piece, state.pieces.find((p) => p.kind === 'route' && p.from?.pipe === id) ?? piece];
+    const mine = ends.find((p) => p && onSide.has(p.pipes[0].id));
+    const other = ends.find((p) => p && !onSide.has(p.pipes[0].id));
+    const [a, b] = [mine && groupBox(state, mine, now), other && groupBox(state, other, now)];
+    const clash = a && b && a.left < b.right && b.left < a.right;
+    if (above) {
+      low = Math.max(low, RISER_LEAST - length);
+      if (clash) low = Math.max(low, Math.ceil(a.bottom - b.top - 1e-9));
+    } else {
+      high = Math.min(high, length - RISER_LEAST);
+      if (clash) high = Math.min(high, Math.floor(a.top - b.bottom + 1e-9));
+    }
+    return { id, length, sign: above ? 1 : -1 };
+  });
+  const up = (low > 0 ? low : Math.min(0, Math.max(high, low))) || 0;
+  let out = state;
+  for (const c of changes) out = setPipe(out, c.id, { squares: Math.max(1, c.length + c.sign * up) });
+  return { state: out, up };
 }
 
 /** Sets the drawn length of one pipe, at least 1. */
