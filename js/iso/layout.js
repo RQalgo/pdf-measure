@@ -235,8 +235,13 @@ function partFloors(rows, structure, riser, fixed, steps) {
 /** How near, in squares, a corner or symbol may come to a pipe it isn't part of, or to another symbol. */
 const CLEAR = 0.6;
 const CLEAR_SYMBOL = 1.2;
-/** The most lengths that are tried in one drawing. */
+/** The most lengths that are tried in one set of joined rows. */
 const TRIES = 600;
+/**
+ * The most work spent on trying them, about 80 ms: one try costs about its rows times its pipes. Work is counted, not
+ * time, so that the same list is always drawn the same way.
+ */
+const WORK = 1.3e6;
 
 /** How far a point is from a segment; anything well clear of its box is just "far", which saves most of the work. */
 function toSegment([px, py], [ax, ay], [bx, by]) {
@@ -292,7 +297,8 @@ function clutter(rows, structure, pipes, steps) {
 /** The drawing is not to scale, so a pipe is made a little longer or shorter where that takes things off each other. */
 function unclutter(rows, structure, pipes, fixed, steps) {
   let score = clutter(rows, structure, pipes, steps);
-  let tries = TRIES; // a very large list is only partly tidied, so that drawing it stays quick
+  // A very large list is only partly tidied, so that drawing it stays quick.
+  let tries = Math.min(TRIES, Math.floor(WORK / (rows.length * (pipes.length + 8))));
   for (let pass = 0; pass < 3 && score && tries > 0; pass++) {
     for (const pipe of pipes) {
       const drawn = pipe.rows.filter((i) => steps[i] && !fixed[i]);

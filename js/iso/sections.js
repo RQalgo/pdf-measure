@@ -40,7 +40,7 @@ const placesOf = (path, p) => [path.from ?? -1 - p, ...path.rows];
 
 /**
  * Which places get a number, in order along the first path and then each branch. A riser with no point inside it has one
- * number for both its ends.
+ * number for both its ends, unless another such riser leaves or goes on from the same number.
  */
 function numberPoints(rows, paths, tees, named) {
   const wanted = new Set(tees);
@@ -55,6 +55,7 @@ function numberPoints(rows, paths, tees, named) {
 
   const same = new Map();
   const classOf = (place) => (same.has(place) ? classOf(same.get(place)) : place);
+  const risers = []; // [from, to] of every riser that has one number for both its ends, if it is alone there
   paths.forEach((path, p) => {
     const places = placesOf(path, p);
     for (let from = 0; from < path.rows.length; from++) {
@@ -62,11 +63,18 @@ function numberPoints(rows, paths, tees, named) {
       let to = from;
       while (to + 1 < path.rows.length && isRiser(rows[path.rows[to + 1]])) to++;
       const inside = places.slice(from + 1, to + 1).some((place) => wanted.has(place));
-      const [a, b] = [classOf(places[from]), classOf(places[to + 1])];
-      if (!inside && a !== b && wanted.has(places[from]) && wanted.has(places[to + 1])) same.set(b, a);
+      if (!inside && wanted.has(places[from]) && wanted.has(places[to + 1])) risers.push([places[from], places[to + 1]]);
       from = to;
     }
   });
+  // Two risers leaving one point would both be "Point 1 (riser)", so then their far ends keep numbers of their own.
+  const taken = new Set();
+  for (const [start, end] of risers) {
+    const [a, b] = [classOf(start), classOf(end)];
+    if (a === b || taken.has(a) || risers.filter((r) => r[0] === start).length > 1) continue;
+    same.set(b, a);
+    taken.add(a);
+  }
 
   const numbers = new Map(); // place -> number
   const given = new Map(); // class -> number

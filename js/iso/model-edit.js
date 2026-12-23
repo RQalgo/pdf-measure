@@ -3,8 +3,8 @@
 
 import { nearestDn, DN_TYPED_MAX } from '../core/dn-sizes.js';
 import {
-  childMap, componentOf, done, dropTee, findPipe, floorGroup, freeEnd, ids, keepKinds, kindsByPipe, needsTee, orientRisers, pieceOf,
-  positionsOf, resetElbow, rootOf, routeName, setPiece, setPipe, withPieces,
+  changeEnd, childMap, componentOf, done, findPipe, floorGroup, forgetEnd, freeEnd, ids, keepKinds, kindsByPipe, leaveEnd, needsTee,
+  orientRisers, pieceOf, positionsOf, resetElbow, rootOf, routeName, setPiece, setPipe, withPieces,
 } from './model-base.js';
 import { sizeOf } from './layout.js';
 import { partRisers } from './model-hand.js';
@@ -32,6 +32,7 @@ export function renameFloor(state, id, name) {
   const typed = tidyName(name);
   if (!typed) return refuse(state, 'A floor needs a name.');
   if (typed.toLowerCase() === 'riser') return refuse(state, '\u201cRiser\u201d is what the pipes between floors are called.');
+  if (/^page \d+$/i.test(typed)) return refuse(state, `\u201c${typed}\u201d is what PDF Measure writes for a page, not a floor.`);
   const other = floorNamed(state, typed);
   if (other && other.id !== id) return refuse(state, `There is already a floor called ${other.name}.`);
   return ok({ ...state, floors: state.floors.map((f) => (f.id === id ? { ...f, name: typed } : f)) });
@@ -100,7 +101,8 @@ function toFloor(state, pieces, floor) {
   if (!pieces.length) return state;
   const made = floorFor(state, floor);
   const moving = new Set(pieces.flatMap((p) => floorGroup(state, p)).map((p) => p.id));
-  let out = done(state, orientRisers(withPieces(made.state, (p) => (moving.has(p.id) ? { ...p, floor: made.id } : p))));
+  const moved = withPieces(made.state, (p) => (moving.has(p.id) ? { ...p, floor: made.id } : p));
+  let out = done(state, orientRisers(moved, [...moving]));
   if (out.placed) for (const piece of pieces) out = partMoved(state, out, piece.id);
   return out;
 }
@@ -158,6 +160,10 @@ const mirrored = (d) => {
   return i >= 0 && i < 8 ? DIRECTIONS[(8 - i) % 8] : d;
 };
 
+/** A length set by hand, for the pipe going another way: about as long, in the units of that way. */
+const redrawn = (pipe, direction) => (pipe.squares === null ? null
+  : Math.max(1, Math.round((pipe.squares * sizeOf(pipe.direction)) / sizeOf(direction))));
+
 /** Gives every direction and Branch of the floor group a new one; a length set by hand stays about as long. */
 function redirect(state, pieceId, change) {
   const piece = pieceOf(state, pieceId);
@@ -165,8 +171,7 @@ function redirect(state, pieceId, change) {
   const group = new Set(floorGroup(state, piece).map((p) => p.id));
   const pipeOf = (pipe) => {
     const direction = change(pipe.direction);
-    const squares = pipe.squares === null ? null : Math.max(1, Math.round((pipe.squares * sizeOf(pipe.direction)) / sizeOf(direction)));
-    return { ...pipe, direction, branch: pipe.branch && change(pipe.branch), squares };
+    return { ...pipe, direction, branch: pipe.branch && change(pipe.branch), squares: redrawn(pipe, direction) };
   };
   const out = withPieces(state, (p) => (group.has(p.id) ? { ...p, pipes: p.pipes.map(pipeOf) } : p));
   return done(state, out);
@@ -181,9 +186,10 @@ export const mirror = (state, pieceId) => redirect(state, pieceId, mirrored);
 export function duplicate(state, pieceId) {
   const piece = pieceOf(state, pieceId);
   const made = ids(state);
-  const pipes = piece.pipes.map((p) => ({ ...p, id: made.take('p'), madeByJoin: false }));
+  const pipes = piece.pipes.map((p) => ({ ...forgetEnd(p), id: made.take('p') }));
+  const { startBefore, madeFor, ...own } = piece;
   const copy = {
-    ...piece, id: made.take('r'), from: null, start: piece.from ? 'Start' : piece.start, pipes,
+    ...own, id: made.take('r'), from: null, start: piece.from ? 'Start' : piece.start, pipes,
     name: piece.kind === 'route' ? `${piece.name} copy` : '',
   };
   const counted = kindsByPipe(state);
@@ -191,18 +197,21 @@ export function duplicate(state, pieceId) {
   return done(state, keepKinds(out, new Map(piece.pipes.map((p, i) => [pipes[i].id, counted.get(p.id)]))));
 }
 
+/** A piece that nothing holds any more: a root, which starts where it was. */
+const freed = ({ startBefore, ...piece }) => ({ ...piece, from: null, start: 'Start' });
+
 /** Removes a piece; what left it becomes free. */
 export function removePiece(state, pieceId) {
   const piece = pieceOf(state, pieceId);
   const mine = new Set(piece.pipes.map((p) => p.id));
-  const pieces = state.pieces.filter((p) => p !== piece)
-    .map((p) => (p.from && mine.has(p.from.pipe) ? { ...p, from: null, start: 'Start' } : p));
-  let out = { ...state, pieces };
+  const loose = state.pieces.filter((p) => p.from && mine.has(p.from.pipe));
+  let out = { ...state, pieces: state.pieces.filter((p) => p !== piece).map((p) => (loose.includes(p) ? freed(p) : p)) };
+  const changed = loose.map((p) => p.id);
   if (piece.from) {
-    out = dropTee(out, piece.from.pipe);
-    if (!needsTee(out, piece.from.pipe)) out = resetElbow(out, piece.from.pipe);
+    changed.push(findPipe(state, piece.from.pipe).piece.id);
+    out = leaveEnd(out, piece.from.pipe);
   }
-  return done(state, orientRisers(out));
+  return done(state, orientRisers(out, changed));
 }
 
 /** A riser, up and of unknown length, on the free end of a route. */
@@ -211,8 +220,8 @@ export function addRiser(state, pieceId) {
   if (piece.kind !== 'route') return refuse(state, 'It is a riser already.');
   if (!freeEnd(state, piece)) return refuse(state, 'Its far end is joined already.');
   const last = piece.pipes.at(-1);
-  let out = resetElbow(state, last.id);
-  if (last.end === 'Fitting') out = setPipe(out, last.id, { end: '' });
+  // An elbow or fitting there gives way to the riser, and comes back with its removal.
+  let out = ['Elbow 90', 'Elbow 45', 'None', 'Fitting'].includes(last.end) ? changeEnd(state, last.id, '') : state;
   const made = ids(out);
   const pipe = { id: made.take('p'), direction: 'Up', length: null, dn: last.dn, end: '', branch: '', squares: null };
   const riser = { id: made.take('r'), kind: 'riser', name: '', floor: null, source: piece.source, start: 'Start', from: { pipe: last.id }, pipes: [pipe] };
@@ -232,8 +241,10 @@ function pipeBefore(state, pipeId) {
 
 export function setDirection(state, pipeId, direction) {
   if (isRiserPipe(state, pipeId)) return refuse(state, RISER_ONLY);
-  if (!DIRECTIONS.includes(direction) || findPipe(state, pipeId).pipe.direction === direction) return ok(state);
-  const out = resetElbow(resetElbow(setPipe(state, pipeId, { direction }), pipeId), pipeBefore(state, pipeId));
+  const { pipe } = findPipe(state, pipeId);
+  if (!DIRECTIONS.includes(direction) || pipe.direction === direction) return ok(state);
+  const how = { direction, squares: redrawn(pipe, direction) };
+  const out = resetElbow(resetElbow(setPipe(state, pipeId, how), pipeId), pipeBefore(state, pipeId));
   return ok(done(state, out));
 }
 
@@ -252,7 +263,14 @@ export function setEnd(state, pipeId, end) {
   if (isRiserPipe(state, pipeId)) return refuse(state, RISER_ONLY);
   if (end !== '' && !ENDS.includes(end)) return ok(state);
   if (!end.startsWith('Tee') && needsTee(state, pipeId)) return refuse(state, 'Something leaves this tee. Unjoin it first.');
-  return ok(setPipe(state, pipeId, { end, madeByJoin: false }));
+  // What the person sets stands: no join puts anything back over it.
+  const { piece, pipe } = findPipe(state, pipeId);
+  const out = setPiece(state, piece.id, { pipes: piece.pipes.map((p) => (p === pipe ? { ...forgetEnd(p), end } : p)) });
+  return ok(withPieces(out, (p) => {
+    if (p.from?.pipe !== pipeId || !p.startBefore) return p;
+    const { startBefore, ...rest } = p;
+    return rest;
+  }));
 }
 
 export function setBranch(state, pipeId, branch) {
@@ -273,8 +291,8 @@ function insert(state, pipeId, after) {
   let { pieces } = state;
   if (after) {
     // What was at the end of the pipe (a symbol, a tee and what leaves it) stays at the end of the stretch.
-    const moved = { ...fresh, end: pipe.end, branch: pipe.branch, madeByJoin: pipe.madeByJoin };
-    pipes = piece.pipes.toSpliced(index, 1, { ...pipe, end: '', branch: '', madeByJoin: false }, moved);
+    const moved = { ...fresh, end: pipe.end, branch: pipe.branch, ...(pipe.wasEnd !== undefined && { wasEnd: pipe.wasEnd }) };
+    pipes = piece.pipes.toSpliced(index, 1, { ...forgetEnd(pipe), end: '', branch: '' }, moved);
     pieces = pieces.map((p) => (p.from?.pipe === pipeId ? { ...p, from: { pipe: fresh.id } } : p));
   } else {
     pipes = piece.pipes.toSpliced(index, 0, fresh);
@@ -293,7 +311,7 @@ export function split(state, pipeId) {
   const half = pipe.length === null ? null : Math.round(pipe.length * 50) / 100;
   const n = pipe.squares;
   const first = {
-    ...pipe, id: made.take('p'), length: half, end: '', branch: '', madeByJoin: false, squares: n === null ? null : Math.ceil(n / 2),
+    ...forgetEnd(pipe), id: made.take('p'), length: half, end: '', branch: '', squares: n === null ? null : Math.ceil(n / 2),
   };
   const second = {
     ...pipe, length: half === null ? null : Math.round((pipe.length - half) * 1e6) / 1e6, squares: n === null ? null : Math.max(1, Math.floor(n / 2)),
@@ -318,8 +336,12 @@ export function cut(state, pipeId) {
   return ok(done(state, { ...state, pieces: pieces.toSpliced(at, 0, rest), nextId: made.next }));
 }
 
+const isItem = (word) => word === 'Pump' || word === 'Tank';
+
 /**
  * Removes a pipe of a route: what follows closes up, and what left its end leaves the end before it, or becomes free.
+ * A pump or tank at the removed end moves back with it, where there is room for it.
+ * @returns {{ state: State, message: string|null, note?: string }}
  */
 export function removePipe(state, pipeId) {
   if (isRiserPipe(state, pipeId)) return refuse(state, 'Remove the whole riser instead.');
@@ -328,16 +350,36 @@ export function removePipe(state, pipeId) {
   const last = index === piece.pipes.length - 1;
   const before = pipeBefore(state, pipeId);
   const leaving = childMap(state).get(pipeId) ?? [];
-  const moved = leaving.map((p) => ({ ...p, from: before ? { pipe: before } : null, start: 'Start' }));
+  const moved = leaving.map((p) => (before ? { ...p, from: { pipe: before }, start: 'Start' } : freed(p)));
   const rest = state.pieces.filter((p) => !leaving.includes(p));
   // Pieces that went on from the removed last pipe are listed first, so they still are what goes on.
   const pieces = last ? [...moved, ...rest] : [...rest, ...moved];
   let out = withPipes({ ...state, pieces }, piece, piece.pipes.filter((p) => p !== pipe));
+  const item = isItem(pipe.end) ? pipe.end : null;
+  let lost = null;
   if (index) {
     const previous = piece.pipes[index - 1];
-    const takes = pipe.end.startsWith('Tee') ? previous.end !== 'Pump' && previous.end !== 'Tank'
-      : last && !leaving.length && !previous.end.startsWith('Tee') && ['Pump', 'Tank', 'Fitting'].includes(pipe.end);
-    out = takes ? setPipe(out, before, { end: pipe.end, branch: pipe.branch, madeByJoin: pipe.madeByJoin ?? false }) : resetElbow(out, before);
-  } else if (before) out = resetElbow(out, before);
-  return ok(done(state, out));
+    const tee = needsTee(out, before);
+    if (tee && isItem(previous.end)) {
+      return refuse(state, `There is a ${previous.end.toLowerCase()} at the end of the pipe before. Set that End to automatic first.`);
+    }
+    let takes;
+    if (item) {
+      takes = !isItem(previous.end) && !previous.end.startsWith('Tee') && !tee;
+      if (!takes) lost = isItem(previous.end) ? previous.end : 'tee';
+    } else if (pipe.end.startsWith('Tee')) takes = !isItem(previous.end);
+    else takes = pipe.end === 'Fitting' && last && !leaving.length && !previous.end.startsWith('Tee') && !isItem(previous.end);
+    if (takes) {
+      const taker = findPipe(out, before);
+      const given = { ...forgetEnd(taker.pipe), end: pipe.end, branch: pipe.branch, ...(pipe.wasEnd !== undefined && { wasEnd: pipe.wasEnd }) };
+      out = withPipes(out, taker.piece, taker.piece.pipes.map((p) => (p === taker.pipe ? given : p)));
+    } else out = resetElbow(out, before);
+  } else {
+    if (before) out = resetElbow(out, before);
+    if (item && !piece.from && piece.start === 'Start') out = setPiece(out, piece.id, { start: item });
+    else if (item) lost = piece.from ? 'joint' : piece.start;
+  }
+  const why = lost === 'tee' ? 'a tee is there now' : lost === 'joint' ? 'the route starts at a joint' : lost && `there is a ${lost.toLowerCase()} here`;
+  const note = why ? { note: `The ${item.toLowerCase()} at the end of the removed pipe goes with it: ${why}.` } : {};
+  return { ...ok(done(state, out)), ...note };
 }

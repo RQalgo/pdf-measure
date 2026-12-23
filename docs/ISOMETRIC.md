@@ -119,7 +119,9 @@ undo is a list of states.
 - **Floors**, from bottom to top, each with a name.
 - **Pieces**: routes and risers, each a chain of pipes. A piece that is not joined to anything before it is a *root*; any other begins at the
   end of a pipe (`from`). A riser's pipes are Up or Down, several when a tee is on it. **A route is on one floor. Different floors are only
-  ever joined by a riser.** Routes joined directly to each other are a *floor group*; everything joined together is a *component*.
+  ever joined by a riser.** The level of a point is the floor of any route that ends or starts there; a point of a riser that no route
+  touches has none. Routes joined directly to each other, or leaving the same point of a riser, are a *floor group*; everything joined
+  together is a *component*.
 - **Settings**: title, footer, `detailed`, `showFloor`, `showDn`, `showRisers`. **`placed`**: null, or the hand-made layout (section 3).
 
 ### In: pipe-list rows (`addRows`)
@@ -144,23 +146,37 @@ have Floor `Riser` and no Route. The rows always read back without errors: a pip
 
 ### Actions
 
-- **Floors**: add ("Floor n", on top), rename (not to another floor's name or "Riser"), move, remove when empty. After the order or a route's
-  floor changes, every riser between two different floors points the way the order says.
+- **Floors**: add ("Floor n", on top), rename (not to another floor's name, "Riser" or what PDF Measure writes, `Page 3`), move, remove
+  when empty.
+- **Risers and floors**: each riser pipe goes between the nearest known levels before and after it on the riser, and points the way the
+  order of the floors says; one with no known floors on both sides goes the way of its neighbour. This is set again after the floor order
+  changes, and after a change in the component that was changed only. A riser that starts on another riser has the level of that point,
+  or none.
 - **Floor of a route**: the whole floor group goes along. The routes of one source that have none can be put on a floor together.
 - **Join** the start or end of a piece to the end of a pipe, a point along a pipe, or the free start of another component:
-  - along a pipe, it is split there with a tee and its metres shared by position (one decimal, same sum);
-  - on the end of a pipe in the middle of a route, its End becomes a tee; on a free end the route just goes on (a `Fitting` there goes, a
-    `Pump` or `Tank` at the joined start moves to that point);
-  - a dragged end on a free start: the other side goes on from it. Otherwise the dragged piece is turned round first, or else the target;
-    when neither can, "Both already have a flow. Unjoin one of them first.";
-  - between floors, a riser of blank length is put in. A route without a floor takes the other's. On a riser the join is direct.
-- **Unjoin**: a riser with nothing on it goes. A tee that a join made goes back to automatic when nothing leaves it.
+  - along a pipe, it is split there with a tee and its metres shared by position (one decimal, same sum); so near an end that one share
+    would be nothing, it is joined at that end;
+  - on the end of a pipe in the middle of a route, its End becomes a tee; on a free end the route just goes on (a `Fitting` there gives
+    way, a `Pump` or `Tank` at the joined start moves to that point);
+  - a pump or tank in the middle of a route refuses a join there ("There is a pump here. Join beside it."). Where only one of two things
+    can be at a point, the one already there stays and a note says which was left out;
+  - a dragged end on a free start: the other side goes on from it. Otherwise one side is turned round: where either can be, the one
+    without a pump, so flow leaves the pump, else the dragged one; when neither can, "Both already have a flow. Unjoin one of them first.";
+  - where a route at the point is on another floor, a riser of blank length is put in, also at a point of a riser. A route without a floor
+    takes the other's. On a point of a riser that no route touches the join is direct.
+- **Unjoin** puts back what was there before the join: the End word (blank, `None`, `Fitting`, an elbow), once nothing leaves the point,
+  and the pump or tank at the start of the piece. A tee that was there on its own stays one. An End set by hand afterwards stays. A riser
+  that the join made for this route goes with it when nothing else is on it; a riser that was loaded or added by hand is never removed by
+  unjoining, unjoining it only frees it.
 - **Routes**: rename, one DN for all, start (none, pump, tank), reverse (a root with a free far end; what is at a point stays there),
   turn by a quarter and mirror (the floor group, Branch words too), duplicate (counts as the original), remove, add a riser on a free end.
 - **Pipes**: direction, length, DN, End, Branch; insert before or after, split in half, cut the route in two, remove (what follows closes
-  up). A changed direction or neighbour makes an elbow word beside it automatic again. A riser takes only length, DN and drawn length.
-- **Checks**: blank lengths, routes without a floor, parts not joined, a riser between routes of one floor or against the order, an End that
-  disagrees with the directions, and what loading told.
+  up; a pump or tank at the removed end moves back with it, or a note says why it can't, and the removal is refused where a tee would have
+  to take a pump's place). A changed direction or neighbour makes an elbow word beside it automatic again. A riser takes only length, DN
+  and drawn length.
+- **Checks**: blank lengths, routes without a floor, parts not joined, a riser pipe between routes of one floor or against the order,
+  routes of two floors that meet without a riser (only a loaded list can say that), an End that disagrees with the directions, and what
+  loading told.
 
 ### Getting routes in
 
@@ -184,7 +200,8 @@ have Floor `Riser` and no Route. The rows always read back without errors: a pip
 - **Keeping things apart.** Where a corner, tee or symbol would lie on a pipe it is no part of, two symbols on each other, or a pipe across a tank,
   straight pipes are made a little longer or shorter. This is tried a fixed number of times, so a very large list is only partly tidied.
   Pieces that are not joined are each laid out as if alone, with their own tries, and the result is remembered by their rows, so an edit
-  lays out only the part it changed.
+  lays out only the part it changed. The tries of one part are also capped by the work they cost (about 80 ms), counted rather than timed,
+  so the same list is always drawn the same way.
 - **Tank.** 4 squares N to S, 5 E to W, 3 high. A `Down` pipe ends in the middle of the top; other pipes meet a side. On the three sides that can't be
   seen (north, west, bottom) the box stands off so that the pipe's end is on its outline. A diagonal pipe counts as the nearest axis.
 - **Labels.** One length per straight pipe, its total, one decimal. Placed automatically: try places along both sides of the pipe and take the one
@@ -192,12 +209,13 @@ have Floor `Riser` and no Route. The rows always read back without errors: a pip
 - **Symbols.** Pump: circle with a triangle. Tank: a box. Fitting: a small ellipse, larger at the end of the main path. A tee whose branch isn't
   in the list gets a short stub with an ellipse; a branch that is in the list and ticked is drawn in full instead.
 - **Points.** Numbered from the pump: at each riser (one number, shown at both ends) and each change of DN, and at a tee whose branch is drawn. Names can be changed.
-  A riser stretch with no point inside it has one number; if one end already has a name, only the other end is numbered. A pump or tank in the middle of
+  A riser stretch with no point inside it has one number, unless another such stretch leaves or goes on from that number (then the far
+  ends get their own); if one end already has a name, only the other end is numbered. A pump or tank in the middle of
   a path keeps its name instead of a number. A tee whose branch is drawn gets a point but does not split the section of the pipe running through it.
 - **By hand.** The first drag freezes the picture: every pipe keeps the length it is drawn with, in grid steps, and every component its place.
   From then on nothing is moved to keep things apart. Dragging sideways moves the whole component; up and down moves only the floor group,
   and the risers to it get longer or shorter (at least 2 squares each). A group without risers, and a riser, move the whole component. A
-  change that isn't a drag leaves the rest of the drawing where it is. The square size and place on the sheet stay while everything is inside
+  change that isn't a drag leaves the rest of the drawing where it is; routes loaded afterwards are placed below and keep that place. The square size and place on the sheet stay while everything is inside
   the drawing area, else the drawing is fitted again. The length of one pipe can be set in the automatic drawing too. **Tidy** goes back to
   automatic.
 - **Path ends** are called Pump, Tank or Fitting, otherwise Start and End, or "Start of Route 2" and "End of Route 2" when the list has route names;

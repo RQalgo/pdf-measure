@@ -96,7 +96,8 @@ function riserChanges(state, group, rel) {
     });
   }
   const by = Math.max(low, Math.min(high, rel)) || 0;
-  return { by, changes: changes.map((c) => ({ id: c.id, squares: c.now + c.sign * by })) };
+  // A riser of no length stays one that takes its length from the list: 0 is not a drawn length.
+  return { by, changes: changes.map((c) => ({ id: c.id, squares: c.now + c.sign * by || null })) };
 }
 
 /**

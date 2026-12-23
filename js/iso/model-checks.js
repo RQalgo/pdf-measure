@@ -1,6 +1,6 @@
 // What is worth a look on a sheet (docs/ISOMETRIC.md section 2). Pure.
 
-import { childMap, pipeIndex, riserFloors, rootOf, rowsOf, upOrDown } from './model-base.js';
+import { childMap, pipeIndex, riserSpans, rootOf, rowsOf, upOrDown } from './model-base.js';
 import { endMarks } from './pipe-list.js';
 
 /**
@@ -26,12 +26,22 @@ export function checks(state) {
   const roots = [...new Set(state.pieces.map((p) => rootOf(state, p, pipes)))];
   if (roots.length > 1) out.push({ text: `${roots.length} parts of the sheet are not joined.`, piece: roots[1].id });
   for (const riser of state.pieces.filter((p) => p.kind === 'riser')) {
-    const { from, to } = riserFloors(state, riser, pipes, children);
-    if (from && from === to) out.push({ text: `A riser joins two routes of ${floorName(from)}.`, piece: riser.id });
-    const way = upOrDown(state.floors, from, to);
-    if (way && riser.pipes.some((p) => p.direction !== way)) {
-      out.push({ text: `A riser goes against the order of ${floorName(from)} and ${floorName(to)}.`, piece: riser.id });
-    }
+    const spans = riserSpans(state, riser, pipes, children);
+    const level = spans.find((s) => s.from && s.from === s.to);
+    if (level) out.push({ text: `A riser joins two routes of ${floorName(level.from)}.`, piece: riser.id });
+    const wrong = spans.find((s, i) => {
+      const way = upOrDown(state.floors, s.from, s.to);
+      return way && riser.pipes[i].direction !== way;
+    });
+    if (wrong) out.push({ text: `A riser goes against the order of ${floorName(wrong.from)} and ${floorName(wrong.to)}.`, piece: riser.id });
+  }
+  for (const [pipeId, leaving] of children) {
+    const { piece } = pipes.get(pipeId);
+    const there = [piece, ...leaving].filter((p) => p.kind === 'route' && p.floor);
+    const other = there.find((p) => p.floor !== there[0].floor);
+    if (!other) continue;
+    const text = `Routes of ${floorName(there[0].floor)} and ${floorName(other.floor)} meet without a riser.`;
+    out.push({ text, piece: other.id, pipe: other.pipes[0].id });
   }
   const { rows, pipeIds } = rowsOf(state);
   endMarks(rows).forEach((mark, i) => {

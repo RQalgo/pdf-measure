@@ -3,12 +3,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addFloor, addRiser, addRows, checks, cut, dragPiece, duplicate, floorGroup, insertAfter, insertBefore, join,
-  mirror, moveFloor, newState, removeFloor, removePiece, removePipe, renameFloor, renameRoute, reverse, riserFloors, rowsOf,
+  addFloor, addRiser, addRows, checks, componentOf, cut, dragPiece, duplicate, floorGroup, freeze, insertAfter, insertBefore, join,
+  mirror, moveFloor, newState, removeFloor, removePiece, removePipe, renameFloor, renameRoute, reverse, rowsOf,
   setBranch, setDirection, setDn, setEnd, setFloor, setLength, setRouteDn, setSettings, setSourceFloor, setSquares,
   setStart, sheetOf, split, tidy, turn, unjoin,
 } from '../../js/iso/model.js';
 import { DIRECTIONS, ENDS, endKinds, readPipeList, writePipeList } from '../../js/iso/pipe-list.js';
+import { riserSpans } from '../../js/iso/model-base.js';
 import { randomLists } from './iso-helpers.mjs';
 
 const readable = randomLists(600, 11).filter((rows) => !readPipeList(writePipeList(rows)).errors.length);
@@ -19,7 +20,25 @@ function random(seed) {
   return { rnd, int: (n) => Math.floor(rnd() * n), pick: (list) => list[Math.floor(rnd() * list.length)] };
 }
 
+const meets = (state) => checks(state).filter((c) => c.text.includes('meet without a riser')).length;
+
+/** Routes of two floors never touch at a point, unless the checks say so. */
+function apart(state, context) {
+  const floor = new Map();
+  for (const piece of state.pieces) {
+    if (piece.kind !== 'route' || !piece.floor) continue;
+    const points = piece.pipes.map((p) => p.id);
+    if (piece.from) points.push(piece.from.pipe);
+    for (const point of points) {
+      if (floor.has(point) && floor.get(point) !== piece.floor) assert.ok(meets(state), `${context}: two floors meet unsaid`);
+      floor.set(point, piece.floor);
+    }
+  }
+}
+
 function sound(state, context) {
+  apart(state, context);
+  const said = meets(state);
   const pipes = new Map(state.pieces.flatMap((p) => p.pipes.map((pipe) => [pipe.id, p])));
   assert.equal(pipes.size, state.pieces.reduce((n, p) => n + p.pipes.length, 0), `${context}: ids`);
   for (const piece of state.pieces) {
@@ -32,7 +51,7 @@ function sound(state, context) {
     }
     if (piece.kind === 'route') {
       assert.ok(piece.floor === null || state.floors.some((f) => f.id === piece.floor), `${context}: no such floor`);
-      assert.equal(new Set(floorGroup(state, piece).map((p) => p.floor)).size, 1, `${context}: two floors in one group`);
+      if (!said) assert.equal(new Set(floorGroup(state, piece).map((p) => p.floor)).size, 1, `${context}: two floors in one group`);
     } else assert.ok(piece.pipes.every((p) => p.direction === 'Up' || p.direction === 'Down'), `${context}: a level riser`);
   }
   const { rows, pipeIds } = rowsOf(state);
@@ -53,14 +72,14 @@ function totals(state) {
   return out;
 }
 
-/** Risers follow the order of the floors. */
-function ordered(state, context) {
+/** Every riser pipe between two floors that are known goes the way of their order. */
+function ordered(state, context, pieces = state.pieces) {
   const at = (id) => state.floors.findIndex((f) => f.id === id);
-  for (const riser of state.pieces.filter((p) => p.kind === 'riser')) {
-    const { from, to } = riserFloors(state, riser);
-    if (!from || !to || from === to) continue;
-    const way = at(to) > at(from) ? 'Up' : 'Down';
-    assert.ok(riser.pipes.every((p) => p.direction === way), `${context}: a riser against the order`);
+  for (const riser of pieces.filter((p) => p.kind === 'riser')) {
+    riserSpans(state, riser).forEach(({ from, to }, i) => {
+      if (!from || !to || from === to) return;
+      assert.equal(riser.pipes[i].direction, at(to) > at(from) ? 'Up' : 'Down', `${context}: a riser against the order`);
+    });
   }
 }
 
@@ -70,10 +89,12 @@ function act(state, r) {
   const routes = state.pieces.filter((p) => p.kind === 'route');
   const any = r.pick(state.pieces.flatMap((p) => p.pipes)).id;
   const floor = () => r.pick([null, ...state.floors.map((f) => f.id), { new: `New ${r.int(4)}` }]);
+  // Every kind of point: free starts, ends of level pipes and risers, along them, their very starts and near their ends.
   const target = () => {
-    const other = r.pick(state.pieces);
-    if (r.rnd() < 0.25) return { piece: other.id, at: 'start' };
-    return { pipe: r.pick(other.pipes).id, at: r.rnd() < 0.6 ? 'end' : r.rnd() };
+    const risers = state.pieces.filter((p) => p.kind === 'riser');
+    const other = risers.length && r.rnd() < 0.3 ? r.pick(risers) : r.pick(state.pieces);
+    if (r.rnd() < 0.2) return { piece: other.id, at: 'start' };
+    return { pipe: r.pick(other.pipes).id, at: r.pick(['end', 'end', 0, 0.001, 0.999, r.rnd()]) };
   };
   const actions = {
     join: () => join(state, piece.id, r.pick(['start', 'end']), target()).state,
@@ -106,12 +127,23 @@ function act(state, r) {
     sourceFloor: () => setSourceFloor(state, piece.source, floor()),
     settings: () => setSettings(state, { showRisers: r.rnd() < 0.5, showFloor: r.rnd() < 0.5, showDn: r.rnd() < 0.5, detailed: r.rnd() < 0.5 }),
     load: () => (state.pieces.length < 8 ? addRows(state, r.pick(readable), 'more') : state),
+    freeze: () => freeze(state),
+    // Several lists on top of a picture that was dragged.
+    loadDragged: () => (state.pieces.length < 6
+      ? addRows(addRows(dragPiece(state, piece.id, [6, 2]), r.pick(readable), 'a'), r.pick(readable), 'b') : state),
+    // A tee on a riser with a route on it, then the floors in another order.
+    riserTee: () => {
+      const riser = state.pieces.find((p) => p.kind === 'riser');
+      if (!riser || !routes.length || state.floors.length < 2) return state;
+      const out = join(state, r.pick(routes).id, 'start', { pipe: r.pick(riser.pipes).id, at: 0.5 }).state;
+      return moveFloor(out, r.pick(out.floors).id, r.int(out.floors.length));
+    },
   };
   const name = r.rnd() < 0.2 ? 'join' : r.pick(Object.keys(actions));
   return [name, actions[name]()];
 }
 
-const UNCHANGED = new Set(['reverse', 'turn', 'mirror', 'drag', 'squares', 'tidy', 'insert', 'split', 'start', 'settings', 'renameRoute', 'renameFloor', 'addFloor', 'removeFloor']);
+const UNCHANGED = new Set(['freeze', 'reverse', 'turn', 'mirror', 'drag', 'squares', 'tidy', 'insert', 'split', 'start', 'settings', 'renameRoute', 'renameFloor', 'addFloor', 'removeFloor']);
 const FLOORS = new Set(['moveFloor', 'setFloor', 'sourceFloor']);
 
 test('random runs of actions keep the state sound, the list readable and the totals where they belong', () => {
@@ -132,11 +164,21 @@ test('random runs of actions keep the state sound, the list readable and the tot
       if (after === before) continue;
       done.set(name, (done.get(name) ?? 0) + 1);
       sound(after, context);
+      // No action but loading a list may bring two floors together.
+      if (!meets(before) && !name.startsWith('load')) assert.equal(meets(after), 0, `${context}: floors brought together`);
+      // What a drag froze stays where it is under every change that isn't about it.
+      if (after.placed) for (const p of after.pieces) if (!p.from) assert.ok(after.placed.roots[p.id], `${context}: a part without a place`);
       const [a, b] = [totals(before), totals(after)];
       if (UNCHANGED.has(name)) assert.deepEqual(b, a, context);
       if (FLOORS.has(name)) assert.equal(b.metres, a.metres, context);
       if (name === 'join') assert.equal(b.metres, a.metres, `${context}: metres lost`);
-      if (name === 'join' || FLOORS.has(name)) ordered(after, context);
+      if (name === 'moveFloor') ordered(after, context);
+      // A route put on another floor turns the risers of its own part.
+      else if (FLOORS.has(name)) {
+        const floorOf = new Map(before.pieces.map((p) => [p.id, p.floor]));
+        const changed = after.pieces.filter((p) => floorOf.get(p.id) !== p.floor);
+        for (const piece of changed) ordered(after, context, componentOf(after, piece));
+      }
       state = after;
       if (step % 40 === 0) {
         const { sheet, pipes } = sheetOf(state);

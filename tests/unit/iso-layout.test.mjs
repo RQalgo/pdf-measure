@@ -117,3 +117,15 @@ test('rows that are not joined are laid out each as they would be alone', () => 
     assert.deepEqual(shape(both, a.length), shape(layoutRows(b), 0, b.length));
   }
 });
+
+test('a large tangled part is tidied only as far as a fixed amount of work goes, the same way every time', () => {
+  const dirs = ['N', 'E', 'S', 'W', 'Up', 'N', 'E', 'Down'];
+  let seed = 7;
+  const next = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * n); };
+  const rows = Array.from({ length: 160 }, (_, i) => ({ no: i + 1, floor: 'A', route: 'R', direction: dirs[next(8)], length: 1 + next(4), dn: 100, end: '', branch: '', from: i ? '' : 'Start' }));
+  const started = performance.now();
+  const first = layoutRows(rows).steps;
+  assert.ok(performance.now() - started < 600, 'tried for too long');
+  // Drawn again from nothing: a row in another floor makes it another list to remember.
+  assert.deepEqual(layoutRows(rows.map((r) => ({ ...r, floor: 'B' }))).steps, first);
+});

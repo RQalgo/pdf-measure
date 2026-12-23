@@ -1,6 +1,6 @@
 // Pipe-list rows -> pieces and floors of a state (docs/ISOMETRIC.md section 2). Pure.
 
-import { ids, keepKinds, routeName } from './model-base.js';
+import { ids, keepKinds, routeName, settle } from './model-base.js';
 import { isRiser, pathsOf } from './paths.js';
 import { endKinds } from './pipe-list.js';
 
@@ -143,5 +143,6 @@ export function addRows(state, rows, source, messages = []) {
   pieceAt.forEach(({ pipe }, i) => {
     if (!beside.has(pipe) || (pipe.end !== '' && pipe.end !== 'Tee')) wanted.set(pipe.id, counted[i]);
   });
-  return keepKinds(out, wanted);
+  // In a hand-placed drawing the new parts get places of their own, so that later edits don't move them about.
+  return settle(state, keepKinds(out, wanted));
 }

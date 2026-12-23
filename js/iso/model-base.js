@@ -10,10 +10,14 @@ import { OPPOSITE, endKinds } from './pipe-list.js';
  * @typedef {{ id: string, name: string }} Floor
  * @typedef {{ id: string, direction: import('./pipe-list.js').Direction, length: number|null, dn: number|null,
  *   end: import('./pipe-list.js').End, branch: import('./pipe-list.js').Direction|'', squares: number|null,
- *   madeByJoin?: boolean }} Pipe  `squares` is the drawn length when set by hand; `madeByJoin` marks a tee that a join made
+ *   wasEnd?: import('./pipe-list.js').End }} Pipe  `squares` is the drawn length when set by hand; `wasEnd` is the End
+ *   word from before a join (or an added riser) changed it, to be put back when nothing leaves any more
  * @typedef {{ id: string, kind: 'route'|'riser', name: string, floor: string|null, source: string,
- *   start: 'Start'|'Pump'|'Tank', from: null|{ pipe: string }, pipes: Pipe[] }} Piece
+ *   start: 'Start'|'Pump'|'Tank', from: null|{ pipe: string }, pipes: Pipe[], startBefore?: 'Pump'|'Tank',
+ *   madeFor?: string }} Piece
  *   `from` is the pipe at whose end the piece begins. `start` counts only for a piece whose `from` is null (a root).
+ *   `startBefore` is what a joined piece started with before the join; `madeFor` on a riser is the route that a join
+ *   made it for.
  * @typedef {{ title: string, footer: string, detailed: boolean, showFloor: boolean, showDn: boolean, showRisers: boolean }} Settings
  * @typedef {{ square: number, origin: number[], roots: Record<string, number[]> }} Placed  see model-hand.js
  * @typedef {{ floors: Floor[], pieces: Piece[], settings: Settings, placed: Placed|null,
@@ -73,7 +77,10 @@ export function componentOf(state, piece) {
   return state.pieces.filter((p) => rootOf(state, p, pipes) === root);
 }
 
-/** The routes joined to this one directly, without a riser between them; a riser alone. */
+/**
+ * The routes that are on one level with this one because they touch it: those joined to it directly, and those leaving
+ * the same point of a riser. A riser alone.
+ */
 export function floorGroup(state, piece) {
   if (piece.kind !== 'route') return [piece];
   const now = pieceOf(state, piece.id);
@@ -81,7 +88,7 @@ export function floorGroup(state, piece) {
   const top = (p) => {
     let at = p;
     while (at.from && pipes.get(at.from.pipe).piece.kind === 'route') at = pipes.get(at.from.pipe).piece;
-    return at;
+    return at.from ? at.from.pipe : at.id;
   };
   const mine = top(now);
   return state.pieces.filter((p) => p.kind === 'route' && top(p) === mine);
@@ -123,14 +130,30 @@ export function resetElbow(state, pipeId) {
   return found && ELBOW_WORDS.has(found.pipe.end) ? setPipe(state, pipeId, { end: '' }) : state;
 }
 
-/** A tee that a join made goes back to automatic once nothing leaves it. */
-export function dropTee(state, pipeId) {
-  const found = findPipe(state, pipeId);
-  if (!found?.pipe.madeByJoin) return state;
-  const { piece, index } = found;
-  const n = state.pieces.filter((p) => p.from?.pipe === pipeId).length;
-  if (n > (index === piece.pipes.length - 1 ? 1 : 0)) return state;
-  return setPipe(state, pipeId, { end: '', branch: '', madeByJoin: false });
+/** The pipe without the memory of its End before a join. */
+export const forgetEnd = ({ wasEnd, ...pipe }) => pipe;
+
+/** Changes the End for a join, and remembers what was there before the first one. */
+export function changeEnd(state, pipeId, end) {
+  const { pipe } = findPipe(state, pipeId);
+  return setPipe(state, pipeId, { end, wasEnd: pipe.wasEnd ?? pipe.end });
+}
+
+/**
+ * The end of a pipe after something stopped leaving it. With nothing left there, an End that a join had changed is what
+ * it was before; a tee that was there on its own stays one.
+ */
+export function leaveEnd(state, pipeId) {
+  const found = pipeId ? findPipe(state, pipeId) : null;
+  if (!found || needsTee(state, pipeId)) return state;
+  const { piece, pipe } = found;
+  if (pipe.wasEnd === undefined) return resetElbow(state, pipeId);
+  if (state.pieces.some((p) => p.from?.pipe === pipeId)) {
+    // Something still goes on from here, so only the tee goes.
+    return pipe.end.startsWith('Tee') && !pipe.wasEnd.startsWith('Tee') ? setPipe(state, pipeId, { end: '', branch: '' }) : state;
+  }
+  const back = { ...forgetEnd(pipe), end: pipe.wasEnd, branch: pipe.wasEnd.startsWith('Tee') ? pipe.branch : '' };
+  return setPiece(state, piece.id, { pipes: piece.pipes.map((p) => (p === pipe ? back : p)) });
 }
 
 /** "Route n" with the first n that no route has. */
@@ -223,17 +246,37 @@ export function keepKinds(state, wanted) {
 // ------------------------------------------------------------------ risers
 
 /**
- * The floors a riser runs between, from and to, as ids; either is null when not known. It comes from the route below it
- * in the flow (or, for a riser that starts its component, the first route on it) and goes to the last route on it.
+ * The floor of the point at the end of a pipe: that of a route that ends or starts there, null when no route with a floor
+ * touches it.
  */
+export function levelAt(state, pipeId, pipes = pipeIndex(state), children = childMap(state)) {
+  const { piece } = pipes.get(pipeId);
+  if (piece.kind === 'route') return piece.floor;
+  return children.get(pipeId)?.find((p) => p.kind === 'route' && p.floor)?.floor ?? null;
+}
+
+/** The levels of the points of a riser, from where it starts, one more than it has pipes. */
+function levelsOf(state, riser, pipes, children) {
+  const points = [riser.from?.pipe, ...riser.pipes.map((p) => p.id)];
+  return points.map((id) => (id ? levelAt(state, id, pipes, children) : null));
+}
+
+/**
+ * For every pipe of a riser the floors it goes between: the nearest known level before it and after it; either is null
+ * when not known.
+ */
+export function riserSpans(state, riser, pipes = pipeIndex(state), children = childMap(state)) {
+  const levels = levelsOf(state, riser, pipes, children);
+  return riser.pipes.map((_, i) => ({
+    from: levels.slice(0, i + 1).findLast(Boolean) ?? null, to: levels.slice(i + 1).find(Boolean) ?? null,
+  }));
+}
+
+/** The first and the last floor a riser is known to touch, as ids; either is null when not known. */
 export function riserFloors(state, riser, pipes = pipeIndex(state), children = childMap(state)) {
-  let above = riser;
-  while (above.from && above.kind === 'riser') above = pipes.get(above.from.pipe).piece;
-  const onIt = (piece) => piece.pipes.flatMap((pipe) => (children.get(pipe.id) ?? [])
-    .flatMap((child) => (child.kind === 'riser' ? onIt(child) : [child.floor])));
-  const found = onIt(riser).filter(Boolean);
-  const from = above.kind === 'route' ? above.floor : found.length > 1 ? found[0] : null;
-  return { from, to: found.at(-1) ?? null };
+  const levels = levelsOf(state, riser, pipes, children);
+  const known = levels.filter(Boolean);
+  return { from: levels[0] ?? (known.length > 1 ? known[0] : null), to: levels.slice(1).findLast(Boolean) ?? null };
 }
 
 /** The direction a riser has to have between these floors, or null when the floors don't say. */
@@ -243,16 +286,21 @@ export function upOrDown(floors, from, to) {
   return at(to) > at(from) ? 'Up' : 'Down';
 }
 
-/** Risers between two different floors get the direction that fits the order of the floors, all their pipes with them. */
-export function orientRisers(state) {
+/**
+ * Riser pipes between two different floors get the direction that fits the order of the floors; a pipe whose floors
+ * aren't known goes the way of the one before it (or after it). With `changed`, only in the parts that hold those pieces.
+ * @param {State} state @param {string[]} [changed] ids of pieces
+ */
+export function orientRisers(state, changed) {
   const pipes = pipeIndex(state);
   const children = childMap(state);
+  const parts = changed && new Set(changed.map((id) => pieceOf(state, id)).filter(Boolean).map((p) => rootOf(state, p, pipes)));
   return withPieces(state, (piece) => {
-    if (piece.kind !== 'riser') return piece;
-    const { from, to } = riserFloors(state, piece, pipes, children);
-    const direction = upOrDown(state.floors, from, to);
-    if (!direction || piece.pipes.every((p) => p.direction === direction)) return piece;
-    return { ...piece, pipes: piece.pipes.map((p) => ({ ...p, direction })) };
+    if (piece.kind !== 'riser' || (parts && !parts.has(rootOf(state, piece, pipes)))) return piece;
+    const known = riserSpans(state, piece, pipes, children).map((s) => upOrDown(state.floors, s.from, s.to));
+    const next = piece.pipes.map((p, i) => known[i] ?? known.slice(0, i).findLast(Boolean) ?? known.slice(i).find(Boolean) ?? p.direction);
+    if (piece.pipes.every((p, i) => p.direction === next[i])) return piece;
+    return { ...piece, pipes: piece.pipes.map((p, i) => ({ ...p, direction: next[i] })) };
   });
 }
 
@@ -282,12 +330,13 @@ export const stepOf = (direction) => STEPS[direction];
 
 /**
  * After a change to a hand-placed drawing: every component that is new, or that was turned round, starts where its first
- * pipe was drawn, so nothing else moves.
+ * pipe was drawn (or, for pipes that are new, where it is drawn now), and that place is kept, so nothing else moves.
  * @param {State} before @param {State} after @param {Set<string>} [turned] ids of pieces that were reversed
  */
 export function settle(before, after, turned = new Set()) {
   if (!after.placed) return after;
   let was = null;
+  let now = null;
   const roots = {};
   for (const piece of after.pieces) {
     if (piece.from) continue;
@@ -297,6 +346,10 @@ export function settle(before, after, turned = new Set()) {
       was ??= positionsOf(before);
       const at = was.get(piece.pipes[0].id);
       if (at) roots[piece.id] = turned.has(piece.id) ? at.end : at.start;
+      else {
+        now ??= positionsOf(after);
+        roots[piece.id] = now.get(piece.pipes[0].id).start;
+      }
     }
   }
   return { ...after, placed: { ...after.placed, roots } };
