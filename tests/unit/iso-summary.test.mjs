@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readXlsx, writeXlsx } from '../../js/core/xlsx.js';
 import { sheetOf } from '../../js/iso/model-hand.js';
 import { viewOf } from '../../js/iso/model-view.js';
-import { addRows, newState, rowsOf, setHidden, setItem, setPath, setSettings } from '../../js/iso/model.js';
+import { addRows, newState, rowsOf, setHidden, setItem, setPath, setSettings, unjoin } from '../../js/iso/model.js';
 import { sheetWorkbook } from '../../js/iso/summary.js';
 import { tableOf } from '../../js/iso/sections.js';
 import { ORDINARY, randomLists } from './iso-helpers.mjs';
@@ -15,7 +15,7 @@ async function summaryOf(state) {
   const { rows, pipeIds } = rowsOf(state);
   const view = viewOf(state, pipeIds);
   const { table } = sheetOf(state).sheet;
-  const bytes = await writeXlsx(sheetWorkbook(rows, table, { path: Boolean(view.path), hidden: view.hidden.some(Boolean) }));
+  const bytes = await writeXlsx(sheetWorkbook(rows, table, view));
   const [, summary] = (await readXlsx(bytes)).sheets;
   const blocks = {};
   for (let i = 1; i < summary.rows.length; i++) {
@@ -91,4 +91,24 @@ test('a set of pumps counts as in the table', async () => {
   const { blocks } = await check(setItem(state, piece.id, 'start', { pumps: 3, join: 'Centre' }));
   const before = (await check(state)).blocks;
   assert.equal(Number(blocks['By floor and DN'].total['Tees branch']), Number(before['By floor and DN'].total['Tees branch']) + 1);
+});
+
+test('after an unjoin that the path cannot cross, the table is the whole sheet and no line says a path is picked', async () => {
+  const state = addRows(newState(), ORDINARY.floors, 'a.csv');
+  const branch = state.pieces.find((p) => p.name === 'Branch A');
+  const [first] = state.pieces;
+  const picked = setPath(state, { pipe: first.pipes[0].id, at: 'start' }, { pipe: branch.pipes.at(-1).id, at: 'end' }).state;
+  const apart = unjoin(picked, branch.id).state;
+  assert.ok(apart.path, 'the path is still picked');
+  const { blocks } = await check(apart);
+  assert.equal(blocks['Table on the sheet'].line, '');
+});
+
+test('the figures of both blocks stand in the same columns', async () => {
+  const { rows } = rowsOf(addRows(newState(), ORDINARY.floors, 'a.csv'));
+  const bytes = await writeXlsx(sheetWorkbook(rows, tableOf(rows)));
+  const heads = (await readXlsx(bytes)).sheets[1].rows.filter((r) => r.includes('Distance (m)'));
+  assert.equal(heads.length, 2);
+  assert.equal(heads[0].indexOf('Distance (m)'), heads[1].indexOf('Distance (m)'));
+  assert.equal(heads[0].indexOf('DN'), heads[1].indexOf('DN'));
 });

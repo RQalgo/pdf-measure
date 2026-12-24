@@ -45,7 +45,7 @@ export function createTopbar({ bring, keep, history, actionsBar, store, actions,
       if (kind === 'xlsx') {
         const { rows, pipeIds } = rowsOf(state);
         const view = viewOf(state, pipeIds);
-        const sheets = sheetWorkbook(rows, stage.current().sheet.table, { path: Boolean(view.path), hidden: view.hidden.some(Boolean) });
+        const sheets = sheetWorkbook(rows, stage.current().sheet.table, view);
         downloadBlob(new Blob([await writeXlsx(sheets)], { type: XLSX_TYPE }), `${name}.xlsx`);
       } else if (kind === 'png') downloadBlob(await sheetPng(stage.current().sheet), `${name}.png`);
       else {

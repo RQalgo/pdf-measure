@@ -60,6 +60,8 @@ export function createImport({ store, input, dialogs, toast, files }) {
       return;
     }
     load(read.map((r) => ({ name: r.name, rows: r.rows, messages: r.notes })));
+    // Lost pipes are easy to miss among the checks, so this is said at once too.
+    for (const r of read) if (r.warning) toast.info(lists.length > 1 ? `${r.name}: ${r.warning}` : r.warning, { keep: true, timeout: 15000 });
   }
 
   /** A file with what it is: a workbook by its first bytes, anything else as text. */

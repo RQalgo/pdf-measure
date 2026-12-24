@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
-import { readXlsx } from '../../js/core/xlsx.js';
+import { readXlsx, writeXlsx } from '../../js/core/xlsx.js';
+import { pipeListSheet } from '../../js/iso/pipe-list.js';
 import { FIXTURES, openFixtures } from './helpers.mjs';
 import { GROUND, SPARE, button, loadCsv, openIso, stateOf } from './iso-helpers.mjs';
 import { driver } from './route-helpers.mjs';
@@ -128,5 +129,14 @@ test('an old .xls file is refused and nothing is loaded; Load says where a workb
   await page.setInputFiles('#sheet-input', exported);
   await dialog.waitFor();
   assert.match(await dialog.textContent(), /This is an Excel workbook, not a sheet file\. Use Load list for a pipe list\./);
+  await page.close();
+});
+
+test('a workbook with two lists says at once that only one was read', async () => {
+  const page = await freshIso();
+  const row = { no: 1, floor: '', route: 'Line', direction: 'E', length: 2, dn: 50, end: '', branch: '', from: 'Start' };
+  const sheets = ['Level 1', 'Level 2'].map((name) => ({ ...pipeListSheet([row]), name, header: false }));
+  await loadCsv(page, { name: 'levels.xlsx', mimeType: XLSX, buffer: Buffer.from(await writeXlsx(sheets)) });
+  await page.locator('#toasts .toast', { hasText: 'Only sheet \u201cLevel 1\u201d was read. \u201cLevel 2\u201d also looks like a pipe list.' }).waitFor();
   await page.close();
 });
