@@ -1,8 +1,9 @@
-// Round 12: stubs at tees under reversing.
+// Round 12: stubs at tees under reversing, and letters for files in route names.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addRows, freeze, newState, reverse, rowsOf } from '../../js/iso/model.js';
+import { addRows, freeze, newState, removePiece, renameRoute, reverse, rowsOf } from '../../js/iso/model.js';
+import { fileLetters, namesItsPage, sourceText } from '../../js/iso/route-names.js';
 import { layoutRows } from '../../js/iso/layout.js';
 import { drawingOf } from '../../js/iso/model-base.js';
 import { readPipeList, writePipeList } from '../../js/iso/pipe-list.js';
@@ -54,4 +55,65 @@ test('reversing any route leaves the same stubs and dots at the same places', ()
     }
   }
   assert.ok(tried > 100, `only ${tried}`);
+});
+
+// ------------------------------------------------------------------ letters for files
+
+const one = (name = 'Route 1') => listOf(`1,A,${name},N,2,50,,,Start`);
+const add = (state, source, name) => addRows(state, one(name), source);
+const names = (state) => state.pieces.map((p) => p.name);
+const letters = (state) => [...fileLetters(state.pieces)].map(([file, letter]) => `${letter}=${file}`);
+
+test('a file has one letter on the whole sheet, in the order in which the files came', () => {
+  let state = add(newState(), 'x.csv', 'Route 2');
+  state = add(state, 'y.csv');
+  state = add(state, 'z.csv');
+  assert.deepEqual(names(state), ['Route 2', 'Route 1 (A)', 'Route 1 (B)']);
+  // x comes later into a clash, and takes the first letter that is free.
+  state = add(state, 'x.csv', 'Route 1');
+  assert.deepEqual(names(state), ['Route 2', 'Route 1 (A)', 'Route 1 (B)', 'Route 1 (C)']);
+  // In another group a file keeps its letter.
+  state = add(add(state, 'z.csv', 'Route 7'), 'y.csv', 'Route 7');
+  assert.deepEqual(names(state).slice(-2), ['Route 7 (B)', 'Route 7 (A)']);
+  assert.deepEqual(letters(state), ['A=y.csv', 'B=z.csv', 'C=x.csv']);
+});
+
+test('a file keeps its letter when others are removed, and no two files share one', () => {
+  let state = add(add(add(newState(), 'x.csv'), 'y.csv'), 'z.csv');
+  state = removePiece(state, state.pieces[0].id);
+  state = add(state, 'w.csv');
+  assert.deepEqual(names(state), ['Route 1 (B)', 'Route 1 (C)', 'Route 1 (A)']);
+  assert.equal(new Set(fileLetters(state.pieces).values()).size, 3);
+});
+
+test('typed names give no letter', () => {
+  let state = add(newState(), 'x.csv', 'Route 1 (A)');
+  state = add(add(state, 'y.csv'), 'z.csv');
+  assert.deepEqual(names(state), ['Route 1 (A)', 'Route 1 (A)', 'Route 1 (B)']);
+  assert.deepEqual(letters(state), ['A=y.csv', 'B=z.csv']);
+  state = renameRoute(state, state.pieces[1].id, 'Route 1 (Q)');
+  assert.deepEqual(letters(state), ['B=z.csv']);
+});
+
+test('after Z comes AA', () => {
+  let state = newState();
+  for (let k = 0; k < 28; k++) state = add(state, `file ${k}.csv`);
+  assert.deepEqual(names(state).slice(25), ['Route 1 (Z)', 'Route 1 (AA)', 'Route 1 (AB)']);
+});
+
+test('an older long name stays as loaded until its group is renamed by a load', () => {
+  let state = add(add(newState(), 'Roof.csv'), 'GF.csv');
+  const old = { ...state, pieces: state.pieces.map((p, i) => ({ ...p, name: ['Route 1 (Roof)', 'Route 1 (GF)'][i] })) };
+  assert.deepEqual(letters(old), []);
+  assert.deepEqual(names(add(old, 'Roof.csv', 'Route 5')), ['Route 1 (Roof)', 'Route 1 (GF)', 'Route 5']);
+  assert.deepEqual(names(add(old, 'Plant.csv')), ['Route 1 (A)', 'Route 1 (B)', 'Route 1 (C)']);
+});
+
+test('the grey line says the file\u2019s letter; a name with the page says its source where there is one file', () => {
+  const state = add(add(newState(), 'Plan.pdf, page 1'), 'Plant.pdf, page 2');
+  assert.deepEqual(sourceText('Plan.pdf, page 1', fileLetters(state.pieces), (s) => s), { text: 'A: Plan.pdf, page 1', title: 'A: Plan.pdf, page 1' });
+  const pages = add(add(newState(), 'Plan.pdf, page 1'), 'Plan.pdf, page 2');
+  assert.deepEqual(pages.pieces.map(namesItsPage), [true, true]);
+  assert.equal(namesItsPage(add(newState(), 'Plan.pdf, page 1').pieces[0]), false);
+  assert.deepEqual(state.pieces.map(namesItsPage), [false, false]);
 });

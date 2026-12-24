@@ -7,6 +7,7 @@ import {
 import { atEnd, atStart, PUMPS_MOST, SET_JOINS, SHAPES, SIZE_LEAST, SIZE_MOST, TANK, TANK_JOINS } from '../ends.js';
 import { positionsOf } from '../model-base.js';
 import { perUnit } from '../layout.js';
+import { fileLetters, sourceText } from '../route-names.js';
 import { icon } from '../../ui/icons.js';
 import { shortenName } from '../../ui/names.js';
 import { createSizeFields } from '../../ui/size-fields.js';
@@ -223,6 +224,7 @@ export function createInspector({ container, store, actions, toast, stage, flush
       }),
       iconButton('cut', 'Split the route', () => stage.pick({ kind: 'split', piece: piece.id }),
         { pressed: stage.picking() === 'split' }));
+    const from = piece.source ? sourceText(piece.source, fileLetters(store.state.pieces), (s) => shortenName(s, 40)) : null;
     const dn = dnFields(piece);
     const pipes = piece.pipes.map((pipe, i) => {
       const next = piece.pipes[i + 1];
@@ -236,7 +238,7 @@ export function createInspector({ container, store, actions, toast, stage, flush
     });
     return [
       titleRow(name, 'Remove the route', piece),
-      piece.source ? el('div', { class: 'source', text: shortenName(piece.source, 40), title: piece.source }) : null,
+      from ? el('div', { class: 'source', text: from.text, title: from.title }) : null,
       row('pair', floorSelect(piece), dnOfAll(piece)),
       tools,
       endRow(piece, 'start'),

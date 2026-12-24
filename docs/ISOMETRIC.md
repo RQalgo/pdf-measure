@@ -138,10 +138,13 @@ undo is a list of states.
   where a branch starts. Routes without a name are "Route 1", "Route 2", ...
   A name that someone chose is kept, also twice.
 - **Telling routes apart** (`route-names.js`). A default name ("Route n") is never renumbered because another source has it. When routes of
-  different sources have the same one, each gets what tells the sources apart: "Route 1 (p2)" for pages of one file, "Route 1 (Level 2 plan)"
-  for files (without the extension; what the names share is hidden as on PDF Measure's tabs; about 24 characters), both when needed
-  ("Route 1 (Level 2 plan, p2)"). A route already on the sheet gets its suffix when the clash arrives. The same source sent again: "Route 1 (2)".
-  A route keeps its default name beside the suffixed one (`auto`, `copy`); renaming it drops both, and a typed name is never touched.
+  different sources have the same one, each gets what tells the sources apart: "Route 1 (p2)" for pages of one file, "Route 1 (A)", "Route 1 (B)"
+  for files, both when needed ("Route 1 (A, p2)"). A file's name never goes into a route's name, only its letter. A file has one letter on the
+  whole sheet (A to Z, then AA), given in the order in which the files came; it keeps it while a name made here says it, and a new file takes the
+  first one free. Two files never share one, and typed names don't count. A route already on the sheet gets its suffix when the clash arrives.
+  The same source sent again: "Route 1 (2)". A route keeps its default name beside the suffixed one (`auto`, `copy`); renaming it drops both,
+  and a typed name is never touched. A sheet saved with the older names (the file's name in the suffix) loads as it is, and gets letters when
+  a later load renames that group.
 - A Floor name is a floor, matched without case. A blank one and what PDF Measure writes (`Page 3`) are none: those routes wait for one. A
   blank one joined directly to a named one is that floor. A new floor goes right above or below the floor a riser joins it to (Up / Down);
   one with no riser to a known floor goes on top.
@@ -391,8 +394,9 @@ Calm and mostly icons, each with a tooltip. Works from 1280 x 720.
   without a floor. A floor's name and level (FFL) are typed in place; floors and routes each have an eye and a trash button, and a floor is
   moved up or down. A route is dragged onto a floor or onto Unassigned routes, a whole list by its heading. An automatic riser length is grey and
   slanted. Below, the sheet: title, footer, Project, Date and Drawn by in one row, Combined / Detailed, switches for Floor, DN, Risers and Arrows, and the table's path. The Floors heading has only +. A route shows where it is from in grey under
-  its name, under its floor, when the sheet has routes of more than one source and the name does not say all of it
-  already; under Unassigned routes the heading of the group says it.
+  its name, under its floor, when the sheet has routes of more than one source, with the file's letter first where it has one ("A: Plan.pdf,
+  page 2", cut to fit, in full in the tooltip); it is left out where the sheet has one file and the name says the page. Under Unassigned routes
+  the heading of the group says it.
 - **The sheet**: every route has a soft block of colour under its pipe, risers a grey one; neither is in a download. A click selects the
   route or riser, the next one the one thing under it: a pipe, or a corner, tee or end of the selected piece (a filled dot). Two quick clicks
   on a selected pipe go to its length on the right. A block is dragged by grid steps; the selected corner or pipe, when dragged, slides. A round handle is on every free end, and on
@@ -426,7 +430,7 @@ Calm and mostly icons, each with a tooltip. Works from 1280 x 720.
   changes only when one is typed.
   The DN fields are those of PDF Measure's breakdown (`js/ui/size-fields.js`); Enter in a length goes to the next pipe's length, Tab to the DN.
   Length and DN boxes are one size. A click on a pipe's row, or a field of it taking the focus, selects the pipe: row and pipe stay marked until
-  something else is selected; pointing at another row marks that one meanwhile. Under a route's name stands its source.
+  something else is selected; pointing at another row marks that one meanwhile. Under a route's name stands its source, with the file's letter.
 - **Keys**: Ctrl+S (save), Delete (the selected pipe, and what follows closes up; the only pipe of a route takes the route; with a corner or end
   selected nothing; else the route or riser, or all selected routes), Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z, Escape, ? for help.
 - Leaving the page asks first only when there is unsaved work (section 2, the sheet file).
