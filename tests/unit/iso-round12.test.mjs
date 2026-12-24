@@ -1,8 +1,8 @@
-// Round 12: stubs at tees under reversing, and letters for files in route names.
+// Round 12: stubs at tees under reversing, letters for files in route names, a point moved freely and the placing of labels.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addRows, freeze, newState, removePiece, renameRoute, reverse, rowsOf } from '../../js/iso/model.js';
+import { addRows, freeze, movePoint, newState, removePiece, renameRoute, reverse, rowsOf } from '../../js/iso/model.js';
 import { fileLetters, namesItsPage, sourceText } from '../../js/iso/route-names.js';
 import { layoutRows } from '../../js/iso/layout.js';
 import { drawingOf } from '../../js/iso/model-base.js';
@@ -116,4 +116,58 @@ test('the grey line says the file\u2019s letter; a name with the page says its s
   assert.deepEqual(pages.pieces.map(namesItsPage), [true, true]);
   assert.equal(namesItsPage(add(newState(), 'Plan.pdf, page 1').pieces[0]), false);
   assert.deepEqual(state.pieces.map(namesItsPage), [false, false]);
+});
+
+// ------------------------------------------------------------------ a point moved freely
+
+/** A drawing placed by hand, every pipe with the squares given. */
+function drawnBy(squares, ...lines) {
+  const state = freeze(load(...lines));
+  let k = 0;
+  return { ...state, pieces: state.pieces.map((p) => ({ ...p, pipes: p.pipes.map((x) => ({ ...x, squares: squares[k++] })) })) };
+}
+const shape = (state) => state.pieces.flatMap((p) => p.pipes.map((x) => `${x.direction}${x.squares}`)).join(' ');
+const end = (state, k) => ({ pipe: state.pieces.flatMap((p) => p.pipes)[k].id, at: 'end' });
+
+test('pipes stretch, and the rest stays where nothing is passed on', () => {
+  const state = drawnBy([4, 3, 5], '1,A,P,N,4,100,,,Start', '2,A,P,E,3,100,,,', '3,A,P,N,5,100,,,');
+  const [x, y] = Object.values(state.placed.roots)[0];
+  const moved = (out) => { const [a, b] = Object.values(out.state.placed.roots)[0]; return [a - x, b - y]; };
+  // The first corner: the pipe before takes the north part, the one after the east part, and each passes the other on.
+  const out = movePoint(state, end(state, 0), [2, 1]);
+  assert.equal(out.ok, true);
+  assert.equal(shape(out.state), 'N6 E2 N3');
+  assert.deepEqual(moved(out), [1, 1]);
+  // Straight up the sheet of the first pipe nothing reaches its start.
+  assert.deepEqual(moved(movePoint(state, end(state, 0), [2, 0])), [0, 0]);
+  const start = movePoint(state, { pipe: state.pieces[0].pipes[0].id, at: 'start' }, [1, 2]);
+  assert.equal(shape(start.state), 'N3 E1 N5');
+  assert.deepEqual(moved(start), [3, 1]);
+});
+
+test('a pipe can turn round but not lose its length, get too long or lie on another pipe or branch', () => {
+  const line = drawnBy([4, 3], '1,A,P,N,4,100,,,Start', '2,A,P,E,3,100,,,');
+  assert.equal(shape(movePoint(line, end(line, 0), [-6, 0]).state), 'S2 E3');
+  for (const delta of [[-4, 0], [0, -3], [700, 0]]) assert.deepEqual(movePoint(line, end(line, delta[1] ? 1 : 0), delta), { state: line, ok: false });
+  // Turned round, the second pipe would lie on the first: the joint between them is a tee with a branch to the west.
+  const back = drawnBy([4, 3], '1,A,P,E,4,100,Tee,,Start', '2,A,P,E,3,100,,,');
+  assert.equal(movePoint(back, end(back, 1), [0, -5]).ok, false);
+  const tee = drawnBy([4, 3], '1,A,P,N,4,100,Tee,W,Start', '2,A,P,E,3,100,,,');
+  assert.equal(movePoint(tee, end(tee, 1), [0, -5]).ok, false);
+  const other = drawnBy([4, 3], '1,A,P,N,4,100,Tee,N,Start', '2,A,P,E,3,100,,,');
+  assert.equal(movePoint(other, end(other, 1), [0, -5]).ok, true);
+});
+
+test('a turn that would change what an elbow is, beside a 45 degree pipe, is not done', () => {
+  const state = drawnBy([4, 2], '1,A,P,N,4,100,,,Start', '2,A,P,NE,3,100,,,');
+  assert.equal(movePoint(state, end(state, 0), [-6, 0]).ok, false);
+  assert.equal(movePoint(state, end(state, 0), [-2, 0]).ok, true);
+});
+
+test('a click where it was changes nothing, and a pipe drawn with no length passes the move on', () => {
+  const state = load('1,A,P,N,4,100,,,Start', '2,A,P,E,0,100,,,');
+  assert.equal(movePoint(state, end(state, 0), [0, 0]).state, state);
+  const out = movePoint(state, end(state, 1), [0, 3]);
+  assert.equal(out.ok, true);
+  assert.equal(out.state.pieces[0].pipes[1].squares, null);
 });

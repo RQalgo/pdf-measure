@@ -1,5 +1,6 @@
 // The sheet on screen: zoom and pan, the soft block of colour under every route, the round handles, the three drags
-// (moving a block, moving an end, moving a label) and picking a point for the table or a split. The bands, handles and
+// (moving a block, moving an end, moving a label), picking a point for the table or a split, and picking one up by a
+// double click (free-move.js). The bands, handles and
 // marks are of the screen only; downloads are drawn from the sheet alone.
 
 import {
@@ -8,6 +9,7 @@ import {
 } from '../model.js';
 import { STEPS, perUnit, sizeOf } from '../layout.js';
 import { createPull, sheetWay } from './pull.js';
+import { createFreeMove } from './free-move.js';
 import { itemNode } from '../draw-svg.js';
 import { labelBox } from '../sheet.js';
 import { wheelFactor } from '../../view/wheel.js';
@@ -71,6 +73,11 @@ export function createStage({ container, store, toast, onLength, onMode }) {
   const tip = el('div', { class: 'iso-tip', hidden: true });
   container.append(svg, hint, tip, zoom);
   const pulling = createPull({ container, layer: layers.pull, store, toast, redraw: () => { if (shown) drawOverlay(shown); } });
+  const freeMove = createFreeMove({
+    svg, hint, store, current, sheetPoint,
+    draw: (picture) => draw(picture, { moving: true }),
+    restore: () => { shown = null; render(); },
+  });
   /** Where on the selected pipe it was clicked: `{ pipe, t }`. */
   let clicked = null;
   let shiftDown = false;
@@ -232,7 +239,7 @@ export function createStage({ container, store, toast, onLength, onMode }) {
   }
 
   function drawPull(picture) {
-    const found = !picking && !BUSY.has(drag?.mode) && !pulling.boxOpen() && focus(picture);
+    const found = !picking && !BUSY.has(drag?.mode) && !freeMove.active() && !pulling.boxOpen() && focus(picture);
     if (!found) {
       pulling.draw(null);
       return;
@@ -319,10 +326,11 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     const pipe = id && picture.result.pipes.find((p) => p.id === id);
     // The mark lies under the drawing, so the pipe and its arrow stay as sharp on it.
     layers.chosen.replaceChildren(...(pipe ? [svgNode('line', { class: 'sel-pipe', x1: pipe.a[0], y1: pipe.a[1], x2: pipe.b[0], y2: pipe.b[1] })] : []));
-    if (drag?.mode !== 'move' && drag?.mode !== 'slide' && !picking) {
+    const moving = drag?.mode === 'move' || drag?.mode === 'slide';
+    const at = !moving && !picking && store.selection?.point && pointOnSheet(picture.result, store.selection.point);
+    if (at) nodes.push(svgNode('circle', { class: 'sel-point', cx: at[0], cy: at[1], r: 6 / scale }));
+    if (!moving && !picking && !freeMove.active()) {
       for (const h of handles(picture)) nodes.push(handleNode(picture, h));
-      const at = store.selection?.point && pointOnSheet(picture.result, store.selection.point);
-      if (at) nodes.push(svgNode('circle', { class: 'sel-point', cx: at[0], cy: at[1], r: 6 / scale }));
       // Along a selected pipe, where the arrows stand.
       const spotted = !store.selection?.point && !pulling.boxOpen() && focus(picture);
       if (spotted) nodes.push(svgNode('circle', { class: 'sel-spot', cx: spotted.anchor[0], cy: spotted.anchor[1], r: 3.5 / scale }));
@@ -338,7 +346,7 @@ export function createStage({ container, store, toast, onLength, onMode }) {
       nodes.push(svgNode('line', { class: 'rubber', x1: from[0], y1: from[1], x2: to[0], y2: to[1] }));
       if (drag.target) nodes.push(svgNode('circle', { class: 'target', cx: to[0], cy: to[1], r: 9 / scale }));
     }
-    if (drag?.mode !== 'move' && drag?.mode !== 'slide') nodes.push(...pathMarks(picture));
+    if (!moving) nodes.push(...pathMarks(picture));
     const box = drag?.mode === 'label' ? drag.box : picture.result.sheet.labels.find((l) => l.key === overLabel)?.box;
     if (box) nodes.push(svgNode('rect', { class: 'label-box', x: box.left - 1.5, y: box.top - 1, width: box.right - box.left + 3, height: box.bottom - box.top + 2, rx: 2 }));
     if (spot) nodes.push(svgNode('circle', { class: 'target spot', cx: spot.point[0], cy: spot.point[1], r: 7 / scale }));
@@ -360,7 +368,8 @@ export function createStage({ container, store, toast, onLength, onMode }) {
   }
 
   function render() {
-    if (drag) return;
+    freeMove.check();
+    if (drag || freeMove.active()) return;
     if (marked && !current().pipes.some((p) => p.id === marked)) marked = null;
     spot = null;
     tip.hidden = true;
@@ -548,6 +557,19 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     return all.filter((c) => pointOf(state, c) === meeting).sort((a, b) => order(b) - order(a))[0];
   }
 
+  /** The corner, tee, joint or end of a route under the pointer, one of the selected piece first; null for none. */
+  function routePointAt(point) {
+    const { state, result } = shown;
+    const routes = new Set(state.pieces.filter((p) => p.kind === 'route').map((p) => p.id));
+    const off = (at) => Math.hypot(at[0] - point[0], at[1] - point[1]) * scale;
+    const [best] = [
+      ...result.pieces.map((p) => ({ pipe: pieceOf(state, p.id).pipes[0].id, at: 'start', point: p.start.point, piece: p.id })),
+      ...result.pipes.map((p) => ({ pipe: p.id, at: 'end', point: p.b, piece: p.piece })),
+    ].filter((c) => routes.has(c.piece) && off(c.point) <= POINT_REACH)
+      .sort((a, b) => (b.piece === store.selection?.piece) - (a.piece === store.selection?.piece) || off(a.point) - off(b.point));
+    return best ? { place: placeOf(state, best), piece: best.piece } : null;
+  }
+
   /** Where the route being split would be cut under the pointer, with the state after it; null off the route. */
   function cutAt(point) {
     const pipes = shown.result.pipes.filter((p) => p.piece === picking.piece);
@@ -614,6 +636,11 @@ export function createStage({ container, store, toast, onLength, onMode }) {
   svg.addEventListener('pointerdown', (ev) => {
     if (drag || (ev.button !== 0 && ev.button !== 1) || !shown) return;
     ev.preventDefault();
+    if (freeMove.active()) {
+      // Ctrl and a click is a right click on a Mac.
+      if (ev.button === 0 && !ev.ctrlKey) freeMove.put(ev);
+      return;
+    }
     // A field being typed in is taken over first, so the drag starts from what it says.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     if (shown.state !== store.state) render();
@@ -667,6 +694,7 @@ export function createStage({ container, store, toast, onLength, onMode }) {
   window.addEventListener('blur', () => setShift(false));
 
   svg.addEventListener('pointermove', (ev) => {
+    if (freeMove.active()) return freeMove.move(ev);
     if (!drag) setShift(ev.shiftKey);
     if (!drag) return picking ? shown && pickHover(ev) : hover(ev);
     latest = ev;
@@ -682,6 +710,9 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     const label = arrow || handle ? null : labelAt(point);
     const piece = arrow || handle || label ? null : pipeAt(point)?.piece ?? null;
     svg.style.cursor = arrow ? 'pointer' : handle ? 'crosshair' : label || piece ? 'move' : 'grab';
+    const node = !arrow && !label && pointNear(point) && pieceOf(shown.state, store.selection.piece).kind === 'route';
+    if (node) container.title = 'Double click to move it freely';
+    else container.removeAttribute('title');
     const key = label?.key ?? null;
     const id = handle ? `${handle.piece}:${handle.end}` : null;
     // On a handle the piece stays the one under the pointer, or the handle of a joined end would go as it is reached.
@@ -761,8 +792,9 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     return cancel() || stopPicking();
   }
 
-  /** Ends the drag without doing anything. */
+  /** Ends the drag, or puts back a point that was picked up, without doing anything. */
   function cancel() {
+    if (freeMove.cancel()) return true;
     if (!drag) return false;
     cancelAnimationFrame(frame);
     frame = 0;
@@ -784,6 +816,9 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     cancel();
     // Something else, such as routes arriving from PDF Measure, changed the sheet during the drag: the drag is dropped.
     if (done.state !== store.state) return;
+    // The second of two quick clicks on a point picks it up, before two clicks on a pipe go to its length.
+    const click = !done.moved && ev.button === 0 && ['press', 'press-thing', 'press-handle', 'pan'].includes(done.mode);
+    if (freeMove.tap(click && shown ? routePointAt(done.pointer) : null, ev)) return;
     if (done.mode === 'arrow') {
       const squares = done.moved ? done.squares : Math.max(1, Math.round(CLICK_SQUARES / sizeOf(done.direction)));
       pullPipe(done.place, done.direction, squares);
@@ -857,7 +892,7 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     if (out.note) toast.info(out.note, { timeout: 9000, keep: true });
   }
   // On a Mac, Ctrl and a click would also open the menu.
-  svg.addEventListener('contextmenu', (ev) => { if (ev.ctrlKey) ev.preventDefault(); });
+  svg.addEventListener('contextmenu', (ev) => { if (freeMove.cancel() || ev.ctrlKey) ev.preventDefault(); });
   svg.addEventListener('pointercancel', cancel);
   svg.addEventListener('pointerleave', () => {
     if (!drag && spot) {

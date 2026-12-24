@@ -234,6 +234,13 @@ have Floor `Riser` and no Route. The rows always read back without errors: a pip
 - **Sliding** (`slide`). A corner or a pipe moves along the grid and only drawn lengths change, each staying at least 1 (a riser pipe 2). A move
   of a·d1 + b·d2, d1 and d2 the ways of the pipe before and the pipe after, makes the one before longer by a and the one after shorter by b,
   and what comes before and what follows move along. Where the two run the same way or against each other, the rest stays.
+- **Moving a point freely** (`movePoint`, `model-point.js`). A corner, tee, joint or end moves by whole squares north and east, never up or down.
+  Pipes stretch, there are no new bends: walking out from the point over everything joined to it, a N or S pipe takes up the north part of the
+  move and passes the east part on to its other end, an E or W pipe the other way round; Up, Down, risers, 45 degree pipes and pipes drawn with no
+  length pass all of it on. Where nothing is passed on the walk ends, so the rest stays exactly where it is. A pipe that would get a negative
+  drawn length turns round (N becomes S), and a tee's Branch word that names it turns with it. Refused: a drawn length of 0 or over 600, a pipe
+  turned onto another pipe or onto a tee's undrawn branch at either of its ends, and a turn that would change an elbow or tee (beside a 45 degree
+  pipe a 45 degree bend would become a 90). Metres, DN, ends, fittings and joins stay.
 - **Fittings** (`fittingAt`, `setFitting`). A corner: the elbow of its angle, or none (`None`). A tee whose branch isn't drawn: tee or none. A
   free end: nothing, pump, tank, fitting. A free start: nothing, pump, tank.
 - **A new route** (`newRoute`): the next free "Route n", no floor, one pipe to the east of 5 squares and unknown length, below what is drawn.
@@ -406,6 +413,13 @@ Calm and mostly icons, each with a tooltip. Works from 1280 x 720.
   stays. A new riser whose length nothing says is selected with the length ready to type. Zoom in, zoom out, fit and tidy sit bottom right;
   the wheel zooms at the pointer and empty paper pans. A label shows the move pointer and a thin outline and is dragged by itself, in one
   step of undo; it wins over the pipe under it, and a handle wins over a label.
+- **Moving a point freely** (`ui/free-move.js`). A double click on a corner, tee, joint or end of any route, selected or not, picks it up: it
+  follows the pointer with no button held, on the grid and on its level, and the next click puts it down, as one step of undo. Escape, a right
+  click, any other key, or a change of the sheet or selection (undo, routes arriving, another sheet) puts it back. Meanwhile a line at the top says
+  so, the handles, arrows and fitting choice are away, the labels move along with their pipes, and the pointer is turned into squares from where the
+  point was picked up, on the grid as it was then. The wheel still zooms. Where the model refuses a place, the drawing keeps the last one that was
+  possible and the pointer shows "not allowed". A click where it was changes nothing. Afterwards the point stays selected. A point of the selected
+  route has a tooltip that says so. This comes before the two clicks on a pipe that go to its length. Sliding by a drag stays as it is.
 - **Pulling a pipe** (`ui/pull.js`). Round the selected point, or the spot clicked on the selected pipe, stand round arrows, 28 px at any zoom,
   one for each free direction of the six of the grid; while Shift is held, of the four 45° ones. They move further out where they would lie on
   a pipe or on each other, stay in the window, and are not there while picking or dragging, for a hidden route, or with several selected. An
@@ -465,6 +479,7 @@ js/iso/model-load.js      rows in
 js/iso/ends.js            what a tank or a set of pumps at an end is like (pure)
 js/iso/model-merge.js     routes that follow each other made one (pure)
 js/iso/model-pull.js      pipes pulled, slid and removed, fittings and new routes (pure)
+js/iso/model-point.js     a point moved freely on its level (pure)
 js/iso/route-names.js     telling apart the default names of routes from several places (pure)
 js/iso/model-join.js      join, unjoin, reverse
 js/iso/model-move.js      taking joined ends apart and putting them elsewhere
@@ -485,6 +500,7 @@ js/iso/main.js          wires the page
 js/iso/ui/store.js      the state on screen, the selection, undo and redo
 js/iso/ui/stage.js      the sheet: zoom, pan, blocks, handles, the three drags and picking
 js/iso/ui/pull.js       the arrows, the fitting choice and the length box of pulling
+js/iso/ui/free-move.js  a point picked up by a double click
 js/iso/ui/floors.js     the left bar
 js/iso/ui/inspector.js  the right bar
 js/iso/ui/topbar.js     save, load, undo, checks, help and downloads
