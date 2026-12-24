@@ -1,23 +1,16 @@
 // The top bar: undo and redo, the things to look at, help, and the downloads.
 
 import { rowsOf } from '../model.js';
-import { writePipeList } from '../pipe-list.js';
+import { sheetWorkbook } from '../summary.js';
+import { viewOf } from '../model-view.js';
 import { fileStem } from '../save-file.js';
 import { sheetPng } from '../draw-svg.js';
 import { sheetPdf } from '../draw-pdf.js';
 import { icon } from '../../ui/icons.js';
 import { showMenu } from '../../ui/menu.js';
-import { downloadText } from '../../ui/save-io.js';
+import { downloadBlob } from '../../ui/save-io.js';
+import { XLSX_TYPE, writeXlsx } from '../../core/xlsx.js';
 import { el, redraw } from './dom.js';
-
-function downloadBlob(blob, name) {
-  const url = URL.createObjectURL(blob);
-  const link = el('a', { href: url, download: name });
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
 
 /** A button of the top bar as PDF Measure has them: an icon, and on the main ones its words, which a narrow window hides. */
 function button(name, label, run, { words = true, cls = '', disabled = false, title = label } = {}) {
@@ -49,8 +42,12 @@ export function createTopbar({ bring, keep, history, actionsBar, store, actions,
     const { state } = store;
     const name = fileStem(state.settings.title);
     try {
-      if (kind === 'csv') downloadText(writePipeList(rowsOf(state).rows), `${name}.csv`, 'text/csv');
-      else if (kind === 'png') downloadBlob(await sheetPng(stage.current().sheet), `${name}.png`);
+      if (kind === 'xlsx') {
+        const { rows, pipeIds } = rowsOf(state);
+        const view = viewOf(state, pipeIds);
+        const sheets = sheetWorkbook(rows, stage.current().sheet.table, view);
+        downloadBlob(new Blob([await writeXlsx(sheets)], { type: XLSX_TYPE }), `${name}.xlsx`);
+      } else if (kind === 'png') downloadBlob(await sheetPng(stage.current().sheet), `${name}.png`);
       else {
         const { bytes, replaced } = await sheetPdf(stage.current().sheet);
         downloadBlob(new Blob([bytes], { type: 'application/pdf' }), `${name}.pdf`);
@@ -75,7 +72,7 @@ export function createTopbar({ bring, keep, history, actionsBar, store, actions,
     save.id = 'btn-save';
     save.dataset.dirty = String(dirty);
     redraw(bring,
-      button('csvFile', 'Load CSV', () => importer.pick(), { title: 'Load CSV files' }),
+      button('listFile', 'Load list', () => importer.pick(), { title: 'Load pipe lists (Excel or CSV)' }),
       button('paste', 'Paste rows', () => importer.paste()));
     redraw(keep, save, button('load', 'Load', () => files.choose(), { title: 'Load a sheet file' }));
     redraw(history,
@@ -91,7 +88,7 @@ export function createTopbar({ bring, keep, history, actionsBar, store, actions,
       warning.dataset.key = 'checks';
       warning.append(el('span', { class: 'count', text: String(found.length) }));
     }
-    const get = button('download', 'Download', (ev) => menu(ev.currentTarget, 'Download', [['pdf', 'PDF'], ['png', 'PNG'], ['csv', 'CSV']]
+    const get = button('download', 'Download', (ev) => menu(ev.currentTarget, 'Download', [['pdf', 'PDF'], ['png', 'PNG'], ['xlsx', 'Excel']]
       .map(([kind, label]) => ({ label, run: () => download(kind) }))), { cls: 'btn-primary', disabled: empty });
     get.dataset.key = 'download';
     get.setAttribute('aria-haspopup', 'menu');

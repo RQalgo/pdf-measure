@@ -13,7 +13,8 @@ import { layoutRows } from '../../js/iso/layout.js';
 import { readSheet, writeSheet } from '../../js/iso/save-file.js';
 import { tableOf } from '../../js/iso/sections.js';
 import { metresText, SMALL } from '../../js/iso/sheet.js';
-import { writePipeList, readPipeList } from '../../js/iso/pipe-list.js';
+import { readPipeList } from '../../js/iso/pipe-list.js';
+import { writePipeList } from '../csv.mjs';
 import { listOf, randomLists } from './iso-helpers.mjs';
 
 const load = (...lines) => addRows(newState(), listOf(...lines), 'typed');

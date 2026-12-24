@@ -6,7 +6,10 @@ import { isLoop, routeFittings } from '../../js/core/junctions.js';
 import { pipeRows } from '../../js/core/pipe-rows.js';
 import { setRunSize } from '../../js/core/run-size.js';
 import { projectTotals, routeSummary } from '../../js/core/totals.js';
-import { endKinds, readPipeList, writePipeList } from '../../js/iso/pipe-list.js';
+import { readXlsx, writeXlsx } from '../../js/core/xlsx.js';
+import { endKinds, readPipeList, readWorkbookList } from '../../js/iso/pipe-list.js';
+import { measureWorkbook } from '../../js/iso/summary.js';
+import { writePipeList } from '../csv.mjs';
 
 const M = (72 / 25.4) * 10; // page points in one metre at 1:100
 /** A route through points in metres. */
@@ -322,4 +325,34 @@ test('some of the routes: routes of one name are told apart by id, and messages 
   assert.deepEqual(one.messages, ['Twin has no scale, so its lengths are blank.']);
   assert.deepEqual(pipeRows(doc, { only: new Set(['C']) }).messages, []);
   assert.deepEqual(pipeRows(doc, { only: new Set(['C', 'D']) }).messages, ['C and D meet end to end. Merge them to make one pipe.']);
+});
+
+test('generated files: the workbook loads as the CSV did, and its summary adds up to the app\u2019s totals', async () => {
+  const words = ['count90', 'count45', 'teesStraight', 'teesBranch'];
+  let unscaled = 0;
+  for (let n = 0; n < 300; n++) {
+    const doc = file(randomPage('a'), randomPage('b'));
+    const { rows } = pipeRows(doc);
+    const { sheets } = await readXlsx(await writeXlsx(measureWorkbook(rows)));
+    assert.deepEqual(sheets.map((s) => s.name), ['Pipe list', 'Summary']);
+    assert.deepEqual(readWorkbookList(sheets), readPipeList(writePipeList(rows)), `page ${n}`);
+
+    const app = projectTotals({ documents: [doc] });
+    const summary = sheets[1].rows;
+    assert.match(summary[0][0], /^Made from the pipe list when it was downloaded\./);
+    const totals = summary.filter((r) => r[0] === 'Total');
+    assert.equal(totals.length, 2);
+    for (const total of totals) {
+      // Two grouping columns, then distance, bends, tees, 90, 45, straight, branch.
+      assert.deepEqual(total.slice(5, 9).map(Number), words.map((key) => app[key]), `page ${n}`);
+      assert.deepEqual([Number(total[3]), Number(total[4])], [app.count90 + app.count45, app.teesStraight + app.teesBranch]);
+      assert.ok(Math.abs(Number(total[2] || 0) - (app.metres ?? 0)) <= 0.005 + 1e-9, `page ${n}: ${total[2]}, ${app.metres}`);
+    }
+    // A line for every route, in the order of the list.
+    const from = summary.findIndex((r) => r[0] === 'By route') + 2;
+    const byRoute = summary.slice(from, summary.findIndex((r, i) => i > from && r[0] === 'Total'));
+    assert.deepEqual(byRoute.map((r) => r[0]), rows.filter((r) => r.from !== '').map((r) => r.route));
+    unscaled += byRoute.filter((r) => r[9] === 'Some lengths are not known').length;
+  }
+  assert.ok(unscaled > 20, `${unscaled}`);
 });

@@ -30,7 +30,7 @@ test('a new sheet has one empty floor, is not unsaved, and the two ways in are o
   assert.deepEqual((await stateOf(page)).floors.map((f) => f.name), ['Floor 1']);
   assert.equal(await page.title(), 'Isometric gen');
   assert.equal(await page.locator('.iso-empty').isVisible(), true);
-  for (const name of ['Load CSV', 'Paste rows', 'Save', 'Load', 'Undo', 'Redo', 'Download', 'Help']) {
+  for (const name of ['Load list', 'Paste rows', 'Save', 'Load', 'Undo', 'Redo', 'Download', 'Help']) {
     assert.equal(await page.locator('.topbar').getByRole('button', { name, exact: true }).count(), 1, name);
   }
   assert.deepEqual(await page.locator('.panel-head button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label'))), ['New floor']);

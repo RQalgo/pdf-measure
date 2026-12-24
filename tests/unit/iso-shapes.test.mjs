@@ -10,7 +10,8 @@ import { brokenRule } from '../../js/iso/invariants.js';
 import { COS30, STEPS, tankBox } from '../../js/iso/layout.js';
 import { readSheet, writeSheet } from '../../js/iso/save-file.js';
 import { tableOf } from '../../js/iso/sections.js';
-import { writePipeList } from '../../js/iso/pipe-list.js';
+import {  } from '../../js/iso/pipe-list.js';
+import { writePipeList } from '../csv.mjs';
 import { TANK } from '../../js/iso/ends.js';
 import { listOf } from './iso-helpers.mjs';
 

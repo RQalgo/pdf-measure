@@ -2,7 +2,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COLUMNS, decodeText, endKinds, plainTee, readPipeList, writePipeList } from '../../js/iso/pipe-list.js';
+import { COLUMNS, decodeText, endKinds, plainTee, readPipeList } from '../../js/iso/pipe-list.js';
+import { writePipeList } from '../csv.mjs';
 
 const HEADER = COLUMNS.join(',');
 const SAMPLE = [

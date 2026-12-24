@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { measureName, measureWords } from '../../js/core/measure-text.js';
-import { csvFileName, plainMetres, routeResult, rowsToCsv } from '../../js/core/results.js';
+import { listFileName, plainMetres, routeResult } from '../../js/core/results.js';
 
 const pts = (coords, prefix = 'p') => coords.map(([x, y], i) => ({ id: `${prefix}${i}`, x, y }));
 const route = (over = {}) => ({ id: 'r1', name: 'Route 1', color: '#00a152', scaleId: 's1', bends: {}, markers: [], points: pts([[0, 0], [1000, 0], [1000, 500], [1500, 500]]), ...over });
@@ -26,18 +26,9 @@ test('a route whose scale was removed counts as having none', () => {
   assert.equal(routeResult(p, p.routes[0]).scale, null);
 });
 
-test('CSV: commas and CRLF after a byte order mark; fields with a comma, quote or line break are quoted', () => {
-  assert.equal(rowsToCsv([['a', 'b,c', 'say "hi"', 'two\nlines'], [], ['90°', '']]), '\uFEFFa,"b,c","say ""hi""","two\nlines"\r\n,,,\r\n90°,,,\r\n', 'every row has the same number of fields');
-});
-
-test('a name that a spreadsheet would run as a formula gets a leading apostrophe; other cells are left alone', () => {
-  for (const name of ['=1+1', '+SUM(A1)', '-B2 drain', '@home']) assert.equal(rowsToCsv([[{ text: name }]]), `\uFEFF'${name}\r\n`);
-  assert.equal(rowsToCsv([[{ text: '3/4 riser' }, { text: '=x' }, '=1']]), "\uFEFF3/4 riser,'=x,=1\r\n");
-});
-
 test('the file is named after the PDF, without what a file name cannot hold', () => {
-  assert.equal(csvFileName('Sample plan.PDF'), 'Sample plan - pipe lengths.csv');
-  assert.equal(csvFileName('a/b:c?.pdf'), 'a_b_c_ - pipe lengths.csv');
+  assert.equal(listFileName('Sample plan.PDF'), 'Sample plan - pipe lengths.xlsx');
+  assert.equal(listFileName('a/b:c?.pdf'), 'a_b_c_ - pipe lengths.xlsx');
 });
 
 test('measurement names follow the list, and words follow the scale rules', () => {

@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { addRows, moveLabel, newState, setFfl, setHidden, setLength, setPath, setSettings, tidy, freeze } from '../../js/iso/model.js';
 import { LIMITS, SheetFileError, kindOfFile, readSheet, sheetFileName, writeSheet } from '../../js/iso/save-file.js';
 import { parse, serialise } from '../../js/core/project.js';
-import { writePipeList } from '../../js/iso/pipe-list.js';
+import {  } from '../../js/iso/pipe-list.js';
+import { writePipeList } from '../csv.mjs';
 import { rowsOf } from '../../js/iso/model-base.js';
 import { ORDINARY } from './iso-helpers.mjs';
 
@@ -76,7 +77,7 @@ test('a key that the writer does not know stops the writing, wherever it is', ()
 test('files of other kinds are each said to be what they are', () => {
   refused('%PDF-1.7\nstuff', /PDF drawing.*PDF Measure/);
   refused(serialise({ documents: [] }), /PDF Measure save file\. Load it in PDF Measure/);
-  refused(writePipeList(rowsOf(sample()).rows), /pipe list \(CSV\)\. Use Load CSV files/);
+  refused(writePipeList(rowsOf(sample()).rows), /pipe list \(CSV\)\. Use Load list/);
   refused('hello', /not a sheet of Isometric gen/);
   refused('', /not a sheet of Isometric gen/);
   assert.equal(kindOfFile(writeSheet(sample())), 'sheet');
