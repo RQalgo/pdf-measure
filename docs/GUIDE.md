@@ -41,7 +41,7 @@ To place a tee yourself, choose the **tee tool** in the top bar, click the pipe 
 
 ## Split and merge
 
-Select a route and press **Split**, then click where to cut. To join, select one route, press **Merge...** and click the other. They need the same scale. If the ends do not touch, the pointer label shows the length of the straight piece the join would add. Both can be undone.
+Select a route and press **Split**, then click where to cut. To join, select one route, press **Merge...** and click the other, on the drawing or on its name in the Routes list (pointing at a name shows the join first). They need the same scale. If the ends do not touch, the pointer label shows the length of the straight piece the join would add. Both can be undone.
 
 ## Quick measure
 

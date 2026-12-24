@@ -4,6 +4,7 @@
 // button. Clicking a row selects the route on the drawing; double-clicking it zooms to the route. Each row also has an
 // `.route-fittings` block (data-slot="fittings") with the fitting counts, left empty when there are none. A row on another
 // page selects the route and goes to its page; rename, colour, scale and delete work on any page without leaving this one.
+// While the merge tool is on, a row is the route to join instead (tools/merge.js): pointing at it previews, clicking joins.
 
 import { boundingBox } from '../core/geometry.js';
 import { PALETTE, PALETTE_NAMES } from '../core/palette.js';
@@ -43,6 +44,8 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, se
   let editing = false; // a name is being typed; leave the list alone until it is done
   let stale = false;
   let closePopover = null;
+  /** The merge tool while it is on, else null. */
+  const merging = () => (tools.active?.id === 'merge' ? tools.active : null);
 
   const button = (className, label, iconName) => {
     const b = document.createElement('button');
@@ -220,9 +223,18 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, se
     }
     li.append(fittings);
 
-    const select = () => {
+    /** The click or Enter while merging: this route joins the chosen one. Its own row does nothing. */
+    const join = (tool) => {
+      if (!here) toast.info(`${route.name} is on page ${pageIndex + 1}. Only routes on the same page can be merged.`);
+      else if (!li.classList.contains('selected')) tool.take(route.id);
+    };
+    const select = (ev) => {
       jump = null;
-      if (!here) go(pageIndex, route.id);
+      const tool = merging();
+      if (tool) {
+        // Not a click into the name being typed, and not the second click of a double-click.
+        if (!ev.target.closest('input') && !(ev.detail > 1)) join(tool);
+      } else if (!here) go(pageIndex, route.id);
       else store.setSelection({ type: 'route', id: route.id });
     };
     li.addEventListener('click', select);
@@ -230,7 +242,7 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, se
       if (ev.target !== li) return;
       if (ev.key === 'Enter' || ev.key === ' ') {
         ev.preventDefault();
-        select();
+        select(ev);
       } else if (ev.key === 'F2') {
         ev.preventDefault();
         rename(route, name, docId, pageIndex);
@@ -238,8 +250,14 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, se
     });
     // A double-click zooms to the route, on this page and on any other. Renaming is the pencil, or F2 on the row.
     li.addEventListener('dblclick', (ev) => {
-      if (!ev.target.closest('button, input')) zoomTo(route);
+      if (!merging() && !ev.target.closest('button, input')) zoomTo(route);
     });
+    const peek = () => merging()?.preview(here ? route.id : null);
+    const unpeek = () => merging()?.preview(null);
+    li.addEventListener('pointerenter', peek);
+    li.addEventListener('pointerleave', unpeek);
+    li.addEventListener('focusin', peek);
+    li.addEventListener('focusout', unpeek);
     return li;
   }
 
@@ -414,6 +432,8 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, se
   store.on('documents', (e) => { if (e.type === 'add' || e.type === 'remove') lock = null; });
   for (const event of ['page', 'active', 'documents']) store.on(event, render);
   store.on('selection', markSelected);
+  // The rows of this page show that a click does something else while merging (css).
+  tools.on('change', () => container.classList.toggle('merging', !!merging()));
   render();
   return { render };
 }

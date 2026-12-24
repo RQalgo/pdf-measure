@@ -516,6 +516,8 @@ body.dragging::after {
 }
 .route-row:hover { background: var(--bg); }
 .route-row.selected { background: var(--accent-tint); border-color: var(--accent); }
+.merging .route-row[data-here="true"]:not(.selected) { cursor: pointer; }
+.merging .route-row[data-here="true"]:not(.selected):hover { border-color: var(--accent); border-style: dashed; }
 .route-main { display: flex; align-items: center; gap: 1px; min-height: 28px; }
 .route-swatch {
   flex: none;
