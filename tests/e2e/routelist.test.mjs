@@ -5,7 +5,7 @@ import { after, afterEach, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { launchApp, openFixtures } from './helpers.mjs';
 import { A4, pdfFile, sheetName } from './files-helpers.mjs';
-import { driver, exportCsv } from './route-helpers.mjs';
+import { driver, exportList } from './route-helpers.mjs';
 
 const SHOTS = '/tmp/pdfm-shots';
 const t = {};
@@ -273,7 +273,7 @@ describe('totals and Export', () => {
     assert.match(text, /Set a scale to see lengths in metres$/);
   });
 
-  test('Export downloads the whole file as CSV: the pipe list, and names a route without a scale', async () => {
+  test('Export downloads the whole file as an Excel file: the pipe list, and names a route without a scale', async () => {
     await openFixtures(t, 'mixed-sizes');
     for (const i of [0, 1]) await setScale(100, i);
     const M = (72 / 25.4) * 10; // page points in one metre at 1:100
@@ -283,8 +283,8 @@ describe('totals and Export', () => {
     await putRoute(1, 'Spur, west', at([[2, 0], [2, 3]]));
     await putRoute(1, 'Loose', [[10, 10], [82, 10]], { n: null });
     await settle();
-    const { name, text } = await exportCsv(t.page);
-    assert.equal(name, 'mixed-sizes - pipe lengths.csv');
+    const { name, text } = await exportList(t.page);
+    assert.equal(name, 'mixed-sizes - pipe lengths.xlsx');
     assert.equal(text, `\uFEFF${[
       'No.,Floor,Route,Direction,Length (m),DN,End,Branch,From',
       '1,Page 1,Route 1,E,3.00,,Elbow 90,,Start',
@@ -294,7 +294,7 @@ describe('totals and Export', () => {
       '5,Page 2,"Spur, west",S,3.00,,,,3',
       '6,Page 2,Loose,E,,,,,Start',
     ].join('\r\n')}\r\n`);
-    assert.match((await toasts()).join(' '), /Table downloaded as “mixed-sizes - pipe lengths\.csv”\. Loose has no scale, so its lengths are blank\./);
+    assert.match((await toasts()).join(' '), /Table downloaded as “mixed-sizes - pipe lengths\.xlsx”\. Loose has no scale, so its lengths are blank\./);
   });
 
   test('saved and loaded again, the list, totals and table are the same', async () => {
@@ -302,19 +302,17 @@ describe('totals and Export', () => {
     await putRoute(1, 'Loose', [[10, 10], [82, 10]], { n: null });
     const before = await ev(async () => {
       const { pipeRows } = await import('./js/core/pipe-rows.js');
-      const { writePipeList } = await import('./js/iso/pipe-list.js');
       const { store } = window.__app;
-      return { table: writePipeList(pipeRows(store.activeDoc()).rows), names: Object.values(store.activeDoc().pages).flatMap((p) => p.routes.map((r) => r.name)) };
+      return { table: pipeRows(store.activeDoc()).rows, names: Object.values(store.activeDoc().pages).flatMap((p) => p.routes.map((r) => r.name)) };
     });
     const after = await ev(async () => {
       const { serialise, parse } = await import('./js/core/project.js');
       const { pipeRows } = await import('./js/core/pipe-rows.js');
-      const { writePipeList } = await import('./js/iso/pipe-list.js');
       const { store } = window.__app;
       const doc = store.activeDoc();
       const loaded = parse(serialise(store.project)).documents[0];
       store.replaceDocumentData(doc.id, Object.fromEntries(Object.entries(loaded.pages).map(([k, p]) => [k, p])));
-      return { table: writePipeList(pipeRows(store.activeDoc()).rows), names: Object.values(store.activeDoc().pages).flatMap((p) => p.routes.map((r) => r.name)) };
+      return { table: pipeRows(store.activeDoc()).rows, names: Object.values(store.activeDoc().pages).flatMap((p) => p.routes.map((r) => r.name)) };
     });
     assert.deepEqual(after, before);
     assert.equal(await rows().count(), 6);

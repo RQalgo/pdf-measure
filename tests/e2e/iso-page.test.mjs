@@ -1,6 +1,7 @@
 // Isometric gen: getting routes in, floors, the sheet settings, the downloads and the warning before leaving.
 
 import assert from 'node:assert/strict';
+import { readXlsx } from '../../js/core/xlsx.js';
 import { readFile } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
 import {
@@ -128,9 +129,11 @@ test('the downloads open and hold the texts of the table, without the blocks', a
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: kind }).click()]);
     return { name: download.suggestedFilename(), bytes: await readFile(await download.path()) };
   };
-  const table = await take('CSV');
-  assert.equal(table.name, 'Sample plant room.csv');
-  assert.match(table.bytes.toString('utf8'), /Pump line.*Upper loop.*Spare run/s);
+  const table = await take('Excel');
+  assert.equal(table.name, 'Sample plant room.xlsx');
+  const { sheets } = await readXlsx(table.bytes);
+  assert.deepEqual(sheets.map((s) => s.name), ['Pipe list', 'Summary']);
+  assert.match(sheets[0].rows.join(), /Pump line.*Upper loop.*Spare run/s);
 
   const png = await take('PNG');
   assert.deepEqual([...png.bytes.subarray(1, 4)].map((c) => String.fromCharCode(c)).join(''), 'PNG');

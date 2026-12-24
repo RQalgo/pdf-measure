@@ -9,7 +9,8 @@ import {
 } from '../../js/iso/model.js';
 import { positionsOf } from '../../js/iso/model-base.js';
 import { sizeOf } from '../../js/iso/layout.js';
-import { endKinds, readPipeList, writePipeList } from '../../js/iso/pipe-list.js';
+import { endKinds, readPipeList } from '../../js/iso/pipe-list.js';
+import { writePipeList } from '../csv.mjs';
 import { tableOf } from '../../js/iso/sections.js';
 import { ORDINARY, listOf, randomLists } from './iso-helpers.mjs';
 

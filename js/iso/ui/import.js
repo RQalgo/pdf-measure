@@ -1,9 +1,11 @@
-// Getting routes in: CSV files (the icon, or dropped on the page), pasted rows, and the hand-over from PDF Measure.
+// Getting routes in: pipe lists as Excel or CSV files (the icon, or dropped on the page), pasted rows, and the hand-over
+// from PDF Measure.
 
 import { addRows, newSheet } from '../model.js';
 import { listenForRoutes } from '../hand-over.js';
-import { decodeText, readPipeList } from '../pipe-list.js';
+import { decodeText, readPipeList, readWorkbookList } from '../pipe-list.js';
 import { kindOfFile } from '../save-file.js';
+import { XlsxError, isWorkbook, readXlsx } from '../../core/xlsx.js';
 import { el } from './dom.js';
 
 /** How many refused rows are listed before the rest are only counted. */
@@ -37,10 +39,22 @@ export function createImport({ store, input, dialogs, toast, files }) {
     store.commit(state, null);
   }
 
+  /** A list as `readPipeList` gives it: from the bytes of a workbook, else from text. */
+  async function readList({ bytes, text }) {
+    if (!bytes) return readPipeList(text);
+    try {
+      return readWorkbookList((await readXlsx(bytes)).sheets);
+    } catch (err) {
+      if (!(err instanceof XlsxError)) throw err;
+      return { rows: [], errors: [err.message], notes: [] };
+    }
+  }
+
   /** Reads lists; when any row of any of them can't be read, nothing is loaded and every such row is listed. */
-  async function loadTexts(texts) {
-    const read = texts.map(({ name, text }) => ({ name, ...readPipeList(text) }));
-    const errors = read.flatMap((r) => r.errors.map((e) => (texts.length > 1 ? `${r.name}: ${e}` : e)));
+  async function loadLists(lists) {
+    const read = [];
+    for (const list of lists) read.push({ name: list.name, ...await readList(list) });
+    const errors = read.flatMap((r) => r.errors.map((e) => (lists.length > 1 ? `${r.name}: ${e}` : e)));
     if (errors.length) {
       await dialogs.alert({ title: 'Nothing was loaded', content: errorList(errors), okLabel: 'Close', wide: true });
       return;
@@ -48,15 +62,24 @@ export function createImport({ store, input, dialogs, toast, files }) {
     load(read.map((r) => ({ name: r.name, rows: r.rows, messages: r.notes })));
   }
 
+  /** A file with what it is: a workbook by its first bytes, anything else as text. */
+  async function opened(file) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (isWorkbook(bytes)) return { file, name: file.name, bytes, kind: 'list' };
+    const text = decodeText(bytes);
+    const kind = kindOfFile(text);
+    return { file, name: file.name, text, kind: kind === 'csv' || kind === 'other' ? 'list' : kind };
+  }
+
   /** Pipe lists are read here. A sheet file, or another kind of file that is known by its content, goes to Load. */
   async function loadFiles(chosen) {
     if (!chosen.length) return;
     try {
-      const read = await Promise.all(chosen.map(async (file) => ({ file, name: file.name, text: decodeText(await file.arrayBuffer()) })));
-      const other = read.find((r) => !['csv', 'other'].includes(kindOfFile(r.text)));
-      if (!other) await loadTexts(read);
+      const read = await Promise.all(chosen.map(opened));
+      const other = read.find((r) => r.kind !== 'list');
+      if (!other) await loadLists(read);
       else if (read.length === 1) await files.load(other.file);
-      else await dialogs.alert({ title: 'Nothing was loaded', message: severalOf(kindOfFile(other.text), other.name) });
+      else await dialogs.alert({ title: 'Nothing was loaded', message: severalOf(other.kind, other.name) });
     } catch (err) {
       toast.error(`The file could not be read. ${err.message}`);
     }
@@ -68,7 +91,7 @@ export function createImport({ store, input, dialogs, toast, files }) {
       placeholder: 'Rows from a spreadsheet or a CSV file, with or without the header',
     });
     if (await dialogs.confirm({ title: 'Paste rows', content: area, okLabel: 'Load', wide: true, focus: area })) {
-      await loadTexts([{ name: 'Pasted rows', text: area.value }]);
+      await loadLists([{ name: 'Pasted rows', text: area.value }]);
     }
   }
 

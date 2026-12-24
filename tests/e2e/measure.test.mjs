@@ -4,7 +4,7 @@
 import { after, afterEach, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FIXTURES, launchApp, openFixtures } from './helpers.mjs';
-import { csvLines, driver, exportCsv } from './route-helpers.mjs';
+import { csvLines, driver, exportList } from './route-helpers.mjs';
 
 const t = {};
 const { ev, state, at, click, move, dblclick, press, setScale, addRoute, viewModes } = driver(t);
@@ -414,7 +414,7 @@ describe('the Measurements list', () => {
     await setScale(100);
     await addRoute([{ x: 100, y: 100 }, { x: 500, y: 100 }]);
     await addMeasure({ x: 100, y: 300 }, { x: 900, y: 300 });
-    const { text } = await exportCsv(t.page);
+    const { text } = await exportList(t.page);
     const lines = csvLines(text).map((l) => l.split(','));
     assert.equal(lines.length, 2, 'the header and the route\u2019s one run: the measurement is not in it');
   });
@@ -465,7 +465,7 @@ describe('route results', () => {
 
   const exportButton = () => t.page.getByRole('button', { name: 'Export', exact: true });
   /** The rows of the downloaded file as lists of fields (no name here holds a comma). */
-  const exported = async () => csvLines((await exportCsv(t.page)).text).map((l) => l.split(','));
+  const exported = async () => csvLines((await exportList(t.page)).text).map((l) => l.split(','));
 
   test('Export downloads the pipe list of the file, and says so', async () => {
     await routeWithFittings();
@@ -475,13 +475,13 @@ describe('route results', () => {
       const r = createRoute({ name: 'Drain 2', color: '#ff6a00', scaleId: null, points: [createRoutePt({ x: 10, y: 10 }), createRoutePt({ x: 82, y: 10 })] });
       store.commit(store.activeDocId, 'Add route', (d) => d.pages[0].routes.push(r));
     });
-    assert.equal(await exportButton().getAttribute('title'), 'Downloads the table of the whole file as a CSV file, ready for Excel');
+    assert.equal(await exportButton().getAttribute('title'), 'Downloads the pipe list of the whole file, with a summary, as an Excel file');
     const rows = await exported();
     assert.deepEqual(rows[0], ['No.', 'Floor', 'Route', 'Direction', 'Length (m)', 'DN', 'End', 'Branch', 'From']);
     assert.deepEqual(rows.slice(1, -1).map((r) => r[2]), Array(rows.length - 2).fill('Route 1'));
     assert.match(rows[1][4], /^\d+\.\d\d$/);
     assert.deepEqual(rows.at(-1).slice(1), ['Page 1', 'Drain 2', 'E', '', '', '', '', 'Start']);
-    assert.match((await state()).toasts.join(' '), /Table downloaded as “a1-landscape-1-100 - pipe lengths\.csv”\./);
+    assert.match((await state()).toasts.join(' '), /Table downloaded as “a1-landscape-1-100 - pipe lengths\.xlsx”\./);
     assert.equal(await t.page.getByRole('button', { name: /^Copy/ }).count(), 0, 'nothing offers Copy');
   });
 

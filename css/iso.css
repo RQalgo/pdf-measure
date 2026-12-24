@@ -220,7 +220,7 @@ body:has(.dev-label) .iso-right { padding-top: 36px; }
 
 .paste-area { width: 100%; padding: 8px; font: 12.5px/1.45 ui-monospace, monospace; resize: vertical; }
 .refused { margin: 0; padding-left: 18px; max-height: 50vh; overflow-y: auto; }
-body.dragging::after { content: 'Drop CSV files'; }
+body.dragging::after { content: 'Drop pipe lists (Excel or CSV)'; }
 
 .in {
   width: 100%; min-width: 0; height: 30px; padding: 0 8px; font: inherit; color: var(--text); background: var(--surface);

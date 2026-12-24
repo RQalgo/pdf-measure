@@ -47,7 +47,7 @@ const topbar = createTopbar({
 $('stage').append(el('div', { class: 'iso-empty' }, [
   el('p', { text: 'Load or paste a pipe list, or press Isometric gen in PDF Measure' }),
   el('div', {}, [
-    iconButton('csvFile', 'Load CSV files', importer.pick, { cls: 'big', key: 'empty:csv' }),
+    iconButton('listFile', 'Load pipe lists (Excel or CSV)', importer.pick, { cls: 'big', key: 'empty:list' }),
     iconButton('paste', 'Paste rows', importer.paste, { cls: 'big', key: 'empty:paste' }),
   ]),
 ]));

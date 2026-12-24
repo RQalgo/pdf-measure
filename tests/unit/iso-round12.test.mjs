@@ -8,7 +8,8 @@ import { layoutRows } from '../../js/iso/layout.js';
 import { crosses, placeLabels } from '../../js/iso/labels.js';
 import { buildSheet } from '../../js/iso/sheet.js';
 import { drawingOf } from '../../js/iso/model-base.js';
-import { readPipeList, writePipeList } from '../../js/iso/pipe-list.js';
+import { readPipeList } from '../../js/iso/pipe-list.js';
+import { writePipeList } from '../csv.mjs';
 import { listOf, randomLists } from './iso-helpers.mjs';
 
 const load = (...lines) => addRows(newState(), listOf(...lines), 'a.csv');

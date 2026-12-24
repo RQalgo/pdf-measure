@@ -9,7 +9,8 @@ import {
   setLength, setPath, setRouteDn, setSettings, setSourceFloor, setSquares, setStart, sheetOf, split, splitRoute, tidy, turn,
   unjoin, deletePipe, directionsAt, fittingAt, newRoute, pull, setFitting, slide, movePoint, pinned,
 } from '../../js/iso/model.js';
-import { DIRECTIONS, ENDS, endKinds, readPipeList, writePipeList } from '../../js/iso/pipe-list.js';
+import { DIRECTIONS, ENDS, endKinds, readPipeList } from '../../js/iso/pipe-list.js';
+import { writePipeList } from '../csv.mjs';
 import { brokenRule } from '../../js/iso/invariants.js';
 import { FIELDS, readSheet, writeSheet } from '../../js/iso/save-file.js';
 import { childMap, pointOf, positionsOf, riserSpans } from '../../js/iso/model-base.js';

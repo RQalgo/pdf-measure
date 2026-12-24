@@ -2,17 +2,17 @@
 // breakdown button, the length in big type, then a quiet line with the route count and the fittings. One block for the whole file,
 // and, only when routes are on more than one page, a block for the page in front above it. Lengths and fittings only; quick measurements are not in them. A route without a
 // scale cannot be added in metres, so a quiet line says how many are left out. Export downloads the file's pipe list
-// (core/pipe-rows.js, iso/pipe-list.js) as a CSV file. The sums are in core/totals.js and the wording in core/totals-text.js.
+// (core/pipe-rows.js) as an Excel file with a summary (iso/summary.js, core/xlsx.js, loaded when first pressed). The sums
+// are in core/totals.js and the wording in core/totals-text.js.
 
 import { pipeRows } from '../core/pipe-rows.js';
-import { csvFileName } from '../core/results.js';
+import { listFileName } from '../core/results.js';
 import { pageTotals, projectTotals } from '../core/totals.js';
 import { quietNote, routesText } from '../core/totals-text.js';
 import { formatMetres, formatPaperMm } from '../core/format.js';
 import { fittingParts } from '../core/route-text.js';
-import { writePipeList } from '../iso/pipe-list.js';
 import { icon } from './icons.js';
-import { downloadText } from './save-io.js';
+import { downloadBlob } from './save-io.js';
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -47,14 +47,21 @@ export function createTotalsPanel({ container, store, toast, breakdown }) {
   // Made once and moved into the file block on each redraw, so a click that lands while the totals are being redrawn is not lost.
   const exportButton = el('button', 'btn btn-small tt-export', 'Export');
   exportButton.type = 'button';
-  exportButton.title = 'Downloads the table of the whole file as a CSV file, ready for Excel';
-  exportButton.addEventListener('click', () => {
+  exportButton.title = 'Downloads the pipe list of the whole file, with a summary, as an Excel file';
+  exportButton.addEventListener('click', async () => {
     const doc = store.activeDoc();
     if (!doc) return;
-    const name = csvFileName(doc.name);
+    const name = listFileName(doc.name);
+    // Read now: the routes may change while the writer is loaded.
     const { rows, messages } = pipeRows(doc);
-    downloadText(writePipeList(rows), name, 'text/csv');
-    toast.success([`Table downloaded as \u201c${name}\u201d.`, ...messages].join(' '), { keep: true });
+    try {
+      const [{ writeXlsx, XLSX_TYPE }, { measureWorkbook }] = await Promise.all([import('../core/xlsx.js'), import('../iso/summary.js')]);
+      downloadBlob(new Blob([await writeXlsx(measureWorkbook(rows))], { type: XLSX_TYPE }), name);
+      toast.success([`Table downloaded as \u201c${name}\u201d.`, ...messages].join(' '), { keep: true });
+    } catch (err) {
+      console.error(err);
+      toast.error(`The download could not be made. ${err.message}`);
+    }
   });
 
   /**

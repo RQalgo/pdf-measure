@@ -1,15 +1,23 @@
 // Shared by the route end-to-end tests: drive the real mouse in page coordinates and read route data back.
 
 import { readFile } from 'node:fs/promises';
+import { readXlsx } from '../../js/core/xlsx.js';
+import { rowsToCsv } from '../csv.mjs';
 import { FIXTURES, appState } from './helpers.mjs';
 
 export const fixtureRoute = (name, pageIndex = 0, routeIndex = 0) => FIXTURES[name].pages[pageIndex].routes[routeIndex];
 export const metresIn = (text) => Number(/(\d[\d,]*\.\d+) m/.exec(text)[1].replace(',', ''));
 
-/** Presses Export with a real click and gives the downloaded file's name and text (the byte order mark kept). */
-export async function exportCsv(page) {
+/**
+ * Presses Export with a real click and gives the downloaded workbook's name and sheets, and its pipe list as the lines
+ * of a CSV file (with a byte order mark), lengths with the two decimals that their cells show.
+ */
+export async function exportList(page) {
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export', exact: true }).click()]);
-  return { name: download.suggestedFilename(), text: await readFile(await download.path(), 'utf8') };
+  const { sheets } = await readXlsx(await readFile(await download.path()));
+  const [head] = sheets[0].rows;
+  const cells = sheets[0].rows.map((row, i) => head.map((_, k) => (i && k === 4 && row[k] ? Number(row[k]).toFixed(2) : row[k] ?? '')));
+  return { name: download.suggestedFilename(), sheets, text: rowsToCsv(cells) };
 }
 
 /** The lines of a downloaded table that has no quoted line breaks, without the byte order mark. */

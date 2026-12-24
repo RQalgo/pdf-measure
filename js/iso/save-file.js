@@ -189,11 +189,12 @@ export function writeSheet(state, { savedAt } = {}) {
 
 /**
  * What kind of file a text is, by what is in it.
- * @param {string} content @returns {'sheet'|'pdf'|'pdf-measure'|'csv'|'other'}
+ * @param {string} content @returns {'sheet'|'pdf'|'pdf-measure'|'workbook'|'csv'|'other'}
  */
 export function kindOfFile(content) {
   const head = content.slice(0, 4000).replace(/^\uFEFF/, '').trimStart();
   if (head.startsWith('%PDF')) return 'pdf';
+  if (head.startsWith('PK\u0003\u0004')) return 'workbook';
   if (head.startsWith(HEADING) || head.startsWith(START_LINE) || /^\{\s*"format"\s*:\s*"isometric-gen"/.test(head)) return 'sheet';
   if (head.startsWith('PDF MEASURE SAVE FILE') || /^\{\s*"format"\s*:\s*"pdf-measure"/.test(head)) return 'pdf-measure';
   if (content.length <= LIMITS.textChars && !readPipeList(content).errors.length) return 'csv';
@@ -203,7 +204,8 @@ export function kindOfFile(content) {
 const ELSEWHERE = {
   pdf: 'This is a PDF drawing. Open it in PDF Measure, then press Isometric gen there.',
   'pdf-measure': 'This is a PDF Measure save file. Load it in PDF Measure, then press Isometric gen there.',
-  csv: 'This is a pipe list (CSV). Use Load CSV files for it.',
+  workbook: 'This is an Excel workbook, not a sheet file. Use Load list for a pipe list.',
+  csv: 'This is a pipe list (CSV). Use Load list for it.',
   other: 'This is not a sheet of Isometric gen. Choose a file saved here (its name ends in .isometric.txt).',
 };
 

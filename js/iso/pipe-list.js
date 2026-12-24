@@ -1,8 +1,9 @@
-// The pipe list: one row per pipe between two fittings, in flow order, as CSV (docs/ISOMETRIC.md section 1). PDF Measure
-// writes it (core/pipe-rows.js), Isometric gen reads and writes it, and a person can type it in Excel. Pure: no DOM.
+// The pipe list: one row per pipe between two fittings, in flow order (docs/ISOMETRIC.md section 1). PDF Measure makes it
+// (core/pipe-rows.js), both pages write it as an Excel sheet, and Isometric gen reads it from a workbook, CSV or pasted
+// rows. A person can type it in Excel. Pure: no DOM.
 
 import { DN_TYPED_MAX, nearestDn } from '../core/dn-sizes.js';
-import { plainMetres, rowsToCsv } from '../core/results.js';
+import { plainMetres } from '../core/results.js';
 
 /**
  * @typedef {'N'|'NE'|'E'|'SE'|'S'|'SW'|'W'|'NW'|'Up'|'Down'} Direction
@@ -126,12 +127,27 @@ export function endMarks(rows) {
 
 // ------------------------------------------------------------------ writing
 
-/** The list as CSV text: the header, then one line per row, lengths with two decimals. @param {PipeRow[]} rows */
-export function writePipeList(rows) {
-  return rowsToCsv([COLUMNS, ...rows.map((r) => [
-    String(r.no ?? ''), { text: r.floor.trim() }, { text: r.route.trim() }, r.direction, r.length === null ? '' : plainMetres(r.length),
-    String(r.dn ?? ''), r.end, r.branch, String(r.from),
-  ])]);
+const WIDTHS = [6, 12, 20, 10, 12, 6, 14, 9, 7];
+
+/**
+ * A name that would lose an apostrophe on reading gets one more. Text cells are never run as formulas, so no other name
+ * needs a guard in a workbook.
+ */
+const guard = (text) => (/^'+[=+\-@]/.test(text) ? `'${text}` : text);
+
+/**
+ * The list as a sheet of a workbook (core/xlsx.js): the header, then one row per pipe. Lengths have two decimals; names are
+ * text cells whatever they look like.
+ * @param {PipeRow[]} rows
+ */
+export function pipeListSheet(rows) {
+  return {
+    name: 'Pipe list', header: true, widths: WIDTHS,
+    rows: [COLUMNS.map((title) => ({ v: title, style: 'head' })), ...rows.map((r) => [
+      r.no, guard(r.floor.trim()), guard(r.route.trim()), r.direction,
+      r.length === null ? null : { v: Number(plainMetres(r.length)), style: 'metres' }, r.dn, r.end, r.branch, r.from,
+    ])],
+  };
 }
 
 // ------------------------------------------------------------------ reading
@@ -251,7 +267,7 @@ function columns(first) {
   return { header, at, errors, notes };
 }
 
-/** A name as it was before the CSV writer guarded it against being run as a formula: one apostrophe less. */
+/** A name as it was before it was guarded (against being run as a formula, in a CSV file): one apostrophe less. */
 const unguard = (text) => text.replace(/^'(?='*[=+\-@])/, '');
 
 /** Metres, 0 or more; null when blank. @returns {{ value: number|null }|{ error: string }} */
@@ -315,17 +331,49 @@ function readRow(record, at, line) {
   return { row, errors, notes };
 }
 
+/** @typedef {{ rows: PipeRow[], errors: string[], marks: { line: number, text: string }[], notes: string[] }} Read */
+
+/** @returns {Read} */
+const refuse = (errors) => ({ rows: [], errors, marks: [], notes: [] });
+
 /**
  * Read a pipe list: CSV text, or rows pasted from Excel. When a row can't be read nothing is loaded: `rows` is empty and
  * `errors` names every such row. `marks` are rows whose End and directions disagree; they never stop an import.
  * `notes` are things to tell the person.
- * @param {string} input
- * @returns {{ rows: PipeRow[], errors: string[], marks: { line: number, text: string }[], notes: string[] }}
+ * @param {string} input @returns {Read}
  */
 export function readPipeList(input) {
-  const refuse = (errors) => ({ rows: [], errors, marks: [], notes: [] });
   const { all, error, delimiter } = cut(String(input).replace(/^\uFEFF/, ''));
-  if (error) return refuse([error]);
+  return error ? refuse([error]) : readRecords(all, { delimiter });
+}
+
+/** True for a sheet whose first filled row names a Direction and a Length column. */
+function looksLikeList({ rows }) {
+  const names = (rows.find((r) => !isBlank(r)) ?? []).map(columnOf);
+  return names.includes('direction') && names.includes('length');
+}
+
+/**
+ * Read the pipe list of a workbook, as `readPipeList` reads text. The sheet read is "Pipe list", else the first that looks
+ * like a list, else the first with anything on it; never a Summary sheet.
+ * @param {{ name: string, rows: string[][], error?: string|null }[]} sheets as `readXlsx` gives them
+ * @returns {Read}
+ */
+export function readWorkbookList(sheets) {
+  const others = sheets.filter((s) => s.name.toLowerCase() !== 'summary');
+  const sheet = others.find((s) => s.name.toLowerCase() === 'pipe list') ?? others.find(looksLikeList)
+    ?? others.find((s) => s.error || s.rows.some((r) => !isBlank(r)));
+  if (!sheet) return refuse(['There are no rows.']);
+  return sheet.error ? refuse([sheet.error]) : readRecords(sheet.rows, { workbook: true });
+}
+
+/**
+ * The records of a list, one for each row of the file or sheet, whatever they came from.
+ * @param {string[][]} all
+ * @param {{ delimiter?: string, workbook?: boolean }} from `delimiter` of text; `workbook` for the cells of a sheet
+ * @returns {Read}
+ */
+function readRecords(all, { delimiter, workbook = false }) {
   const start = all.findIndex((r) => !isBlank(r));
   if (start < 0) return refuse(['There are no rows.']);
   if (isOldExport(all[start])) return refuse(['This is an export from before the pipe list. Export it again from PDF Measure.']);
@@ -338,16 +386,25 @@ export function readPipeList(input) {
     }
   }
 
+  // In a sheet, what stands to the right of the list is a remark of someone's, not a sign of a comma in the wrong place.
+  const width = !workbook ? Infinity : header ? all[start].findLastIndex((c) => c.trim() !== '') + 1 : COLUMNS.length;
+  let aside = false;
+
   const rows = [];
   for (let i = header ? start + 1 : start; i < all.length; i++) {
-    if (isBlank(all[i])) continue;
-    const read = readRow(all[i], at, i + 1);
+    const record = all[i].slice(0, width);
+    if (!aside && !isBlank(all[i].slice(width))) {
+      aside = true;
+      notes.push(`Row ${i + 1} has something to the right of the list. Cells beyond its last column are ignored.`);
+    }
+    if (isBlank(record)) continue;
+    const read = readRow(record, at, i + 1);
     rows.push(read.row);
     // A cell too many shifts the ones after it, so whatever else seems wrong with such a row is beside the point.
     // Without a header, a comma in a number can push a blank cell past the last column; only pasted rows (tabs) carry
     // blank cells beyond it without harm.
-    const extra = header ? all[i].length > all[start].length
-      : all[i].length > COLUMNS.length && (delimiter !== '\t' || !isBlank(all[i].slice(COLUMNS.length)));
+    const extra = !workbook && (header ? all[i].length > all[start].length
+      : all[i].length > COLUMNS.length && (delimiter !== '\t' || !isBlank(all[i].slice(COLUMNS.length))));
     if (extra) errors.push(`Row ${i + 1} has more cells than ${header ? 'the header' : 'there are columns'}. Is there a comma in a number or name?`);
     else errors.push(...read.errors);
     notes.push(...read.notes);
