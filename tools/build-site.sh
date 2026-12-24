@@ -31,4 +31,8 @@ for name in index.html isometric.html; do
     if grep -qE 'dev-label|<title>DEV' "$out/$name"; then echo "The stable version of $name has a DEV label." >&2; exit 1; fi
   fi
 done
+# Module preloads, for a version that has the tool itself, so the stable site is not changed before it is released.
+for site in "$out" "$out/dev"; do
+  if [ -f "$site/tools/preload.mjs" ]; then node "$site/tools/preload.mjs" "$site"; fi
+done
 echo "Built $out: stable $(git rev-parse --short "$stable"), dev $(git rev-parse --short "$dev")"
