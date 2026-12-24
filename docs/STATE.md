@@ -5,7 +5,7 @@ Updated 2026-12-24, after round 12. Read this first in a new chat, with `docs/WO
 ## Done
 
 - Stable: https://rqalgo.github.io/pdf-measure/ from `main`. Dev: https://rqalgo.github.io/pdf-measure/dev/ from `dev`, with a DEV label.
-- Rounds 1 to 8 are on `main` and `dev` (last release 2026-12-23, #38). Rounds 9 to 12 (Isometric gen, and the changes to PDF Measure of round 12) are on `dev` only.
+- Rounds 1 to 12 are on `main` and `dev` (last release 2026-12-24: Isometric gen, and the changes to PDF Measure of round 12).
 - Round 9: the export as a pipe list (#40), the model and page of Isometric gen (#43).
 - Round 10: the user's list of 15 points (#45: floor levels and automatic riser lengths, both ends of a route, eyes, Unassigned, table along a path,
   splitting, moving joined ends, flow arrows, choosing which routes to send) and the save file, movable labels and gaps where pipes cross (#46).
@@ -18,7 +18,7 @@ Updated 2026-12-24, after round 12. Read this first in a new chat, with `docs/WO
 
 ## Next
 
-The user tries round 12 on dev and brings a list. Then, when the user says so, `dev` is released to `main` (rounds 9 to 12 together).
+Nothing is fixed. The user brings a list for round 13.
 
 Open question to the user: one pipe on a screenshot had no length. Only a pipe of exactly 0 m could be drawn without one, which is fixed; if it comes back,
 ask for the saved sheet file.
