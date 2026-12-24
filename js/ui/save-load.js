@@ -122,7 +122,8 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
     section('Attached', report.found);
     section('Open these PDFs', report.waiting, 'Open them with Open PDFs, or drop them on the window. Their measurements attach by themselves. They are kept in the next save either way.');
     section('Not attached', report.skipped);
-    section('Also here, not in this file', report.extras, 'They are added to the file when you save.');
+    section(report.recovered ? 'Also here, not in the recovered work' : 'Also here, not in this file', report.extras,
+      report.recovered ? 'They are saved with it when you save.' : 'They are added to the file when you save.');
     if (report.warnings.length) {
       root.appendChild(el('h3', '', 'Check this'));
       for (const w of report.warnings) root.appendChild(el('p', 'report-warning', w));
@@ -224,6 +225,10 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
     const plan = match(parsed.documents, store.project.documents).map((e) => ({
       ...e, held: e.kind === 'same' ? null : waiting.find((w) => w.fingerprint === e.saved.fingerprint) ?? null, heldChoice: 'use', choice: 'use',
     }));
+    // Recovered work was never saved and has no file, so it is not called that.
+    const recovered = source.recovered !== undefined;
+    const theirs = recovered ? 'the recovered work' : 'the file';
+    const kind = recovered ? 'recovered' : 'saved';
     const fields = [];
     const keyed = [];
     const ask = (p, kind, field) => {
@@ -239,23 +244,23 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
       if (p.held && !sameMeasurements(p.held, p.saved)) {
         ask(p, 'held', {
           label: `${name} (measurements held)`,
-          hint: `Measurements for this PDF are already held here (${contentText(p.held)}), and they differ from the file (${contentText(p.saved)}). They are not merged: one replaces the other.`,
-          options: [{ value: 'use', label: 'Use the file\u2019s version' }, { value: 'keep', label: 'Keep what is held now' }],
+          hint: `Measurements for this PDF are already held here (${contentText(p.held)}), and they differ from ${theirs} (${contentText(p.saved)}). They are not merged: one replaces the other.`,
+          options: [{ value: 'use', label: recovered ? 'Use the recovered version' : 'Use the file\u2019s version' }, { value: 'keep', label: 'Keep what is held now' }],
         });
       }
       const has = p.open ? hasContent(p.open) : false;
       if (p.kind === 'same' && has && !sameMeasurements(p.open, p.saved)) {
         ask(p, 'open', {
           label: name,
-          hint: `This PDF already has measurements here (${contentText(p.open)}), and they differ from the file (${contentText(p.saved)}). They are not merged: one replaces the other.`,
-          options: [{ value: 'keep', label: 'Keep what is open now' }, { value: 'use', label: 'Use the saved measurements' }],
+          hint: `This PDF already has measurements here (${contentText(p.open)}), and they differ from ${theirs} (${contentText(p.saved)}). They are not merged: one replaces the other.`,
+          options: [{ value: 'keep', label: 'Keep what is open now' }, { value: 'use', label: `Use the ${kind} measurements` }],
         });
       } else if (p.kind === 'changed') {
         ask(p, 'open', {
           label: `${name} (open PDF)`,
-          hint: [CHANGED_TEXT, ...changeNotes(p), has ? `It has measurements here already (${contentText(p.open)}); attaching replaces them.` : ''].filter(Boolean).join(' '),
+          hint: [CHANGED_TEXT, ...changeNotes(p, recovered), has ? `It has measurements here already (${contentText(p.open)}); attaching replaces them.` : ''].filter(Boolean).join(' '),
           options: has
-            ? [{ value: 'skip', label: 'Keep what is open now; keep the saved ones waiting' }, { value: 'use', label: 'Replace with the saved measurements' }]
+            ? [{ value: 'skip', label: `Keep what is open now; keep the ${kind} ones waiting` }, { value: 'use', label: `Replace with the ${kind} measurements` }]
             : [{ value: 'skip', label: 'Do not attach; keep them waiting' }, { value: 'use', label: 'Attach anyway' }],
         });
       }
@@ -263,8 +268,8 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
     if (!fields.length) return plan;
     const answer = await dialogs.prompt({
       title: 'Some PDFs already have measurements',
-      message: `\u201c${source.name}\u201d was saved ${formatWhen(parsed.savedAt) || 'earlier'}. Choose what to do for each PDF below. Nothing is merged, and Cancel leaves everything as it is.`,
-      fields, okLabel: 'Load', wide: true, requireAll: true,
+      message: `${recovered ? `Recovered work from ${formatWhen(source.recovered)}` : `\u201c${source.name}\u201d was saved ${formatWhen(parsed.savedAt) || 'earlier'}`}. Choose what to do for each PDF below. Nothing is merged, and Cancel leaves everything as it is.`,
+      fields, okLabel: recovered ? 'Restore' : 'Load', wide: true, requireAll: true,
     });
     if (!answer) return null;
     for (const [p, kind, key] of keyed) p[kind === 'held' ? 'heldChoice' : 'choice'] = answer[key];
@@ -273,7 +278,7 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
 
   /**
    * Puts what was read on the page. `source.recovered` is the time of a recovery copy: unsaved work that has no file, and
-   * `source.applied` is called once it is all here.
+   * `source.applied` is called once it is all here; not when some of it was left out, so that the copy is kept.
    */
   async function loadParsed(parsed, source) {
     const recovered = source.recovered !== undefined;
@@ -281,40 +286,47 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
     if (recovered) for (const d of parsed.documents) unsaved.add(d);
     const plan = await decide(parsed, source);
     if (!plan) {
-      toast.info('Load cancelled. Nothing was changed.', { keep: true });
+      toast.info(recovered ? 'Restore cancelled. Nothing was changed. The recovered copy is kept.' : 'Load cancelled. Nothing was changed.', { keep: true });
       return;
     }
     const report = {
       title: recovered ? 'Unsaved work restored' : 'Save file loaded',
       message: recovered ? `Recovered work from ${formatWhen(source.recovered)}. It is not saved in a file yet.`
         : `\u201c${source.name}\u201d, saved ${formatWhen(parsed.savedAt) || 'earlier'}.`,
-      found: [], waiting: [], skipped: [], extras: [], warnings: [...parsed.warnings], canForget: false,
+      found: [], waiting: [], skipped: [], extras: [], warnings: [...parsed.warnings], canForget: false, recovered,
     };
     let notTaken = false;
     const skip = (name, detail) => { notTaken = true; report.skipped.push({ name, detail }); };
+    /** Some measurements read are neither on the page nor held: they are only where they came from. */
+    let leftOut = false;
+    const keptHeld = () => (recovered ? 'Kept the measurements already held. The recovered ones were not used.' : 'Kept the measurements already held. The saved ones are replaced when you save.');
     for (const p of plan) {
       const name = nameOf(p.saved);
       const keepHeld = p.held && p.heldChoice === 'keep';
       const eff = keepHeld ? p.held : p.saved;
+      if (keepHeld) leftOut = true;
       if (p.kind === 'same') {
         if (p.choice === 'use') {
           attach(p.open, p.saved, { saved: !recovered });
-          report.found.push({ name, detail: `${contentText(p.saved)}${p.renamed ? `, saved as \u201c${baseName(p.saved.name)}\u201d` : ''}` });
-        } else skip(name, 'Kept what was open. The saved measurements are replaced when you save.');
+          report.found.push({ name, detail: `${contentText(p.saved)}${p.renamed ? `, ${recovered ? 'named' : 'saved as'} \u201c${baseName(p.saved.name)}\u201d` : ''}` });
+        } else {
+          leftOut = true;
+          skip(name, recovered ? 'Kept what was open. The recovered measurements were not used.' : 'Kept what was open. The saved measurements are replaced when you save.');
+        }
       } else if (p.kind === 'changed') {
         const info = keepHeld ? match([eff], [p.open])[0] : p;
         if (p.choice === 'use') {
           attach(p.open, eff, { saved: false });
-          report.found.push({ name, detail: `${contentText(eff)}. ${CHANGED_TEXT} ${changeNotes(info).join(' ')}`.trim() });
+          report.found.push({ name, detail: `${contentText(eff)}. ${CHANGED_TEXT} ${changeNotes(info, recovered).join(' ')}`.trim() });
           if (droppedPages(info).length) hold(eff);
           else if (waiting.includes(eff)) release(eff);
           if (p.held && !keepHeld) release(p.held);
         } else {
           if (!keepHeld && hasContent(eff)) hold(eff);
-          skip(name, keepHeld ? 'Kept the measurements already held. The saved ones are replaced when you save.' : 'This PDF is not the one that was saved, so the measurements were not attached. They stay in the next save.');
+          skip(name, keepHeld ? keptHeld() : `This PDF is not the one ${recovered ? 'the work was done on' : 'that was saved'}, so the measurements were not attached. They stay in the next save.`);
         }
       } else if (keepHeld) {
-        skip(name, 'Kept the measurements already held. The saved ones are replaced when you save.');
+        skip(name, keptHeld());
       } else if (hasContent(p.saved)) {
         hold(p.saved);
         report.waiting.push({ name, detail: describeDoc(p.saved) });
@@ -329,13 +341,15 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
     for (const w of waiting) if (!inFile.has(w.fingerprint)) report.extras.push({ name: nameOf(w), detail: `${describeDoc(w)}, held` });
     const valveNote = hiddenValveNote(parsed.documents.reduce((n, d) => n + hiddenValveCount(d), 0));
     if (valveNote) report.warnings.push(valveNote);
-    if (notTaken) report.warnings.push('Part of this file was not used, so Save will ask where to save instead of overwriting it.');
+    if (recovered) {
+      if (leftOut) report.warnings.push('Not all of the recovered work was used. The recovered copy is kept.');
+    } else if (notTaken) report.warnings.push('Part of this file was not used, so Save will ask where to save instead of overwriting it.');
     extraDirty = recovered || notTaken || report.extras.length > 0 || waiting.some((w) => unsaved.has(w));
     waitingVersion += 1;
     handle = notTaken || recovered ? null : source.handle ?? null;
     fileName = notTaken || recovered ? null : source.name;
     refreshUi();
-    await source.applied?.();
+    if (!leftOut) await source.applied?.();
     await showReport(report);
   }
 
@@ -352,8 +366,10 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
 
   /** Restores a recovery copy the way Load does. */
   function restore(parsed, { at }, applied) {
-    queue = queue.then(() => loadParsed(parsed, { name: 'Recovered work', recovered: new Date(at).toISOString(), applied }));
-    return queue;
+    const run = queue.then(() => loadParsed(parsed, { name: 'Recovered work', recovered: new Date(at).toISOString(), applied }));
+    // A restore that fails must not stop the saves and loads that follow.
+    queue = run.catch(() => {});
+    return run;
   }
 
   /** Loads a save file chosen or dropped by the user. `fileHandle` (optional) lets a later save overwrite that same file. */

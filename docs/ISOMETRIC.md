@@ -83,7 +83,7 @@ go through the same checks as text, with rows numbered as Excel shows them. What
 - Another sheet (except Summary) that looks like a list is not read; this is noted and shown at once after loading.
 - **Number formats** count in the list's own columns, for typed numbers and formula results alike. A date or time, a percentage, a
   scaling comma, or letters shown with the number (other than an `m` after it) stop the import with the row, the column and what to do:
-  the figure stored is not the one the person sees. Zeros in front (`0000`) in Floor or Route are read as shown.
+  the figure stored is not the one the person sees. Zeros in front (`0000`) in Floor or Route are read as shown, and `DN` shown with a number in the DN column is fine.
 - A title above the column names (they are within the 10 rows after the first filled one) is refused: delete the rows above them.
 - Cells to the right of the header's columns (a remark) are ignored, and the rows are named in a note, where text refuses a row with
   too many cells. A row with a blank From and a From value just right of the list is refused: it looks pushed one cell over.

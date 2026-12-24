@@ -37,13 +37,13 @@ export function droppedPages(entry) {
 }
 
 /** Plain sentences on how an open PDF differs from the saved one, from `match()`. Empty when only the content differs. */
-export function changeNotes(entry) {
+export function changeNotes(entry, recovered = false) {
   const notes = [];
   const { saved, open } = entry;
   if (!open) return notes;
-  if (entry.pageCountDiffers) notes.push(`It has ${formatCount(open.pageCount, 'page')} now; it had ${saved.pageCount} when saved.`);
+  if (entry.pageCountDiffers) notes.push(`It has ${formatCount(open.pageCount, 'page')} now; it had ${saved.pageCount} ${recovered ? 'before' : 'when saved'}.`);
   const dropped = droppedPages(entry);
-  if (dropped.length) notes.push(`Measurements on ${pageList(dropped)} have no page to go on. They stay in the save file and come back if the old drawing is opened.`);
+  if (dropped.length) notes.push(`Measurements on ${pageList(dropped)} have no page to go on. ${recovered ? 'They are kept in the next save' : 'They stay in the save file'} and come back if the old drawing is opened.`);
   const shown = entry.sizeDiffers.slice(0, 3);
   for (const i of shown) notes.push(`Page ${i + 1} is a different size now (${sheet(saved.pages[i])} before, ${sheet(open.pages[i])} now), so check its scale.`);
   if (entry.sizeDiffers.length > shown.length) notes.push(`${entry.sizeDiffers.length - shown.length} more pages are a different size too.`);

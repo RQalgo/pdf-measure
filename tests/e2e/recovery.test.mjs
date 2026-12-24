@@ -165,6 +165,97 @@ describe('Isometric gen', () => {
     assert.equal((await copies(page)).length, 1);
   });
 
+  /** Makes one call on the database fail, as a full disk would, and counts the calls. */
+  const failing = (method) => page.evaluate((name) => {
+    window.__calls = 0;
+    window.__real = IDBObjectStore.prototype[name];
+    IDBObjectStore.prototype[name] = () => {
+      window.__calls += 1;
+      throw new DOMException('invented', 'QuotaExceededError');
+    };
+  }, method);
+  const working = (method) => page.evaluate((name) => { IDBObjectStore.prototype[name] = window.__real; }, method);
+  const retitle = async (title) => {
+    await page.getByRole('textbox', { name: 'Title' }).fill(title);
+    await page.getByRole('textbox', { name: 'Title' }).press('Enter');
+  };
+  const titled = (title) => (all) => all.length === 1 && all[0].label === title;
+  const cantKeep = () => page.locator('#toasts .toast', { hasText: 'This browser can\u2019t keep a recovery copy' });
+
+  /** An empty database and a page with one unsaved sheet in it. */
+  async function fresh() {
+    await page.evaluate(() => { indexedDB.deleteDatabase(`pdf-measure recovery ${new URL('.', location.href).pathname}`); });
+    await crash();
+    await noDialog(page);
+    await loadCsv(page, FIRST);
+    await copiesWhen(page, (all) => all.length === 1, 'one sheet');
+  }
+
+  test('a reload just after a change still has that change', async () => {
+    await fresh();
+    for (const title of ['First change', 'Second change']) {
+      await retitle(title);
+      page.once('dialog', (dialog) => dialog.accept());
+      await page.reload();
+      await page.waitForFunction(() => window.__iso);
+      await found(page);
+      assert.match(await lines(page).first().textContent(), new RegExp(title));
+      await button(page, 'Restore').first().click();
+      await page.waitForFunction(() => window.__iso.store.state.pieces.length === 1);
+    }
+  });
+
+  test('a copy is made again after the browser has cleared the database under the page', async () => {
+    await fresh();
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Storage.clearDataForOrigin', { origin: new URL(t.server.url).origin, storageTypes: 'indexeddb' });
+    await page.waitForTimeout(300);
+    await retitle('After clearing');
+    await copiesWhen(page, titled('After clearing'), 'a copy again');
+  });
+
+  test('a failed write is tried again without another change, and says so once', async () => {
+    await fresh();
+    await failing('put');
+    await retitle('While full');
+    await cantKeep().waitFor();
+    await page.waitForTimeout(10_500);
+    assert.ok(await page.evaluate(() => window.__calls) >= 2, 'tried again');
+    // The first message has gone by now; the second try showed none.
+    assert.equal(await cantKeep().count(), 0);
+    await working('put');
+    await page.waitForTimeout(10_500);
+    assert.ok(titled('While full')(await copies(page)), 'written without a change');
+  });
+
+  test('a copy that could not be deleted on Save is deleted later, without a message', async () => {
+    await fresh();
+    await failing('delete');
+    await page.evaluate(() => { delete window.showSaveFilePicker; });
+    await Promise.all([page.waitForEvent('download'), button(page, 'Save').click()]);
+    await page.waitForTimeout(500);
+    assert.equal((await copies(page)).length, 1);
+    await working('delete');
+    await page.waitForTimeout(10_500);
+    assert.equal((await copies(page)).length, 0);
+    assert.equal(await cantKeep().count(), 0);
+  });
+
+  test('no copy is made while a mouse button is down; it is made at the release', async () => {
+    await fresh();
+    await page.mouse.move(5, 300);
+    await page.mouse.down();
+    await page.evaluate(() => {
+      const { store } = window.__iso;
+      store.commit({ ...store.state, settings: { ...store.state.settings, title: 'Held' } }, null);
+    });
+    await page.waitForTimeout(2600);
+    assert.notEqual((await copies(page))[0].label, 'Held');
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    assert.equal((await copies(page))[0].label, 'Held');
+  });
+
   test('a browser that can\u2019t keep a copy says so once, and nothing else changes', async () => {
     const bare = await t.page.context().newPage();
     await bare.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
@@ -259,6 +350,38 @@ describe('PDF Measure', () => {
     await noDialog(t.page);
   });
 
+  test('keeping what is open when restoring leaves the recovered copy, and says so', async () => {
+    await openFixtures(t, A);
+    await d.setScale(100);
+    await trace(A);
+    const [old] = await copiesWhen(t.page, (all) => all.length === 1, 'a copy');
+    await crash();
+    await found(t.page);
+    await openFixtures(t, A);
+    await t.page.evaluate(() => {
+      const { store } = window.__app;
+      store.commit(store.activeDocId, 'Measure', (doc) => { doc.pages[0].measures.push({ id: 'm1', name: 'M', a: { x: 1, y: 1 }, b: { x: 9, y: 9 }, scaleId: null }); });
+    });
+    await t.page.getByRole('button', { name: 'Restore', exact: true }).click();
+    const dialog = dialogOf(t.page);
+    await dialog.getByRole('heading', { name: 'Some PDFs already have measurements' }).waitFor();
+    const asked = await dialog.textContent();
+    assert.match(asked, /Recovered work from .*differ from the recovered work/s);
+    assert.doesNotMatch(asked, /the file|Load|was saved/);
+    await dialog.locator('select').selectOption('keep');
+    await dialog.getByRole('button', { name: 'Restore', exact: true }).click();
+    await dialog.getByRole('heading', { name: 'Unsaved work restored' }).waitFor();
+    const report = await dialog.textContent();
+    assert.match(report, /The recovered copy is kept\./);
+    assert.doesNotMatch(report, /the file|this file|Load|was saved/);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await t.page.waitForTimeout(2500);
+    assert.ok((await copies(t.page)).some((c) => c.id === old.id && c.text === old.text));
+    // Leave nothing behind for the next test.
+    await t.page.evaluate(() => { indexedDB.deleteDatabase(`pdf-measure recovery ${new URL('.', location.href).pathname}`); });
+    await crash();
+  });
+
   test('the hand-over waits while a copy is asked about, and then follows the usual rule', async () => {
     await openFixtures(t, A);
     await d.setScale(100);
@@ -282,5 +405,17 @@ describe('PDF Measure', () => {
     iso = tab;
     await iso.close();
     assert.deepEqual(t.problems, []);
+  });
+
+  // Last: what it adds to the context stays.
+  test('the hand-over goes on when the browser does not answer about copies', async () => {
+    await t.page.context().addInitScript(() => {
+      if (location.pathname.endsWith('isometric.html')) IDBFactory.prototype.open = () => ({});
+    });
+    const [tab] = await Promise.all([t.page.context().waitForEvent('page'), button(t.page, 'Isometric gen').click()]);
+    await tab.waitForFunction(() => window.__iso);
+    await tab.waitForFunction(() => window.__iso.store.state.pieces.length === 1, null, { timeout: 7000 });
+    assert.equal(await dialogOf(tab).count(), 0);
+    await tab.close();
   });
 });

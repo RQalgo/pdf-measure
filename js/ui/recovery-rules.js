@@ -3,6 +3,10 @@
 /** A copy is written this long after the last change, and at the latest this long after the first one not yet written. */
 export const WAIT_MS = 2000;
 export const MOST_MS = 10_000;
+/** A copy that could not be written or deleted is tried again after this long. */
+export const RETRY_MS = 10_000;
+/** A page gives up offering copies when the browser takes longer than this to look for them. */
+export const LOOK_MS = 3000;
 /** Copies older than this are deleted, and no more than this many are kept for each page. */
 export const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 export const KEEP_COUNT = 10;
@@ -27,32 +31,48 @@ export function copiesToDelete(copies, open, now) {
 }
 
 /**
- * Calls `write` 2 s after the last `touch`, at the latest 10 s after the first one since the last write.
+ * Calls `write` 2 s after the last `touch`, at the latest 10 s after the first one since the last write. While `held()` is
+ * true (a mouse button is down) a write that is due waits for `release()`.
  * @param {() => void} write
- * @param {{ now?: () => number, set?: (run: () => void, ms: number) => any, clear?: (timer: any) => void }} [clock]
+ * @param {{ now?: () => number, set?: (run: () => void, ms: number) => any, clear?: (timer: any) => void, held?: () => boolean }} [clock]
  */
-export function createSchedule(write, { now = Date.now, set = (run, ms) => setTimeout(run, ms), clear = (t) => clearTimeout(t) } = {}) {
+export function createSchedule(write, { now = Date.now, set = (run, ms) => setTimeout(run, ms), clear = (t) => clearTimeout(t), held = () => false } = {}) {
   let timer = null;
   let since = null;
+  /** A write is due and waits for the release. */
+  let waiting = false;
   function cancel() {
     if (timer !== null) clear(timer);
     timer = null;
     since = null;
+    waiting = false;
   }
   function run() {
     cancel();
     write();
   }
+  function due() {
+    if (!held()) return run();
+    timer = null;
+    waiting = true;
+  }
   return {
     touch() {
       since ??= now();
       if (timer !== null) clear(timer);
-      timer = set(run, Math.max(0, Math.min(WAIT_MS, since + MOST_MS - now())));
+      timer = set(due, Math.max(0, Math.min(WAIT_MS, since + MOST_MS - now())));
+    },
+    /** Writes again in 10 s, unless a write is on its way already. */
+    retry() {
+      if (timer === null && !waiting) timer = set(due, RETRY_MS);
     },
     cancel,
-    /** Writes at once what is waiting to be written. */
+    release() {
+      if (waiting) run();
+    },
+    /** Writes at once what is waiting to be written, held or not. */
     flush() {
-      if (timer !== null) run();
+      if (timer !== null || waiting) run();
     },
   };
 }

@@ -84,3 +84,38 @@ test('PDF names are shortened for one line', () => {
   assert.equal(shortNames(['Plan.pdf']), 'Plan.pdf');
   assert.equal(shortNames(['A sample drawing with a very long name.pdf', 'B.pdf', 'C.pdf', 'D.pdf']), 'A sample drawing with a very lo\u2026, B.pdf and 2 more');
 });
+
+test('a write that is due while held waits for the release, and leaving writes at once', () => {
+  const time = clock();
+  const written = [];
+  let down = true;
+  const schedule = createSchedule(() => written.push(time.now()), { ...time, held: () => down });
+  schedule.touch();
+  time.to(30000);
+  assert.deepEqual(written, []);
+  down = false;
+  schedule.release();
+  schedule.release();
+  assert.deepEqual(written, [30000]);
+  down = true;
+  schedule.touch();
+  time.to(40000);
+  schedule.flush();
+  assert.deepEqual(written, [30000, 40000]);
+});
+
+test('a write is tried again after 10 s, sooner when the work changes', () => {
+  const time = clock();
+  const written = [];
+  const schedule = createSchedule(() => written.push(time.now()), time);
+  schedule.retry();
+  time.to(9999);
+  assert.deepEqual(written, []);
+  time.to(10000);
+  assert.deepEqual(written, [10000]);
+  schedule.retry();
+  schedule.touch();
+  schedule.retry();
+  time.to(30000);
+  assert.deepEqual(written, [10000, 12000]);
+});

@@ -3,7 +3,7 @@
 // Each page holds a Web Lock named after its copy for as long as it lives, so a copy whose lock is free is one left behind.
 
 import { formatWhen } from './save-text.js';
-import { copiesToDelete, createSchedule, databaseName, lockName } from './recovery-rules.js';
+import { LOOK_MS, copiesToDelete, createSchedule, databaseName, lockName } from './recovery-rules.js';
 
 const STORE = 'copies';
 const NO_COPY = 'This browser can\u2019t keep a recovery copy. Save often.';
@@ -39,6 +39,8 @@ export function createRecovery({ kind, toast, dialogs, unsaved, snapshot, read, 
   let connection = null;
   /** True while there may be a copy of this page's in the database. */
   let kept = false;
+  /** Copies of other pages that this page's copy takes the place of, until they are deleted. */
+  const replaced = new Set();
   let pruned = false;
   let told = false;
   let queue = Promise.resolve();
@@ -62,15 +64,19 @@ export function createRecovery({ kind, toast, dialogs, unsaved, snapshot, read, 
   });
 
   function connect() {
-    connection ??= new Promise((resolve, reject) => {
+    if (connection) return connection;
+    const opening = new Promise((resolve, reject) => {
       const request = indexedDB.open(database, 1);
       request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: 'id' });
       request.onsuccess = () => {
+        const forget = () => { if (connection === opening) connection = null; };
         // So that the database can be removed or upgraded while this page is open.
         request.result.onversionchange = () => {
           request.result.close();
-          connection = null;
+          forget();
         };
+        // The browser closed it, as when the site's data is cleared.
+        request.result.onclose = forget;
         resolve(request.result);
       };
       request.onerror = () => reject(request.error);
@@ -78,13 +84,27 @@ export function createRecovery({ kind, toast, dialogs, unsaved, snapshot, read, 
       connection = null;
       throw err;
     });
+    connection = opening;
     return connection;
+  }
+
+  /** A transaction, on a new connection when the one there was can give none. */
+  async function begin(mode) {
+    try {
+      return (await connect()).transaction(STORE, mode);
+    } catch {
+      connection = null;
+      return (await connect()).transaction(STORE, mode);
+    }
   }
 
   /** One transaction. Resolves with what `work` asked for, once it is all on disk. */
   async function withStore(mode, work) {
-    const transaction = (await connect()).transaction(STORE, mode);
+    const transaction = await begin(mode);
     const request = work(transaction.objectStore(STORE));
+    // Sent at once: left to itself it commits only after the page has heard from the database, which a page that is being
+    // left may never do.
+    transaction.commit?.();
     await new Promise((resolve, reject) => {
       transaction.oncomplete = resolve;
       transaction.onabort = () => reject(transaction.error);
@@ -111,48 +131,74 @@ export function createRecovery({ kind, toast, dialogs, unsaved, snapshot, read, 
   }
 
   /**
-   * Writes this page's copy as the work is now, or removes it when nothing is unsaved. False when it couldn't.
-   * `replaces` is the id of the copy that this one takes the place of: it goes in the same transaction, so there is always
-   * exactly one of the two.
+   * Writes this page's copy as the work is now, or removes it when nothing is unsaved. False when it couldn't; it is then
+   * tried again in 10 s. `replaces` is the id of a copy that this one takes the place of: it goes in the same transaction,
+   * so there is always exactly one of the two.
    */
   function write(replaces = null) {
     schedule.cancel();
+    if (replaces) replaced.add(replaces);
     queue = queue.then(async () => {
-      const work = unsaved() ? snapshot() : null;
-      if (!work) {
-        const gone = [kept && id, replaces].filter(Boolean);
-        if (gone.length) await remove(gone);
-        kept = false;
-        return true;
+      let work = null;
+      try {
+        work = unsaved() ? snapshot() : null;
+        const gone = [...replaced];
+        if (!work) {
+          if (kept) gone.push(id);
+          if (gone.length) await remove(gone);
+          kept = false;
+        } else {
+          kept = true;
+          await withStore('readwrite', (store) => {
+            store.put({ id, kind, at: Date.now(), ...work });
+            for (const one of gone) store.delete(one);
+          });
+        }
+        for (const one of gone) replaced.delete(one);
+      } catch (err) {
+        // Work that is saved needs no copy, so failing to delete one is nothing to tell.
+        if (work) tell(err);
+        else console.warn(err);
+        schedule.retry();
+        return false;
       }
-      kept = true;
-      await withStore('readwrite', (store) => {
-        store.put({ id, kind, at: Date.now(), ...work });
-        if (replaces) store.delete(replaces);
-      });
       // One more copy may be one too many.
-      if (!pruned) for (const one of await prune()) one.release();
-      pruned = true;
+      if (work && !pruned) {
+        pruned = true;
+        await prune().then((left) => { for (const one of left) one.release(); }).catch((err) => console.warn(err));
+      }
       return true;
-    }).catch((err) => {
-      tell(err);
-      return false;
     });
     return queue;
   }
 
-  const schedule = createSchedule(() => write());
+  let down = false;
+  const schedule = createSchedule(() => write(), { held: () => down });
+  const release = () => {
+    if (!down) return;
+    down = false;
+    // After what the release itself does to the work.
+    setTimeout(() => { if (!down) schedule.release(); }, 0);
+  };
+  window.addEventListener('pointerdown', () => { down = true; }, true);
+  window.addEventListener('pointerup', release, true);
+  window.addEventListener('pointercancel', release, true);
+  window.addEventListener('blur', (ev) => { if (ev.target === window) release(); }, true);
+  // A release that never arrived, as after a context menu.
+  window.addEventListener('pointermove', (ev) => { if (!ev.buttons) release(); }, true);
 
   /** Call after anything that may have changed the work, or whether it is saved. */
   function changed() {
     if (!unsaved()) {
       schedule.cancel();
-      if (kept) write();
+      if (kept || replaced.size) write();
     } else if (supported) schedule.touch();
     else tell();
   }
 
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') schedule.flush(); });
+  // Before the page is left: a write that only starts at pagehide is too late to reach the disk.
+  window.addEventListener('beforeunload', () => schedule.flush());
   window.addEventListener('pagehide', () => schedule.flush());
 
   /** The copy goes only once this page has one of its own, so a crash right after still finds the work. */
@@ -208,11 +254,22 @@ export function createRecovery({ kind, toast, dialogs, unsaved, snapshot, read, 
     return chosen;
   }
 
+  /** The copies left behind, or none when the browser takes too long to give them: what waits for the offer goes on. */
+  async function look() {
+    const looking = prune();
+    let timer;
+    const late = new Promise((resolve) => { timer = setTimeout(() => resolve(null), LOOK_MS); });
+    const left = await Promise.race([looking, late]).finally(() => clearTimeout(timer));
+    if (left) return left;
+    looking.then((found) => { for (const one of found) one.release(); }, (err) => console.warn(err));
+    return [];
+  }
+
   async function offer() {
     if (!supported) return;
     let left;
     try {
-      left = await prune();
+      left = await look();
     } catch (err) {
       // Nothing to offer; the message waits until there is work that would need a copy.
       console.warn(err);
