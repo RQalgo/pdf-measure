@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { routeBreakdown, runRows } from '../../js/core/breakdown.js';
 import { createPageData, createRoute, createRoutePt } from '../../js/core/model.js';
 import { insertPoint, mergeRoutes, movePoint, removePoint, reverseRoute, splitRoute } from '../../js/core/route-edit.js';
-import { exportRows } from '../../js/core/results.js';
+import { pipeRows } from '../../js/core/pipe-rows.js';
 import { runSize, setRunSize } from '../../js/core/run-size.js';
 
 const route = (id, ...pts) => createRoute({ id, name: id, color: '#000', points: pts.map(([x, y], i) => createRoutePt({ id: `${id}${i}`, x, y })) });
@@ -53,10 +53,8 @@ test('a branch traced later leaves the size on one half; the other half is empty
   assert.deepEqual(sizes(main, page(main, branch)), [null, 100]);
 });
 
-test('the export has the size beside the length, empty where none was typed', () => {
+test('the export has the size in its row, blank where none was typed', () => {
   const r = sized();
   const cleared = setRunSize(r, spans(r)[1], null);
-  const rows = exportRows({ name: 'x.pdf', pages: { 0: page(cleared) } });
-  const head = rows.find((row) => row[2] === 'Run');
-  assert.deepEqual(rows.slice(rows.indexOf(head) + 1).map((row) => row[head.indexOf('DN')]), ['100', '']);
+  assert.deepEqual(pipeRows({ pages: { 0: page(cleared) } }).rows.map((row) => row.dn), [100, null]);
 });

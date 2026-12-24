@@ -328,6 +328,9 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
   known) is cleaned up with `pdf.cleanup()` and that finishes before the next page is parsed, so two dense pages are never held or
   parsed at once. A light page is kept, so coming back is quick. A dense A0 sheet holds about 800 MB of parsed drawing. Within one
   file the stage still keeps the last three pages.
+- Memory while away: `pdf/away.js`. When the tab has been hidden for 2 minutes (`__app.away.delay`), `stage.releaseDrawings()` calls
+  `page.cleanup()` on every dense page the stage holds. It waits for another 2 minutes if files are being opened, lines read or a
+  picture drawn. The pictures, routes, snapping and view stay; the next sharp picture parses the drawing again.
 - Opening a batch switches to its first new file only if the user is still on the file and page they were on when it started and no
   route or point picking is in progress. Different files always get different tab labels (`tabLabels`). Alt+Left and Alt+Right are
   cancelled everywhere (browser back), except in text fields on a Mac.
@@ -345,7 +348,7 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
   hidden on a measurement under 40 px unless selected or hovered, and fade while a route or measurement is drawn or dragged.
 - Select tool: a measurement is selected by clicking its line (it wins over a route band underneath), either end can be dragged (snap and Shift), Delete removes it.
   Each is one undo step ("Move measurement end", "Delete measurement").
-- `core/results.js` (pure): `routeResult` and the Export table (see "Export" under Task 10). Numbers are plain: point, no thousands separator.
+- `core/results.js` (pure): `routeResult`, `rowsToCsv`, `csvFileName`, `plainMetres` (see "Export" under Task 16). Numbers are plain: point, no thousands separator.
 - Panel: `index.html` wraps the three sections in `#panel-scroll` and adds `#panel-details`, pinned under it, so the selected route's results are always on screen.
   `ui/panel-sections.js` makes section headings collapse buttons (headings are sticky); `ui/measures-panel.js` fills `#panel-measurements`; `ui/route-details.js`
   fills `#panel-details`;
@@ -404,6 +407,7 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
 - Tools `split` and `merge` (`tools/split.js`, `tools/merge.js`) have no tool-column button. They are started by the Split and Merge… buttons in the route details, by the keys X and J (only from the select or fitting tool), or from the route menu,
   work on one route (`begin(routeId)`) and return to select when done or on Esc. Split: scissors and a cut mark follow the pointer along the route; within 9 px of a corner the cut is at the corner; an end shows "End of route: nothing to split" and a click only gives a hint.
   Merge: hovering another route highlights it and previews the join at the chosen ends (dashed piece and "Join adds 1.20 m" when apart, "Join Route 2 to Route 1" when they touch); the click is the confirmation. Refusals (different scales, one with none, a branch) show a red label and the full reason in a toast.
+  While it is on, a row of the Routes list does the same for its route (`tool.preview(id)` on hover and focus, `tool.take(id)` on click or Enter, at the nearest ends); a row of another page only says why not.
 - `ui/elbow-menu.js` is now the route menu: right-click anywhere on a route (it becomes the selected one). On a corner the four elbow choices come first, then "Split here" or "Split at this corner" and "Merge…" (`.menu-action`).
 - `core/totals.js`: `projectTotals(project)` (same shape as `pageTotals` plus `pages`; lengths are summed at full precision and rounded only when shown; a route without a scale is in `unscaledRoutes` and the counts but not in `metres`).
   `core/totals-text.js` holds the wording (`totalLine`, `totalCountsText`, `unscaledNote`, `routesText`).
@@ -520,7 +524,11 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
 - **Copy is gone**, with segment rows (`routeCopyRows`, `routeCopyText`), their tests and the "Copy all routes" button. Hovering a piece of the selected route still shows its length.
 - **Route details** (`ui/route-details.js`, `#panel-details`): one compact block, about 70 px: name and own-scale chip, the length in big type and only the fittings the route has (`fittingParts`, "no fittings" otherwise), with Split and Merge in a column at the right. A route last selected on another page is never shown (the memory is per page).
 - **Totals** (`ui/totals-panel.js`, `#panel-totals`): laid out like the selected route block: a label line (`This page` / `This file`) with the breakdown button (and Export on the file block), the length in 22px type, then `2 routes · 1 × 90° · 1 tee (straight)`. When routes are on more than one page (`file.pages > 1`) the `This page` block comes first and `This file` below it; a page without routes shows "No routes on this page". The block is redrawn only when the totals change, so a click on Export is not lost to a redraw. Routes without a scale: one quiet line ("1 route without a scale isn't in the length"); with no scale at all the paper length and "Set a scale to see lengths in metres". "All open files" is gone; `projectTotals` stays for the file's totals (`{ documents: [doc] }`) and the save summary.
-- **Export** downloads one CSV file of the file in front. `core/results.js` `exportRows(doc)` gives the rows: a summary (`Page, Route, Runs, Length (m), [Paper length (mm) only if a route has no scale], 90° elbows, 45° elbows, Tees (straight), Tees (branch), Scale 1:N`, one row per route, a `TOTAL, n routes` row per page when routes are on several pages, the file total last), an empty row, then every run (`Page, Route, Run, Length (m), [Paper length (mm)], From start (m), Fitting at its end, Direction, Branch / inlet, Note`), paired by `runRows` as in the breakdown dialog. "From start" is where the run ends. Cells are strings or `{ text }` for names and notes. `rowsToCsv` writes CRLF with a byte order mark and an apostrophe before names starting with `= + - @`; `csvFileName` gives "<PDF name> - pipe lengths.csv"; `downloadText` (`ui/save-io.js`) saves it.
+- **Export** downloads one CSV file of the file in front: the pipe list of [ISOMETRIC.md](ISOMETRIC.md) section 1, and a toast that also names routes without a scale and ends left open.
+  - `js/core/pipe-rows.js` (pure): `pipeRows(doc, { first = 1 })` gives `{ rows, messages }`; `messages` are whole sentences, `first` is the number of the first row (to join the lists of several files). Floors are `Page n`.
+  - `js/iso/pipe-list.js` (pure): a row is `{ line?, no, floor, route, direction, length (m or null), dn, end, branch, from }` with the words of the file (`from` is `''`, a row number, `'Pump'`, `'Tank'` or `'Start'`). `writePipeList(rows)` gives the CSV text. `readPipeList(text)` gives `{ rows, errors, marks, notes }`: `errors` and `notes` are sentences, `marks` are `{ line, text }`; with any error `rows` is empty. `decodeText(bytes)` for a file, `endKinds(rows)` for what each row's end counts (`'90'|'45'|'tee-straight'|'tee-branch'|null`), `plainTee`, `COLUMNS`, `DIRECTIONS`, `ENDS`.
+  - `rowsToCsv` writes CRLF with a byte order mark and an apostrophe before names (`{ text }` cells) starting with `= + - @`; `csvFileName` gives "<PDF name> - pipe lengths.csv"; `downloadText` (`ui/save-io.js`) saves it.
+  - For this, `routeBreakdown` also returns `teeOf` (item to `TeeInfo`), a hand-placed tee in `routeFittings` has `replaces` (the automatic tees it takes over), and `junctions.js` exports `touchesPipe(pipe, route, end)`.
 - The help lists the routes list actions and the Export step.
 
 ## Changed in Task 17
@@ -558,10 +566,14 @@ Where this differs from the sections above, this holds.
 
 ## Added in round 7: DN field
 
-`core/run-size.js`: `runSize(route, span)` and `setRunSize(route, span, dn|null)` read and set the size the user typed for a run (`span` is `runSpan` of a row of `runRows`). It is stored as a marker `{ id, kind: 'size', pointId, t, dn }` in the middle of the run (dn a whole number 10 to 2400), which is not an active marker (`core/valves.js`): never drawn, clicked or counted. `ui/breakdown-dialog.js` has one text field per run and does not redraw while a field stores its value; `core/results.js` has a DN column in the runs table. A save file with sizes is version 2; one without is still written as version 1. Nothing is read from the drawing.
+`core/run-size.js`: `runSize(route, span)` and `setRunSize(route, span, dn|null)` read and set the size the user typed for a run (`span` is `runSpan` of a row of `runRows`). It is stored as a marker `{ id, kind: 'size', pointId, t, dn }` in the middle of the run (dn a whole number 10 to 2400), which is not an active marker (`core/valves.js`): never drawn, clicked or counted. `ui/breakdown-dialog.js` has one text field per run and does not redraw while a field stores its value; the pipe list has a DN column. A save file with sizes is version 2; one without is still written as version 1. Nothing is read from the drawing.
 
 Since round 8: `core/dn-sizes.js` has the standard sizes, `nearestDn` (rounding), `completeDn` (what typed digits become) and `fillBlanks`. `ui/size-fields.js` makes the fields of one table and their keys, arrows and fill button, and stores through one callback, so the dialog alone knows the store. A field that gets the focus by keyboard or by a click on its row zooms to its run (`viewport.fitRect(rect, { left })` leaves out the part the dialog covers); a click in the field itself does not move the drawing. While a DN field has the focus, `#stage` has the class `is-reading-sizes`, which hides the length tags of the routes. Fields store on blur themselves rather than on `change`, which browsers can skip for a value completed by script.
 
-## Planned: Isometric gen (rounds 9 to 11)
+## The published site
 
-A second page, `isometric.html`, with its modules in `js/iso/`. Its file format, drawing rules and modules are in [ISOMETRIC.md](ISOMETRIC.md). When task 30 is built, the pipe list replaces the Export described under "Changed in Task 16".
+`tools/build-site.sh` builds both versions. For a version that has `tools/preload.mjs`, it then adds `<link rel="modulepreload">` to the two pages for every module they import statically (not workers, not `import()`), so modules are fetched side by side. The source pages have no such links.
+
+## Isometric gen (rounds 9 and 10)
+
+A second page, `isometric.html`, with its modules in `js/iso/`. Its file format, drawing rules and modules are in [ISOMETRIC.md](ISOMETRIC.md). The page's modules are in `js/iso/ui/`; it reuses the toasts, dialogs, menus, icons and help dialog of `js/ui/`. Its sheet file (`js/iso/save-file.js`) has the shape of PDF Measure's, and its pickers are those of `js/ui/save-io.js`, which takes the file description as a parameter. `js/ui/isometric-button.js` is the button in PDF Measure's top bar, and `js/ui/isometric-picker.js` the dialog that asks which routes it sends.

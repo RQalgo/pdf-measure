@@ -83,7 +83,7 @@ export function drawLabel(parent, lines, { color = '#565e69', bold = false } = {
 }
 
 /** The point a fraction of the way along a screen polyline, with the unit direction of its segment and the total length. */
-function pointAlong(pts, fraction) {
+export function pointAlong(pts, fraction) {
   let total = 0;
   for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
   let left = total * fraction;

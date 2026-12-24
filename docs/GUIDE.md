@@ -41,7 +41,7 @@ To place a tee yourself, choose the **tee tool** in the top bar, click the pipe 
 
 ## Split and merge
 
-Select a route and press **Split**, then click where to cut. To join, select one route, press **Merge...** and click the other. They need the same scale. If the ends do not touch, the pointer label shows the length of the straight piece the join would add. Both can be undone.
+Select a route and press **Split**, then click where to cut. To join, select one route, press **Merge...** and click the other, on the drawing or on its name in the Routes list (pointing at a name shows the join first). They need the same scale. If the ends do not touch, the pointer label shows the length of the straight piece the join would add. Both can be undone.
 
 ## Quick measure
 
@@ -57,7 +57,28 @@ The **list button** (three lines with dots) shows a route's breakdown. It is on 
 
 **Pipe size.** Each run has an optional **DN** field. Click a run to zoom to it with its field ready, type the size printed there, and press Enter: the drawing goes to the next run. The first digits are completed (6 becomes 65), and an odd number is rounded to the nearest standard size (15, 20, 25, 32, 40, 50, 65, 80, 100, 125, 150, 200, 225, 250, 300, 350, 375, 400, 450, 500, 600 and up to 1200). `=` repeats the size of the run above, and the up and down arrow keys move between runs. An empty field beside a filled one has small arrows that take the size from above or below, and **Fill empty DN** gives every empty run the size above it. Empty a field to clear it. When a run is cut in two by a new corner or branch, the size stays on one half and the other is empty.
 
-**Export** downloads a CSV file named after the PDF ("… - pipe lengths.csv") that opens in Excel. It has two tables: first one row per route with its number of runs, length, elbows, tees and scale, followed by the totals (each page, then the file); then, after an empty row, every run of every route with its length, the distance from the start of the route to its end, and the fitting there. **DN** is the size you typed for the run, if any.
+**Export** downloads a CSV file named after the PDF ("… - pipe lengths.csv") that opens in Excel. It is one list with a row for each pipe between two fittings, in flow order: **Floor** (the page), **Route**, **Direction** (N, E, S, W and between; N is the top of the sheet), **Length (m)**, **DN** (the size you typed, if any), **End** (the tee or elbow at the end of the pipe), **Branch** (where the tee's third opening points) and **From** (the number of the row whose tee this pipe leaves, or Start). A route that ends on another is listed from that end, so branches lead away. A row of length 0.00 is a fitting with no pipe before it. A route without a scale has blank lengths, and the message after Export names it, as it names a route with an end that the list can't join.
+
+## Isometric gen
+
+The **Isometric gen** button, left of Help, opens a second page in its own tab and sends it the routes of the open files. With more than one route it first asks which to send: the selected route is ticked, and a box for each page or file ticks all of it. It makes one isometric sheet of the whole system with a table by floor and size. It can also be filled from CSV files (**Load CSV** at the top, or drop them on the page) or from rows pasted from Excel (**Paste rows**), in the same columns as **Export** writes. When the sheet has routes already you choose to replace them or add to them. A new sheet starts with one empty floor, which gives way when a list names floors of its own.
+
+Routes from several pages or files that all are a "Route 1" keep their number, with the page or a letter for the file after it: "Route 1 (p2)", "Route 1 (A)", "Route 1 (A, p2)", and "Route 1 (2)" when the same list is added twice. A file keeps one letter on the whole sheet, and the grey line under a route says which file it is. A name you typed is never changed.
+
+- **Floors** (left). Drag each route onto its floor. Type over a floor's name to rename it. Each floor and route has an eye (hide it from the drawing and the table) and a trash button. Routes without a floor wait in **Unassigned routes** at the bottom. When the sheet has routes of more than one page or file, each shows where it is from.
+- **Levels.** Type a floor's level in the **FFL** field, in metres. The floors with levels then stand in the order of their levels (one without stays on the floor below it). Riser lengths fill in by themselves, shown grey; type over one to set your own. A riser length you typed is also used for other risers between the same floors.
+- **Joining.** Drag the round end of a route onto another end, or onto a pipe, and let go. Between two floors a riser is added. To take ends apart, drag a joined end away (click the route to get its handle), or press the unjoin button on the right.
+- **Moving.** Drag the coloured block under a route. Moving it up or down moves its floor, and the risers stretch. The broom button goes back to the automatic drawing.
+- **Moving one point.** Double click a corner, tee or end of any route. It now follows the pointer on the grid, on its own level: the pipes joined to it are drawn longer or shorter, without new bends, and nothing else moves. Click to put it down, or press **Escape** or right click to put it back. Lengths in metres don't change.
+- **Editing** (right). Click a route: reverse it (left of its name), duplicate it (right of its name), turn, mirror, split (then click where), set what is at its start and end, and type the length and DN of each pipe. The **−** and **+** at the right of a pipe's row draw it shorter or longer, one grid square at a time; its metres stay. The DN fields work as in PDF Measure's breakdown (completion, rounding, **=** for the size above, arrow keys, **Fill empty DN**). Clicking a pipe's row or getting into one of its fields keeps that pipe marked on the sheet. The trash button beside the name removes the route; the one on a marked pipe's row removes that pipe.
+- **Pulling pipes** (on the sheet). Click a route, then click one of its pipes, corners, tees or ends. Drag one of the round arrows out to add a pipe, type its length and press **Enter**; hold **Shift** for 45° pipes. From a free end the route goes on; from anywhere else a branch starts there. Drag the selected corner or pipe to slide it (the metres stay). A corner, tee or end has a small choice beside it: its bend, its tee, or a pump, tank or fitting. **Delete** removes the selected pipe. The **+** beside **Unassigned routes** draws a new route.
+- **Pumps and tanks** (right). Where an end of a route is a pump, set **Pumps** from 1 to 6 and, from two on, whether the route joins their manifold at the left, the centre or the right, looking along the flow. The set counts as one fitting in the table: a branch tee at the centre, a 90° bend at an end. Where an end is a tank, choose a box or a round one, its length, width and height, and whether the pipe joins at the top, middle or bottom. Sizes are in grid squares and change only the drawing. The CSV keeps neither.
+- **Several routes.** Shift+click or Ctrl+click (Cmd on a Mac) routes on the sheet or on the left to select several. **Delete** removes them all. **Merge** makes one route of routes on one floor that follow each other end to start; where it can't, pointing at the button says why.
+- **Sheet** (bottom left): title, footer, project, date and who drew it (these three show in cells of the title block when filled), one or four columns of fittings, and the Floor, DN, Risers and Arrows switches. Arrows puts an arrow of flow on each pipe.
+- **Table path.** The button under the switches asks for a start and an end point on the sheet. The table then lists only the pipes between them, numbered in that order. The x goes back to the whole sheet.
+- **Labels.** Drag a length or a point name to where you want it. The broom button puts them back too. Where two pipes cross without meeting, the one behind is drawn with a small gap.
+- **Save** (Ctrl+S) keeps the sheet in a text file. Chrome and Edge ask where the first time and then overwrite that file. **Load**, or dropping the file on the page, brings it back. A dot on Save means unsaved work. The page keeps nothing by itself.
+- **Download** gives PDF, PNG or CSV. Undo is Ctrl+Z.
 
 ## Saving and loading
 
@@ -65,7 +86,7 @@ The **list button** (three lines with dots) shows a route's breakdown. It is on 
 
 ## Good to know
 
-- Lengths are plan lengths only. Risers and drops are not added.
+- PDF Measure's lengths are plan lengths only. Risers and drops are not added; in Isometric gen they come from the floor levels, or you type them.
 - A route is one line on one sheet and cannot carry on to another.
 - Scanned drawings have no lines to snap to. Trace by hand, with Shift.
 - Very dense drawings can take some seconds to read for snapping and use 2 to 3 GB of memory. Open only a few at a time.

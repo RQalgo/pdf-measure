@@ -7,6 +7,7 @@
 // a new detail is drawn into an off-screen canvas and swapped in when it is complete. Moving inside the
 // detail's margin needs no redraw. Nothing here waits for PDF.js.
 
+import { isDense } from '../pdf/release.js';
 import { renderPage } from '../pdf/renderer.js';
 import { isTypingTarget } from '../tools/manager.js';
 import { baseSize, chooseDetailRegion, detailServes } from './regions.js';
@@ -163,6 +164,20 @@ export function createStage({ el, viewport, overlay, tools, controls = null, bus
         // the document is already closed
       }
     }
+  }
+
+  /** Drops the parsed drawing of every dense page held; the pictures stay. False while something is being drawn. */
+  function releaseDrawings() {
+    if (!isIdle()) return false;
+    for (const { page } of recent) {
+      if (!isDense(page)) continue;
+      try {
+        page.cleanup();
+      } catch {
+        // the document is already closed
+      }
+    }
+    return true;
   }
 
   function startBase() {
@@ -585,6 +600,7 @@ export function createStage({ el, viewport, overlay, tools, controls = null, bus
     /** Zooms by `factor` around a stage point (the centre by default), smoothly. */
     zoomBy,
     fit,
+    releaseDrawings,
 
     /** Resolves when nothing is moving or being drawn and the picture on screen matches the view. */
     whenIdle() {

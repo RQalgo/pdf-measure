@@ -4,7 +4,7 @@
 import { after, afterEach, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { launchApp, openFixtures } from './helpers.mjs';
-import { driver } from './route-helpers.mjs';
+import { csvLines, driver, exportCsv } from './route-helpers.mjs';
 
 const t = {};
 const { ev, routes, click, placeTee, move, dblclick, press, setScale, addRoute } = driver(t);
@@ -195,9 +195,8 @@ describe('a tee on a corner counts no elbow', () => {
     await setScale(100);
     await addRoute(P, { markers: [{ id: 'mt', kind: 'tee', pointId: 'q1', t: 0 }] });
     await press('Escape');
-    const text = await ev(async () => { const { exportRows, rowsToCsv } = await import('./js/core/results.js'); return rowsToCsv(exportRows(window.__app.store.activeDoc())); });
-    assert.match(text.split('\r\n')[1], /^1,Route 1,/);
-    assert.match(text.split('\r\n')[1], /,1,0,0,1,\d+,$/, 'one 90 elbow, no 45, no straight tee, one branch tee');
+    const lines = csvLines((await exportCsv(t.page)).text).slice(1).map((line) => line.split(','));
+    assert.deepEqual(lines.map((l) => [l[2], l[6]]), [['Route 1', 'Tee'], ['Route 1', 'Elbow 90'], ['Route 1', '']], 'the tee corner is a tee, the other an elbow');
   });
 });
 
