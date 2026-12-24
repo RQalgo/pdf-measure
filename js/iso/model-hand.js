@@ -214,6 +214,28 @@ export function setSquares(state, pipeId, n) {
     ? setPipe(state, pipeId, { squares: Math.min(MAX_SQUARES, Math.max(1, Math.round(n))) }) : state;
 }
 
+/**
+ * The drawing placed by hand, with every drawn length written down. A pipe made after the first drag has none yet, and
+ * what it takes would change with its neighbours.
+ */
+export function pinned(state) {
+  const out = freeze(state);
+  if (out.pieces.every((p) => p.pipes.every((pipe) => pipe.squares !== null))) return out;
+  const at = positionsOf(out);
+  const squared = (pipe) => (pipe.squares === null && at.get(pipe.id).steps ? { ...pipe, squares: at.get(pipe.id).steps / perUnit(pipe.direction) } : pipe);
+  return { ...out, pieces: out.pieces.map((p) => ({ ...p, pipes: p.pipes.map(squared) })) };
+}
+
+/**
+ * Sets the drawn length of one pipe and leaves every other as it is drawn: a drawing not yet placed by hand is placed
+ * first. The same state when the pipe is drawn that long already.
+ */
+export function setDrawn(state, pipeId, n) {
+  const base = pinned(state);
+  const out = setSquares(base, pipeId, n);
+  return out === base || findPipe(out, pipeId).pipe.squares === findPipe(base, pipeId).pipe.squares ? state : fitted(out);
+}
+
 /** Back to the automatic drawing, the labels with it. */
 export function tidy(state) {
   const out = withPieces(state, (piece) => (piece.pipes.every((p) => p.squares === null) ? piece

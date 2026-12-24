@@ -154,24 +154,24 @@ test('two files with a Route 1 are told apart, and show where they are from', as
   assert.equal(await page.locator('.route-source').count(), 0);
   await loadCsv(page, file('plant.csv'));
   await drawn(page);
-  assert.deepEqual(await page.locator('.route-name').allTextContents(), ['Route 1 (roof)', 'Route 1 (plant)']);
-  // Each name says its file in full, so no line says it again.
-  assert.equal(await page.locator('.route-source').count(), 0);
-  await (await listRow(page, 'Route 1 (plant)')).click();
+  assert.deepEqual(await page.locator('.route-name').allTextContents(), ['Route 1 (A)', 'Route 1 (B)']);
+  // The lines say which file each letter is.
+  assert.deepEqual(await page.locator('.route-source').allTextContents(), ['A: roof.csv', 'B: plant.csv']);
+  await (await listRow(page, 'Route 1 (B)')).click();
   await drawn(page);
-  assert.equal(await page.locator('.iso-right .source').textContent(), 'plant.csv');
+  assert.equal(await page.locator('.iso-right .source').textContent(), 'B: plant.csv');
+  assert.equal(await page.locator('.iso-right .source').getAttribute('title'), 'B: plant.csv');
   await undo();
   await drawn(page);
   assert.deepEqual(await page.locator('.route-name').allTextContents(), ['Route 1']);
 });
 
-test('on a floor a route says its source, unless its name says all of it', async () => {
+test('on a floor a route says its source, unless its name has the page and there is one file', async () => {
   await fresh(csv('roof.csv', ['1,B1,Route 1,E,4,100,,,Start', '2,B1,Main,N,4,100,,,']));
   await drawn(page);
   await loadCsv(page, csv('plant.csv', ['1,B1,Route 1,E,4,100,,,Start']));
   await drawn(page);
-  assert.deepEqual(await page.locator('.route-source').allTextContents(), ['roof.csv']);
-  assert.equal(await (await listRow(page, 'Main')).locator('.route-source').count(), 1);
+  assert.deepEqual(await page.locator('.route-source').allTextContents(), ['A: roof.csv', 'A: roof.csv', 'B: plant.csv']);
 });
 
 test('unassigned routes say their source once, in the heading of the group', async () => {
@@ -180,6 +180,10 @@ test('unassigned routes say their source once, in the heading of the group', asy
   await loadCsv(page, csv('plant.csv', ['1,,Other,E,4,100,,,Start']));
   await drawn(page);
   assert.deepEqual(await page.locator('.tray-source').allTextContents(), ['roof.csv', 'plant.csv']);
+  // Where two files have a Route 1, the headings say the letters.
+  await loadCsv(page, csv('plant.csv', ['1,,Route 1,E,4,100,,,Start']), csv('spare.csv', ['1,,Route 1,E,4,100,,,Start']));
+  await drawn(page);
+  assert.deepEqual(await page.locator('.tray-source').allTextContents(), ['roof.csv', 'A: plant.csv', 'B: spare.csv']);
   assert.equal(await page.locator('.route-source').count(), 0);
 });
 

@@ -292,7 +292,7 @@ function drawSymbol(symbol, to, s) {
     };
   }
   if (symbol.type === 'fitting') {
-    const [rx, ry] = symbol.large ? [0.8 * s, 0.45 * s] : [0.45 * s, 0.28 * s];
+    const [rx, ry] = [0.45 * s, 0.28 * s];
     return { items: [ellipse(x, y, rx, ry)], box: box(rx) };
   }
   if (symbol.type === 'dot') return { items: [circle(x, y, 2, PIPE)], box: box(2) };

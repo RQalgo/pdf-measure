@@ -10,7 +10,7 @@ import {
   childMap, done, findPipe, forgetEnd, ids, movePlaces, orientRisers, pieceOf, positionsOf, rootOf, routeName, setPipe,
 } from './model-base.js';
 import { removePiece, removePipe, setEnd, setEndItem, setStart } from './model-edit.js';
-import { MAX_SQUARES, fitted, freeze } from './model-hand.js';
+import { MAX_SQUARES, fitted, pinned } from './model-hand.js';
 import { attach, resolve, splitAt } from './model-join.js';
 import { DIRECTIONS, OPPOSITE, elbowFor, turnBetween } from './pipe-list.js';
 
@@ -25,18 +25,6 @@ const clamp = (n, low, high) => Math.min(high, Math.max(low, n)) || 0;
 
 /** The squares, in units of its direction, that a pipe is drawn with now. */
 const drawnSquares = (state, pipe) => pipe.squares ?? positionsOf(state).get(pipe.id).steps / perUnit(pipe.direction);
-
-/**
- * The drawing placed by hand, with every drawn length written down. A pipe made after the first drag has none yet, and
- * what it takes would change with its neighbours.
- */
-function pinned(state) {
-  const out = freeze(state);
-  if (out.pieces.every((p) => p.pipes.every((pipe) => pipe.squares !== null))) return out;
-  const at = positionsOf(out);
-  const squared = (pipe) => (pipe.squares === null && at.get(pipe.id).steps ? { ...pipe, squares: at.get(pipe.id).steps / perUnit(pipe.direction) } : pipe);
-  return { ...out, pieces: out.pieces.map((p) => ({ ...p, pipes: p.pipes.map(squared) })) };
-}
 
 /**
  * The place under its one name, or null when its pipe is gone. A place along a pipe goes to a whole square of it, and near

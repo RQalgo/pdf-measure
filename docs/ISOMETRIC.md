@@ -138,10 +138,13 @@ undo is a list of states.
   where a branch starts. Routes without a name are "Route 1", "Route 2", ...
   A name that someone chose is kept, also twice.
 - **Telling routes apart** (`route-names.js`). A default name ("Route n") is never renumbered because another source has it. When routes of
-  different sources have the same one, each gets what tells the sources apart: "Route 1 (p2)" for pages of one file, "Route 1 (Level 2 plan)"
-  for files (without the extension; what the names share is hidden as on PDF Measure's tabs; about 24 characters), both when needed
-  ("Route 1 (Level 2 plan, p2)"). A route already on the sheet gets its suffix when the clash arrives. The same source sent again: "Route 1 (2)".
-  A route keeps its default name beside the suffixed one (`auto`, `copy`); renaming it drops both, and a typed name is never touched.
+  different sources have the same one, each gets what tells the sources apart: "Route 1 (p2)" for pages of one file, "Route 1 (A)", "Route 1 (B)"
+  for files, both when needed ("Route 1 (A, p2)"). A file's name never goes into a route's name, only its letter. A file has one letter on the
+  whole sheet (A to Z, then AA), given in the order in which the files came; it keeps it while a name made here says it, and a new file takes the
+  first one free. Two files never share one, and typed names don't count. A route already on the sheet gets its suffix when the clash arrives.
+  The same source sent again: "Route 1 (2)". A route keeps its default name beside the suffixed one (`auto`, `copy`); renaming it drops both,
+  and a typed name is never touched. A sheet saved with the older names (the file's name in the suffix) loads as it is, and gets letters when
+  a later load renames that group.
 - A Floor name is a floor, matched without case. A blank one and what PDF Measure writes (`Page 3`) are none: those routes wait for one. A
   blank one joined directly to a named one is that floor. A new floor goes right above or below the floor a riser joins it to (Up / Down);
   one with no riser to a known floor goes on top.
@@ -231,6 +234,13 @@ have Floor `Riser` and no Route. The rows always read back without errors: a pip
 - **Sliding** (`slide`). A corner or a pipe moves along the grid and only drawn lengths change, each staying at least 1 (a riser pipe 2). A move
   of a·d1 + b·d2, d1 and d2 the ways of the pipe before and the pipe after, makes the one before longer by a and the one after shorter by b,
   and what comes before and what follows move along. Where the two run the same way or against each other, the rest stays.
+- **Moving a point freely** (`movePoint`, `model-point.js`). A corner, tee, joint or end moves by whole squares north and east, never up or down.
+  Pipes stretch, there are no new bends: walking out from the point over everything joined to it, a N or S pipe takes up the north part of the
+  move and passes the east part on to its other end, an E or W pipe the other way round; Up, Down, risers, 45 degree pipes and pipes drawn with no
+  length pass all of it on. Where nothing is passed on the walk ends, so the rest stays exactly where it is. A pipe that would get a negative
+  drawn length turns round (N becomes S), and a tee's Branch word that names it turns with it. Where it can't turn, it stays one
+  square long and pushes its other end along: when it would have no length, lie on another pipe or on a tee's undrawn branch, or change an elbow or
+  tee (beside a 45 degree pipe a 45 degree bend would become a 90). So a point can go anywhere; only a pipe over 600 squares is refused. Metres, DN, ends, fittings and joins stay.
 - **Fittings** (`fittingAt`, `setFitting`). A corner: the elbow of its angle, or none (`None`). A tee whose branch isn't drawn: tee or none. A
   free end: nothing, pump, tank, fitting. A free start: nothing, pump, tank.
 - **A new route** (`newRoute`): the next free "Route n", no floor, one pipe to the east of 5 squares and unknown length, below what is drawn.
@@ -320,8 +330,10 @@ and `startSet`; a file of version 2 without the later ones loads with the usual 
   front. The pipe behind has no gap within 2 pt of its own end; the one in front may have a corner or joint right there. There is none where
   the two share a point or run along each other. Hidden pipes make none, and an arrow moves along its pipe to stay off a crossing.
 - **Symbols.** Pump: circle with a filled, slender triangle that points the way of the flow. Tank: a box or cylinder with shaded faces.
-  Fitting: a small ellipse, larger at the end of the main path. A tee whose branch isn't
-  in the list gets a short stub with a small open circle; a branch that is in the list and ticked is drawn in full instead.
+  Fitting: a small ellipse, the same size everywhere. A tee whose branch isn't
+  in the list gets a short stub with a small open circle; a branch that is in the list and ticked is drawn in full instead. A tee gets a dot only,
+  where its Branch is blank or lies on a pipe that is there: back along the pipe, or the way the path goes on. Where the path turns, and at its free
+  end, a Branch straight on is a stub.
 - **Points.** Numbered from the pump: at each change of floor or DN, so a riser has one number at its foot and the next at its head, and at
   a tee whose branch is drawn. Names can be changed. A pump or tank in the middle of a path keeps its name instead of a number. A tee whose branch is drawn gets a point but does not split the section of the pipe running through it.
 - **By hand.** The first drag freezes the picture: every pipe keeps the length it is drawn with, in grid steps, and every component its place.
@@ -389,8 +401,9 @@ Calm and mostly icons, each with a tooltip. Works from 1280 x 720.
   without a floor. A floor's name and level (FFL) are typed in place; floors and routes each have an eye and a trash button, and a floor is
   moved up or down. A route is dragged onto a floor or onto Unassigned routes, a whole list by its heading. An automatic riser length is grey and
   slanted. Below, the sheet: title, footer, Project, Date and Drawn by in one row, Combined / Detailed, switches for Floor, DN, Risers and Arrows, and the table's path. The Floors heading has only +. A route shows where it is from in grey under
-  its name, under its floor, when the sheet has routes of more than one source and the name does not say all of it
-  already; under Unassigned routes the heading of the group says it.
+  its name, under its floor, when the sheet has routes of more than one source, with the file's letter first where it has one ("A: Plan.pdf,
+  page 2", cut to fit, in full in the tooltip); it is left out where the sheet has one file and the name says the page. Under Unassigned routes
+  the heading of the group says it.
 - **The sheet**: every route has a soft block of colour under its pipe, risers a grey one; neither is in a download. A click selects the
   route or riser, the next one the one thing under it: a pipe, or a corner, tee or end of the selected piece (a filled dot). Two quick clicks
   on a selected pipe go to its length on the right. A block is dragged by grid steps; the selected corner or pipe, when dragged, slides. A round handle is on every free end, and on
@@ -400,6 +413,13 @@ Calm and mostly icons, each with a tooltip. Works from 1280 x 720.
   stays. A new riser whose length nothing says is selected with the length ready to type. Zoom in, zoom out, fit and tidy sit bottom right;
   the wheel zooms at the pointer and empty paper pans. A label shows the move pointer and a thin outline and is dragged by itself, in one
   step of undo; it wins over the pipe under it, and a handle wins over a label.
+- **Moving a point freely** (`ui/free-move.js`). A double click on a corner, tee, joint or end of any route, selected or not, picks it up: it
+  follows the pointer with no button held, on the grid and on its level, and the next click puts it down, as one step of undo. Escape, a right
+  click, any other key, or a change of the sheet or selection (undo, routes arriving, another sheet) puts it back. Meanwhile a line at the top says
+  so, the handles, arrows and fitting choice are away, the labels move along with their pipes, and the pointer is turned into squares from where the
+  point was picked up, on the grid as it was then. The wheel still zooms. Where the model refuses a place, the drawing keeps the last one that was
+  possible and the pointer shows "not allowed". A click where it was changes nothing. Afterwards the point stays selected. A point of the selected
+  route has a tooltip that says so. This comes before the two clicks on a pipe that go to its length. Sliding by a drag stays as it is.
 - **Pulling a pipe** (`ui/pull.js`). Round the selected point, or the spot clicked on the selected pipe, stand round arrows, 28 px at any zoom,
   one for each free direction of the six of the grid; while Shift is held, of the four 45° ones. They move further out where they would lie on
   a pipe or on each other, stay in the window, and are not there while picking or dragging, for a hidden route, or with several selected. An
@@ -417,14 +437,16 @@ Calm and mostly icons, each with a tooltip. Works from 1280 x 720.
 - **Tank and pumps**: under Start or End in the right bar, when that end is one. A pump: Pumps (1 to 6, with − and +) and, from two on, where the
   route joins the manifold. A tank: Shape (Box, Round), Length (E to W), Width (N to S; off for a round one), Height, and Pipe joins at (Top,
   Middle, Bottom; off for a pipe going up or down). Only the drawing and, for a set of pumps, its one fitting change.
-- **Right**: edits only what is selected. A route: name, floor, one DN for all, turn, mirror, reverse, duplicate, split, remove (the trash beside the name),
-  what is at its start and end (a joined end says to what, with a button to unjoin), and its pipes with length and DN; the marked pipe has
-  a trash button. A riser: its floors,
-  length (typed, or automatic), DN, drawn length, its free ends, remove. Lengths on the bars show at most two decimals; the stored value
+- **Right**: edits only what is selected. A route: its name, with reverse to the left of it and duplicate and the trash to the right; floor, one DN
+  for all, turn, mirror, split, what is at its start and end (a joined end says to what, with a button to unjoin), and its pipes with length, DN
+  and, at the right, minus and plus round the number of squares the pipe is drawn with (in units of its direction, as `setSquares` counts; minus is
+  off at 1, a pipe of 0 m has none). They change that pipe's drawn length only, never its metres: a drawing not yet placed by hand is placed first
+  (`setDrawn`), so no other pipe takes another length. The marked pipe has a trash button. A riser: its floors,
+  length (typed, or automatic), DN, drawn length with the same control, its free ends, remove. The right bar of this page is 328 px wide. Lengths on the bars show at most two decimals; the stored value
   changes only when one is typed.
   The DN fields are those of PDF Measure's breakdown (`js/ui/size-fields.js`); Enter in a length goes to the next pipe's length, Tab to the DN.
   Length and DN boxes are one size. A click on a pipe's row, or a field of it taking the focus, selects the pipe: row and pipe stay marked until
-  something else is selected; pointing at another row marks that one meanwhile. Under a route's name stands its source.
+  something else is selected; pointing at another row marks that one meanwhile. Under a route's name stands its source, with the file's letter.
 - **Keys**: Ctrl+S (save), Delete (the selected pipe, and what follows closes up; the only pipe of a route takes the route; with a corner or end
   selected nothing; else the route or riser, or all selected routes), Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z, Escape, ? for help.
 - Leaving the page asks first only when there is unsaved work (section 2, the sheet file).
@@ -457,6 +479,7 @@ js/iso/model-load.js      rows in
 js/iso/ends.js            what a tank or a set of pumps at an end is like (pure)
 js/iso/model-merge.js     routes that follow each other made one (pure)
 js/iso/model-pull.js      pipes pulled, slid and removed, fittings and new routes (pure)
+js/iso/model-point.js     a point moved freely on its level (pure)
 js/iso/route-names.js     telling apart the default names of routes from several places (pure)
 js/iso/model-join.js      join, unjoin, reverse
 js/iso/model-move.js      taking joined ends apart and putting them elsewhere
@@ -477,6 +500,7 @@ js/iso/main.js          wires the page
 js/iso/ui/store.js      the state on screen, the selection, undo and redo
 js/iso/ui/stage.js      the sheet: zoom, pan, blocks, handles, the three drags and picking
 js/iso/ui/pull.js       the arrows, the fitting choice and the length box of pulling
+js/iso/ui/free-move.js  a point picked up by a double click
 js/iso/ui/floors.js     the left bar
 js/iso/ui/inspector.js  the right bar
 js/iso/ui/topbar.js     save, load, undo, checks, help and downloads

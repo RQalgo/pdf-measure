@@ -135,14 +135,11 @@ const from = (...sources) => sources.reduce((state, source) => addRows(state, on
 test('default names from several pages or files are told apart, and never renumbered', () => {
   assert.deepEqual(names(from('Plan.pdf, page 2')), ['Route 1']);
   assert.deepEqual(names(from('Plan.pdf, page 1', 'Plan.pdf, page 2')), ['Route 1 (p1)', 'Route 1 (p2)']);
-  // What the names of two files share is hidden, as on PDF Measure's tabs.
-  assert.deepEqual(names(from('Sample tower block level 2 plan.csv', 'Sample tower block level 3 plan.csv')), ['Route 1 (\u2026block level 2 plan)', 'Route 1 (\u2026block level 3 plan)']);
-  assert.deepEqual(names(from('Roof.csv', 'Basement.csv')), ['Route 1 (Roof)', 'Route 1 (Basement)']);
+  // A file is a letter in the name, however long its name is.
+  assert.deepEqual(names(from('Sample tower block level 2 plan.csv', 'Sample tower block level 3 plan.csv')), ['Route 1 (A)', 'Route 1 (B)']);
   // Both when both are needed; a file with one page among several files needs no page.
   assert.deepEqual(names(from('Roof.pdf, page 1', 'Roof.pdf, page 2', 'Plant.pdf, page 1')),
-    ['Route 1 (Roof, p1)', 'Route 1 (Roof, p2)', 'Route 1 (Plant)']);
-  const long = names(from('Sample commercial building chilled water.csv', 'x.csv'))[0];
-  assert.ok(long.length <= 'Route 1 ()'.length + 24 && long.includes('\u2026'), long);
+    ['Route 1 (A, p1)', 'Route 1 (A, p2)', 'Route 1 (B)']);
 });
 
 test('a name a person typed is never touched, and the same source again is numbered', () => {
@@ -151,7 +148,7 @@ test('a name a person typed is never touched, and the same source again is numbe
   state = addRows(state, one(), 'Plant.csv');
   assert.deepEqual(names(state), ['Sprinkler', 'Route 1']);
   assert.deepEqual(names(from('Roof.csv', 'Roof.csv', 'Roof.csv')), ['Route 1', 'Route 1 (2)', 'Route 1 (3)']);
-  assert.deepEqual(names(from('Roof.csv', 'Roof.csv', 'Plant.csv')), ['Route 1 (Roof)', 'Route 1 (Roof) (2)', 'Route 1 (Plant)']);
+  assert.deepEqual(names(from('Roof.csv', 'Roof.csv', 'Plant.csv')), ['Route 1 (A)', 'Route 1 (A) (2)', 'Route 1 (B)']);
   // Renamed, it is no default name any more, and keeps that name.
   let two = from('Roof.csv', 'Plant.csv');
   two = renameRoute(two, two.pieces[0].id, 'Route 9');
@@ -164,8 +161,8 @@ test('a name a person typed is never touched, and the same source again is numbe
 
 test('a part cut off and a copy are not default names of their own, and the file keeps what tells routes apart', () => {
   let state = addRows(addRows(newState(), listOf('1,A,Route 1,N,2,50,,,Start', '2,A,Route 1,E,2,50,,,'), 'Roof.csv'), one(), 'Plant.csv');
-  assert.deepEqual(names(cut(state, state.pieces[0].pipes[0].id).state), ['Route 1 (Roof)', 'Route 2', 'Route 1 (Plant)']);
-  assert.equal(duplicate(state, state.pieces[0].id).pieces.at(-1).name, 'Route 1 (Roof) copy');
+  assert.deepEqual(names(cut(state, state.pieces[0].pipes[0].id).state), ['Route 1 (A)', 'Route 2', 'Route 1 (B)']);
+  assert.equal(duplicate(state, state.pieces[0].id).pieces.at(-1).name, 'Route 1 (A) copy');
   assert.deepEqual(readSheet(writeSheet(state)), state);
 });
 

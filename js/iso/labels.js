@@ -74,40 +74,76 @@ function besidePipe({ a, b, w, h }) {
   return out;
 }
 
+/** True when the two boxes share more than an edge. */
+const meet = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/** A little air between labels, so two lengths don't read as one. */
+const aired = (box) => ({ left: box.left - 3, right: box.right + 3, top: box.top - 1, bottom: box.bottom + 1 });
+
+/** The box round all the places of a label. */
+function spanOf(places) {
+  const span = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+  for (const { box } of places) {
+    span.left = Math.min(span.left, box.left);
+    span.right = Math.max(span.right, box.right);
+    span.top = Math.min(span.top, box.top);
+    span.bottom = Math.max(span.bottom, box.bottom);
+  }
+  return span;
+}
+
 /**
  * Place the labels in the order given (names first, then lengths). Those with a `fixed` box, moved there by hand, are
  * where they are before any other is placed.
+ *
+ * This is the largest part of drawing a big sheet, so each label looks only at what is near its places, and a place is
+ * given up as soon as what is summed of its cost can't beat the best one. The sums are of the same numbers in the same
+ * order as without that, so the outcome is the same to the last digit.
  * @param {((PointLabel|PipeLabel) & { fixed?: Box })[]} labels
  * @param {{ segments: number[][][], boxes: Box[], area: Box }} around pipes, symbols, and where labels may go
  * @returns {{ box: Box, clear: boolean }[]} `clear` is false when no place was free
  */
 export function placeLabels(labels, { segments, boxes, area }) {
-  const taken = labels.filter((l) => l.fixed).map((l) => l.fixed);
+  const taken = labels.filter((l) => l.fixed).map((l) => aired(l.fixed));
   // The box of each segment: most are nowhere near a label, and this says so without the exact test.
   const reach = segments.map(([p, q]) => ({
     p, q, left: Math.min(p[0], q[0]), right: Math.max(p[0], q[0]), top: Math.min(p[1], q[1]), bottom: Math.max(p[1], q[1]),
   }));
+  const touches = (s, box) => s.right >= box.left && s.left <= box.right && s.bottom >= box.top && s.top <= box.bottom;
   return labels.map((label) => {
     if (label.fixed) return { box: label.fixed, clear: true };
+    const places = label.at ? aroundPoint(label) : besidePipe(label);
+    const span = spanOf(places);
+    const lines = reach.filter((s) => touches(s, span));
+    const symbols = boxes.filter((b) => meet(b, span));
+    const words = taken.filter((b) => meet(b, span));
     let best = null;
-    for (const { box, far } of label.at ? aroundPoint(label) : besidePipe(label)) {
+    for (const { box, far } of places) {
       // A place costs at least how far off it is.
       if (best && far >= best.cost - 1e-9) continue;
+      // What a place may cost at most and still be taken; every part of the cost only adds.
+      const most = best ? best.cost : Infinity;
       const outside = label.w * label.h - overlapArea(box, area);
-      let hits = 0;
-      for (const s of reach) {
-        if (s.right >= box.left && s.left <= box.right && s.bottom >= box.top && s.top <= box.bottom && crosses(s.p, s.q, box)) hits += 1;
-      }
-      let covered = 0;
-      for (const other of boxes) covered += overlapArea(box, other);
+      const outsideCost = outside > 0.5 ? 1e6 + outside * 100 : 0;
+      if (outsideCost + far > most) continue;
       let onLabel = 0;
-      // A little air between labels, so two lengths don't read as one.
-      for (const other of taken) onLabel += overlapArea(box, { left: other.left - 3, right: other.right + 3, top: other.top - 1, bottom: other.bottom + 1 });
-      const clash = (outside > 0.5 ? 1e6 + outside * 100 : 0) + (onLabel > 0.5 ? 2000 + onLabel * 10 : 0) + hits * 500 + (covered > 0.5 ? 300 + covered : 0);
+      for (const other of words) onLabel += overlapArea(box, other);
+      const labelCost = onLabel > 0.5 ? 2000 + onLabel * 10 : 0;
+      if (outsideCost + labelCost + far > most) continue;
+      let covered = 0;
+      for (const other of symbols) covered += overlapArea(box, other);
+      const coveredCost = covered > 0.5 ? 300 + covered : 0;
+      const known = outsideCost + labelCost + coveredCost + far;
+      if (known > most) continue;
+      let hits = 0;
+      for (let k = 0; k < lines.length && known + hits * 500 <= most; k++) {
+        if (touches(lines[k], box) && crosses(lines[k].p, lines[k].q, box)) hits += 1;
+      }
+      const clash = outsideCost + labelCost + hits * 500 + coveredCost;
       const cost = clash + far;
       if (!best || cost < best.cost - 1e-9) best = { box, cost, clear: clash === 0 };
     }
-    taken.push(best.box);
+    taken.push(aired(best.box));
     return { box: best.box, clear: best.clear };
   });
 }

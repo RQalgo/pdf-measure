@@ -482,7 +482,7 @@ test('a route that nobody named keeps a name of its own on the sheet, whichever 
   state = addRows(state, rows('Route 1'), 'two');
   state = addRows(state, rows(''), 'three');
   state = addRows(state, rows('Route 2'), 'four');
-  assert.deepEqual(state.pieces.map((p) => p.name), ['Route 1 (one)', 'Route 1 (two)', 'Route 1 (three)', 'Route 2']);
+  assert.deepEqual(state.pieces.map((p) => p.name), ['Route 1 (A)', 'Route 1 (B)', 'Route 1 (C)', 'Route 2']);
   // A name that someone chose is theirs, also twice.
   state = addRows(addRows(newState(), rows('Ring'), 'one'), rows('Ring'), 'two');
   assert.deepEqual(state.pieces.map((p) => p.name), ['Ring', 'Ring']);

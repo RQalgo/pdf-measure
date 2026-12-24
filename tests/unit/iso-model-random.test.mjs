@@ -7,7 +7,7 @@ import {
   hiddenPieces, insertAfter, insertBefore, join, mirror, moveEnd, moveFloor, newState, removeFloor, removePiece, removePipe,
   merge, moveLabel, removePieces, renameFloor, renameRoute, reverse, rowsOf, setBranch, setDirection, setDn, setEnd, setEndItem, setFfl, setFloor, setHidden, setItem,
   setLength, setPath, setRouteDn, setSettings, setSourceFloor, setSquares, setStart, sheetOf, split, splitRoute, tidy, turn,
-  unjoin, deletePipe, directionsAt, fittingAt, newRoute, pull, setFitting, slide,
+  unjoin, deletePipe, directionsAt, fittingAt, newRoute, pull, setFitting, slide, movePoint, pinned,
 } from '../../js/iso/model.js';
 import { DIRECTIONS, ENDS, endKinds, readPipeList, writePipeList } from '../../js/iso/pipe-list.js';
 import { brokenRule } from '../../js/iso/invariants.js';
@@ -237,6 +237,7 @@ function act(state, r) {
       return fitting ? setFitting(state, at, r.pick(fitting.choices)).state : state;
     },
     deletePipe: () => (state.pieces.length > 3 ? deletePipe(state, any).state : state),
+    movePoint: () => movePoint(state, { pipe: any, at: r.pick(['end', 'end', 'start']) }, [r.int(13) - 6, r.int(13) - 6]).state,
     newRoute: () => (state.pieces.length < 10 ? newRoute(state).state : state),
   };
   const name = r.rnd() < 0.2 ? 'join' : r.pick(Object.keys(actions));
@@ -244,7 +245,7 @@ function act(state, r) {
 }
 
 const UNCHANGED = new Set(['freeze', 'reverse', 'turn', 'mirror', 'drag', 'squares', 'tidy', 'insert', 'split', 'start', 'settings', 'renameRoute',
-  'renameFloor', 'addFloor', 'removeFloor', 'ffl', 'hide', 'path', 'splitRoute', 'slide', 'newRoute']);
+  'renameFloor', 'addFloor', 'removeFloor', 'ffl', 'hide', 'path', 'splitRoute', 'slide', 'newRoute', 'movePoint']);
 const FLOORS = new Set(['moveFloor', 'setFloor', 'sourceFloor']);
 
 /**
@@ -389,7 +390,7 @@ test('random runs of actions keep the state sound, the list readable and the tot
     }
   }
   for (const name of ['join', 'unjoin', 'reverse', 'drag', 'cut', 'removePipe', 'addRiser', 'moveFloor', 'ffl', 'endItem', 'hide', 'path', 'splitRoute',
-    'detach', 'moveEnd', 'merge', 'pull', 'slide', 'fitting', 'deletePipe', 'newRoute']) assert.ok(done.get(name) > 3, `${name}: ${done.get(name)}`);
+    'detach', 'moveEnd', 'merge', 'pull', 'slide', 'fitting', 'deletePipe', 'newRoute', 'movePoint']) assert.ok(done.get(name) > 3, `${name}: ${done.get(name)}`);
   // The sheet file has been tried with every field it knows, so none can be forgotten in it.
   for (const [kind, fields] of Object.entries(FIELDS)) assert.deepEqual([...seen[kind]].sort(), [...fields].sort(), kind);
 });
@@ -441,4 +442,106 @@ test('twelve moves of starts keep every metre and leave no riser or pipe that no
     }
     assert.deepEqual(state.pieces.map(eitherWay).sort(), loaded.pieces.map(eitherWay).sort(), `seed ${seed}`);
   }
+});
+
+// ------------------------------------------------------------------ free moves
+
+const BACK = { N: 'S', S: 'N', E: 'W', W: 'E', NE: 'SW', SW: 'NE', NW: 'SE', SE: 'NW', Up: 'Down', Down: 'Up' };
+
+/** The pipes of one joined part as { id, pipe, from, to }, the points named as the drawing has them. */
+const runsOf = (pieces) => pieces.flatMap((piece) => piece.pipes.map((pipe, i) => ({
+  pipe, from: i ? piece.pipes[i - 1].id : piece.from?.pipe ?? `start ${pipe.id}`, to: pipe.id,
+})));
+
+/** Every point of the runs, in squares north and east. */
+function pointsOf(state, runs) {
+  const at = positionsOf(state);
+  const squares = ([x, y]) => [(x - y) / 2, (x + y) / 2];
+  return new Map(runs.flatMap((run) => [[run.from, squares(at.get(run.pipe.id).start)], [run.to, squares(at.get(run.pipe.id).end)]]));
+}
+
+/** The ways the pipes leave each point, a way used twice there. */
+function lyingOn(runs) {
+  const ways = new Set();
+  const out = new Set();
+  for (const run of runs) {
+    for (const [point, way] of [[run.from, run.pipe.direction], [run.to, BACK[run.pipe.direction]]]) {
+      if (ways.has(`${point} ${way}`)) out.add(`${point} ${way}`);
+      ways.add(`${point} ${way}`);
+    }
+  }
+  return out;
+}
+
+test('a point moved freely is where it was asked to be, the pipes stretch or push without new bends, and it can be moved back', () => {
+  let [moves, pushes, turns, back] = [0, 0, 0, 0];
+  for (let seed = 1; seed <= 60; seed++) {
+    const r = random(seed * 41);
+    let state = addRows(addRows(newState(), r.pick(readable), 'one'), r.pick(readable), 'two');
+    for (let step = 0; step < 30; step++) {
+      const [, after] = act(state, r);
+      if (after.pieces.length) state = after;
+    }
+    for (let k = 0; k < 40; k++) {
+      const piece = r.pick(state.pieces);
+      const pipe = r.pick(piece.pipes);
+      const place = { pipe: pipe.id, at: pipe === piece.pipes[0] && !piece.from && r.rnd() < 0.3 ? 'start' : 'end' };
+      const [n, e] = [r.int(9) - 4, r.int(9) - 4];
+      if (!n && !e) continue;
+      const out = movePoint(state, place, [n, e]);
+      const context = `seed ${seed} move ${k}`;
+      assert.ok(out.ok, `${context}: refused`);
+      moves += 1;
+      const base = pinned(state);
+      assert.equal(brokenRule(out.state), null, context);
+      assert.deepEqual(totals(out.state), totals(base), context);
+      const kinds = (s) => tableOf(rowsOf(s).rows).sections.reduce((sum, x) => sum.map((v, i) => v + Object.values(x.counts)[i]), [0, 0, 0, 0, 0, 0]);
+      assert.deepEqual(kinds(out.state), kinds(base), context);
+      assert.deepEqual(out.state.pieces.map((p) => [p.id, p.from, p.pipes.map((x) => [x.id, x.length, x.dn, x.end])]),
+        base.pieces.map((p) => [p.id, p.from, p.pipes.map((x) => [x.id, x.length, x.dn, x.end])]), context);
+      const part = componentOf(base, base.pieces.find((p) => p.id === piece.id));
+      const runs = runsOf(part);
+      const after = runsOf(componentOf(out.state, out.state.pieces.find((p) => p.id === piece.id)));
+      const [was, now] = [pointsOf(base, runs), pointsOf(out.state, after)];
+      const moved = (point) => now.get(point).map((v, i) => v - was.get(point)[i]);
+      // Walk out from the point: each pipe along north or east has taken up its part, all others pass the move on. One that
+      // was in the way is one square long, goes the way it went, and has pushed its other end along in its own direction.
+      let pushed = 0;
+      const start = pointOf(base, place);
+      assert.deepEqual(moved(start), [n, e], context);
+      const todo = [start];
+      const passed = new Set();
+      while (todo.length) {
+        const point = todo.pop();
+        for (const run of runs.filter((x) => (x.from === point || x.to === point) && !passed.has(x.pipe.id))) {
+          passed.add(run.pipe.id);
+          const other = run.from === point ? run.to : run.from;
+          const [dn, de] = moved(point);
+          const drawn = run.pipe.squares !== null;
+          const expected = drawn && 'NS'.includes(run.pipe.direction) ? [0, de] : drawn && 'EW'.includes(run.pipe.direction) ? [dn, 0] : [dn, de];
+          if (String(moved(other)) !== String(expected)) {
+            pushed += 1;
+            const { pipe: left } = after.find((x) => x.pipe.id === run.pipe.id);
+            assert.deepEqual([left.squares, left.direction], [1, run.pipe.direction], `${context}: ${run.pipe.id}`);
+            const across = 'NS'.includes(run.pipe.direction) ? 1 : 0;
+            assert.ok(drawn && 'NESW'.includes(run.pipe.direction), `${context}: ${run.pipe.id}`);
+            assert.equal(moved(other)[across], expected[across], `${context}: ${run.pipe.id}`);
+          }
+          todo.push(other);
+        }
+      }
+      const turned = after.filter((run) => run.pipe.direction !== runs.find((x) => x.pipe.id === run.pipe.id).pipe.direction);
+      turns += turned.length;
+      for (const on of lyingOn(after)) assert.ok(lyingOn(runs).has(on), `${context}: a pipe turned onto another, ${on}`);
+      pushes += pushed;
+      if (pushed || lyingOn(runs).size) continue;
+      const again = movePoint(out.state, place, [-n, -e]);
+      assert.ok(again.ok, `${context}: not back`);
+      back += 1;
+      assert.deepEqual(again.state.pieces, base.pieces, context);
+      // (A hidden part has no place before its first move.)
+      for (const [id, at] of Object.entries(base.placed.roots)) assert.deepEqual(again.state.placed.roots[id], at, context);
+    }
+  }
+  assert.ok(moves > 500 && pushes > 100 && turns > 50 && back > 300, `${moves} ${pushes} ${turns} ${back}`);
 });
