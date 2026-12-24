@@ -147,23 +147,28 @@ test('pipes stretch, and the rest stays where nothing is passed on', () => {
   assert.deepEqual(moved(start), [3, 1]);
 });
 
-test('a pipe can turn round but not lose its length, get too long or lie on another pipe or branch', () => {
+test('a pipe turns round, but pushes what is beyond it where it would have no length or lie on another pipe or branch', () => {
   const line = drawnBy([4, 3], '1,A,P,N,4,100,,,Start', '2,A,P,E,3,100,,,');
   assert.equal(shape(movePoint(line, end(line, 0), [-6, 0]).state), 'S2 E3');
-  for (const delta of [[-4, 0], [0, -3], [700, 0]]) assert.deepEqual(movePoint(line, end(line, delta[1] ? 1 : 0), delta), { state: line, ok: false });
+  assert.deepEqual(movePoint(line, end(line, 0), [700, 0]), { state: line, ok: false });
+  // No length left: it stays one square long and its start goes along.
+  const [[x, y]] = Object.values(line.placed.roots);
+  const none = movePoint(line, end(line, 0), [-4, 0]);
+  assert.equal(shape(none.state), 'N1 E3');
+  assert.deepEqual(Object.values(none.state.placed.roots), [[x - 1, y + 1]]);
   // Turned round, the second pipe would lie on the first: the joint between them is a tee with a branch to the west.
   const back = drawnBy([4, 3], '1,A,P,E,4,100,Tee,,Start', '2,A,P,E,3,100,,,');
-  assert.equal(movePoint(back, end(back, 1), [0, -5]).ok, false);
+  assert.equal(shape(movePoint(back, end(back, 1), [0, -5]).state), 'E1 E1');
   const tee = drawnBy([4, 3], '1,A,P,N,4,100,Tee,W,Start', '2,A,P,E,3,100,,,');
-  assert.equal(movePoint(tee, end(tee, 1), [0, -5]).ok, false);
+  assert.equal(shape(movePoint(tee, end(tee, 1), [0, -5]).state), 'N4 E1');
   const other = drawnBy([4, 3], '1,A,P,N,4,100,Tee,N,Start', '2,A,P,E,3,100,,,');
-  assert.equal(movePoint(other, end(other, 1), [0, -5]).ok, true);
+  assert.equal(shape(movePoint(other, end(other, 1), [0, -5]).state), 'N4 W2');
 });
 
 test('a turn that would change what an elbow is, beside a 45 degree pipe, is not done', () => {
   const state = drawnBy([4, 2], '1,A,P,N,4,100,,,Start', '2,A,P,NE,3,100,,,');
-  assert.equal(movePoint(state, end(state, 0), [-6, 0]).ok, false);
-  assert.equal(movePoint(state, end(state, 0), [-2, 0]).ok, true);
+  assert.equal(shape(movePoint(state, end(state, 0), [-6, 0]).state), 'N1 NE2');
+  assert.equal(shape(movePoint(state, end(state, 0), [-2, 0]).state), 'N2 NE2');
 });
 
 test('a click where it was changes nothing, and a pipe drawn with no length passes the move on', () => {

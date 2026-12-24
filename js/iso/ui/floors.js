@@ -70,7 +70,7 @@ export function createFloors({ container, settings, store, actions, toast, stage
    */
   function routeRow(piece, colors, hidden, sources) {
     const from = sources && piece.source && !(sources.oneFile && namesItsPage(piece))
-      ? sourceText(piece.source, sources.letters, (s) => shortenName(s, 30)) : null;
+      ? sourceText(piece.source, sources.letters, (s) => shortenName(s, 22)) : null;
     const main = el('button', {
       type: 'button', class: 'row-main', 'data-key': `row:${piece.id}`, title: piece.source ? `From ${piece.source}` : null,
       'aria-pressed': String(selected(piece)), on: { click: (ev) => pick(piece, ev) },

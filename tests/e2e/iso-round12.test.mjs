@@ -175,18 +175,16 @@ test('Escape, a right click, another key and undo put it back; a place that can\
     assert.equal(await drawing(), picture);
     assert.equal(JSON.stringify(await stateOf(page)), state);
   }
-  // The first pipe would have no length left: the drawing keeps the last place that could be.
+  // The first pipe would have no length left: it stays one square long and its start goes along.
   await page.waitForTimeout(600);
   await doubleClick(first.b);
   await move(north(first.b, first.grid, -2));
   assert.equal(await pointer(), 'crosshair');
-  const last = await drawing();
   await move(north(first.b, first.grid, -3));
-  assert.equal(await pointer(), 'not-allowed');
-  assert.equal(await drawing(), last);
+  assert.equal(await pointer(), 'crosshair');
   await page.mouse.click(north(first.b, first.grid, -3).x, north(first.b, first.grid, -3).y);
   await drawn(page);
-  assert.equal(squares(await pipes('Main')), 'N1,E5,N5,Enull,E4');
+  assert.equal(squares(await pipes('Main')), 'N1,E5,N6,Enull,E4');
   // A click where it was picked up changes nothing.
   const before = JSON.stringify(await stateOf(page));
   await page.waitForTimeout(600);

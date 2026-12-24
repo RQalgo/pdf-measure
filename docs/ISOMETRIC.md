@@ -238,9 +238,9 @@ have Floor `Riser` and no Route. The rows always read back without errors: a pip
   Pipes stretch, there are no new bends: walking out from the point over everything joined to it, a N or S pipe takes up the north part of the
   move and passes the east part on to its other end, an E or W pipe the other way round; Up, Down, risers, 45 degree pipes and pipes drawn with no
   length pass all of it on. Where nothing is passed on the walk ends, so the rest stays exactly where it is. A pipe that would get a negative
-  drawn length turns round (N becomes S), and a tee's Branch word that names it turns with it. Refused: a drawn length of 0 or over 600, a pipe
-  turned onto another pipe or onto a tee's undrawn branch at either of its ends, and a turn that would change an elbow or tee (beside a 45 degree
-  pipe a 45 degree bend would become a 90). Metres, DN, ends, fittings and joins stay.
+  drawn length turns round (N becomes S), and a tee's Branch word that names it turns with it. Where it can't turn, it stays one
+  square long and pushes its other end along: when it would have no length, lie on another pipe or on a tee's undrawn branch, or change an elbow or
+  tee (beside a 45 degree pipe a 45 degree bend would become a 90). So a point can go anywhere; only a pipe over 600 squares is refused. Metres, DN, ends, fittings and joins stay.
 - **Fittings** (`fittingAt`, `setFitting`). A corner: the elbow of its angle, or none (`None`). A tee whose branch isn't drawn: tee or none. A
   free end: nothing, pump, tank, fitting. A free start: nothing, pump, tank.
 - **A new route** (`newRoute`): the next free "Route n", no floor, one pipe to the east of 5 squares and unknown length, below what is drawn.

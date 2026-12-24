@@ -473,8 +473,8 @@ function lyingOn(runs) {
   return out;
 }
 
-test('a point moved freely is where it was asked to be, the pipes stretch without new bends, and it can be moved back', () => {
-  let [moves, refused, turns, back] = [0, 0, 0, 0];
+test('a point moved freely is where it was asked to be, the pipes stretch or push without new bends, and it can be moved back', () => {
+  let [moves, pushes, turns, back] = [0, 0, 0, 0];
   for (let seed = 1; seed <= 60; seed++) {
     const r = random(seed * 41);
     let state = addRows(addRows(newState(), r.pick(readable), 'one'), r.pick(readable), 'two');
@@ -490,11 +490,7 @@ test('a point moved freely is where it was asked to be, the pipes stretch withou
       if (!n && !e) continue;
       const out = movePoint(state, place, [n, e]);
       const context = `seed ${seed} move ${k}`;
-      if (!out.ok) {
-        refused += 1;
-        assert.equal(out.state, state, context);
-        continue;
-      }
+      assert.ok(out.ok, `${context}: refused`);
       moves += 1;
       const base = pinned(state);
       assert.equal(brokenRule(out.state), null, context);
@@ -508,7 +504,9 @@ test('a point moved freely is where it was asked to be, the pipes stretch withou
       const after = runsOf(componentOf(out.state, out.state.pieces.find((p) => p.id === piece.id)));
       const [was, now] = [pointsOf(base, runs), pointsOf(out.state, after)];
       const moved = (point) => now.get(point).map((v, i) => v - was.get(point)[i]);
-      // Walk out from the point: each pipe along north or east has taken up its part, all others pass the move on.
+      // Walk out from the point: each pipe along north or east has taken up its part, all others pass the move on. One that
+      // was in the way is one square long, goes the way it went, and has pushed its other end along in its own direction.
+      let pushed = 0;
       const start = pointOf(base, place);
       assert.deepEqual(moved(start), [n, e], context);
       const todo = [start];
@@ -521,14 +519,22 @@ test('a point moved freely is where it was asked to be, the pipes stretch withou
           const [dn, de] = moved(point);
           const drawn = run.pipe.squares !== null;
           const expected = drawn && 'NS'.includes(run.pipe.direction) ? [0, de] : drawn && 'EW'.includes(run.pipe.direction) ? [dn, 0] : [dn, de];
-          assert.deepEqual(moved(other), expected, `${context}: ${run.pipe.id}`);
+          if (String(moved(other)) !== String(expected)) {
+            pushed += 1;
+            const { pipe: left } = after.find((x) => x.pipe.id === run.pipe.id);
+            assert.deepEqual([left.squares, left.direction], [1, run.pipe.direction], `${context}: ${run.pipe.id}`);
+            const across = 'NS'.includes(run.pipe.direction) ? 1 : 0;
+            assert.ok(drawn && 'NESW'.includes(run.pipe.direction), `${context}: ${run.pipe.id}`);
+            assert.equal(moved(other)[across], expected[across], `${context}: ${run.pipe.id}`);
+          }
           todo.push(other);
         }
       }
       const turned = after.filter((run) => run.pipe.direction !== runs.find((x) => x.pipe.id === run.pipe.id).pipe.direction);
       turns += turned.length;
       for (const on of lyingOn(after)) assert.ok(lyingOn(runs).has(on), `${context}: a pipe turned onto another, ${on}`);
-      if (lyingOn(runs).size) continue;
+      pushes += pushed;
+      if (pushed || lyingOn(runs).size) continue;
       const again = movePoint(out.state, place, [-n, -e]);
       assert.ok(again.ok, `${context}: not back`);
       back += 1;
@@ -537,5 +543,5 @@ test('a point moved freely is where it was asked to be, the pipes stretch withou
       for (const [id, at] of Object.entries(base.placed.roots)) assert.deepEqual(again.state.placed.roots[id], at, context);
     }
   }
-  assert.ok(moves > 500 && refused > 20 && turns > 50 && back > 300, `${moves} ${refused} ${turns} ${back}`);
+  assert.ok(moves > 500 && pushes > 100 && turns > 50 && back > 300, `${moves} ${pushes} ${turns} ${back}`);
 });
