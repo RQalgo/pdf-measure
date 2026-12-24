@@ -437,3 +437,13 @@ test('a pipe size is saved and read back as version 2; a bad one is refused; wit
   loaded.documents[0].pages[0].routes[0].markers = [];
   assert.match(serialise({ documents: loaded.documents }, { savedAt: AT }), /"version": 1/);
 });
+
+test('without the summary, as for the recovery copy, the same data is read back', () => {
+  const data = (text) => parse(text).documents.map(({ id, ...doc }) => doc);
+  const whole = serialise(project([sample()]), { savedAt: '2026-01-02T03:04:05Z' });
+  const short = serialise(project([sample()]), { savedAt: '2026-01-02T03:04:05Z', summary: false });
+  assert.ok(short.length < whole.length && !short.includes('SUMMARY'));
+  assert.deepEqual(data(short), data(whole));
+  assert.equal(parse(short).checksumOk, true);
+  assert.ok(whole.endsWith(short));
+});

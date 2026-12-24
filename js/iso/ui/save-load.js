@@ -1,4 +1,5 @@
-// Saving the sheet in a file and loading it again (save-file.js has the format). Nothing is stored in the browser.
+// Saving the sheet in a file and loading it again (save-file.js has the format). Unsaved work is also kept in the browser
+// for recovery (ui/recovery.js); this says what is unsaved and takes a restored sheet.
 //
 // A sheet is unsaved while its state differs from the one last saved or loaded; going back to that one by Undo counts as
 // saved.
@@ -126,6 +127,24 @@ export function createSaveLoad({ store, toast, dialogs, input, onChange, onLoad 
     store.reset(state);
   }
 
+  /**
+   * A sheet from a recovery copy: unsaved, and with no file, so Save asks where. False when the sheet here was kept.
+   */
+  async function restore(state) {
+    settle();
+    if (isDirty() && !(await dialogs.confirm({
+      title: 'Replace this sheet?', message: 'It has changes that are not saved. They can\u2019t be brought back after restoring.', okLabel: 'Replace', danger: true,
+    }))) return false;
+    onLoad();
+    sheet += 1;
+    saved = '';
+    handle = null;
+    fileName = null;
+    store.reset(state);
+    onChange();
+    return true;
+  }
+
   /** The Load button: pick a sheet file. */
   async function choose() {
     if (!canPickToOpen()) {
@@ -147,7 +166,7 @@ export function createSaveLoad({ store, toast, dialogs, input, onChange, onLoad 
   });
 
   return {
-    save, load, choose, isDirty, settle,
+    save, load, restore, choose, isDirty, settle,
     /** True when leaving would lose something: unsaved changes, or text typed in a field. */
     unsaved: () => isDirty() || typing(),
     /** The sheet is no longer that of the file: the next save asks where. */

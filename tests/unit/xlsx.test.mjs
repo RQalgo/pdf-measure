@@ -248,7 +248,10 @@ test('a number shown as something else stops the import, naming the row, the col
   for (const format of [18, 21, 45, 47, 'h:mm', '[h]:mm:ss', 'mm:ss', 'h:mm AM/PM']) assert.match((await said(format))[0], /^Row 2: Length is a time in Excel\./, String(format));
   for (const format of [9, 10, '0.0%']) assert.match((await said(format))[0], /^Row 2: Length is shown as a percentage/, String(format));
   for (const format of ['#,##0,', '0.0,," "']) assert.match((await said(format))[0], /^Row 2: Length is shown in thousands/, format);
-  assert.deepEqual(await said('"DN "0', 5), ['Row 2: DN is shown as \u201cDN\u201d in Excel. Type it as a plain number, like 100.']);
+  // "DN " in the DN column says what the column does: the number is read. Anywhere else, or with more letters, it stops.
+  for (const format of ['"DN "0', '"dn"0', '"Dn " 0']) assert.deepEqual(await said(format, 5), ['Row 2: DN \u201c5\u201d is not a pipe size. Write it like 100.'], format);
+  assert.match((await said('"DN "0', 2))[0], /^Row 2: Route is shown as \u201cDN\u201d/);
+  assert.match((await said('"DN "0" mm"', 5))[0], /^Row 2: DN is shown as \u201cDNmm\u201d/);
   assert.match((await said('"m" 0'))[0], /shown as \u201cm\u201d/);
 });
 

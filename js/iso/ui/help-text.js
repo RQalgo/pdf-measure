@@ -11,7 +11,7 @@ export const ISOMETRIC_HELP = {
     ['Pumps, tanks', 'Where an end is a pump or tank, the right bar sets the number of pumps, or the tank\u2019s shape, size and where the pipe joins.'],
     ['Merge', 'Shift or Ctrl and a click adds a route to the selection. Routes that follow each other can then be merged into one.'],
     ['Table', 'The path button at the bottom left lists only the pipes between two points you click.'],
-    ['Save', 'Save keeps the sheet in a file and Load brings it back. The page keeps nothing by itself.'],
+    ['Save', 'Save keeps the sheet in a file and Load brings it back. Unsaved work is also kept in this browser for a while, and offered if the page is closed before you save.'],
     ['Download', 'PDF, PNG or Excel (the pipe list, with a summary).'],
   ],
   mouse: [

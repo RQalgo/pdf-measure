@@ -77,10 +77,12 @@ Routes from several pages or files that all are a "Route 1" keep their number, w
 - **Sheet** (bottom left): title, footer, project, date and who drew it (these three show in cells of the title block when filled), one or four columns of fittings, and the Floor, DN, Risers and Arrows switches. Arrows puts an arrow of flow on each pipe.
 - **Table path.** The button under the switches asks for a start and an end point on the sheet. The table then lists only the pipes between them, numbered in that order. The x goes back to the whole sheet.
 - **Labels.** Drag a length or a point name to where you want it. The broom button puts them back too. Where two pipes cross without meeting, the one behind is drawn with a small gap.
-- **Save** (Ctrl+S) keeps the sheet in a text file. Chrome and Edge ask where the first time and then overwrite that file. **Load**, or dropping the file on the page, brings it back. A dot on Save means unsaved work. The page keeps nothing by itself.
+- **Save** (Ctrl+S) keeps the sheet in a text file. Chrome and Edge ask where the first time and then overwrite that file. **Load**, or dropping the file on the page, brings it back. A dot on Save means unsaved work.
 - **Download** gives PDF, PNG or Excel. The Excel file has the pipe list and a **Summary**: the table as it is on the sheet, then totals of the whole list by floor and DN. Undo is Ctrl+Z.
 
 ## Saving and loading
+
+**Recovery copy.** While there is unsaved work, both pages keep a copy of it in this browser, on this computer: the measurements or the sheet, never a PDF or a password. It is written a moment after each change and deleted once you save (or undo back to what was saved). If the page is closed before that, by you or by a crash, the next time you open it **Unsaved work found** offers each copy with **Restore**, **Delete** (click twice) and **Not now**. Restored work is unsaved and has no file, so Save asks where; in PDF Measure, open the same PDFs and the routes attach. A route you were still tracing is not in the copy. Copies are kept for 30 days, at most 10 for each page. A private window or a full disk may not allow a copy; the page then says so. The copy does not replace Save.
 
 **Save** (Ctrl+S) writes one text file for all open PDFs: scales, routes, fittings and quick measures, but no drawing. Chrome and Edge ask where the first time and then overwrite that file. **Load** reads it back, before or after you open the same PDFs. PDFs are matched by content, so a renamed file still matches, and the app warns if one looks different. A dot on Save means unsaved work.
 

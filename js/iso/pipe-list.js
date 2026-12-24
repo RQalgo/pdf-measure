@@ -409,6 +409,8 @@ function asShown(record, at, formats, i) {
       if ((key === 'floor' || key === 'route') && /^\d+$/.test(out[c])) out[c] = out[c].padStart(shown.width, '0');
       continue;
     }
+    // "DN 100" says what the column says, and the number is the one seen.
+    if (key === 'dn' && shown.kind === 'letters' && shown.letters.toLowerCase() === 'dn') continue;
     const as = shown.kind === 'letters' ? `is shown as \u201c${shown.letters}\u201d` : SHOWN_AS[shown.kind];
     errors.push(`Row ${i + 1}: ${COLUMNS[KEYS.indexOf(key)].replace(' (m)', '')} ${as} in Excel. ${retype(key)}`);
   }

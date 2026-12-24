@@ -83,7 +83,7 @@ go through the same checks as text, with rows numbered as Excel shows them. What
 - Another sheet (except Summary) that looks like a list is not read; this is noted and shown at once after loading.
 - **Number formats** count in the list's own columns, for typed numbers and formula results alike. A date or time, a percentage, a
   scaling comma, or letters shown with the number (other than an `m` after it) stop the import with the row, the column and what to do:
-  the figure stored is not the one the person sees. Zeros in front (`0000`) in Floor or Route are read as shown.
+  the figure stored is not the one the person sees. Zeros in front (`0000`) in Floor or Route are read as shown, and `DN` shown with a number in the DN column is fine.
 - A title above the column names (they are within the 10 rows after the first filled one) is refused: delete the rows above them.
 - Cells to the right of the header's columns (a remark) are ignored, and the rows are named in a note, where text refuses a row with
   too many cells. A row with a blank From and a From value just right of the list is refused: it looks pushed one cell over.
@@ -286,8 +286,8 @@ have Floor `Riser` and no Route. The rows always read back without errors: a pip
 ### Getting routes in
 
 - **From PDF Measure.** The button opens the page and hands over the routes of all open files as pipe-list rows, the same rows the export
-  writes, so there is one reader and one set of checks. `postMessage` between the two tabs, checking origin and source; nothing is stored in
-  the browser. The tab's name includes the path, so stable and dev never share one. With more than one route PDF Measure first asks which to
+  writes, so there is one reader and one set of checks. `postMessage` between the two tabs, checking origin and source; the routes are not
+  stored on the way. The tab's name includes the path, so stable and dev never share one. With more than one route PDF Measure first asks which to
   send, the selected one ticked. The counting is still done on the whole file: a tee stays when the route that made it isn't sent, a From
   that named such a route is `Start`, and an End whose plain word would now read differently is written out. If the sheet already has content, ask: replace, add, or
   cancel. The routes are sent once per click; a tab that is already open is not loaded again, and a blocked tab is reported.
@@ -321,7 +321,11 @@ and `startSet`; a file of version 2 without the later ones loads with the usual 
   clears undo. Replacing the sheet with routes from PDF Measure forgets the file, so Save asks where again. Ctrl+O does nothing.
 - A sheet is **unsaved** while it differs from the last saved or loaded one, so undoing back to that counts as saved. Save then has a dot
   and the tab's title one too, and leaving the page asks first; otherwise it doesn't.
-- Nothing is stored in the browser.
+- **Recovery copy** (round 13, both pages; `js/ui/recovery.js`): unsaved work is kept in IndexedDB as the text of the save file, never with
+  a drawing. It is written 2 s after the last change, at the latest every 10 s, and when the page is hidden, and deleted when the work is
+  saved or undone back to the saved state. On opening a page the copies of pages that are no longer open (their Web Lock is free) are
+  offered: Restore, Delete (twice), Not now. A restored sheet is unsaved and has no file; its old copy goes once the page has written its
+  own. Routes that arrive from PDF Measure meanwhile wait for the answer. Kept 30 days, at most 10 for each page.
 
 ## 3. The drawing
 

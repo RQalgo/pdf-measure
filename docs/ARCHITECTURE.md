@@ -577,3 +577,10 @@ Since round 8: `core/dn-sizes.js` has the standard sizes, `nearestDn` (rounding)
 ## Isometric gen (rounds 9 and 10)
 
 A second page, `isometric.html`, with its modules in `js/iso/`. Its file format, drawing rules and modules are in [ISOMETRIC.md](ISOMETRIC.md). The page's modules are in `js/iso/ui/`; it reuses the toasts, dialogs, menus, icons and help dialog of `js/ui/`. Its sheet file (`js/iso/save-file.js`) has the shape of PDF Measure's, and its pickers are those of `js/ui/save-io.js`, which takes the file description as a parameter. `js/ui/isometric-button.js` is the button in PDF Measure's top bar, and `js/ui/isometric-picker.js` the dialog that asks which routes it sends.
+
+## Recovery copy (round 13)
+
+- `js/ui/recovery.js` for both pages, its pure rules in `js/ui/recovery-rules.js` (database name, schedule, which copies go). IndexedDB `pdf-measure recovery <folder of the page>`, one record per open page: `{ id, kind: 'measure'|'sheet', at, text, label, routes }`. A page holds a Web Lock named after its record for as long as it lives; only records whose lock is free are offered or deleted, and they are claimed while they are asked about. Without Web Locks or IndexedDB the page says once that it can't keep a copy. A write is also started at `beforeunload` (at `pagehide` it is too late), waits while a mouse button is down, and is tried again every 10 s after a failure; a connection the browser closed is opened again. Looking for copies is given up after 3 s. A restore that leaves some of the work out keeps the old copy.
+- PDF Measure: `saveLoad.recoveryCopy()` is `serialise(project, { waiting, summary: false })`, the data block alone (the words for people cost about 20 times as much to work out); `saveLoad.restore` goes through `loadParsed`. The store emits `change` after anything a save file would hold has changed, and `createSaveLoad` calls `onChange` for held measurements and what counts as saved.
+- Isometric gen: the copy is `writeSheet(state)`, restored with `files.restore(state)`.
+- `tests/e2e/helpers.mjs` deletes the copies as each page loads, unless `recovery: true`, so that tests that reload don't meet the dialog.

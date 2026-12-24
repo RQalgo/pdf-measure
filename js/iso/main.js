@@ -1,6 +1,8 @@
 // Isometric gen: wires the store to the floors, the sheet, the editing bar and the top bar.
 
 import { newSheet } from './model.js';
+import { readSheet, writeSheet } from './save-file.js';
+import { createRecovery } from '../ui/recovery.js';
 import { createDialogs } from '../ui/dialogs.js';
 import { createHelp } from '../ui/help.js';
 import { createToast } from '../ui/toast.js';
@@ -23,10 +25,28 @@ const dialogs = createDialogs();
 const actions = createActions({ store, toast });
 const files = createSaveLoad({
   store, toast, dialogs, input: $('sheet-input'),
-  onChange: () => topbar.render(),
+  onChange: () => {
+    recovery.changed();
+    topbar.render();
+  },
   onLoad: () => stage.fresh(),
 });
-const importer = createImport({ store, input: $('csv-input'), dialogs, toast, files });
+const recovery = createRecovery({
+  kind: 'sheet', toast, dialogs, unsaved: files.isDirty, read: readSheet,
+  snapshot: () => {
+    const { state } = store;
+    return {
+      text: writeSheet(state), label: state.settings.title.trim() || 'Untitled sheet',
+      routes: state.pieces.filter((p) => p.kind === 'route').length,
+    };
+  },
+  restore: async (state, copy, applied) => {
+    if (await files.restore(state)) await applied();
+  },
+});
+/** Over when a copy left behind has been asked about; routes that arrive from PDF Measure wait for it. */
+let offered;
+const importer = createImport({ store, input: $('csv-input'), dialogs, toast, files, ready: () => offered });
 
 const stage = createStage({
   container: $('stage'), store, toast,
@@ -81,9 +101,15 @@ for (const type of ['pointerup', 'pointercancel', 'blur']) {
     }
   }, true);
 }
+/** The sheet that the recovery copy was last told of: selecting changes nothing. */
+let copied = store.state;
 store.on(() => {
   stage.render();
   schedule();
+  if (store.state !== copied) {
+    copied = store.state;
+    recovery.changed();
+  }
 });
 
 const shortcuts = new Map();
@@ -139,6 +165,7 @@ window.addEventListener('beforeunload', (ev) => {
 
 stage.render();
 panels();
+offered = recovery.offer();
 
 /** For the tests. */
 window.__iso = { store };
