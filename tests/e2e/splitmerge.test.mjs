@@ -381,6 +381,144 @@ describe('merging', () => {
   });
 });
 
+describe('merging by clicking a name in the Routes list', () => {
+  const A = [{ x: 300, y: 300 }, { x: 450, y: 300 }, { x: 600, y: 300 }];
+  const B = [{ x: 660, y: 300 }, { x: 760, y: 400 }, { x: 860, y: 400 }];
+  const row = (id) => t.page.locator(`#panel-routes .route-row[data-route-id="${id}"]`);
+  /** A click or a hover on the empty part of a row (its middle is the name or the length, never a button). */
+  const clickRow = (id, options) => row(id).locator('.route-name').click(options);
+  const names = () => routes().then((rs) => rs.map((r) => r.name));
+  const hovered = () => ev(() => window.__app.routesLayer.hoverId);
+  const cursorOf = (id) => row(id).evaluate((n) => getComputedStyle(n).cursor);
+
+  async function start({ b = B } = {}) {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await setScale(100);
+    await viewModes.wide([...A, ...b]);
+    const idA = await addRoute(A, { prefix: 'a' });
+    const idB = await addRoute(b, { prefix: 'b' });
+    await clickRow(idA);
+    await t.page.locator('.rd-merge').click();
+    assert.equal(await tool(), 'merge');
+    return { idA, idB };
+  }
+
+  /** The label's box and where the join is, both on screen. */
+  const labelAndStage = () => ev(() => {
+    window.__app.overlay.flush();
+    const box = document.querySelector('[data-layer=merge] .label rect').getBoundingClientRect();
+    const stage = document.getElementById('stage').getBoundingClientRect();
+    return { box: box.toJSON(), stage: stage.toJSON() };
+  });
+
+  test('pointing at a row previews the join beside it, clicking joins; one undo step', async () => {
+    const { idA, idB } = await start();
+    assert.match(await t.page.locator('#status-hint').textContent(), /on the drawing or in the list/);
+    assert.equal(await cursorOf(idB), 'pointer');
+    assert.equal(await cursorOf(idA), 'default', 'the chosen route is not one to click');
+    assert.equal(await mergeLabel(), '');
+    await row(idB).locator('.route-name').hover();
+    assert.match(await mergeLabel(), /^Join adds /);
+    assert.equal(await hovered(), idB);
+    assert.equal(await t.page.locator('[data-layer=merge] circle').count(), 4, 'both ends of the join are marked');
+    const { box, stage } = await labelAndStage();
+    assert.ok(box.left >= stage.left && box.right <= stage.right && box.top >= stage.top && box.bottom <= stage.bottom);
+    const join = await at({ x: 630, y: 300 });
+    assert.ok(Math.hypot(box.x + box.width / 2 - join.x, box.y + box.height / 2 - join.y) < 150, 'the label is near the join');
+    await t.page.mouse.move(box.x, stage.top - 20);
+    assert.equal(await mergeLabel(), '', 'the preview goes when the pointer leaves the row');
+    assert.equal(await hovered(), null);
+    await clickRow(idA);
+    assert.equal((await routes()).length, 2, 'the own row does nothing');
+    assert.equal(await tool(), 'merge');
+    await clickRow(idB);
+    const rs = await routes();
+    assert.equal(rs.length, 1);
+    assert.equal(rs[0].id, idA);
+    near(len(mapped(rs[0])), len(A) + 60 + len(B), 1e-6);
+    assert.equal(await tool(), 'select');
+    assert.equal(await undoLabel(), 'Merge routes');
+    assert.equal(await mergeLabel(), '');
+    assert.equal(await row(idA).evaluate((n) => n.parentElement.parentElement.classList.contains('merging')), false);
+    await press('Control+z');
+    assert.equal((await routes()).length, 2);
+  });
+
+  test('the keyboard: focus previews, Enter joins', async () => {
+    const { idA, idB } = await start();
+    await row(idB).focus();
+    assert.match(await mergeLabel(), /^Join adds /);
+    await press('Enter');
+    assert.deepEqual((await routes()).map((r) => r.id), [idA]);
+    assert.equal(await tool(), 'select');
+  });
+
+  test('a double click joins once and does not rename, delete or zoom what moved up under the pointer', async () => {
+    const { idB } = await start();
+    const third = await addRoute([{ x: 300, y: 500 }, { x: 600, y: 500 }], { prefix: 'c' });
+    const view = () => ev(() => window.__app.viewport.getView());
+    const before = await view();
+    await clickRow(idB, { clickCount: 2, delay: 40 });
+    await t.page.waitForTimeout(100);
+    assert.deepEqual(await names(), ['Route 1', 'Route 3']);
+    assert.deepEqual(await view(), before);
+    assert.equal(await row(third).count(), 1);
+    assert.equal(await t.page.locator('.route-name-input').count(), 0);
+  });
+
+  test('a route with another scale is refused with the reason, and the tool stays', async () => {
+    const { idB } = await start();
+    await ev(async (id) => {
+      const { createScale } = await import('./js/core/model.js');
+      const { store } = window.__app;
+      store.commit(store.activeDocId, 'Own scale', (d) => {
+        const s = createScale({ name: '1:50', n: 50, method: 'ratio' });
+        d.pages[0].scales.push(s);
+        d.pages[0].routes.find((r) => r.id === id).scaleId = s.id;
+      });
+    }, idB);
+    await row(idB).locator('.route-name').hover();
+    assert.equal(await first(mergeLabel), 'Different scales: can’t join');
+    await clickRow(idB);
+    assert.match((await toasts()).join(' '), /can’t be joined into one length/);
+    assert.equal((await routes()).length, 2);
+    assert.equal(await tool(), 'merge');
+  });
+
+  test('a row of another page says so and stays put; the row buttons work as before', async () => {
+    await t.page.locator('#file-input').setInputFiles(await pdfFile(sheetName(1), [A4, A3_LANDSCAPE]));
+    await ev(() => window.__app.whenIdle());
+    const goTo = (i) => ev(async (i) => {
+      const { store } = window.__app;
+      store.setActive(store.activeDocId, i);
+      await window.__app.whenIdle();
+    }, i);
+    await goTo(1);
+    const far = await addRoute([{ x: 100, y: 100 }, { x: 200, y: 100 }], { name: 'Route 5' });
+    await goTo(0);
+    const own = await addRoute([{ x: 100, y: 100 }, { x: 200, y: 100 }], { prefix: 'a' });
+    const other = await addRoute([{ x: 260, y: 100 }, { x: 360, y: 100 }], { prefix: 'b' });
+    await clickRow(own);
+    await t.page.locator('.rd-merge').click();
+    await row(far).locator('.route-name').hover();
+    assert.equal(await mergeLabel(), '');
+    await clickRow(far);
+    assert.match((await toasts()).join(' '), /Route 5 is on page 2\. Only routes on the same page can be merged\./);
+    assert.equal(await tool(), 'merge');
+    assert.equal(await ev(() => window.__app.store.activePageIndex), 0);
+    await row(other).getByRole('button', { name: /^Rename/ }).click();
+    await t.page.locator('.route-name-input').click();
+    assert.equal((await routes()).length, 2, 'a click into the name being typed joins nothing');
+    await press('Control+a');
+    await t.page.keyboard.type('Return');
+    await press('Enter');
+    assert.deepEqual(await names(), ['Route 1', 'Return']);
+    assert.equal(await tool(), 'merge');
+    await row(other).getByRole('button', { name: /^Delete/ }).click();
+    assert.deepEqual(await names(), ['Route 1']);
+  });
+});
+
 describe('totals at the bottom of the panel', () => {
   test('this file, with fittings; no second line while all routes are on one page', async () => {
     await setup(P, { markers: [{ id: 'k1', kind: 'tee', pointId: 'q0', t: 0.5 }, { id: 'k2', kind: 'valve', pointId: 'q1', t: 0.5 }] });

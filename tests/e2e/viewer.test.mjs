@@ -719,3 +719,59 @@ describe('screen differences', () => {
   });
 });
 
+
+describe('memory while the tab is away', () => {
+  /** Headless tabs are never hidden by the browser: the page is told, as the browser would tell it. */
+  const see = (state) => t.page.evaluate((state) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, state);
+  /** How many ways of drawing the page PDF.js holds parsed. */
+  const parsed = () => t.page.evaluate(async () => (await window.__app.pdfPage())._intentStates.size);
+  const goTo = async (v) => {
+    await t.page.evaluate((v) => window.__app.viewport.setView(v), v);
+    await idle();
+  };
+  const sharp = () => t.page.evaluate(() => window.__app.stage.detailCanvas.toDataURL());
+
+  test('a dense drawing is let go after a while, the pictures stay, and the next zoom draws the same', async () => {
+    await openFixtures(t, 'a0-dense');
+    await t.page.evaluate(() => window.__app.whenIdle());
+    const fitted = await t.page.evaluate(() => window.__app.viewport.getView());
+    await zoomTo(4);
+    const near = await t.page.evaluate(() => window.__app.viewport.getView());
+    const reference = await sharp();
+    await goTo(fitted);
+    await zoomTo(2.5);
+    const before = await counters();
+    const shown = await sharp();
+    assert.ok(await parsed() > 0);
+
+    await t.page.evaluate(() => { window.__app.away.delay = 1500; });
+    await see('hidden');
+    await see('visible'); // back in time: nothing happens
+    await t.page.waitForTimeout(1800);
+    assert.ok(await parsed() > 0, 'coming back cancels it');
+
+    await t.page.evaluate(() => { window.__app.away.delay = 100; });
+    await see('hidden');
+    await t.page.waitForFunction(async () => (await window.__app.pdfPage())._intentStates.size === 0);
+    await see('visible');
+    assert.equal(await sharp(), shown, 'the picture on screen is the one that was there');
+    assert.deepEqual(await counters(), before, 'and nothing is drawn again');
+
+    await goTo(near);
+    assert.ok(await parsed() > 0, 'a new sharp picture parses the drawing again');
+    assert.equal(await sharp(), reference, 'and is the same as before the drawing was let go');
+  });
+
+  test('an ordinary plan is kept', async () => {
+    await openFixtures(t, 'a1-landscape-1-100');
+    await t.page.evaluate(() => window.__app.whenIdle());
+    await t.page.evaluate(() => { window.__app.away.delay = 100; });
+    await see('hidden');
+    await t.page.waitForTimeout(500);
+    await see('visible');
+    assert.ok(await parsed() > 0);
+  });
+});

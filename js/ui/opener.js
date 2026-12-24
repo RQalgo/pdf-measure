@@ -22,6 +22,7 @@ const SHOW_PROGRESS_AFTER_MS = 250;
  */
 export function createOpener({ store, toast, dialogs, progress, isBusy, addPdf }) {
   let queue = Promise.resolve();
+  let waiting = 0; // calls of openFiles not finished yet
 
   /** Reads and opens one file. Returns { docId } (new or already open), { failure } or { skipped }. */
   async function openOne(file) {
@@ -107,10 +108,13 @@ export function createOpener({ store, toast, dialogs, progress, isBusy, addPdf }
   return {
     /** Opens the files one after the other, after any earlier call. Never rejects. */
     openFiles(files) {
-      queue = queue.then(() => run(files)).catch((err) => console.error(err));
+      waiting += 1;
+      queue = queue.then(() => run(files)).catch((err) => console.error(err)).finally(() => { waiting -= 1; });
       return queue;
     },
     /** The promise of the latest `openFiles` call, so callers can wait for it to settle. */
     pending: () => queue,
+    /** True while files are being opened. */
+    isOpening: () => waiting > 0,
   };
 }

@@ -328,6 +328,9 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
   known) is cleaned up with `pdf.cleanup()` and that finishes before the next page is parsed, so two dense pages are never held or
   parsed at once. A light page is kept, so coming back is quick. A dense A0 sheet holds about 800 MB of parsed drawing. Within one
   file the stage still keeps the last three pages.
+- Memory while away: `pdf/away.js`. When the tab has been hidden for 2 minutes (`__app.away.delay`), `stage.releaseDrawings()` calls
+  `page.cleanup()` on every dense page the stage holds. It waits for another 2 minutes if files are being opened, lines read or a
+  picture drawn. The pictures, routes, snapping and view stay; the next sharp picture parses the drawing again.
 - Opening a batch switches to its first new file only if the user is still on the file and page they were on when it started and no
   route or point picking is in progress. Different files always get different tab labels (`tabLabels`). Alt+Left and Alt+Right are
   cancelled everywhere (browser back), except in text fields on a Mac.
@@ -404,6 +407,7 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
 - Tools `split` and `merge` (`tools/split.js`, `tools/merge.js`) have no tool-column button. They are started by the Split and Merge… buttons in the route details, by the keys X and J (only from the select or fitting tool), or from the route menu,
   work on one route (`begin(routeId)`) and return to select when done or on Esc. Split: scissors and a cut mark follow the pointer along the route; within 9 px of a corner the cut is at the corner; an end shows "End of route: nothing to split" and a click only gives a hint.
   Merge: hovering another route highlights it and previews the join at the chosen ends (dashed piece and "Join adds 1.20 m" when apart, "Join Route 2 to Route 1" when they touch); the click is the confirmation. Refusals (different scales, one with none, a branch) show a red label and the full reason in a toast.
+  While it is on, a row of the Routes list does the same for its route (`tool.preview(id)` on hover and focus, `tool.take(id)` on click or Enter, at the nearest ends); a row of another page only says why not.
 - `ui/elbow-menu.js` is now the route menu: right-click anywhere on a route (it becomes the selected one). On a corner the four elbow choices come first, then "Split here" or "Split at this corner" and "Merge…" (`.menu-action`).
 - `core/totals.js`: `projectTotals(project)` (same shape as `pageTotals` plus `pages`; lengths are summed at full precision and rounded only when shown; a route without a scale is in `unscaledRoutes` and the counts but not in `metres`).
   `core/totals-text.js` holds the wording (`totalLine`, `totalCountsText`, `unscaledNote`, `routesText`).
@@ -565,6 +569,10 @@ Where this differs from the sections above, this holds.
 `core/run-size.js`: `runSize(route, span)` and `setRunSize(route, span, dn|null)` read and set the size the user typed for a run (`span` is `runSpan` of a row of `runRows`). It is stored as a marker `{ id, kind: 'size', pointId, t, dn }` in the middle of the run (dn a whole number 10 to 2400), which is not an active marker (`core/valves.js`): never drawn, clicked or counted. `ui/breakdown-dialog.js` has one text field per run and does not redraw while a field stores its value; the pipe list has a DN column. A save file with sizes is version 2; one without is still written as version 1. Nothing is read from the drawing.
 
 Since round 8: `core/dn-sizes.js` has the standard sizes, `nearestDn` (rounding), `completeDn` (what typed digits become) and `fillBlanks`. `ui/size-fields.js` makes the fields of one table and their keys, arrows and fill button, and stores through one callback, so the dialog alone knows the store. A field that gets the focus by keyboard or by a click on its row zooms to its run (`viewport.fitRect(rect, { left })` leaves out the part the dialog covers); a click in the field itself does not move the drawing. While a DN field has the focus, `#stage` has the class `is-reading-sizes`, which hides the length tags of the routes. Fields store on blur themselves rather than on `change`, which browsers can skip for a value completed by script.
+
+## The published site
+
+`tools/build-site.sh` builds both versions. For a version that has `tools/preload.mjs`, it then adds `<link rel="modulepreload">` to the two pages for every module they import statically (not workers, not `import()`), so modules are fetched side by side. The source pages have no such links.
 
 ## Isometric gen (rounds 9 and 10)
 

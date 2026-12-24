@@ -2,6 +2,7 @@
 
 import { createStore } from './core/store.js';
 import { closePdf } from './pdf/loader.js';
+import { releaseWhenAway } from './pdf/away.js';
 import { createReleaser } from './pdf/release.js';
 import { createSnap } from './snap/index.js';
 import { openLinesReader } from './pdf/lines-reader.js';
@@ -233,9 +234,13 @@ window.addEventListener('beforeunload', (ev) => {
   if (saveLoad.isDirty() || tools.hasUnsavedWork()) ev.preventDefault();
 });
 
+// A tab out of sight for a while gives its dense drawings back, unless something is still being opened, read or drawn.
+const away = releaseWhenAway({ release: () => !opener.isOpening() && snap.status !== 'loading' && stage.releaseDrawings() });
+
 // For tests and debugging in the browser console.
 window.__app = {
   ...ctx,
+  away,
   stage,
   topbar,
   saveLoad,
