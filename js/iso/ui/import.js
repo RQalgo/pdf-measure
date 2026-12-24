@@ -28,9 +28,10 @@ function errorList(errors) {
  * @param {{ store: ReturnType<typeof import('./store.js').createStore>, input: HTMLInputElement,
  *   dialogs: ReturnType<typeof import('../../ui/dialogs.js').createDialogs>,
  *   toast: ReturnType<typeof import('../../ui/toast.js').createToast>,
- *   files: ReturnType<typeof import('./save-load.js').createSaveLoad> }} deps
+ *   files: ReturnType<typeof import('./save-load.js').createSaveLoad>, ready: () => Promise<unknown> }} deps
+ *   `ready` is over when unsaved work from before has been asked about
  */
-export function createImport({ store, input, dialogs, toast, files }) {
+export function createImport({ store, input, dialogs, toast, files, ready }) {
   /** Puts the routes on the sheet as one step, which Undo takes back. */
   function load(sources, { replace = false } = {}) {
     const { settings, nextId } = store.state;
@@ -96,6 +97,7 @@ export function createImport({ store, input, dialogs, toast, files }) {
   }
 
   async function handedOver(sources) {
+    await ready();
     files.settle();
     const some = sources.filter((s) => s.rows.length);
     if (!some.length) {

@@ -25,7 +25,7 @@ Agreed with the user on 2026-12-22.
 - An urgent fix straight to `main` needs the user's approval each time. Merge `main` back into `dev` afterwards.
 - Each push to either branch publishes both (`.github/workflows/site.yml`, `tools/build-site.sh`): `main` at `/`, `dev` at `/dev/`.
 - The DEV label is added while building, to the dev copy only. Never put it in the source. Every page of the app needs it (from round 9 there are two).
-- Both versions share one web address, so anything stored in the browser (nothing is today) must use a different name in each.
+- Both versions share one web address, so anything stored in the browser must use a different name in each. The recovery copy's database has the page's folder in its name (`ui/recovery-rules.js`).
 - If the save file format changes, raise `SAVE_VERSION`, so the stable version refuses a newer file instead of losing data from it.
 
 ## Rules for the coder

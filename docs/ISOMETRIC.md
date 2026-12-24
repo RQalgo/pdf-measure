@@ -276,8 +276,8 @@ have Floor `Riser` and no Route. The rows always read back without errors: a pip
 ### Getting routes in
 
 - **From PDF Measure.** The button opens the page and hands over the routes of all open files as pipe-list rows, the same rows the export
-  writes, so there is one reader and one set of checks. `postMessage` between the two tabs, checking origin and source; nothing is stored in
-  the browser. The tab's name includes the path, so stable and dev never share one. With more than one route PDF Measure first asks which to
+  writes, so there is one reader and one set of checks. `postMessage` between the two tabs, checking origin and source; the routes are not
+  stored on the way. The tab's name includes the path, so stable and dev never share one. With more than one route PDF Measure first asks which to
   send, the selected one ticked. The counting is still done on the whole file: a tee stays when the route that made it isn't sent, a From
   that named such a route is `Start`, and an End whose plain word would now read differently is written out. If the sheet already has content, ask: replace, add, or
   cancel. The routes are sent once per click; a tab that is already open is not loaded again, and a blocked tab is reported.
@@ -311,7 +311,11 @@ and `startSet`; a file of version 2 without the later ones loads with the usual 
   clears undo. Replacing the sheet with routes from PDF Measure forgets the file, so Save asks where again. Ctrl+O does nothing.
 - A sheet is **unsaved** while it differs from the last saved or loaded one, so undoing back to that counts as saved. Save then has a dot
   and the tab's title one too, and leaving the page asks first; otherwise it doesn't.
-- Nothing is stored in the browser.
+- **Recovery copy** (round 13, both pages; `js/ui/recovery.js`): unsaved work is kept in IndexedDB as the text of the save file, never with
+  a drawing. It is written 2 s after the last change, at the latest every 10 s, and when the page is hidden, and deleted when the work is
+  saved or undone back to the saved state. On opening a page the copies of pages that are no longer open (their Web Lock is free) are
+  offered: Restore, Delete (twice), Not now. A restored sheet is unsaved and has no file; its old copy goes once the page has written its
+  own. Routes that arrive from PDF Measure meanwhile wait for the answer. Kept 30 days, at most 10 for each page.
 
 ## 3. The drawing
 

@@ -159,8 +159,10 @@ function dataOf(doc) {
 /**
  * The text of a save file.
  * @param {{ documents: import('./model.js').Doc[] }} project the PDFs that are open
- * @param {{ savedAt?: Date|string, waiting?: import('./model.js').Doc[] }} [meta] `waiting` holds the measurements of PDFs that
- *   are not open now; they are written too, so nothing the user measured is dropped from the file.
+ * @param {{ savedAt?: Date|string, waiting?: import('./model.js').Doc[], summary?: boolean }} [meta] `waiting` holds the
+ *   measurements of PDFs that are not open now; they are written too, so nothing the user measured is dropped from the file.
+ *   Without `summary` only the data is written, which reads back the same: the recovery copy needs no words for people, and
+ *   working out their totals takes many times longer than the rest.
  * @returns {string}
  */
 export function serialise(project, meta = {}) {
@@ -168,6 +170,9 @@ export function serialise(project, meta = {}) {
   const waiting = meta.waiting ?? [];
   const docs = [...project.documents, ...waiting];
   const json = pretty({ format: SAVE_FORMAT, version: docs.some(hasSizes) ? SAVE_VERSION : 1, savedAt, documents: docs.map(dataOf) });
+
+  const data = [`----- PDF MEASURE DATA START, checksum ${checksum(json)} -----`, json, END_LINE, ''];
+  if (meta.summary === false) return data.join('\n');
 
   const head = [
     'PDF MEASURE SAVE FILE',
@@ -193,7 +198,7 @@ export function serialise(project, meta = {}) {
   if (!docs.length) body.push('No PDFs.', '');
   const all = projectTotals({ documents: docs });
   if (all.routes) body.push(...totalLines(`Total, all PDFs in this file (${all.pages} ${all.pages === 1 ? 'page' : 'pages'}; quick measurements are not included)`, all, ''), '');
-  return [...head, ...body, `----- PDF MEASURE DATA START, checksum ${checksum(json)} -----`, json, END_LINE, ''].join('\n');
+  return [...head, ...body, ...data].join('\n');
 }
 
 // ------------------------------------------------------------------ reading

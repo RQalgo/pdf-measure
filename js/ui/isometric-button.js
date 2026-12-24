@@ -1,5 +1,5 @@
 // The button that opens Isometric gen in its own tab and hands it routes of the open files: the only one straight away,
-// of several those that are picked. The drawings stay open here; nothing is stored.
+// of several those that are picked. The drawings stay open here.
 
 import { createSender, handOverData } from '../iso/hand-over.js';
 import { pickRoutes, sendable } from './isometric-picker.js';

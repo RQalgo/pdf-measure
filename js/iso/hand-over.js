@@ -1,5 +1,5 @@
-// How PDF Measure passes its routes to the Isometric gen tab (docs/ISOMETRIC.md section 2), both sides. Nothing is
-// stored: the two tabs talk with postMessage, and each takes messages only from its own origin and from the window it
+// How PDF Measure passes its routes to the Isometric gen tab (docs/ISOMETRIC.md section 2), both sides. The routes are not
+// stored on the way: the two tabs talk with postMessage, and each takes messages only from its own origin and from the window it
 // is talking to.
 //
 // PDF Measure says hello to the tab until the page in it answers, then sends the routes once.

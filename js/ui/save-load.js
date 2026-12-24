@@ -17,6 +17,7 @@ import {
 import {
   canPickFiles, canPickToOpen, downloadText, ensureWritable, pickOpenHandle, pickSaveHandle, writeText,
 } from './save-io.js';
+import { shortNames } from './recovery-rules.js';
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -31,9 +32,10 @@ const el = (tag, className, text) => {
  *           dialogs: ReturnType<typeof import('./dialogs.js').createDialogs>,
  *           tools: ReturnType<typeof import('../tools/manager.js').createToolManager>,
  *           saveButton: HTMLElement, waitingButton: HTMLElement, saveInput: HTMLInputElement,
- *           openPdfPicker: () => void }} deps
+ *           openPdfPicker: () => void, onChange?: () => void }} deps
+ *   `onChange` says that what is held or what counts as saved may have changed (the store says its own changes).
  */
-export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waitingButton, saveInput, openPdfPicker }) {
+export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waitingButton, saveInput, openPdfPicker, onChange = () => {} }) {
   /** Measurements held for PDFs that are not open: Doc-shaped objects (any `pages`, name, size and fingerprint). */
   let waiting = [];
   /** Waiting entries whose measurements are not in the file on disk. */
@@ -57,6 +59,7 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
     document.title = `${dirty ? '● ' : ''}${fileName ? `${fileName} – ` : ''}${baseTitle}`;
     waitingButton.hidden = waiting.length === 0;
     waitingButton.textContent = `Waiting for ${waiting.length} ${waiting.length === 1 ? 'PDF' : 'PDFs'}`;
+    onChange();
   }
   store.on('dirty', refreshUi);
 
@@ -268,14 +271,23 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
     return plan;
   }
 
+  /**
+   * Puts what was read on the page. `source.recovered` is the time of a recovery copy: unsaved work that has no file, and
+   * `source.applied` is called once it is all here.
+   */
   async function loadParsed(parsed, source) {
+    const recovered = source.recovered !== undefined;
+    // Held measurements of recovered work are in no file.
+    if (recovered) for (const d of parsed.documents) unsaved.add(d);
     const plan = await decide(parsed, source);
     if (!plan) {
       toast.info('Load cancelled. Nothing was changed.', { keep: true });
       return;
     }
     const report = {
-      title: 'Save file loaded', message: `\u201c${source.name}\u201d, saved ${formatWhen(parsed.savedAt) || 'earlier'}.`,
+      title: recovered ? 'Unsaved work restored' : 'Save file loaded',
+      message: recovered ? `Recovered work from ${formatWhen(source.recovered)}. It is not saved in a file yet.`
+        : `\u201c${source.name}\u201d, saved ${formatWhen(parsed.savedAt) || 'earlier'}.`,
       found: [], waiting: [], skipped: [], extras: [], warnings: [...parsed.warnings], canForget: false,
     };
     let notTaken = false;
@@ -286,7 +298,7 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
       const eff = keepHeld ? p.held : p.saved;
       if (p.kind === 'same') {
         if (p.choice === 'use') {
-          attach(p.open, p.saved, { saved: true });
+          attach(p.open, p.saved, { saved: !recovered });
           report.found.push({ name, detail: `${contentText(p.saved)}${p.renamed ? `, saved as \u201c${baseName(p.saved.name)}\u201d` : ''}` });
         } else skip(name, 'Kept what was open. The saved measurements are replaced when you save.');
       } else if (p.kind === 'changed') {
@@ -318,12 +330,30 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
     const valveNote = hiddenValveNote(parsed.documents.reduce((n, d) => n + hiddenValveCount(d), 0));
     if (valveNote) report.warnings.push(valveNote);
     if (notTaken) report.warnings.push('Part of this file was not used, so Save will ask where to save instead of overwriting it.');
-    extraDirty = notTaken || report.extras.length > 0 || waiting.some((w) => unsaved.has(w));
+    extraDirty = recovered || notTaken || report.extras.length > 0 || waiting.some((w) => unsaved.has(w));
     waitingVersion += 1;
-    handle = notTaken ? null : source.handle ?? null;
-    fileName = notTaken ? null : source.name;
+    handle = notTaken || recovered ? null : source.handle ?? null;
+    fileName = notTaken || recovered ? null : source.name;
     refreshUi();
+    await source.applied?.();
     await showReport(report);
+  }
+
+  /** The recovery copy (ui/recovery.js): the save file as it would be written now, or null when it would hold nothing. */
+  function recoveryCopy() {
+    const docs = [...store.project.documents, ...waiting].filter(hasContent);
+    if (!docs.length) return null;
+    return {
+      text: serialise(store.project, { waiting, summary: false }),
+      label: shortNames(docs.map(nameOf)),
+      routes: docs.reduce((n, d) => n + Object.values(d.pages).reduce((sum, page) => sum + page.routes.length, 0), 0),
+    };
+  }
+
+  /** Restores a recovery copy the way Load does. */
+  function restore(parsed, { at }, applied) {
+    queue = queue.then(() => loadParsed(parsed, { name: 'Recovered work', recovered: new Date(at).toISOString(), applied }));
+    return queue;
   }
 
   /** Loads a save file chosen or dropped by the user. `fileHandle` (optional) lets a later save overwrite that same file. */
@@ -469,7 +499,7 @@ export function createSaveLoad({ store, toast, dialogs, tools, saveButton, waiti
   refreshUi();
 
   return {
-    save, chooseSaveFile, loadFile, keepForLater, isDirty,
+    save, chooseSaveFile, loadFile, keepForLater, isDirty, recoveryCopy, restore,
     /** Measurements held for PDFs that are not open (a copy, for tests and the header). */
     waiting: () => waiting.map((w) => ({ name: w.name, fingerprint: w.fingerprint })),
     fileName: () => fileName,

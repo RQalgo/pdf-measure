@@ -69,7 +69,13 @@ export function createStore() {
       if (!selectionExists(selection)) setSelection(null);
       emitter.emit('page', { docId, kind, label, pages });
     }
+    changed();
+  }
+
+  /** After any change of what a save file would hold. */
+  function changed() {
     refreshDirty();
+    emitter.emit('change');
   }
 
   /** Indexes of the pages that differ between two `pages` snapshots, in order. */
@@ -181,6 +187,7 @@ export function createStore() {
       histories.set(doc.id, { undo: [], redo: [], savedPages: doc.pages });
       emitter.emit('documents', { type: 'add', docId: doc.id });
       if (activeDocId === null) store.setActive(doc.id, 0);
+      changed();
     },
 
     /** Closes a document and drops its history. The neighbouring tab becomes active. */
@@ -205,7 +212,7 @@ export function createStore() {
         if (hadSelection) emitter.emit('selection', null);
         emitter.emit('active', { docId: activeDocId, pageIndex: activePageIndex });
       }
-      refreshDirty();
+      changed();
     },
 
     /** Moves a document to another place in the tab order. */
@@ -245,7 +252,7 @@ export function createStore() {
         if (!selectionExists(selection)) setSelection(null);
         emitter.emit('page', { docId, kind: 'replace', label: 'Load' });
       }
-      refreshDirty();
+      changed();
     },
 
     /**
@@ -255,7 +262,7 @@ export function createStore() {
     markSaved(written) {
       lostData = false;
       for (const d of project.documents) histories.get(d.id).savedPages = written ? written[d.id] ?? histories.get(d.id).savedPages : d.pages;
-      refreshDirty();
+      changed();
     },
 
     on: emitter.on,

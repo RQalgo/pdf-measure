@@ -27,6 +27,8 @@ import { createTotalsPanel } from './ui/totals-panel.js';
 import { createSnapUi } from './ui/snap-ui.js';
 import { createScaleActions } from './ui/scale-actions.js';
 import { createSaveLoad } from './ui/save-load.js';
+import { createRecovery } from './ui/recovery.js';
+import { parse } from './core/project.js';
 import { createScalePanel } from './ui/scale-panel.js';
 import { createElbowMenu } from './ui/elbow-menu.js';
 import { createOpener } from './ui/opener.js';
@@ -191,10 +193,16 @@ async function closeDocuments(docIds) {
 }
 
 const topbar = createTopbar({ store, tools, openPicker });
+/** Made after save and load, which tell it of changes while they are being made. */
+let recovery = null;
 const saveLoad = createSaveLoad({
-  store, toast, dialogs, tools, openPdfPicker: openPicker,
+  store, toast, dialogs, tools, openPdfPicker: openPicker, onChange: () => recovery?.changed(),
   saveButton: $('btn-save'), waitingButton: $('status-waiting'), saveInput: $('save-input'),
 });
+recovery = createRecovery({
+  kind: 'measure', toast, dialogs, unsaved: saveLoad.isDirty, snapshot: saveLoad.recoveryCopy, read: parse, restore: saveLoad.restore,
+});
+store.on('change', recovery.changed);
 topbar.enableAction('save', { run: () => saveLoad.save(), title: 'Save measurements (Ctrl+S)' });
 topbar.enableAction('load', { run: () => saveLoad.chooseSaveFile(), title: 'Load a save file' });
 createToolbar({ container: $('topbar-tools'), tools });
@@ -236,6 +244,8 @@ window.addEventListener('beforeunload', (ev) => {
 
 // A tab out of sight for a while gives its dense drawings back, unless something is still being opened, read or drawn.
 const away = releaseWhenAway({ release: () => !opener.isOpening() && snap.status !== 'loading' && stage.releaseDrawings() });
+
+recovery.offer();
 
 // For tests and debugging in the browser console.
 window.__app = {
