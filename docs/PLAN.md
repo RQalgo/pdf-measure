@@ -49,12 +49,10 @@ Technical contracts between modules are in [ARCHITECTURE.md](ARCHITECTURE.md). T
    - running one-click route selection in a worker from the start.
 4. **Two-pipe systems in Isometric gen** (chilled water, condenser water): one route shown as a supply and a return pipe side by side. The user's idea of 2026-12-23.
    To decide first: how the return is counted in the table (twice the length, or rows of its own), and how the pair is drawn at tees and risers.
-5. **Update a sheet from PDF Measure.** After a trace is corrected, only Replace (drops floors, joins and layout) or Add is offered. A third choice would refresh lengths, DN and
-   fittings of the routes already on the sheet and ask where a route's shape has changed. Suggested for round 13; the user has not decided.
-6. **Smoother panning in PDF Measure.** Measured in round 13 on a generated A1 sheet (test machine): 9 ms a step with no routes, 19 with 20, 58 with 100, 88 with 200. Nearly all of it is the
+5. **Smoother panning in PDF Measure (parked, KIV).** The user doesn't find it a problem yet (2026-12-25). Measured in round 13 on a generated A1 sheet (test machine): 9 ms a step with no routes, 19 with 20, 58 with 100, 88 with 200. Nearly all of it is the
    overlay being thrown away and rebuilt at every step (labels placed, widths measured, tees counted, about 1,150 elements for 100 routes). Tried in a throwaway copy: move the whole
    overlay with a CSS transform on a `pan` change and rebuild once about 120 ms after the last one: 47 to 15 ms at 3 times zoom with 100 routes, routes and tees exactly in place.
-   Labels settle when the pan stops. Zooming is not helped. To test well: panning while tracing or dragging. Explained to the user, who may take it in round 14.
+   Labels settle when the pan stops. Zooming is not helped. To test well: panning while tracing or dragging.
 
 ## Tasks
 
@@ -231,6 +229,8 @@ Round 11 in parts: #49 the small changes (bends of risers, labels of short pipes
 | 2026-12-24 | The Summary sheet holds values, not formulas, and says so. In Isometric gen it has the table as on the sheet, then the whole list by floor and DN; no list by route there | The bend at a riser's foot counts in the riser's row, which formulas on the list could not follow, and which a list by route would contradict |
 | 2026-12-24 | A workbook cell that Excel shows as something else than its number (a date, "3200 mm", a percentage) stops the import, naming row and column | The review found 3200 shown as mm read as 3200 m |
 | 2026-12-24 | Unsaved work is kept as a copy in the browser on that computer and offered on reopening; routes and sheets, never the PDFs. Replaces "nothing is stored in the browser" | User's choice |
+| 2026-12-25 | Turned down: updating a sheet in Isometric gen from a corrected trace in PDF Measure. Replace and Add stay the two choices | User doesn't like the idea |
+| 2026-12-25 | Smoother panning is parked | User: not a problem yet |
 
 ## Changes to the plan
 
@@ -308,5 +308,4 @@ load gave identical data on both; the exported workbook read back and loaded in 
 - A branch on a curve drawn as many points about 1 pt apart or less, or on a corner made of three or more points that spread over more than 1 pt, can
   still count as a tee when the route is drawn one way and not the other. Corners of one or two points don't have this.
 - In the exported pipe list, lengths are rounded to 0.01 m, so adding up the runs can differ slightly from the route's total.
-- The workbooks were checked with LibreOffice and openpyxl, not with Microsoft Excel itself.
 - Tested in Chromium (Chrome and Edge use the same engine). Firefox has not been tested.

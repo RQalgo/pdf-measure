@@ -1,6 +1,6 @@
 # Where things stand
 
-Updated 2026-12-24, after round 13. Read this first in a new chat, with `docs/WORKFLOW.md`.
+Updated 2026-12-25, after round 13. Read this first in a new chat, with `docs/WORKFLOW.md`.
 
 ## Done
 
@@ -19,8 +19,8 @@ Updated 2026-12-24, after round 13. Read this first in a new chat, with `docs/WO
 
 ## Next
 
-Nothing is fixed. The user tries round 13 on dev, and says when it goes to `main`. For round 14, already explained to the user: smoother panning (PLAN.md, "Planned for later", 6, with the
-measurements and the tried fix) and updating a sheet from PDF Measure (5). One thing to ask: does a downloaded workbook open in the user's Excel without a repair message?
+The user wants something bigger for round 14 and hasn't said what yet: ask, then sketch it before any code. `main` gets round 13 when the user says so.
+Not to be suggested again: updating a sheet from PDF Measure (turned down), smoother panning (parked). A downloaded workbook opens fine in the user's Excel (2026-12-25).
 
 Open question to the user: one pipe on a screenshot had no length. Only a pipe of exactly 0 m could be drawn without one, which is fixed; if it comes back,
 ask for the saved sheet file.
@@ -33,7 +33,7 @@ Known gaps:
 - very large tanks or sets of pumps on short pipes can lie on each other in the automatic drawing (drag them apart); a pipe that crosses a manifold gets no gap;
 - the arrows for pulling keep clear of pipes and each other, not of tanks and labels;
 - a double click on a label doesn't pick up the point under it, because labels come first;
-- panning PDF Measure with about 100 routes on a page takes about 58 ms a step (9 ms without); see PLAN.md, "Planned for later", 6;
+- panning PDF Measure with about 100 routes on a page takes about 58 ms a step (9 ms without); parked, see PLAN.md, "Planned for later", 5;
 - the pipe list can't hold sets of pumps, tank sizes or the title block; the save file does;
 - the browser test "a dense drawing is let go after a while" (viewer.test.mjs) fails now and then, on the code of round 12 as well: it compares two pictures of a dense sheet bit by bit
   and sometimes finds a small difference. Not looked into yet; run it again before believing it;
@@ -46,7 +46,7 @@ All work goes to `dev`; the user says when `dev` is merged into `main` (docs/WOR
 
 ## Later (in docs/PLAN.md, "Planned for later")
 
-Two-pipe systems (supply and return side by side); reading pipe sizes from the drawing (parked); one-click route selection (vector PDFs first), then one-click tees; speed; smoother panning; updating a sheet from PDF Measure.
+Two-pipe systems (supply and return side by side); reading pipe sizes from the drawing (parked); one-click route selection (vector PDFs first), then one-click tees; speed; smoother panning (parked).
 
 ## Housekeeping
 
