@@ -1,23 +1,24 @@
 # Where things stand
 
-Updated 2026-12-23, after round 11. Read this first in a new chat, with `docs/WORKFLOW.md`.
+Updated 2026-12-24, after round 12. Read this first in a new chat, with `docs/WORKFLOW.md`.
 
 ## Done
 
 - Stable: https://rqalgo.github.io/pdf-measure/ from `main`. Dev: https://rqalgo.github.io/pdf-measure/dev/ from `dev`, with a DEV label.
-- Rounds 1 to 8 are on `main` and `dev` (last release 2026-12-23, #38). Rounds 9 to 11 (Isometric gen) are on `dev` only.
+- Rounds 1 to 8 are on `main` and `dev` (last release 2026-12-23, #38). Rounds 9 to 12 (Isometric gen, and the changes to PDF Measure of round 12) are on `dev` only.
 - Round 9: the export as a pipe list (#40), the model and page of Isometric gen (#43).
 - Round 10: the user's list of 15 points (#45: floor levels and automatic riser lengths, both ends of a route, eyes, Unassigned, table along a path,
   splitting, moving joined ends, flow arrows, choosing which routes to send) and the save file, movable labels and gaps where pipes cross (#46).
   Both parts had an independent review; what it found is fixed. Both private examples give their expected tables.
 - Round 11: the user's 18 points and the pulling of pipes (#49, #50, #51; what each holds is in PLAN.md). Checked by the lead. Both private examples give their
   expected tables, with the riser's row showing one bend more and the row before it one less (the user's choice, see the decisions).
-- 919 unit tests and 750 browser tests pass. The real-drawing acceptance test passed on 2026-12-23 with a kit adapted to the new table (numbers without "m").
+- Round 12: the user's list (#53, #54; what each holds is in PLAN.md). Checked by the lead; both private examples give their expected tables.
+- 941 unit tests and 764 browser tests pass. The real-drawing acceptance test passed on 2026-12-24 with the kit of round 11, which needs no change.
 - PDF Measure's save files with a DN are version 2, files without one stay version 1; both sites open both. Isometric gen has a save file of its own, version 2 since round 11; it opens version 1.
 
 ## Next
 
-The user tries round 11 on dev and brings a list. Then, when the user says so, `dev` is released to `main` (rounds 9 to 11 together).
+The user tries round 12 on dev and brings a list. Then, when the user says so, `dev` is released to `main` (rounds 9 to 12 together).
 
 Open question to the user: one pipe on a screenshot had no length. Only a pipe of exactly 0 m could be drawn without one, which is fixed; if it comes back,
 ask for the saved sheet file.
@@ -29,6 +30,9 @@ Known gaps:
 - removing a floor, or changing a level, can turn a riser round; a tee on it may then change between straight and branch;
 - very large tanks or sets of pumps on short pipes can lie on each other in the automatic drawing (drag them apart); a pipe that crosses a manifold gets no gap;
 - the arrows for pulling keep clear of pipes and each other, not of tanks and labels;
+- a double click on a label doesn't pick up the point under it, because labels come first;
+- panning PDF Measure with about 100 routes on a page takes about 58 ms a step (10 ms without): the overlay is redrawn at every step. Moving it as a whole while
+  panning would solve it, and is the next thing to do for speed;
 - the CSV can't hold sets of pumps, tank sizes or the title block; the save file does.
 
 `docs/ISOMETRIC.md` describes the page. The rows and expected tables of the private examples are in the

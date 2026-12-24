@@ -121,6 +121,8 @@ Described in [ISOMETRIC.md](ISOMETRIC.md). The user approved this as "rounds 8 t
 | 33 | 10 | The user's list of 2026-12-23: floor levels (FFL) and riser lengths that follow from them or from other risers; pump, tank or fitting at both ends of a route; arrows of flow; deleting routes and floors from the left bar, Unassigned always there; an eye per floor and route; a table along a chosen path; numbers at both ends of a riser; splitting with one click; moving ends that are joined; choosing which routes PDF Measure sends; single-pipe editing taken out. Independent review of the model | 32 | Done (#45) |
 | 34 | 10 | Save file of its own; labels moved by hand; gaps where pipes cross | 33 | Done (#46) |
 | 35 | 11 | Editing single pipes on the sheet by pulling them, with drawing new routes as the same tool (ISOMETRIC.md, 7), and the user's small changes after trying round 10 | 34 | Done (#49, #50, #51) |
+| 36 | 12 | The user's list after trying round 11, Isometric gen: a point moved freely by a double click, − and + on every pipe's drawn length, a letter for each file in route names, reverse and duplicate beside the name, one size of end fitting, the branch of a tee that vanished on reversing; labels placed four times as fast | 35 | Done (#53) |
+| 37 | 12 | PDF Measure: merging by a click on a route in the list; memory given back while the tab is hidden; both pages load their modules side by side | - | Done (#54) |
 
 Round 11 in parts: #49 the small changes (bends of risers, labels of short pipes, DN fields as in PDF Measure, top bar, names of routes, floors by level);
 #50 the new look of the sheet, tanks, sets of pumps, merging routes; #51 pulling pipes and new routes.
@@ -216,6 +218,9 @@ Round 11 in parts: #49 the small changes (bends of risers, labels of short pipes
 | 2026-12-23 | Routes with the same default name from several pages or files keep it, with the page or file after it | User: renumbering made it hard to tell which was which |
 | 2026-12-23 | Arrows for 45° pipes show only while Shift is held. "2 x 45°" at a corner is left out. A pipe pulled up or down stays on its floor; risers come from joining | User's choice for the first two |
 | 2026-12-23 | Merging in Isometric gen is for routes on one floor that are joined end to start; every joint counts what it counted | User request; totals must not change by it |
+| 2026-12-24 | A point moved freely stretches the pipes joined to it and adds no bends; a pipe in the way turns round, or is one square long and pushes its neighbour | User's choice of two. Turned down: only the point moves and bends are added, which would change the table |
+| 2026-12-24 | Routes of several files with one default name get a letter for the file, "Route 1 (A, p2)"; the grey line under the name says which file it is. Replaces the file name in the route's name (2026-12-23) | User's choice: file names can be very long |
+| 2026-12-24 | PDF Measure and Isometric gen stay in two tabs. A dense drawing hidden for 2 minutes gives its parsed drawing back | Measured: the second tab costs about 20 MB and a hidden tab no processor time; in one tab the PDFs would have to be opened again each time. The parsed drawing is about 1 GB, and reading it again costs 2 to 3 s once |
 
 ## Changes to the plan
 
@@ -274,6 +279,11 @@ all passing.
 
 Passed. Drawing B's printed dimensions and its section scale, Drawing A's grid and the two earlier paper measurements read as before; save, reload and
 load gave identical data on both; the runs in the exported CSV add up to each route's length. 640 unit tests and 654 browser tests, all passing.
+
+### Result of round 12, 2026-12-24
+
+Passed. Drawing B's printed dimensions and its section scale, Drawing A's grid and the two earlier paper measurements read as before; save, reload and load gave
+identical data on both; Isometric gen took the routes and its table adds up. 941 unit tests and 764 browser tests, all passing.
 
 ## Known limits
 
