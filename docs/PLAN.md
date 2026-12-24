@@ -47,10 +47,14 @@ Technical contracts between modules are in [ARCHITECTURE.md](ARCHITECTURE.md). T
    - reading lines with the parse already done for display, instead of a second one;
    - keeping the lines and snap index of recent pages, within a memory limit;
    - running one-click route selection in a worker from the start.
-4. **Excel file (.xlsx) instead of CSV**, after Isometric gen: sheet 1 the pipe list, for input; sheet 2 a summary by floor and DN and by route.
-   Both PDF Measure and Isometric gen write it; only sheet 1 is read back. The user's idea of 2026-12-23, "perhaps later".
-5. **Two-pipe systems in Isometric gen** (chilled water, condenser water): one route shown as a supply and a return pipe side by side. The user's idea of 2026-12-23.
+4. **Two-pipe systems in Isometric gen** (chilled water, condenser water): one route shown as a supply and a return pipe side by side. The user's idea of 2026-12-23.
    To decide first: how the return is counted in the table (twice the length, or rows of its own), and how the pair is drawn at tees and risers.
+5. **Update a sheet from PDF Measure.** After a trace is corrected, only Replace (drops floors, joins and layout) or Add is offered. A third choice would refresh lengths, DN and
+   fittings of the routes already on the sheet and ask where a route's shape has changed. Suggested for round 13; the user has not decided.
+6. **Smoother panning in PDF Measure.** Measured in round 13 on a generated A1 sheet (test machine): 9 ms a step with no routes, 19 with 20, 58 with 100, 88 with 200. Nearly all of it is the
+   overlay being thrown away and rebuilt at every step (labels placed, widths measured, tees counted, about 1,150 elements for 100 routes). Tried in a throwaway copy: move the whole
+   overlay with a CSS transform on a `pan` change and rebuild once about 120 ms after the last one: 47 to 15 ms at 3 times zoom with 100 routes, routes and tees exactly in place.
+   Labels settle when the pan stops. Zooming is not helped. To test well: panning while tracing or dragging. Explained to the user, who may take it in round 14.
 
 ## Tasks
 
@@ -123,6 +127,8 @@ Described in [ISOMETRIC.md](ISOMETRIC.md). The user approved this as "rounds 8 t
 | 35 | 11 | Editing single pipes on the sheet by pulling them, with drawing new routes as the same tool (ISOMETRIC.md, 7), and the user's small changes after trying round 10 | 34 | Done (#49, #50, #51) |
 | 36 | 12 | The user's list after trying round 11, Isometric gen: a point moved freely by a double click, − and + on every pipe's drawn length, a letter for each file in route names, reverse and duplicate beside the name, one size of end fitting, the branch of a tee that vanished on reversing; labels placed four times as fast | 35 | Done (#53) |
 | 37 | 12 | PDF Measure: merging by a click on a route in the list; memory given back while the tab is hidden; both pages load their modules side by side | - | Done (#54) |
+| 38 | 13 | Excel files instead of CSV: pipe list and summary; Load list takes Excel and CSV. Independent review | 37 | Done (#58) |
+| 39 | 13 | Recovery copy of unsaved work on both pages. Independent review | 38 | Done (#59) |
 
 Round 11 in parts: #49 the small changes (bends of risers, labels of short pipes, DN fields as in PDF Measure, top bar, names of routes, floors by level);
 #50 the new look of the sheet, tanks, sets of pumps, merging routes; #51 pulling pipes and new routes.
@@ -221,6 +227,10 @@ Round 11 in parts: #49 the small changes (bends of risers, labels of short pipes
 | 2026-12-24 | A point moved freely stretches the pipes joined to it and adds no bends; a pipe in the way turns round, or is one square long and pushes its neighbour | User's choice of two. Turned down: only the point moves and bends are added, which would change the table |
 | 2026-12-24 | Routes of several files with one default name get a letter for the file, "Route 1 (A, p2)"; the grey line under the name says which file it is. Replaces the file name in the route's name (2026-12-23) | User's choice: file names can be very long |
 | 2026-12-24 | PDF Measure and Isometric gen stay in two tabs. A dense drawing hidden for 2 minutes gives its parsed drawing back | Measured: the second tab costs about 20 MB and a hidden tab no processor time; in one tab the PDFs would have to be opened again each time. The parsed drawing is about 1 GB, and reading it again costs 2 to 3 s once |
+| 2026-12-24 | The app writes Excel files, no longer CSV; it reads both, and pasted rows. Text is read exactly as before | User: Load must not be affected by the change of format |
+| 2026-12-24 | The Summary sheet holds values, not formulas, and says so. In Isometric gen it has the table as on the sheet, then the whole list by floor and DN; no list by route there | The bend at a riser's foot counts in the riser's row, which formulas on the list could not follow, and which a list by route would contradict |
+| 2026-12-24 | A workbook cell that Excel shows as something else than its number (a date, "3200 mm", a percentage) stops the import, naming row and column | The review found 3200 shown as mm read as 3200 m |
+| 2026-12-24 | Unsaved work is kept as a copy in the browser on that computer and offered on reopening; routes and sheets, never the PDFs. Replaces "nothing is stored in the browser" | User's choice |
 
 ## Changes to the plan
 
@@ -285,11 +295,18 @@ load gave identical data on both; the runs in the exported CSV add up to each ro
 Passed. Drawing B's printed dimensions and its section scale, Drawing A's grid and the two earlier paper measurements read as before; save, reload and load gave
 identical data on both; Isometric gen took the routes and its table adds up. 941 unit tests and 764 browser tests, all passing.
 
+### Result of round 13, 2026-12-24
+
+Passed, with the kit changed for the Excel file. Drawing B's printed dimensions and its section scale, Drawing A's grid and the two earlier paper measurements read as before; save, reload and
+load gave identical data on both; the exported workbook read back and loaded in Isometric gen with the same lengths. 972 unit tests pass, and
+786 browser tests, of which one (a dense drawing let go while the tab is away) failed once in the full run and passes when repeated; it does so on the code of round 12 too.
+
 ## Known limits
 
 - After closing a very dense drawing, the browser may take a while to give its memory back.
 - A very dense drawing can use 2 to 3 GB of memory while open. Open only a few of those at a time.
 - A branch on a curve drawn as many points about 1 pt apart or less, or on a corner made of three or more points that spread over more than 1 pt, can
   still count as a tee when the route is drawn one way and not the other. Corners of one or two points don't have this.
-- In the exported CSV, lengths are rounded to 0.01 m, so adding up the runs can differ slightly from the route's total. Excel may read a route name such as 1-2 or 0012 as a date or a number.
+- In the exported pipe list, lengths are rounded to 0.01 m, so adding up the runs can differ slightly from the route's total.
+- The workbooks were checked with LibreOffice and openpyxl, not with Microsoft Excel itself.
 - Tested in Chromium (Chrome and Edge use the same engine). Firefox has not been tested.
