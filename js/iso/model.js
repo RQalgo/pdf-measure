@@ -15,6 +15,6 @@ export {
   renameFloor, renameRoute, setBranch, setDirection, setDn, setEnd, setEndItem, setFfl, setFloor, setItem, setLength, setRouteDn, setSettings,
   setSourceFloor, setStart, split, splitRoute, turn,
 } from './model-edit.js';
-export { dragPiece, freeze, setSquares, sheetOf, tidy } from './model-hand.js';
+export { dragPiece, freeze, setDrawn, setSquares, sheetOf, tidy } from './model-hand.js';
 export { checks } from './model-checks.js';
 export { PATH_LOST, clearPath, hiddenPieces, moveLabel, setHidden, setPath } from './model-view.js';

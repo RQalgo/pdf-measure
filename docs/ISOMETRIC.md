@@ -423,10 +423,12 @@ Calm and mostly icons, each with a tooltip. Works from 1280 x 720.
 - **Tank and pumps**: under Start or End in the right bar, when that end is one. A pump: Pumps (1 to 6, with − and +) and, from two on, where the
   route joins the manifold. A tank: Shape (Box, Round), Length (E to W), Width (N to S; off for a round one), Height, and Pipe joins at (Top,
   Middle, Bottom; off for a pipe going up or down). Only the drawing and, for a set of pumps, its one fitting change.
-- **Right**: edits only what is selected. A route: name, floor, one DN for all, turn, mirror, reverse, duplicate, split, remove (the trash beside the name),
-  what is at its start and end (a joined end says to what, with a button to unjoin), and its pipes with length and DN; the marked pipe has
-  a trash button. A riser: its floors,
-  length (typed, or automatic), DN, drawn length, its free ends, remove. Lengths on the bars show at most two decimals; the stored value
+- **Right**: edits only what is selected. A route: its name, with reverse to the left of it and duplicate and the trash to the right; floor, one DN
+  for all, turn, mirror, split, what is at its start and end (a joined end says to what, with a button to unjoin), and its pipes with length, DN
+  and, at the right, minus and plus round the number of squares the pipe is drawn with (in units of its direction, as `setSquares` counts; minus is
+  off at 1, a pipe of 0 m has none). They change that pipe's drawn length only, never its metres: a drawing not yet placed by hand is placed first
+  (`setDrawn`), so no other pipe takes another length. The marked pipe has a trash button. A riser: its floors,
+  length (typed, or automatic), DN, drawn length with the same control, its free ends, remove. The right bar of this page is 328 px wide. Lengths on the bars show at most two decimals; the stored value
   changes only when one is typed.
   The DN fields are those of PDF Measure's breakdown (`js/ui/size-fields.js`); Enter in a length goes to the next pipe's length, Tab to the DN.
   Length and DN boxes are one size. A click on a pipe's row, or a field of it taking the focus, selects the pipe: row and pipe stay marked until

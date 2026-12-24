@@ -2,7 +2,7 @@
 
 import {
   deletePipe, detach, duplicate, endsOf, merge, mergeProblem, mirror, pieceOf, removePiece, renameRoute, reverse, riserFloors, riserHeights,
-  riserSpans, setDn, setEndItem, setFloor, setItem, setLength, setRouteDn, setSquares, setStart, turn,
+  riserSpans, setDn, setDrawn, setEndItem, setFloor, setItem, setLength, setRouteDn, setStart, turn,
 } from '../model.js';
 import { atEnd, atStart, PUMPS_MOST, SET_JOINS, SHAPES, SIZE_LEAST, SIZE_MOST, TANK, TANK_JOINS } from '../ends.js';
 import { positionsOf } from '../model-base.js';
@@ -200,8 +200,8 @@ export function createInspector({ container, store, actions, toast, stage, flush
     return node;
   }
 
-  /** The name at the top, with the trash at its right. */
-  const titleRow = (title, words, piece) => row('title-row', title,
+  /** The name at the top, the trash at its right; `before` and `after` are buttons beside the name. */
+  const titleRow = (title, words, piece, { before = null, after = null } = {}) => row('title-row', before, title, after,
     iconButton('trash', words, () => run(removePiece, piece.id), { cls: 'danger' }));
 
   function route(piece) {
@@ -217,27 +217,31 @@ export function createInspector({ container, store, actions, toast, stage, flush
       iconButton('turnLeft', 'Turn a quarter left', () => run(turn, piece.id, -1)),
       iconButton('turnRight', 'Turn a quarter right', () => run(turn, piece.id, 1)),
       iconButton('mirror', 'Mirror', () => run(mirror, piece.id)),
-      iconButton('reverse', 'Reverse the flow', () => run(reverse, piece.id)),
-      iconButton('duplicate', 'Duplicate', () => {
-        const out = run(duplicate, piece.id);
-        if (out) store.select({ piece: out.pieces.at(-1).id, pipe: null });
-      }),
       iconButton('cut', 'Split the route', () => stage.pick({ kind: 'split', piece: piece.id }),
         { pressed: stage.picking() === 'split' }));
     const from = piece.source ? sourceText(piece.source, fileLetters(store.state.pieces), (s) => shortenName(s, 40)) : null;
     const dn = dnFields(piece);
+    const squares = drawnSquares();
     const pipes = piece.pipes.map((pipe, i) => {
       const next = piece.pipes[i + 1];
       return pipeRow('pipe-line', piece, pipe,
         el('span', { class: 'way', role: 'img', 'aria-label': NAMES[pipe.direction], title: NAMES[pipe.direction] }, [arrowIcon(pipe.direction)]),
         lengthField(pipe, `Length of pipe ${i + 1}, metres`, next && `length:${next.id}`), dn.boxes[i],
+        // A pipe of 0 m is not drawn.
+        pipe.length === 0 ? el('span') : drawnLength(pipe, squares(pipe)),
         store.selection.pipe === pipe.id ? iconButton('trash', `Remove pipe ${i + 1}`, (ev) => {
           ev.stopPropagation();
           run(deletePipe, pipe.id);
         }, { cls: 'small danger', key: 'remove-pipe' }) : null);
     });
     return [
-      titleRow(name, 'Remove the route', piece),
+      titleRow(name, 'Remove the route', piece, {
+        before: iconButton('reverse', 'Reverse the flow', () => run(reverse, piece.id)),
+        after: iconButton('duplicate', 'Duplicate', () => {
+          const out = run(duplicate, piece.id);
+          if (out) store.select({ piece: out.pieces.at(-1).id, pipe: null });
+        }),
+      }),
       from ? el('div', { class: 'source', text: from.text, title: from.title }) : null,
       row('pair', floorSelect(piece), dnOfAll(piece)),
       tools,
@@ -249,16 +253,20 @@ export function createInspector({ container, store, actions, toast, stage, flush
     ];
   }
 
-  /** Minus and plus on the drawn length, which leaves the metres alone. */
-  function drawnLength(pipe, key) {
-    const now = () => pipe.squares ?? (positionsOf(store.state).get(pipe.id).steps / perUnit(pipe.direction) || 1);
-    return row('drawn', el('span', { class: 'drawn-name', text: 'Drawn', title: 'How long the pipe is drawn; its metres stay' }),
-      iconButton('minus', 'Draw it shorter', () => run(setSquares, pipe.id, now() - 1), { key: `${key}:shorter` }),
-      iconButton('plus', 'Draw it longer', () => run(setSquares, pipe.id, now() + 1), { key: `${key}:longer` }));
+  /** pipe -> the squares it is drawn with now; the drawing is laid out once for all the pipes that ask. */
+  function drawnSquares() {
+    let at = null;
+    return (pipe) => pipe.squares ?? (at ??= positionsOf(store.state)).get(pipe.id).steps / perUnit(pipe.direction);
   }
 
+  /** Minus and plus round the drawn length, which leaves the metres alone. */
+  const drawnLength = (pipe, now) => row('drawn-squares',
+    iconButton('minus', 'Draw it shorter', () => run(setDrawn, pipe.id, now - 1), { cls: 'small', disabled: now <= 1, key: `${pipe.id}:shorter` }),
+    el('span', { class: 'squares', title: 'Squares it is drawn with', text: String(now) }),
+    iconButton('plus', 'Draw it longer', () => run(setDrawn, pipe.id, now + 1), { cls: 'small', key: `${pipe.id}:longer` }));
+
   /** A riser pipe's length: typed, or found from floor levels or another riser. */
-  function riserPipe(piece, pipe, i, lengths, dnBox) {
+  function riserPipe(piece, pipe, i, lengths, squares, dnBox) {
     const found = lengths.get(pipe.id);
     const { from, to } = riserSpans(store.state, piece)[i];
     const levelled = [from, to].every((id) => store.state.floors.find((f) => f.id === id)?.ffl != null);
@@ -276,7 +284,8 @@ export function createInspector({ container, store, actions, toast, stage, flush
       row(`pair${back ? ' with-back' : ''}`,
         lengthField(pipe, 'Riser length, metres', next && `length:${next.id}`, found ?? (pipe.guess ? pipe.length : undefined)), back, dnBox),
       note,
-      drawnLength(pipe, pipe.id));
+      pipe.length === 0 ? null : row('drawn', el('span', { class: 'drawn-name', text: 'Drawn', title: 'How long the pipe is drawn; its metres stay' }),
+        drawnLength(pipe, squares(pipe))));
   }
 
   function riser(piece) {
@@ -285,10 +294,11 @@ export function createInspector({ container, store, actions, toast, stage, flush
     const { lengths } = riserHeights(store.state);
     const ends = endsOf(store.state, piece.id);
     const dn = dnFields(piece);
+    const squares = drawnSquares();
     return [
       titleRow(el('h2', { class: 'riser-title', text: 'Riser' }), 'Remove the riser', piece),
       row('from-to', el('span', { text: floorName(from) }), icon('to'), el('span', { text: floorName(to) })),
-      ...piece.pipes.map((pipe, i) => riserPipe(piece, pipe, i, lengths, dn.boxes[i])),
+      ...piece.pipes.map((pipe, i) => riserPipe(piece, pipe, i, lengths, squares, dn.boxes[i])),
       dn.fill,
       ...['start', 'end'].filter((end) => !ends[end].joined).flatMap((end) => [endRow(piece, end), itemRows(piece, end)]),
     ];
