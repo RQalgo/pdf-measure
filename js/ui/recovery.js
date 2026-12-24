@@ -110,18 +110,26 @@ export function createRecovery({ kind, toast, dialogs, unsaved, snapshot, read, 
     return left.filter((one) => !gone.has(one.copy.id)).sort((a, b) => b.copy.at - a.copy.at);
   }
 
-  /** Writes this page's copy as the work is now, or removes it when nothing is unsaved. False when it couldn't. */
-  function write() {
+  /**
+   * Writes this page's copy as the work is now, or removes it when nothing is unsaved. False when it couldn't.
+   * `replaces` is the id of the copy that this one takes the place of: it goes in the same transaction, so there is always
+   * exactly one of the two.
+   */
+  function write(replaces = null) {
     schedule.cancel();
     queue = queue.then(async () => {
       const work = unsaved() ? snapshot() : null;
       if (!work) {
-        if (kept) await remove([id]);
+        const gone = [kept && id, replaces].filter(Boolean);
+        if (gone.length) await remove(gone);
         kept = false;
         return true;
       }
       kept = true;
-      await withStore('readwrite', (store) => store.put({ id, kind, at: Date.now(), ...work }));
+      await withStore('readwrite', (store) => {
+        store.put({ id, kind, at: Date.now(), ...work });
+        if (replaces) store.delete(replaces);
+      });
       // One more copy may be one too many.
       if (!pruned) for (const one of await prune()) one.release();
       pruned = true;
@@ -133,7 +141,7 @@ export function createRecovery({ kind, toast, dialogs, unsaved, snapshot, read, 
     return queue;
   }
 
-  const schedule = createSchedule(write);
+  const schedule = createSchedule(() => write());
 
   /** Call after anything that may have changed the work, or whether it is saved. */
   function changed() {
@@ -149,9 +157,7 @@ export function createRecovery({ kind, toast, dialogs, unsaved, snapshot, read, 
 
   /** The copy goes only once this page has one of its own, so a crash right after still finds the work. */
   async function bringBack(one, work) {
-    await restore(work, one.copy, async () => {
-      if (await write()) await remove([one.copy.id]).catch(tell);
-    });
+    await restore(work, one.copy, () => write(one.copy.id));
   }
 
   /** The dialog of the copies left behind. Resolves with what was chosen to be restored, or null. */
