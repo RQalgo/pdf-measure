@@ -694,7 +694,10 @@ export function createStage({ container, store, toast, onLength, onMode }) {
   window.addEventListener('blur', () => setShift(false));
 
   svg.addEventListener('pointermove', (ev) => {
-    if (freeMove.active()) return freeMove.move(ev);
+    if (freeMove.active()) {
+      container.removeAttribute('title');
+      return freeMove.move(ev);
+    }
     if (!drag) setShift(ev.shiftKey);
     if (!drag) return picking ? shown && pickHover(ev) : hover(ev);
     latest = ev;
