@@ -187,7 +187,7 @@ export function pumpSet(at, direction, into, { pumps, join }) {
 
 /**
  * The symbols of a list: pumps, tanks, fittings, and at a tee whose branch isn't drawn a stub or a dot.
- * @returns {{ type: 'pump'|'tank'|'fitting'|'stub'|'dot', row: number, at: number[], direction: string, large?: boolean,
+ * @returns {{ type: 'pump'|'tank'|'fitting'|'stub'|'dot', row: number, at: number[], direction: string,
  *   box?: ReturnType<typeof tankBox> }[]} `row` is the row the symbol belongs to. A hidden row has none, and a tee whose
  *   branches are all hidden looks like one whose branch is not in the list
  */
@@ -206,7 +206,7 @@ function symbolsOf(rows, structure, at, hidden = []) {
     out.push(s);
     return s;
   };
-  paths.forEach((path, p) => {
+  paths.forEach((path) => {
     const first = path.rows[0];
     if (path.from === null && path.start !== 'Start') {
       const item = path.start === 'Tank' ? rows[first].startTank : rows[first].startSet;
@@ -216,7 +216,7 @@ function symbolsOf(rows, structure, at, hidden = []) {
       const { end, direction } = rows[i];
       const branch = rows[i].branch || rows[unseen(i)]?.direction;
       if (end === 'Pump' || end === 'Tank') symbol(end, i, at[i].end, direction, true, end === 'Tank' ? rows[i].tank : rows[i].set);
-      else if (end === 'Fitting') symbol(end, i, at[i].end, direction).large = p === 0 && i === path.rows.at(-1);
+      else if (end === 'Fitting') symbol(end, i, at[i].end, direction);
       else if (end.startsWith('Tee') && !tee.has(i)) {
         // A dot only where a pipe is there already: back along this one, or the way the path goes on. Where it turns, and
         // at its free end, straight on is an opening of its own.

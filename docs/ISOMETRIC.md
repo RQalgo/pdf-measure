@@ -320,8 +320,10 @@ and `startSet`; a file of version 2 without the later ones loads with the usual 
   front. The pipe behind has no gap within 2 pt of its own end; the one in front may have a corner or joint right there. There is none where
   the two share a point or run along each other. Hidden pipes make none, and an arrow moves along its pipe to stay off a crossing.
 - **Symbols.** Pump: circle with a filled, slender triangle that points the way of the flow. Tank: a box or cylinder with shaded faces.
-  Fitting: a small ellipse, larger at the end of the main path. A tee whose branch isn't
-  in the list gets a short stub with a small open circle; a branch that is in the list and ticked is drawn in full instead.
+  Fitting: a small ellipse, the same size everywhere. A tee whose branch isn't
+  in the list gets a short stub with a small open circle; a branch that is in the list and ticked is drawn in full instead. A tee gets a dot only,
+  where its Branch is blank or lies on a pipe that is there: back along the pipe, or the way the path goes on. Where the path turns, and at its free
+  end, a Branch straight on is a stub.
 - **Points.** Numbered from the pump: at each change of floor or DN, so a riser has one number at its foot and the next at its head, and at
   a tee whose branch is drawn. Names can be changed. A pump or tank in the middle of a path keeps its name instead of a number. A tee whose branch is drawn gets a point but does not split the section of the pipe running through it.
 - **By hand.** The first drag freezes the picture: every pipe keeps the length it is drawn with, in grid steps, and every component its place.

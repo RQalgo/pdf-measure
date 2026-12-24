@@ -21,7 +21,7 @@ const [SCALE_MIN, SCALE_MAX] = [0.25, 8];
 /** Distances on screen, in pixels. */
 const HANDLE = { full: 5.5, small: 3, reach: 10 };
 /** The radius of a pump and of a fitting on the sheet, in grid squares. */
-const SYMBOL = { Pump: 0.65, Fitting: 0.45, LargeFitting: 0.8 };
+const SYMBOL = { Pump: 0.65, Fitting: 0.45 };
 const BAND = { width: 14, reach: 9 };
 const TARGET_REACH = 12;
 const DRAG_FROM = 4;
@@ -153,8 +153,7 @@ export function createStage({ container, store, toast, onLength, onMode }) {
     const word = piece.pipes.at(-1).end;
     // A set of pumps is round its manifold, where the handle is a plain ring.
     if (word === 'Pump' && piece.pipes.at(-1).set) return 'Set';
-    if (word === 'Fitting') return state.pieces[0] === piece ? 'LargeFitting' : 'Fitting';
-    return word === 'Pump' || word === 'Tank' ? word : null;
+    return word === 'Pump' || word === 'Tank' || word === 'Fitting' ? word : null;
   }
 
   /**
