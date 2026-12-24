@@ -60,6 +60,7 @@ filled in): is its From missing?
 
 - Sheet **Pipe list**: the nine columns; the header bold on grey, frozen, with a filter. No., Length (value and format with two decimals),
   DN and a From that is a number are number cells; all else are text cells with the text format, so `1-2`, `0012` and `=x` stay what they are.
+  The Floor and Route columns have the text format as a whole, blank cells too, so a `1-2` typed there later stays text.
   A name needs no apostrophe there, except one that starts with `'` and then `= + - @` after any more apostrophes: it gets one, so reading
   gives it back.
 - Sheet **Summary**: values, not formulas. The first line says that it was made from the list when it was downloaded. Then blocks with a
@@ -68,16 +69,25 @@ filled in): is its From missing?
   empty. Sums are of full lengths, shown with two decimals. Groups stand in the order they first come.
   - From PDF Measure: **By page and DN**, then **By route** with its page. What a row counts is `endKinds`.
   - From Isometric gen: **Table on the sheet**, the sections of the table as it shows (names, path, hidden routes, Risers switch), with a
-    line under the title when a path is picked or something is hidden; then **By floor and DN** of the whole list, from `tableOf` with
+    line under the title when the table follows a path or something is hidden; then **By floor and DN** (its figures in the same columns) of the whole list, from `tableOf` with
     risers, so a set of pumps and the bend at a riser's foot count as they do on the sheet. There is no block by route, because that bend
     is in the riser's row.
 
 **Reading a workbook.** Any that Excel, LibreOffice or openpyxl saves: the ZIP's central directory, stored or deflated parts, shared, rich
-and inline strings, any namespace prefix. Formulas give their stored value; one without is refused by its cell. An old `.xls` or protected
-file, a damaged one, or one too large when unpacked (64 MB, or 2 million cells) is refused with a sentence. The sheet read is **Pipe list**,
+and inline strings, any namespace prefix. Formulas give their stored value; one without is refused by its cell. Only a decimal or exponent
+number counts as a number. An old `.xls` or protected file, a damaged one, one too large when unpacked (64 MB, or 2 million cells) or one
+with a cell of more than 32,767 characters is refused with a sentence. The sheet read is **Pipe list**,
 else the first whose first filled row has a Direction and a Length column, else the first with anything on it; never **Summary**. Its cells
-go through the same checks as text, with rows numbered as Excel shows them. One difference: cells to the right of the header's columns
-(a remark) are ignored with one note, where text refuses a row with too many cells.
+go through the same checks as text, with rows numbered as Excel shows them. What differs, for a workbook only:
+
+- Another sheet (except Summary) that looks like a list is not read; this is noted and shown at once after loading.
+- **Number formats** count in the list's own columns, for typed numbers and formula results alike. A date or time, a percentage, a
+  scaling comma, or letters shown with the number (other than an `m` after it) stop the import with the row, the column and what to do:
+  the figure stored is not the one the person sees. Zeros in front (`0000`) in Floor or Route are read as shown.
+- A title above the column names (they are within the 10 rows after the first filled one) is refused: delete the rows above them.
+- Cells to the right of the header's columns (a remark) are ignored, and the rows are named in a note, where text refuses a row with
+  too many cells. A row with a blank From and a From value just right of the list is refused: it looks pushed one cell over.
+- A column with cells under a blank title is ignored with a note, and a missing DN column is noted like a missing From, End or Floor.
 
 **Reading** (`js/iso/pipe-list.js`): columns are found by header name in any order, case ignored; unknown columns are ignored and named.
 Without a header row the order above is assumed. Comma, semicolon and tab are accepted, with or without a byte order mark, so rows pasted

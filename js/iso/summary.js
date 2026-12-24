@@ -4,6 +4,7 @@
 import { plainMetres } from '../core/results.js';
 import { endKinds, pipeListSheet } from './pipe-list.js';
 import { tableOf } from './sections.js';
+import { tableRows } from './table-rows.js';
 
 /**
  * @typedef {import('./sections.js').Counts} Counts
@@ -88,16 +89,19 @@ export function measureWorkbook(rows) {
  * and size.
  * @param {import('./pipe-list.js').PipeRow[]} rows all of them
  * @param {ReturnType<typeof tableOf>} table the one on the sheet
- * @param {{ path?: boolean, hidden?: boolean }} view whether that table follows a path, and leaves out what is hidden
+ * @param {{ path?: object|null, hidden?: boolean[] }} [view] as `viewOf` gives it, and as that table was made with
  */
-export function sheetWorkbook(rows, table, { path = false, hidden = false } = {}) {
-  const line = [path && 'A path is picked, so only its pipes are in this table.',
-    hidden && 'Hidden floors and routes are left out of this table.'].filter(Boolean).join(' ');
+export function sheetWorkbook(rows, table, view = {}) {
+  // A path that can't be followed, after an unjoin, leaves the table that of the whole sheet.
+  const along = Boolean(view.path) && tableRows(rows, endKinds(rows), view).along;
+  const line = [along && 'A path is picked, so only its pipes are in this table.',
+    view.hidden?.some(Boolean) && 'Hidden floors and routes are left out of this table.'].filter(Boolean).join(' ');
   return [pipeListSheet(rows), summarySheet([
     { title: 'Table on the sheet', line, columns: ['Section', 'Floor', 'DN'],
       // Each section has a line of its own, also two with the same names.
       items: table.sections.map((s) => ({ ...s, keys: [s.name, floorOf(s.floor), dnOf(s.dn)], group: s })) },
-    { title: 'By floor and DN', columns: ['Floor', 'DN'],
-      items: tableOf(rows).sections.map((s) => ({ ...s, keys: [floorOf(s.floor), dnOf(s.dn)] })) },
+    // The empty column keeps DN and the figures under those of the block above.
+    { title: 'By floor and DN', columns: ['Floor', '', 'DN'],
+      items: tableOf(rows).sections.map((s) => ({ ...s, keys: [floorOf(s.floor), null, dnOf(s.dn)] })) },
   ])];
 }

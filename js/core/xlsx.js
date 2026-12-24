@@ -4,13 +4,14 @@
 export const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 /** The most that the parts of a workbook may come to when unpacked, and the most cells its sheets may span. */
-const LIMITS = { unpacked: 64 * 1024 * 1024, cells: 2_000_000, rows: 1_048_576, columns: 16_384 };
+const LIMITS = { unpacked: 64 * 1024 * 1024, cells: 2_000_000, rows: 1_048_576, columns: 16_384, text: 32_767 };
 
 /** A workbook that can't be read; the message is a sentence for the person. */
 export class XlsxError extends Error {}
 
 const DAMAGED = 'This workbook can\u2019t be read: it is damaged or cut short. Open it in Excel and save it again.';
 const TOO_LARGE = 'This workbook is too large to read.';
+const LONG_TEXT = 'A cell of this workbook has more text than Excel allows (32,767 characters).';
 const OLD = 'This is an old .xls file or a protected workbook. In Excel, save it as an .xlsx file without a password.';
 const OLE = [0xd0, 0xcf, 0x11, 0xe0];
 const ZIP = [0x50, 0x4b, 0x03, 0x04];
@@ -62,8 +63,9 @@ const through = (bytes, transform, limit = Infinity) => collect(new Blob([bytes]
 /**
  * @typedef {null|string|number|{ v: string|number, style: 'head'|'bold'|'metres'|'boldMetres' }} Cell  a string is a text
  *   cell, whatever it looks like; a number is a number cell
- * @typedef {{ name: string, rows: Cell[][], widths?: number[], header?: boolean }} SheetSpec  `header`: the first row
- *   stays in view and has a filter
+ * @typedef {{ name: string, rows: Cell[][], widths?: number[], header?: boolean, textColumns?: number[] }} SheetSpec
+ *   `header`: the first row stays in view and has a filter. `textColumns` have the text format as a whole, blank cells
+ *   too, so what is typed there later stays text
  */
 
 /** The cell formats, by their place in styles.xml. */
@@ -95,9 +97,14 @@ function cellXml(cell, ref) {
 const corner = ({ rows }) => `${letters(rows[0].length - 1)}${rows.length}`;
 
 function sheetXml(sheet, first) {
-  const rows = sheet.rows.map((row, r) => `<row r="${r + 1}">${row.map((cell, c) => cellXml(cell, `${letters(c)}${r + 1}`)).join('')}</row>`);
+  const text = new Set(sheet.textColumns);
+  const xml = (cell, r, c) => {
+    const ref = `${letters(c)}${r + 1}`;
+    return cellXml(cell, ref) || (text.has(c) ? `<c r="${ref}" s="${STYLE.text}"/>` : '');
+  };
+  const rows = sheet.rows.map((row, r) => `<row r="${r + 1}">${row.map((cell, c) => xml(cell, r, c)).join('')}</row>`);
   const pane = sheet.header ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/>' : '';
-  const cols = (sheet.widths ?? []).map((width, i) => `<col min="${i + 1}" max="${i + 1}" width="${width}" customWidth="1"/>`).join('');
+  const cols = (sheet.widths ?? []).map((width, i) => `<col min="${i + 1}" max="${i + 1}" width="${width}" customWidth="1"${text.has(i) ? ` style="${STYLE.text}"` : ''}/>`).join('');
   return `${DECLARATION}<worksheet xmlns="${MAIN}"><sheetViews><sheetView workbookViewId="0"${first ? ' tabSelected="1"' : ''}>${pane}</sheetView></sheetViews>`
     + `<sheetFormatPr defaultRowHeight="15"/>${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${rows.join('')}</sheetData>`
     + `${sheet.header ? `<autoFilter ref="A1:${corner(sheet)}"/>` : ''}</worksheet>`;
@@ -315,7 +322,12 @@ async function relations(read, part) {
   return out;
 }
 
-const unescaped = (text) => text.replace(/_x([0-9a-fA-F]{4})_/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+/** A cell's text with its escapes undone; no longer than Excel lets a cell be. */
+function unescaped(text) {
+  const out = text.replace(/_x([0-9a-fA-F]{4})_/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+  if (out.length > LIMITS.text) throw new XlsxError(LONG_TEXT);
+  return out;
+}
 
 /**
  * Collects the text of a string item (`si` or `is`): its `t` elements, plain or in rich text runs, without the phonetic
@@ -369,11 +381,94 @@ function plainNumber(number) {
   return point <= 0 ? `${sign}0.${'0'.repeat(-point)}${digits}` : `${sign}${digits}${'0'.repeat(Math.max(0, point - digits.length))}`;
 }
 
+// ------------------------------------------------------------------ reading: number formats
+
+/**
+ * What a number format does to the figure it shows, when that matters to someone reading the sheet: it is shown as a date
+ * or time, as a percentage, in thousands, with letters beside it (other than a lone "m" after it), or with zeros in front.
+ * @typedef {{ kind: 'date'|'time'|'percent'|'thousands' }|{ kind: 'letters', letters: string }|{ kind: 'zeros', width: number }} Shown
+ */
+
+/** The formats that are built in, by id, as far as they are of that kind. */
+function builtIn(id) {
+  if (id === 9 || id === 10) return { kind: 'percent' };
+  if ((id >= 18 && id <= 21) || (id >= 45 && id <= 47)) return { kind: 'time' };
+  if ((id >= 14 && id <= 22) || (id >= 27 && id <= 36) || (id >= 50 && id <= 58)) return { kind: 'date' };
+  return null;
+}
+
+/** Quoted text, an escaped character, a space or a fill, something in brackets, "General", AM/PM, or one character. */
+const TOKEN = /"([^"]*)"?|\\(.)|[_*].|\[([^\]]*)\]?|(general)|(am\/pm|a\/p)|(e[+-])|(.)/gisu;
+
+/** @returns {Shown|null} what the format code does to this number */
+function formatOf(code, number) {
+  // Sections for positive numbers, negative ones and zero; a semicolon in quotes or after a backslash divides nothing.
+  const sections = code.match(/(?:"[^"]*"?|\\.|\[[^\]]*\]?|[^;"\\[])*(;|$)/g).map((s) => s.replace(/;$/, ''));
+  const section = (number < 0 ? sections[1] : number === 0 ? sections[2] : sections[0]) || sections[0];
+  let figure = '';
+  let letters = '';
+  let before = false;
+  let date = false;
+  let time = false;
+  let percent = false;
+  const literal = (text) => {
+    const found = text.match(/\p{L}/gu)?.join('') ?? '';
+    letters += found;
+    if (found && !/[0#?]/.test(figure)) before = true;
+    figure += ' ';
+  };
+  for (const [all, quoted, escaped, bracket, general, half, exponent, char] of section.matchAll(TOKEN)) {
+    if (quoted !== undefined) literal(quoted);
+    else if (escaped !== undefined) literal(escaped);
+    else if (bracket !== undefined) {
+      // [$m-409] shows "m"; [h] counts hours; [Red] and [>100] show nothing.
+      if (bracket.startsWith('$')) literal(bracket.slice(1).split('-')[0]);
+      else if (/^(h+|m+|s+)$/i.test(bracket)) time = true;
+    } else if (general) figure += '0';
+    else if (half) time = true;
+    else if (exponent) figure += ' ';
+    else if (char !== undefined) {
+      if (/[ydegb]/i.test(char)) date = true;
+      else if (/[hs]/i.test(char)) time = true;
+      else if (/m/i.test(char)) date = true;
+      else if (char === '%') percent = true;
+      else if (/\p{L}/u.test(char)) literal(char);
+      else figure += /[0#?.,]/.test(char) ? char : ' ';
+    } else if (all.startsWith('_')) figure += ' ';
+  }
+  // "mm:ss" and "h:mm" are times; a month or a day makes a date of it.
+  if (time && !/[yd]/i.test(section.replace(/"[^"]*"|\[[^\]]*\]/g, ''))) return { kind: 'time' };
+  if (date) return { kind: 'date' };
+  if (percent) return { kind: 'percent' };
+  if (/[0#?],+(?![0#?,])/.test(figure)) return { kind: 'thousands' };
+  if (letters && (before || letters !== 'm')) return { kind: 'letters', letters };
+  const zeros = /^ *(00+) *$/.exec(figure);
+  return zeros ? { kind: 'zeros', width: zeros[1].length } : null;
+}
+
+/** For each cell style of the workbook, what it does to a number. @returns {((number: number) => Shown|null)[]} */
+function cellFormats(xml) {
+  const codes = new Map();
+  const styles = [];
+  let inStyles = false;
+  walk(xml, {
+    open(name, a) {
+      if (name === 'numFmt') codes.set(Number(a.numFmtId), String(a.formatCode));
+      else if (name === 'cellXfs') inStyles = true;
+      else if (name === 'xf' && inStyles) styles.push(Number(a.numFmtId ?? 0));
+    },
+    close(name) { if (name === 'cellXfs') inStyles = false; },
+  });
+  return styles.map((id) => (codes.has(id) ? (number) => formatOf(codes.get(id), number) : () => builtIn(id)));
+}
+
 /** The place of a cell reference like "AB7", from 0, or null. */
 function columnOf(reference) {
   const match = /^([A-Z]+)\d+$/.exec(reference ?? '');
   return match ? [...match[1]].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1 : null;
 }
+
+const NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
 
 /** What a cell holds, as text; null for a formula without a stored value. */
 function cellValue({ type, value, formula, item }, strings) {
@@ -388,16 +483,18 @@ function cellValue({ type, value, formula, item }, strings) {
   if (type === 'str') return unescaped(value);
   if (type === 'b') return value.trim() === '1' ? 'TRUE' : 'FALSE';
   if (type === 'e' || type === 'd') return value;
-  const number = Number(value);
+  // Only a decimal or exponent number counts as one: not "0x10", and not spaces.
+  const number = NUMBER.test(value.trim()) ? Number(value) : NaN;
   return Number.isFinite(number) ? plainNumber(number) : value;
 }
 
 /**
  * The rows of a worksheet at the places Excel shows them, blank rows and cells as blanks. `error` names the first formula
- * that has no stored value.
+ * that has no stored value. `formats`, when there are any, says by "row,column" which numbers are shown as something else.
  */
-function worksheet(xml, sheetName, strings, budget) {
+function worksheet(xml, sheetName, strings, styles, budget) {
   const rows = [];
+  const formats = new Map();
   let error = null;
   let r = -1;
   let c = -1;
@@ -412,7 +509,7 @@ function worksheet(xml, sheetName, strings, budget) {
       } else if (name === 'c') {
         c = columnOf(a.r) ?? c + 1;
         if (c >= LIMITS.columns) throw new XlsxError(DAMAGED);
-        cell = { type: a.t, value: null, formula: false, item: null };
+        cell = { type: a.t, style: Number(a.s ?? 0), value: null, formula: false, item: null };
       } else if (!cell) return;
       else if (name === 'v') {
         inValue = true;
@@ -434,6 +531,8 @@ function worksheet(xml, sheetName, strings, budget) {
           error ??= `Cell ${letters(c)}${r + 1} of sheet \u201c${sheetName}\u201d has a formula without a stored value. Open the workbook in Excel and save it.`;
           value = '';
         }
+        const isNumber = (!cell.type || cell.type === 'n') && NUMBER.test((cell.value ?? '').trim());
+        const shown = cell.type === 'd' ? { kind: 'date' } : isNumber ? styles[cell.style]?.(Number(cell.value)) : null;
         cell = null;
         if (value === '' || r < 0) return;
         const grown = Math.max(0, r + 1 - rows.length) + Math.max(0, c + 1 - (rows[r]?.length ?? 0));
@@ -442,10 +541,11 @@ function worksheet(xml, sheetName, strings, budget) {
         while (rows.length <= r) rows.push([]);
         while (rows[r].length < c) rows[r].push('');
         rows[r][c] = value;
+        if (shown) formats.set(`${r},${c}`, shown);
       } else cell.item?.close(name);
     },
   });
-  return { name: sheetName, rows, error };
+  return { name: sheetName, rows, error, ...(formats.size && { formats }) };
 }
 
 async function readParts(bytes) {
@@ -466,6 +566,9 @@ async function readParts(bytes) {
   const sharedPath = [...rels.values()].find((r) => r.kind === 'sharedStrings')?.path;
   const shared = sharedPath ? await read(sharedPath) : null;
   const strings = shared === null ? [] : sharedStrings(shared);
+  const stylesPath = [...rels.values()].find((r) => r.kind === 'styles')?.path;
+  const styleSheet = stylesPath ? await read(stylesPath) : null;
+  const styles = styleSheet === null ? [] : cellFormats(styleSheet);
   const budget = { cells: LIMITS.cells };
   const sheets = [];
   for (const { name, id } of listed) {
@@ -474,7 +577,7 @@ async function readParts(bytes) {
     if (rel.kind !== 'worksheet') continue; // a chart sheet has no cells
     const xml = await read(rel.path);
     if (xml === null) throw new XlsxError(DAMAGED);
-    sheets.push(worksheet(xml, name, strings, budget));
+    sheets.push(worksheet(xml, name, strings, styles, budget));
   }
   return { sheets };
 }
@@ -482,7 +585,7 @@ async function readParts(bytes) {
 /**
  * The cells of a workbook as text. Throws `XlsxError` when it can't be read.
  * @param {Uint8Array|ArrayBuffer} input
- * @returns {Promise<{ sheets: { name: string, rows: string[][], error: string|null }[] }>}
+ * @returns {Promise<{ sheets: { name: string, rows: string[][], error: string|null, formats?: Map<string, Shown> }[] }>}
  */
 export async function readXlsx(input) {
   const bytes = new Uint8Array(input);
