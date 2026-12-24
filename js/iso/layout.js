@@ -212,14 +212,16 @@ function symbolsOf(rows, structure, at, hidden = []) {
       const item = path.start === 'Tank' ? rows[first].startTank : rows[first].startSet;
       symbol(path.start, first, at[first].start, rows[first].direction, false, item);
     }
-    for (const i of path.rows) {
+    for (const [k, i] of path.rows.entries()) {
       const { end, direction } = rows[i];
       const branch = rows[i].branch || rows[unseen(i)]?.direction;
       if (end === 'Pump' || end === 'Tank') symbol(end, i, at[i].end, direction, true, end === 'Tank' ? rows[i].tank : rows[i].set);
       else if (end === 'Fitting') symbol(end, i, at[i].end, direction).large = p === 0 && i === path.rows.at(-1);
       else if (end.startsWith('Tee') && !tee.has(i)) {
-        const along = !branch || branch === direction || branch === OPPOSITE[direction];
-        symbol(along ? 'dot' : 'stub', i, at[i].end, along ? direction : branch);
+        // A dot only where a pipe is there already: back along this one, or the way the path goes on. Where it turns, and
+        // at its free end, straight on is an opening of its own.
+        const taken = !branch || branch === OPPOSITE[direction] || branch === rows[path.rows[k + 1]]?.direction;
+        symbol(taken ? 'dot' : 'stub', i, at[i].end, taken ? direction : branch);
       }
     }
   });
