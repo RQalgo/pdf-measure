@@ -19,6 +19,31 @@ export function mindDashes(pipes, coloured, judge) {
   };
 }
 
+const PAPER_PT = 1.5;
+
+/**
+ * On a picture: a bend or a branch with paper between its pieces is not sure, unless they are dashes or walls with paper inside.
+ * @param {(x: number, y: number) => boolean} onInk
+ */
+export function mindPaper(pipes, onInk, judge) {
+  const paper = (x0, y0, x1, y1) => {
+    const l = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(l / 0.25);
+    let sum = 0;
+    for (let i = 0; i < n; i++) if (!onInk(x0 + ((x1 - x0) * (i + 0.5)) / n, y0 + ((y1 - y0) * (i + 0.5)) / n)) sum += l / n;
+    return sum;
+  };
+  const end = (i, e) => (e ? [pipes[i].x1, pipes[i].y1] : [pipes[i].x0, pipes[i].y0]);
+  return (link) => {
+    const verdict = judge(link);
+    const p = pipes[link.a], q = pipes[link.b];
+    if (verdict !== 'yes' || link.type === 'straight' || p.dash || q.dash || p.form === 'walls' || q.form === 'walls') return verdict;
+    // The inside of a bend lies off the corner: only what exceeds the pipe's own width counts.
+    const most = PAPER_PT + 0.5 * Math.max(p.width, q.width);
+    const sum = paper(...end(link.a, link.ea), link.at.x, link.at.y) + (link.eb === undefined ? 0 : paper(...end(link.b, link.eb), link.at.x, link.at.y));
+    return sum > most ? 'doubt' : 'yes';
+  };
+}
+
 /** By shape: near enough for their size, whatever lies between. */
 export function judgeByReach(pipes) {
   const within = (link, loose) => {

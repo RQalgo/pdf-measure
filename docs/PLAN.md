@@ -238,6 +238,8 @@ Round 11 in parts: #49 the small changes (bends of risers, labels of short pipes
 | 2026-12-25 | The routes appear at once, in one undo step. The longest run through the clicked pipe is one route, each branch one that ends on another | User's choice; the tees then count by themselves |
 | 2026-12-25 | Auto-trace stops at an inspection chamber, also when other pipes leave from there | User's choice |
 | 2026-12-25 | Where the drawing is unclear, a switch decides: Safe stops and marks the spot, Aggressive takes the best guess | User's choice |
+| 2026-12-25 | Where pipes are filled, methods 1 and 2 follow the filling, not the lines round it | Two more real drawings with coloured pipes: bundles and hidden pipes went wrong from the lines alone |
+| 2026-12-25 | A branch that stops at the side of a filled pipe without a fitting is an unclear spot, no tee | In bundles it is as often a pipe that goes up or down there |
 | 2026-12-25 | A pipe that has a route already is not auto-traced again | No pipe is measured twice; Undo before trying another method |
 
 ## Changes to the plan
@@ -314,6 +316,12 @@ load gave identical data on both; the exported workbook read back and loaded in 
 The acceptance test passed unchanged. 1002 unit tests and 804 browser tests pass. Auto-trace on the generated drawings: methods 1 and 2 give all 14 known routes within 3 pt, method 3 those
 of single lines. On Drawing A one click with method 1 took a whole system with every branch, and each branch counted one tee; methods 2 and 3 took nearly all of it. On Drawing B, clicked beside 219 printed pipe
 lengths, method 1 gave the printed length 185 times and method 2 174 times; many of the others are printed to another point than the pipe's end, or belong to another scale. Method 3 gave it 29 times in a sample of 47.
+
+Second part, the same day, after trying Drawings C and D (3D exports: pale filled pipes with darker lines round them, tight bundles, plant rooms). From the lines alone methods 1 and 2 paired walls of neighbours,
+stopped at bends and joined pipes that only cross. Now they follow the filling. 40 clicks at random on each, before and after, for method 1 on D: share of the traced length that ran along another service 4.1 % and 0.3 %,
+over empty paper 1.2 % and 0.1 %; for method 2 8.6 % and 0.3 %, 1.6 % and 0.1 %. A click elsewhere on the same trace gave the same result 29 and 37 times (method 1). Mean time 4.8 s and 0.4 s. On C both now give one whole system with its
+pump sets. On Drawing A the result is the same but for a few branches that are now unclear spots; Aggressive takes them. Drawing B is unchanged. Method 3 got a check for ink at bends and stays the one for scans.
+1015 unit tests and 804 browser tests pass, and the acceptance test unchanged.
 
 ## Known limits
 

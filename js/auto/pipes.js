@@ -4,6 +4,8 @@
 // centreline or filling; or two walls that are dashed. All of them come out as one shape. What is left over (sides of valve
 // symbols, hatching) comes out as single lines too: joining decides what belongs to the route. Pure.
 
+import { createGrid } from './grid.js';
+
 /** @typedef {import('./ink.js').Line} Line */
 /**
  * @typedef {Object} Pipe
@@ -360,6 +362,29 @@ function overlapped(pipes, around, place, drop, add) {
     }
   }
   return [...left];
+}
+
+/**
+ * Pieces of pipe from filled shapes: halves put together, pieces of one pipe that overlap made one.
+ * @param {import('./bodies.js').Body[]} strips
+ * @returns {Pipe[]}
+ */
+export function pipesOfBodies(strips) {
+  const all = strips.map((s) => pipe(s.x0, s.y0, s.x1, s.y1, s.width, 'walls', 0, 0));
+  // Flanges come out first: in a bundle those of pipes side by side would grow together.
+  const long = tidy(all.filter((p) => p.length >= Math.max(8 * p.width, 4)));
+  const near = createGrid(long);
+  return tidy(all.filter((p) => {
+    if (p.length >= Math.max(8 * p.width, 4)) return true;
+    const mx = (p.x0 + p.x1) / 2, my = (p.y0 + p.y1) / 2;
+    for (const i of near(mx, my, 6)) {
+      const q = long[i];
+      if (Math.abs(p.ux * q.ux + p.uy * q.uy) > 0.1 || p.width > 0.55 * q.width || p.length > 2.2 * q.width) continue;
+      const t = (mx - q.x0) * q.ux + (my - q.y0) * q.uy;
+      if (Math.max(-t, t - q.length) < 1.5 * q.width + 1 && Math.abs((my - q.y0) * q.ux - (mx - q.x0) * q.uy) < 1.1 * q.width) return false;
+    }
+    return true;
+  }));
 }
 
 /** @param {Line[]} lines */
