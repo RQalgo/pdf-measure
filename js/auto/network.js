@@ -54,6 +54,23 @@ export function buildNetwork(pipes, links, stops = []) {
     for (const e of [0, 1]) if (ends[i][e] === null) ends[i][e] = node(e ? p.x1 : p.x0, e ? p.y1 : p.y0);
     marks[i].push({ s: -Infinity, node: ends[i][0] }, { s: Infinity, node: ends[i][1] });
   });
+  /** The node for a branch at a point past end `e` of piece b, or null. */
+  const further = (b, e, at) => {
+    const from = ends[b][e];
+    const next = pipes.findIndex((p, i) => i !== b && ends[i].includes(from) && Math.abs(p.ux * pipes[b].uy - p.uy * pipes[b].ux) < 0.07);
+    if (next >= 0) {
+      const s = project(pipes[next], at);
+      if (s > SAME_PT && s < pipes[next].length - SAME_PT) {
+        const n = node(point(pipes[next], s).x, point(pipes[next], s).y);
+        marks[next].push({ s, node: n });
+        return n;
+      }
+      return null;
+    }
+    const n = node(at.x, at.y);
+    edges.push({ a: from, b: n, pipe: -1 });
+    return n;
+  };
   // Tees: on a piece, or on the bridge between two pieces of main.
   const onBridge = new Map();
   for (const l of links) {
@@ -81,6 +98,8 @@ export function buildNetwork(pipes, links, stops = []) {
           list.push({ t, node: n });
         }
       } else n = ends[l.b][e];
+      // Beyond the end of the main, where that joined on without a gap: on what it goes on with, or on a stretch of its own.
+      if (Math.hypot(nodes[n].x - l.at.x, nodes[n].y - l.at.y) > 0.1) n = further(l.b, e, l.at) ?? n;
     }
     // The branch ends on the main's centreline.
     const old = ends[l.a][l.ea];

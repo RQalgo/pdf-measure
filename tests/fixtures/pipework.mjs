@@ -47,6 +47,38 @@ export function createSheet(width = 600, height = 400) {
       const nx = (-(b[1] - a[1]) / l) * (wide / 2), ny = ((b[0] - a[0]) / l) * (wide / 2);
       return sheet.add([[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny], [a[0] + nx, a[1] + ny]], opts);
     },
+    /** A filled shape. */
+    fill(points, color) {
+      const s = look(color, 0, 'fill', false);
+      shapes += 1;
+      points.forEach((a, i) => piece(a, points[(i + 1) % points.length], s));
+      return sheet;
+    },
+    /** A pipe as 3D programs draw it: two pale halves, a darker line along each side and, unless `middle` is off, one along its middle. */
+    body(a, b, wide, { body, outline, pen = 0.5, middle = true, dashes = null }) {
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const nx = (-(b[1] - a[1]) / l) * (wide / 2), ny = ((b[0] - a[0]) / l) * (wide / 2);
+      for (const side of [1, -1]) {
+        const A = [a[0] + side * nx, a[1] + side * ny], B = [b[0] + side * nx, b[1] + side * ny];
+        sheet.fill([a, b, B, A], body).add([A, B], { color: outline, pen, dashes });
+      }
+      return middle ? sheet.add([a, b], { color: outline, pen: pen / 2 }) : sheet;
+    },
+    /** The bend between two such pipes, from (cx + r, cy) to (cx, cy + r) turned by quarters. */
+    bend(cx, cy, r, wide, { body, outline, pen = 0.5, middle = true }, quarter = 0) {
+      const arc = (radius) => Array.from({ length: 9 }, (_, i) => {
+        const t = (quarter + i / 8) * (Math.PI / 2);
+        return [cx + radius * Math.cos(t), cy + radius * Math.sin(t)];
+      });
+      const inner = arc(r - wide / 2), outer = arc(r + wide / 2);
+      sheet.fill([...inner, ...outer.reverse()], body).add(inner, { color: outline, pen }).add(outer, { color: outline, pen });
+      return middle ? sheet.add(arc(r), { color: outline, pen: pen / 2 }) : sheet;
+    },
+    /** A round valve or a pipe seen from above. */
+    disc(x, y, r, { body, outline, pen = 0.5 }) {
+      const ring = Array.from({ length: 24 }, (_, i) => [x + r * Math.cos((i * Math.PI) / 12), y + r * Math.sin((i * Math.PI) / 12)]);
+      return sheet.fill(ring, body).add([...ring, ring[0]], { color: outline, pen });
+    },
     /** A gate valve: two triangles point to point. */
     valve(x, y, size = 10, opts = {}, upright = false) {
       const p = (dx, dy) => (upright ? [x + dy, y + dx] : [x + dx, y + dy]);

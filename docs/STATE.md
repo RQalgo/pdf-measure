@@ -1,6 +1,6 @@
 # Where things stand
 
-Updated 2026-12-25, first part of round 14. Read this first in a new chat, with `docs/WORKFLOW.md`.
+Updated 2026-12-25, second part of round 14. Read this first in a new chat, with `docs/WORKFLOW.md`.
 
 ## Done
 
@@ -15,7 +15,8 @@ Updated 2026-12-25, first part of round 14. Read this first in a new chat, with 
 - Round 12: the user's list (#53, #54; what each holds is in PLAN.md). Checked by the lead; both private examples give their expected tables.
 - Round 13: Excel files instead of CSV (#58) and the recovery copy (#59). Each had an independent review; what it found is fixed. Both private examples give their expected tables, also through a workbook and back.
 - Round 14, on `dev` only: auto-trace with three methods, Safe or Aggressive (ARCHITECTURE.md, "Auto-trace"). Checked by the lead, no independent review yet.
-- 1002 unit tests and 804 browser tests pass (one of them now and then doesn't, see the known gaps). The real-drawing acceptance test passed on 2026-12-25 with the kit of round 13.
+  Improved the same day on two more real drawings with coloured, filled pipes (Drawings C and D, private like A and B): methods 1 and 2 follow the filling there.
+- 1015 unit tests and 804 browser tests pass (one of them now and then doesn't, see the known gaps). The real-drawing acceptance test passed on 2026-12-25 with the kit of round 13.
 - PDF Measure's save files with a DN are version 2, files without one stay version 1; both sites open both. Isometric gen has a save file of its own, version 2 since round 11; it opens version 1.
 
 ## Next
@@ -34,7 +35,10 @@ Known gaps of auto-trace:
 - two pipes drawn as thin single lines (0.55 pt or less) close together, with ends that line up, can be taken for the walls of one pipe;
 - where a pipe ends right on another that only passes at a different height, it is joined to it: a plan doesn't say otherwise;
 - hatching in a pipe's own colour, or a click on hatching beside the pipe under it, can give wrong lines;
-- on a very dense sheet the first click takes about 10 s with method 1.
+- on a very dense sheet the first click takes about 10 s with method 1, unless its pipes are filled;
+- on filled pipes: pump branches made up of fittings only, with no straight piece of pipe, are left out; where a pipe drops down right on top of another it is followed along that one or stops;
+  a pipe hidden under another service for a long way may end there; clicking where another pipe covers it traces that other pipe;
+- method 3 mixes up pipes that lie close together.
 
 Known gaps:
 

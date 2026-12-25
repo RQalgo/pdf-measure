@@ -1,15 +1,18 @@
 // Auto-trace methods 1 and 2: from a click to routes, on the lines of the drawing. Pure.
 
+import { bodiesOf } from './bodies.js';
+import { gapsOf } from './gaps.js';
 import { distanceTo, inkOf, isChromatic, looksAt } from './ink.js';
 import { joinPieces, withoutSymbols } from './joints.js';
-import { judgeByReach, judgeByTouch, mindDashes } from './judges.js';
+import { judgeByReach, judgeByTouch, mindDashes, mindPaper } from './judges.js';
 import { buildNetwork, clickedPart, routesOf } from './network.js';
-import { pipesOf } from './pipes.js';
+import { pipesOf, pipesOfBodies } from './pipes.js';
 import { placesOf } from './places.js';
 
 const MAX_KINDS = 3; // colours tried where several lie at the click
 const SAME_SPOT_PT = 4;
 const WORTH_PT = 10;
+const NEXT_PT = 12; // from a fitting that was clicked to its pipe
 
 /**
  * The pipe that was clicked and all others of its kind. Where pipes of several colours are within reach (hatching over a pipe, two
@@ -34,6 +37,45 @@ export function pipesAt(drawing, at, radius, exact) {
   return best;
 }
 
+/** The pipe with a body that was clicked, and all others with a body and outline in the same colours. Null when there is no body there. */
+function bodiesAt(drawing, at, radius) {
+  drawing.bodies ??= bodiesOf(drawing);
+  const { strips, colorAt, outlinesOf } = drawing.bodies;
+  let hit = null, best = -Infinity;
+  for (const s of strips) {
+    if (!isChromatic(s.color)) continue;
+    const d = Math.max(0, distanceTo(at, s.x0, s.y0, s.x1, s.y1) - s.width / 2 - 0.05);
+    const length = Math.hypot(s.x1 - s.x0, s.y1 - s.y0);
+    if (d > radius || (d > 0 && length < 3 * s.width)) continue;
+    // The longest of those that the click is in, or else the nearest.
+    const score = d ? -d : length;
+    if (score > best) [hit, best] = [s, score];
+  }
+  if (!hit) {
+    // On a fitting: the pipe next to it.
+    const color = colorAt(at.x, at.y);
+    let nearest = NEXT_PT;
+    for (const s of strips) {
+      const d = distanceTo(at, s.x0, s.y0, s.x1, s.y1);
+      if (color && s.color === color && d < nearest && Math.hypot(s.x1 - s.x0, s.y1 - s.y0) > 3 * s.width) [hit, nearest] = [s, d];
+    }
+  }
+  if (!hit) return null;
+  const all = pipesOfBodies(strips.filter((s) => s.color === hit.color));
+  let mine = null, nearest = Infinity;
+  for (const p of all) {
+    const d = distanceTo(at, p.x0, p.y0, p.x1, p.y1) - p.width / 2;
+    if (d < nearest) [mine, nearest] = [p, d];
+  }
+  const [outline] = outlinesOf(mine);
+  const pipes = all.filter((p) => {
+    if (!outline) return true;
+    const its = outlinesOf(p);
+    return !its.length || its.includes(outline);
+  });
+  return { color: hit.color, outline, clicked: mine, pipes, strips: strips.filter((s) => s.color === hit.color) };
+}
+
 /** How little a click at distance `d` from pipe p speaks for it. Below 0.5 the click is in or on the pipe. */
 function costOf(p, d, look) {
   const walls = p.form === 'walls';
@@ -46,23 +88,46 @@ function costOf(p, d, look) {
 /**
  * @param {import('../pdf/lines.js').StyledLines & { width: number, height: number, places?: object[] }} drawing
  * @param {{ x: number, y: number }} at
- * @param {{ method: 'reach'|'touch', bold: boolean, radius: number, exact?: object }} opts `radius`: how far from a line a click may be, in
- *   points; `exact`: how exact the lines are (ink.js), for lines read from a picture
+ * @param {{ method: 'reach'|'touch', bold: boolean, radius: number, exact?: object, onInk?: (x: number, y: number) => boolean }} opts
+ *   `radius`: how far from a line a click may be, in points. For lines read from a picture: `exact` (ink.js) says how exact they are, and
+ *   `onInk` whether the picture has the pipe's colour at a point
  * @returns {{ routes: { x: number, y: number }[][], doubts: { x: number, y: number }[], left: number }} `left`: pieces not turned into
  *   routes because there were too many
  */
-export function traceLines(drawing, at, { method, bold, radius, exact }) {
+export function traceLines(drawing, at, { method, bold, radius, exact, onInk }) {
   const nothing = { routes: [], doubts: [], left: 0 };
+  const body = exact ? null : bodiesAt(drawing, at, radius);
+  if (body) return traceBodies(drawing, at, body, { method, bold, radius });
   const found = pipesAt(drawing, at, radius, exact);
   if (!found) return nothing;
   const { ink, pipes, look } = found;
   drawing.places ??= placesOf(drawing);
-  const judge = mindDashes(pipes, isChromatic(look.color), method === 'touch' ? judgeByTouch(pipes, ink) : judgeByReach(pipes));
-  const { links, doubts, stops } = joinPieces(pipes, { judge, bold, places: drawing.places, ink });
+  const byMethod = method === 'touch' ? judgeByTouch(pipes, ink) : judgeByReach(pipes);
+  const judge = mindDashes(pipes, isChromatic(look.color), onInk ? mindPaper(pipes, onInk, byMethod) : byMethod);
+  return routesFrom(pipes, joinPieces(pipes, { judge, bold, places: drawing.places, ink }), at, radius);
+}
+
+/** The same for pipes drawn as filled shapes, where the shapes say more than the lines round them. */
+function traceBodies(drawing, at, { color, pipes: all, outline, clicked, strips }, { method, bold, radius }) {
+  drawing.places ??= placesOf(drawing);
+  const { covered, centrelines } = drawing.bodies;
+  const own = (x, y) => covered(x, y, color);
+  const axes = centrelines(all, [outline, color]);
+  const { pipes } = withoutSymbols(all, at, undefined, { own, axes });
+  const drawnAt = (x, y, r) => drawing.bodies.drawnAt(x, y, r, outline ?? color);
+  const circles = drawing.places.filter((c) => c.round);
+  const places = drawing.places.filter((c) => c.color !== color && c.color !== outline); // round valves and bends are part of the pipe
+  const { under, judge } = gapsOf(pipes, { own, covered, strips, axes, drawnAt, circles, reach: method === 'reach' });
+  const joined = joinPieces(pipes, { judge, under, bold, places, ink: null });
+  return routesFrom(pipes, joined, at, Math.max(radius, distanceTo(at, clicked.x0, clicked.y0, clicked.x1, clicked.y1)));
+}
+
+/** The joined pieces around the click as routes. */
+function routesFrom(pipes, { links, doubts, stops }, at, radius) {
   const net = buildNetwork(pipes, links, stops);
   const widest = pipes.reduce((w, p) => Math.max(w, p.width), 0);
   const part = clickedPart(net, at, radius + widest / 2 + 0.5);
-  if (!part) return nothing;
+  if (!part) return { routes: [], doubts: [], left: 0 };
   const { routes, left } = routesOf(net, part);
   const mine = new Set(part.edges.map((i) => net.edges[i].pipe));
   const spots = [];

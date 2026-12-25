@@ -8,6 +8,7 @@
 // Each also names its doubts. The bold setting takes them where an end is still free once all the sure ones are made, so it only ever
 // adds to the careful one, which reports them instead. Pure.
 
+import { createGrid } from './grid.js';
 import { distanceTo } from './ink.js';
 import { inPlace } from './places.js';
 
@@ -20,40 +21,19 @@ const SYMBOL_PT = 26; // a closed figure of lines no larger than this is a symbo
 const SHORT_SINGLE_PT = 20;
 const CORNER_PT = 0.4;
 const BREAK_PT = 9; // paper left beside a pipe that passes over a broken one, both sides together
+const BODY_BREAK_PT = 1.2; // the same for pipes with a body
 const cross = (ax, ay, bx, by) => ax * by - ay * bx;
-
-/** Finds pieces near a point. */
-function createGrid(items, cell = 32) {
-  const grid = new Map();
-  items.forEach((p, i) => {
-    const steps = Math.max(1, Math.ceil((2 * p.length) / cell));
-    let last = '';
-    for (let s = 0; s <= steps; s++) {
-      const k = `${Math.floor((p.x0 + ((p.x1 - p.x0) * s) / steps) / cell)},${Math.floor((p.y0 + ((p.y1 - p.y0) * s) / steps) / cell)}`;
-      if (k === last) continue;
-      last = k;
-      const list = grid.get(k);
-      if (list) list.push(i);
-      else grid.set(k, [i]);
-    }
-  });
-  return (x, y, r) => {
-    const out = new Set();
-    for (let gx = Math.floor((x - r) / cell); gx <= Math.floor((x + r) / cell); gx++) {
-      for (let gy = Math.floor((y - r) / cell); gy <= Math.floor((y + r) / cell); gy++) for (const i of grid.get(`${gx},${gy}`) ?? []) out.add(i);
-    }
-    return out;
-  };
-}
 
 /**
  * Leaves out what is no pipe: flanges and valve sides (short lines set evenly across a pipe's axis) and small closed figures.
  * @param {Pipe[]} pipes
  * @param {{ x: number, y: number }} at the click. Where a pipe with walls was clicked, short single lines are parts of fittings
  * @param {number} [corner] lines whose ends are this close meet there
+ * @param {{ own: (x: number, y: number) => boolean, axes: { on: (p: Pipe) => boolean } | null } | null} [bodies] for pieces from filled
+ *   shapes: is there a shape in the pipe's colour at a point, and does a drawn centreline run along a piece?
  * @returns {{ pipes: Pipe[], symbols: Pipe[] }}
  */
-export function withoutSymbols(pipes, at, corner = CORNER_PT) {
+export function withoutSymbols(pipes, at, corner = CORNER_PT, bodies = null) {
   const symbol = new Uint8Array(pipes.length);
   let clicked = null, nearest = Infinity;
   for (const p of pipes) {
@@ -61,11 +41,27 @@ export function withoutSymbols(pipes, at, corner = CORNER_PT) {
     const d = Math.max(0, distanceTo(at, p.x0, p.y0, p.x1, p.y1) - p.width / 2) - 0.001 * Math.min(p.length, 100);
     if (d < nearest) [clicked, nearest] = [p, d];
   }
-  const least = clicked?.form === 'walls' ? { walls: 3, single: SHORT_SINGLE_PT } : { walls: 3, single: 1.5 };
+  const least = bodies ? { walls: 0 } : clicked?.form === 'walls' ? { walls: 3, single: SHORT_SINGLE_PT } : { walls: 3, single: 1.5 };
   pipes.forEach((p, i) => {
     if (p.length < least[p.form]) symbol[i] = 1;
   });
   const near = createGrid(pipes);
+  // Fittings are filled too, in many small shapes. Where the drawing has centrelines, a short piece is pipe when one runs along it. Else it is
+  // when a long one near by is just as wide, or when it is longer than wide and has no ink on both sides of its middle, as a flange has.
+  if (bodies) {
+    const long = (p) => p.length >= Math.max(10 * p.width, 8);
+    pipes.forEach((p, i) => {
+      if (long(p)) return;
+      if (bodies.axes) {
+        if (!bodies.axes.on(p)) symbol[i] = 1;
+        return;
+      }
+      const mx = (p.x0 + p.x1) / 2, my = (p.y0 + p.y1) / 2;
+      for (const j of near(mx, my, 12)) if (long(pipes[j]) && Math.abs(pipes[j].width - p.width) <= 0.04 * p.width + 0.03) return;
+      const out = p.width / 2 + 0.3;
+      if (p.length < Math.max(2.5 * p.width, 2) || (bodies.own(mx - p.uy * out, my + p.ux * out) && bodies.own(mx + p.uy * out, my - p.ux * out))) symbol[i] = 1;
+    });
+  }
   // Small closed figures: single lines joined end to end that come back to where they began.
   const small = pipes.map((p) => p.form === 'single' && p.length <= SYMBOL_PT && !p.gap);
   const parent = pipes.map((_, i) => i);
@@ -106,11 +102,12 @@ export function withoutSymbols(pipes, at, corner = CORNER_PT) {
     if (b && Math.max(b[2] - b[0], b[3] - b[1]) <= SYMBOL_PT) symbol[i] = 1;
   });
   // The half of a flange: it leaves a pipe and is no longer than that pipe is wide.
+  const isHalfFlange = (p, q) => (bodies ? p.length <= 0.6 * q.width && Math.abs(cross(p.ux, p.uy, q.ux, q.uy)) >= 0.3 : p.length <= 1.35 * q.width + 0.4);
   pipes.forEach((p, i) => {
-    if (symbol[i] || p.form !== 'single' || p.length > SYMBOL_PT) return;
+    if (symbol[i] || (p.form !== 'single' && !bodies) || p.length > SYMBOL_PT) return;
     for (const j of near((p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2, p.length)) {
       const q = pipes[j];
-      if (j === i || symbol[j] || p.length > 1.35 * q.width + 0.4 || q.length < 2 * p.length) continue;
+      if (j === i || symbol[j] || !isHalfFlange(p, q) || q.length < 2 * p.length) continue;
       if (Math.min(distanceTo({ x: p.x0, y: p.y0 }, q.x0, q.y0, q.x1, q.y1), distanceTo({ x: p.x1, y: p.y1 }, q.x0, q.y0, q.x1, q.y1)) > q.width / 2 + 0.4) continue;
       symbol[i] = 1;
       break;
@@ -119,7 +116,7 @@ export function withoutSymbols(pipes, at, corner = CORNER_PT) {
   // Set evenly across the axis of a longer piece, or of the line it would go on along.
   pipes.forEach((p, i) => {
     if (symbol[i] || p.length > SYMBOL_PT) return;
-    if (p.form === 'walls' && p.length < 2.5 * p.width) { // the body of a fitting
+    if (!bodies && p.form === 'walls' && p.length < 2.5 * p.width) { // the body of a fitting
       symbol[i] = 1;
       return;
     }
@@ -128,7 +125,7 @@ export function withoutSymbols(pipes, at, corner = CORNER_PT) {
       const q = pipes[j];
       if (j === i || symbol[j] || q.length <= 0.8 * p.length) continue;
       if (Math.abs(cross(p.ux, p.uy, q.ux, q.uy)) < 0.3) continue;
-      if (p.length > Math.max(3.2 * q.width, 14) + p.width) continue;
+      if (bodies ? p.length > 2.5 * q.width || p.width > 0.7 * q.width : p.length > Math.max(3.2 * q.width, 14) + p.width) continue;
       const t = (mx - q.x0) * q.ux + (my - q.y0) * q.uy;
       const off = Math.abs(cross(q.ux, q.uy, mx - q.x0, my - q.y0));
       const beyond = Math.max(-t, t - q.length, 0);
@@ -175,7 +172,8 @@ export function possibleLinks(pipes) {
             const F = end(q, eb);
             if (F.ux * E.ux + F.uy * E.uy > 0) continue; // must face this way
             const ahead = (F.x - E.x) * E.ux + (F.y - E.y) * E.uy;
-            const off = Math.abs(cross(E.ux, E.uy, F.x - E.x, F.y - E.y));
+            const along = p.length >= q.length ? p : q; // the direction of a short piece says little
+            const off = Math.abs(cross(along.ux, along.uy, F.x - E.x, F.y - E.y));
             if (ahead < -Math.min(wide + 0.5, 0.4 * Math.min(p.length, q.length)) || ahead > MAX_AHEAD_PT) continue;
             // In line, or a reducer that keeps one wall straight.
             if (off > 0.12 * wide + 0.35 && off > Math.abs(p.width - q.width) / 2 + 0.1 * wide + 0.2) continue;
@@ -214,10 +212,11 @@ function turnsBack(p, ea, q, eb) {
 /**
  * Joins pieces.
  * @param {Pipe[]} pipes pieces without symbols
- * @param {{ judge: (link: Link) => 'yes'|'doubt'|'no', bold: boolean, places: import('./places.js').Place[], ink: { seg: Float32Array, near: Function } }} opts
+ * @param {{ judge: (link: Link) => 'yes'|'doubt'|'no', bold: boolean, places: import('./places.js').Place[], ink: { seg: Float32Array, near: Function } | null,
+ *   under?: (link: Link) => boolean }} opts `under`: for pipes with a body, does something else lie over the gap of a straight link?
  * @returns {{ links: Link[], doubts: Link[], stops: import('./places.js').Place[] }}
  */
-export function joinPieces(pipes, { judge, bold, places, ink }) {
+export function joinPieces(pipes, { judge, bold, places, ink, under }) {
   const all = possibleLinks(pipes);
   const near = createGrid(pipes);
   const ends = (i, e) => (e ? { x: pipes[i].x1, y: pipes[i].y1 } : { x: pipes[i].x0, y: pipes[i].y0 });
@@ -227,6 +226,10 @@ export function joinPieces(pipes, { judge, bold, places, ink }) {
     if (link.type !== 'straight' || link.blank < 0.05) continue;
     const p = pipes[link.a], q = pipes[link.b];
     if (Math.abs(p.width - q.width) > 0.15 * Math.max(p.width, q.width) + 0.1) continue;
+    if (under?.(link)) {
+      link.type = 'crossing';
+      continue;
+    }
     for (const i of near(link.at.x, link.at.y, 4)) {
       const over = pipes[i];
       if (i === link.a || i === link.b || Math.abs(cross(over.ux, over.uy, p.ux, p.uy)) < 0.3) continue;
@@ -234,7 +237,7 @@ export function joinPieces(pipes, { judge, bold, places, ink }) {
       const off = Math.abs(cross(over.ux, over.uy, link.at.x - over.x0, link.at.y - over.y0));
       const past = p.width / 2 + 0.8;
       if (t < past || t > over.length - past || off > link.blank / 2) continue;
-      if (link.blank > over.width / Math.abs(cross(over.ux, over.uy, p.ux, p.uy)) + BREAK_PT) continue;
+      if (link.blank > over.width / Math.abs(cross(over.ux, over.uy, p.ux, p.uy)) + (under ? BODY_BREAK_PT : BREAK_PT)) continue;
       // Single lines that touch it from both sides are two branches. Walls are cut right at the pipe that hides them.
       if (p.form === 'single' && link.blank < over.width + 0.6) continue;
       link.type = 'crossing';
@@ -243,7 +246,17 @@ export function joinPieces(pipes, { judge, bold, places, ink }) {
   }
 
   // Chambers and the like: at least two pipes end in or at one box or circle.
-  const stops = chambers(pipes, ink, places, near);
+  const verdicts = new Map();
+  const verdictOf = (link) => {
+    if (!verdicts.has(link)) verdicts.set(link, link.type === 'crossing' ? 'yes' : judge(link));
+    return verdicts.get(link);
+  };
+  // Pipes with a body are in pieces at every fitting: an end counts only where nothing goes on straight ahead.
+  const passed = new Set();
+  if (under) {
+    for (const l of all) if ((l.type === 'crossing' || l.type === 'straight') && verdictOf(l) === 'yes') passed.add(2 * l.a + l.ea).add(2 * l.b + l.eb);
+  }
+  const stops = chambers(pipes, ink, places, near, passed);
   const stopAt = (link) => stops.find((c) => {
     if (inPlace(c, link.at.x, link.at.y, 0.3)) return true;
     const E = ends(link.a, link.ea);
@@ -254,7 +267,7 @@ export function joinPieces(pipes, { judge, bold, places, ink }) {
   const sure = [], doubts = [];
   for (const link of all) {
     if (link.type !== 'crossing' && stopAt(link)) continue;
-    const verdict = link.type === 'crossing' ? 'yes' : judge(link);
+    const verdict = verdictOf(link);
     if (verdict === 'yes') sure.push(link);
     else if (verdict === 'doubt') doubts.push(link);
   }
@@ -307,7 +320,7 @@ export function joinPieces(pipes, { judge, bold, places, ink }) {
  * through its middle; and the end of a pipe drawn as a line across it, or three or more boxes in each other, as covers are drawn. A pipe
  * that only passes through a column has just the second.
  */
-function chambers(pipes, ink, places, near) {
+function chambers(pipes, ink, places, near, passed) {
   /** Is there ink right across pipe p, from wall to wall, in the middle part of c? It may be one line or many bits of a flat ellipse. */
   const capped = (c, p) => {
     const size = Math.min(c.a, c.b);
@@ -340,10 +353,10 @@ function chambers(pipes, ink, places, near) {
       const slack = 0.3 * p.width + 0.8;
       const in0 = inPlace(c, p.x0, p.y0, slack), in1 = inPlace(c, p.x1, p.y1, slack);
       const s = (c.x - p.x0) * p.ux + (c.y - p.y0) * p.uy;
-      if (in0 !== in1) ends += 1;
+      if (in0 !== in1) ends += passed.has(2 * i + (in0 ? 0 : 1)) ? 0 : 1;
       else if (!in0 && s > 0 && s < p.length) {
         through += 1;
-        cap ||= p.form === 'walls' && capped(c, p);
+        cap ||= !!ink && p.form === 'walls' && capped(c, p);
       }
     }
     return cap || (ends >= 1 && ends + through >= 2) || (cover && ends + through >= 1);

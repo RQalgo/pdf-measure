@@ -595,6 +595,9 @@ js/auto/index.js         createAutoTrace({ openLines, drawTile }): prepare(page)
 js/auto/worker.js        holds the lines of one page and runs the methods
 js/auto/ink.js           what was clicked (`looksAt`), all lines of that kind on the page, pieces on one straight line put together (pure, like all below)
 js/auto/pipes.js         lines -> pieces of pipe: dashes, two walls with or without centreline or filling, single lines
+js/auto/bodies.js        pipes drawn as filled shapes: the shapes, what covers a point, outline colours, drawn centrelines
+js/auto/gaps.js          how sure a joint between such pipes is, from what lies in the gap
+js/auto/grid.js          finds pieces near a point
 js/auto/places.js        boxes and circles: chambers, pumps, risers
 js/auto/joints.js        leaves out symbols, lists how pieces could meet (straight, elbow, tee, crossing), joins them, finds the chambers
 js/auto/judges.js        how sure a joint is: by touch (method 1) or by reach (method 2)
@@ -613,10 +616,17 @@ tests/fixtures/pipework.mjs   invented pipework as styled lines and as pixels, f
 - **Kind.** A colour (more than 24 of 255 between its channels) is a service: all lines within 40 of it count, of any weight. Greys and black must be within 14 and have nearly the same weight. White is nothing.
   Where several kinds lie at the click, the pipe the click is in wins; hatching loses to a pipe with walls; among greys the heavier line wins.
 - **Dashed and solid** are different kinds of pipe: a joint between them is a doubt in colour and refused in grey. A gap under 0.12 of a dash is a break in a solid line.
+- **Pipes with a body.** Exports of 3D models fill a pipe with a pale colour and draw darker lines round it. When the click is in or at such a shape, methods 1 and 2 work on the shapes instead of the lines
+  (`traceBodies`): a bundle whose pipes lie closer than they are wide can't be paired from its lines. The kind is the colour of the body and of its outline; two services may share a body colour. An outline that is dashed or
+  missing is the same pipe, out of sight. The shapes are cut where something lies over them, so what lies in a gap decides: shapes in the pipe's colour are a fitting, others a pipe or wall on top that it goes on under, paper is
+  an end, unless a valve is drawn there with lines. Lines along the middle of the pipes are taken as drawn centrelines: a short piece without one is part of a fitting, and centrelines that meet join their pipes.
+  Where one long shape runs through the meeting point, that pipe passes over: a bend is refused there and a branch is a doubt, unless a round valve sits on the spot.
 - **Walls.** Parallel lines up to 16 pt apart that run along each other are a pipe; ends that line up count in favour. Lines heavier than 0.55 pt are pipes themselves unless a line closes their ends.
 - **Joints.** Crossing never joins. A gap in a pipe where another runs over it is passed. At a tee the main goes on and the branch joins it. `judge` says yes, doubt or no; Safe takes yes, Aggressive then also the doubts, for ends that
   are still free, so it only adds.
 - **Chambers.** A box or circle is an end where pipes end in or at it and point at its middle, where the end of a pipe is drawn across one that runs through, or where three or more boxes stand in each other. A pipe that only passes a
   column goes on. A scan has no boxes, so method 3 doesn't stop at chambers there.
+  Among pipes with a body only an end with nothing straight ahead counts, and figures in the pipe's own colour are valves.
+- **Picture.** A bend or branch across paper is a doubt there, except between dashes and hollow pipes. At 4 pixels a point the pipes of a tight bundle run together, so method 3 can't tell them apart.
 - **Elbows** are placed where the centrelines meet, so a swept bend is one corner; corners that leave the line by less than 0.45 pt are dropped.
 - Unclear spots are kept in the session only and never saved.

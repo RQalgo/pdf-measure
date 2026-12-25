@@ -3,7 +3,7 @@
 // From there on it goes like the other methods. Pure: works on plain pixel arrays.
 
 const GREY = 40; // of 255: less spread between red, green and blue than this is no colour
-const HUE_NEAR = 24; // degrees
+const HUE_NEAR = 12; // degrees
 const DARK_NEAR = 70;
 const MAX_THICK_PT = 9; // half of the widest filled pipe; what is thicker is an area
 const COVER_PT = 3; // lines and letters no thicker than this may lie over a pipe
@@ -143,7 +143,8 @@ function thin(mask, w, h) {
  * The lines of one colour in a tile.
  * @param {{ data: Uint8ClampedArray, width: number, height: number }} image RGBA
  * @param {{ color: string, scale: number, x: number, y: number }} opts `scale`: pixels per point; `x`, `y`: page point of the tile's corner
- * @returns {number[]} x1, y1, x2, y2, thickness, five numbers per segment, in points
+ * @returns {{ lines: number[], ink: (x: number, y: number) => boolean }} `lines`: x1, y1, x2, y2, thickness, five numbers per segment, in
+ *   points; `ink`: is there ink of this colour at a page point of this tile?
  */
 export function linesInPicture(image, { color, scale, x: ox, y: oy }) {
   const { width: w, height: h } = image;
@@ -266,7 +267,11 @@ export function linesInPicture(image, { color, scale, x: ox, y: oy }) {
   }
   for (const i of pixels) if (degree.get(i) !== 2) walk(i);
   for (const i of pixels) walk(i); // closed rings
-  return out;
+  const ink = (x, y) => {
+    const px = Math.floor((x - ox) * scale), py = Math.floor((y - oy) * scale);
+    return px >= 0 && py >= 0 && px < w && py < h && whole[py * w + px] === 1;
+  };
+  return { lines: out, ink };
 }
 
 /** Segments of all tiles so far as a drawing, for the steps the line methods use too. */

@@ -21,6 +21,8 @@ export async function tracePicture(page, at, { bold, radius, tile, onTile }) {
   const cellOf = (v) => Math.floor(v / size);
   const read = new Set();
   const pieces = [];
+  const inks = new Map();
+  const onInk = (x, y) => !!inks.get(key(cellOf(x), cellOf(y)))?.(x, y);
   let color = null;
   let wanted = [[cellOf(at.x), cellOf(at.y)]];
   let result = { routes: [], doubts: [], left: 0 };
@@ -31,12 +33,14 @@ export async function tracePicture(page, at, { bold, radius, tile, onTile }) {
       color ??= colorAt(image, (at.x - x) * scale, (at.y - y) * scale, Math.max(CLICK_PT, radius) * scale);
       if (!color) return result;
       read.add(key(cx, cy));
-      for (const v of linesInPicture(image, { color, scale, x, y })) pieces.push(v);
+      const { lines, ink } = linesInPicture(image, { color, scale, x, y });
+      for (const v of lines) pieces.push(v);
+      inks.set(key(cx, cy), ink);
       onTile?.(read.size);
     }
     const drawing = drawingOf(pieces, color, page.width, page.height);
     drawing.places = page.places;
-    result = traceLines(drawing, at, { method: 'reach', bold, radius, exact: EXACT });
+    result = traceLines(drawing, at, { method: 'reach', bold, radius, exact: EXACT, onInk });
     // Where the route comes near a part that has not been read, that part is read too.
     const next = new Map();
     const near = 24;

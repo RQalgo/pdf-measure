@@ -6,7 +6,7 @@ const MAX_SIDE_PT = 60;
 const MAX_ASPECT = 2.5;
 const CORNER_PT = 0.3;
 
-/** @typedef {{ x: number, y: number, ux: number, uy: number, a: number, b: number, round: boolean }} Place
+/** @typedef {{ x: number, y: number, ux: number, uy: number, a: number, b: number, round: boolean, color: string }} Place
  *   centre, direction of its side a, half of each side (a circle has a = b = its radius) */
 
 /**
@@ -39,7 +39,7 @@ export function placesOf(drawing) {
       const x = (x0 + x1) / 2, y = (y0 + y1) / 2, r = (x1 - x0) / 2;
       let even = r >= MIN_SIDE_PT / 2 && r <= MAX_SIDE_PT / 2;
       for (let k = i; k <= j && even; k++) even = Math.abs(Math.hypot(seg[4 * k] - x, seg[4 * k + 1] - y) - r) < 0.08 * r;
-      if (even) add({ x, y, ux: 1, uy: 0, a: r, b: r, round: true });
+      if (even) add({ x, y, ux: 1, uy: 0, a: r, b: r, round: true, color: styles[style[i]].color });
     }
     i = j + 1;
   }
@@ -91,7 +91,7 @@ export function placesOf(drawing) {
       for (const q of to) {
         if (Math.abs(p[2] - q[2]) > 2 * CORNER_PT || Math.max(l, p[2]) > MAX_ASPECT * Math.min(l, p[2])) continue;
         const closed = turning(p[0], p[1], (p[0] - ax) / p[2], (p[1] - ay) / p[2], -1).some((r) => Math.hypot(r[0] - q[0], r[1] - q[1]) < 2 * CORNER_PT);
-        if (closed) add({ x: (ax + q[0]) / 2, y: (ay + q[1]) / 2, ux, uy, a: l / 2, b: p[2] / 2, round: false });
+        if (closed) add({ x: (ax + q[0]) / 2, y: (ay + q[1]) / 2, ux, uy, a: l / 2, b: p[2] / 2, round: false, color: styles[style[i]].color });
       }
     }
   }
