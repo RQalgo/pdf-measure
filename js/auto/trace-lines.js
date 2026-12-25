@@ -8,32 +8,41 @@ import { judgeByReach, judgeByTouch, mindDashes, mindPaper } from './judges.js';
 import { buildNetwork, clickedPart, routesOf } from './network.js';
 import { pipesOf, pipesOfBodies } from './pipes.js';
 import { placesOf } from './places.js';
+import { MAX_WIDTH_PT, SAME_PEN } from './walls.js';
 
 const MAX_KINDS = 3; // colours tried where several lie at the click
 const SAME_SPOT_PT = 4;
 const WORTH_PT = 10;
+const SCRAP_PT = 12;
 const NEXT_PT = 12; // from a fitting that was clicked to its pipe
 
 /**
  * The pipe that was clicked and all others of its kind. Where pipes of several colours are within reach (hatching over a pipe, two
  * services side by side) it is the one the click is in or nearest to; of two coloured ones that it is in, the narrower.
  */
-export function pipesAt(drawing, at, radius, exact) {
-  let best = null, bestCost = Infinity;
-  const looks = looksAt(drawing, at, radius + 4);
-  const coloured = looks.filter((l) => isChromatic(l.color));
-  for (const look of (coloured.length ? coloured : looks).slice(0, MAX_KINDS)) {
-    const ink = inkOf(drawing, look, exact);
-    const found = withoutSymbols(pipesOf(ink.lines), at, exact?.corner);
-    for (const p of found.pipes) {
-      const d = distanceTo(at, p.x0, p.y0, p.x1, p.y1) - p.width / 2;
-      const cost = costOf(p, d, look);
-      if (d <= radius && cost < bestCost) {
+export function pipesAt(drawing, at, radius, { exact, mmPerPt } = {}) {
+  let best = null, bestCost = Infinity, least = 0;
+  /** Tries the kinds of line within reach; `inside`: only a pipe of two walls with the click between them will do. */
+  const look = (reach, inside) => {
+    const looks = looksAt(drawing, at, reach);
+    const coloured = looks.filter((l) => isChromatic(l.color));
+    for (const kind of (coloured.length ? coloured : looks).slice(0, MAX_KINDS)) {
+      const ink = inkOf(drawing, kind, exact);
+      const found = withoutSymbols(pipesOf(ink.lines, { at, radius, mmPerPt, rough: exact?.touch }), at, exact?.corner);
+      for (const p of found.pipes) {
+        const d = distanceTo(at, p.x0, p.y0, p.x1, p.y1) - p.width / 2;
+        const cost = costOf(p, d, kind);
+        if (d > (inside ? 0 : radius) || (inside && (p.form !== 'walls' || kind.width < least)) || cost >= bestCost) continue;
         bestCost = cost;
-        best = { look, ink, ...found };
+        best = { look: kind, ink, clicked: p, ...found };
       }
     }
-  }
+  };
+  look(radius + 4, false);
+  // In the middle of a wide pipe there may be nothing, or only a bit of lettering or a thin line of the building.
+  if (best?.clicked.form === 'walls') return best;
+  if (best && best.clicked.length >= SCRAP_PT) least = SAME_PEN * best.look.width;
+  look(MAX_WIDTH_PT / 2 + 1, true);
   return best;
 }
 
@@ -88,17 +97,17 @@ function costOf(p, d, look) {
 /**
  * @param {import('../pdf/lines.js').StyledLines & { width: number, height: number, places?: object[] }} drawing
  * @param {{ x: number, y: number }} at
- * @param {{ method: 'reach'|'touch', bold: boolean, radius: number, exact?: object, onInk?: (x: number, y: number) => boolean }} opts
- *   `radius`: how far from a line a click may be, in points. For lines read from a picture: `exact` (ink.js) says how exact they are, and
+ * @param {{ method: 'reach'|'touch', bold: boolean, radius: number, mmPerPt?: number, exact?: object, onInk?: (x: number, y: number) => boolean }} opts
+ *   `radius`: how far from a line a click may be, in points; `mmPerPt`: real millimetres per point, when there is a scale. For lines read from a picture: `exact` (ink.js) says how exact they are, and
  *   `onInk` whether the picture has the pipe's colour at a point
  * @returns {{ routes: { x: number, y: number }[][], doubts: { x: number, y: number }[], left: number }} `left`: pieces not turned into
  *   routes because there were too many
  */
-export function traceLines(drawing, at, { method, bold, radius, exact, onInk }) {
+export function traceLines(drawing, at, { method, bold, radius, mmPerPt, exact, onInk }) {
   const nothing = { routes: [], doubts: [], left: 0 };
   const body = exact ? null : bodiesAt(drawing, at, radius);
   if (body) return traceBodies(drawing, at, body, { method, bold, radius });
-  const found = pipesAt(drawing, at, radius, exact);
+  const found = pipesAt(drawing, at, radius, { exact, mmPerPt });
   if (!found) return nothing;
   const { ink, pipes, look } = found;
   drawing.places ??= placesOf(drawing);

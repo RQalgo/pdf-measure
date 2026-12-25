@@ -5,6 +5,7 @@
 // symbols, hatching) comes out as single lines too: joining decides what belongs to the route. Pure.
 
 import { createGrid } from './grid.js';
+import { MAX_WIDTH_PT, SURE, wallPairs } from './walls.js';
 
 /** @typedef {import('./ink.js').Line} Line */
 /**
@@ -14,19 +15,16 @@ import { createGrid } from './grid.js';
  * @property {number} width from wall to wall, or the line weight of a single line
  * @property {'walls'|'single'} form
  * @property {number} gap longest gap between its dashes, 0 for a pipe drawn without
+ * @property {boolean} [whole] its two walls are surely the outer ones, not a wall and the centreline
  * @property {number} dash length of its longer dashes, 0 for a solid line (also where gaps are mere breaks in it)
  */
 
-const MAX_WIDTH_PT = 16; // widest pipe drawn as two walls
-const MIN_WIDTH_PT = 0.4;
-const THICK_PT = 0.55; // a heavier line is a pipe itself rather than a wall of one
-const MAX_HEAVY_PT = 8;
-const CAP_PT = 0.7;
 const MAX_DASH_GAP_PT = 26; // also room for letters in the line, as in "-- X -- X --"
 const MAX_DASH_PT = 120;
 const GAP_SPREAD = 0.35; // gaps of one row of dashes are this equal
 const PLOTTED_DASH_PT = 6; // stands for the dashes of a line that has a dash pattern in the file
 const REAL_GAP = 0.12; // of a dash: smaller gaps are breaks in a solid line
+const ALONE_PT = 6;
 const SHORT_PT = 10;
 const NEARLY = 0.06; // radians
 const ALONG = 0.02; // sine of the angle under which lines are parallel
@@ -135,66 +133,11 @@ const median = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length 
 /**
  * Pairs walls into pipes.
  * @param {(Line & { gap: number, dash: number })[]} lines
+ * @param {Parameters<typeof wallPairs>[1]} [hints]
  * @returns {Pipe[]}
  */
-export function pairWalls(lines) {
-  // Lines by grid cell, for neighbours.
-  const cell = MAX_WIDTH_PT;
-  const grid = new Map();
-  lines.forEach((l, i) => {
-    const steps = Math.max(1, Math.ceil(l.length / cell));
-    let last = '';
-    for (let s = 0; s <= steps; s++) {
-      const k = `${Math.floor((l.x0 + ((l.x1 - l.x0) * s) / steps) / cell)},${Math.floor((l.y0 + ((l.y1 - l.y0) * s) / steps) / cell)}`;
-      if (k === last) continue;
-      last = k;
-      const list = grid.get(k);
-      if (list) list.push(i);
-      else grid.set(k, [i]);
-    }
-  });
-  // Heavy lines side by side are two pipes, unless a line across their ends closes them: then these are the walls of one, and so are other
-  // pairs that far apart.
-  const closedWidths = [];
-  const heavy = [];
-  const closed = (l, m, d) => [[l.x0, l.y0], [l.x1, l.y1]].some(([x, y]) => [[m.x0, m.y0], [m.x1, m.y1]].some(([u, v]) => Math.abs(Math.hypot(u - x, v - y) - d) < 0.05 * d + 0.1
-    && (grid.get(`${Math.floor(x / cell)},${Math.floor(y / cell)}`) ?? []).some((k) => {
-      const c = lines[k];
-      const fits = (ax, ay, bx, by) => Math.hypot(ax - x, ay - y) < CAP_PT && Math.hypot(bx - u, by - v) < CAP_PT;
-      return c !== l && c !== m && (fits(c.x0, c.y0, c.x1, c.y1) || fits(c.x1, c.y1, c.x0, c.y0));
-    })));
-  /** @type {{ i: number, j: number, d: number, lo: number, hi: number, rank: number }[]} */
-  const strips = [];
-  lines.forEach((l, i) => {
-    const seen = new Set();
-    const steps = Math.max(1, Math.ceil(l.length / cell));
-    for (let s = 0; s <= steps; s++) {
-      const cx = Math.floor((l.x0 + ((l.x1 - l.x0) * s) / steps) / cell), cy = Math.floor((l.y0 + ((l.y1 - l.y0) * s) / steps) / cell);
-      for (let gx = cx - 1; gx <= cx + 1; gx++) for (let gy = cy - 1; gy <= cy + 1; gy++) for (const j of grid.get(`${gx},${gy}`) ?? []) seen.add(j);
-    }
-    for (const j of seen) {
-      if (j === i) continue;
-      const m = lines[j];
-      if (m.length > l.length || (m.length === l.length && j < i)) continue; // each pair once, seen from its longer line
-      if (Math.abs(m.ux * l.uy - m.uy * l.ux) > ALONG) continue;
-      const d0 = (m.y0 - l.y0) * l.ux - (m.x0 - l.x0) * l.uy, d1 = (m.y1 - l.y0) * l.ux - (m.x1 - l.x0) * l.uy;
-      const d = Math.abs(d0 + d1) / 2;
-      if (d < MIN_WIDTH_PT || d > MAX_WIDTH_PT || Math.abs(d0 - d1) > 0.1 * d + 0.08) continue;
-      const ta = (m.x0 - l.x0) * l.ux + (m.y0 - l.y0) * l.uy, tb = (m.x1 - l.x0) * l.ux + (m.y1 - l.y0) * l.uy;
-      const lo = Math.max(0, Math.min(ta, tb)), hi = Math.min(l.length, Math.max(ta, tb));
-      const over = hi - lo;
-      if (over < 0.8 * m.length || over < 1.2 * d) continue;
-      const loose = (Math.abs(Math.min(ta, tb)) > 1.5 * d + 0.3 ? 1 : 0) + (Math.abs(Math.max(ta, tb) - l.length) > 1.5 * d + 0.3 ? 1 : 0);
-      const strip = { i, j, d, lo, hi, rank: d * (1 + loose) };
-      if (Math.max(l.pen, m.pen) <= Math.max(THICK_PT, 0.1 * d)) strips.push(strip);
-      else if (d < MAX_HEAVY_PT) {
-        heavy.push(strip);
-        if (closed(l, m, d)) closedWidths.push(d);
-      }
-    }
-  });
-  for (const s of heavy) if (closedWidths.some((d) => Math.abs(d - s.d) < 0.05 * d + 0.05)) strips.push(s);
-  strips.sort((a, b) => a.rank - b.rank || b.hi - b.lo - (a.hi - a.lo));
+export function pairWalls(lines, hints) {
+  const strips = wallPairs(lines, hints);
 
   // Each line is a wall of one pipe, or a centreline between two strips of one width. A wall may face several shorter pieces:
   // the other wall is open where a branch joins.
@@ -214,36 +157,52 @@ export function pairWalls(lines) {
     const [lo, hi] = spanOn(k, s);
     for (const use of taken.get(k) ?? []) {
       if (Math.min(hi, use.hi) - Math.max(lo, use.lo) < 0.2 * (hi - lo)) continue; // another stretch of this line
-      if (use.side === side) return false;
+      if (!use.side || use.side === side) return false;
       if (Math.abs(use.d - s.d) > 0.12 * use.d + 0.1) return false;
     }
     return true;
   };
   const kept = [];
+  const sure = new Set(); // walls of pipes that cannot lie inside a wider one
   for (const s of strips) {
     const si = offsetSide(s.i, s.j), sj = offsetSide(s.j, s.i);
-    if (!free(s.i, s, si) || !free(s.j, s, sj)) continue;
+    if (!free(s.i, s, si) || !free(s.j, s, sj) || s.inside.some((k) => sure.has(k))) continue;
     for (const [k, side] of [[s.i, si], [s.j, sj]]) {
       const [lo, hi] = spanOn(k, s);
       if (!taken.has(k)) taken.set(k, []);
-      taken.get(k).push({ d: s.d, side, lo, hi });
+      taken.get(k).push({ d: s.d, side, lo, hi, piece: kept.length });
     }
+    for (const k of s.axes) {
+      const [lo, hi] = spanOn(k, s);
+      if (!taken.has(k)) taken.set(k, []);
+      taken.get(k).push({ d: 0, side: 0, lo, hi, piece: -1 });
+    }
+    if (s.proof >= SURE) sure.add(s.i).add(s.j);
     kept.push(s);
   }
 
-  const pipes = [];
-  for (const s of kept) {
+  const pieces = kept.map((s) => {
     const l = lines[s.i], m = lines[s.j];
     // Halfway between the two lines, from the mean of their ends where these nearly match.
-    const side = offsetSide(s.i, s.j);
-    const nx = -l.uy * side * s.d / 2, ny = l.ux * side * s.d / 2;
-    const ends = [(m.x0 - l.x0) * l.ux + (m.y0 - l.y0) * l.uy, (m.x1 - l.x0) * l.ux + (m.y1 - l.y0) * l.uy].sort((a, b) => a - b);
-    const lo = Math.abs(ends[0]) <= 1.5 * s.d + 0.3 ? ends[0] / 2 : s.lo;
-    const hi = Math.abs(ends[1] - l.length) <= 1.5 * s.d + 0.3 ? (ends[1] + l.length) / 2 : s.hi;
-    pipes.push(pipe(l.x0 + l.ux * lo + nx, l.y0 + l.uy * lo + ny, l.x0 + l.ux * hi + nx, l.y0 + l.uy * hi + ny, s.d, 'walls', Math.max(l.gap, m.gap), Math.min(l.dash, m.dash)));
-  }
+    const nx = (-l.uy * s.side * s.d) / 2, ny = (l.ux * s.side * s.d) / 2;
+    const near = 1.5 * s.d + 0.3;
+    const lo = Math.abs(s.from) <= near ? s.from / 2 : s.lo, hi = Math.abs(s.to - l.length) <= near ? (s.to + l.length) / 2 : s.hi;
+    const one = pipe(l.x0 + l.ux * lo + nx, l.y0 + l.uy * lo + ny, l.x0 + l.ux * hi + nx, l.y0 + l.uy * hi + ny, s.d, 'walls', Math.max(l.gap, m.gap), Math.min(l.dash, m.dash));
+    one.whole = s.proof >= SURE;
+    return one;
+  });
+  const pipes = alongOneWall(pieces, taken);
+  const across = new Set(kept.flatMap((s) => s.across));
   lines.forEach((l, i) => {
-    if (!taken.has(i)) pipes.push(pipe(l.x0, l.y0, l.x1, l.y1, l.pen, 'single', l.gap, l.dash));
+    if (across.has(i)) return;
+    const uses = (taken.get(i) ?? []).sort((a, b) => a.lo - b.lo);
+    // A centreline may go on where the walls do not. A wall that goes on alone is no pipe.
+    if (uses.some((u) => u.side)) return;
+    let from = 0;
+    for (const { lo, hi } of [...uses, { lo: l.length, hi: l.length }]) {
+      if (lo - from > (uses.length ? ALONE_PT : 0)) pipes.push(pipe(l.x0 + l.ux * from, l.y0 + l.uy * from, l.x0 + l.ux * lo, l.y0 + l.uy * lo, l.pen, 'single', l.gap, l.dash));
+      from = Math.max(from, hi);
+    }
   });
   return tidy(pipes);
 }
@@ -251,6 +210,32 @@ export function pairWalls(lines) {
 function pipe(x0, y0, x1, y1, width, form, gap, dash) {
   const length = Math.hypot(x1 - x0, y1 - y0);
   return { x0, y0, x1, y1, ux: (x1 - x0) / length, uy: (y1 - y0) / length, length, width, form, gap, dash };
+}
+
+/**
+ * Pieces of pipe that share a wall are one pipe: the other wall is open between them, where a branch joins.
+ * @param {Pipe[]} pieces @param {Map<number, { d: number, side: number, lo: number, hi: number, piece: number }[]>} taken by wall
+ * @returns {Pipe[]}
+ */
+function alongOneWall(pieces, taken) {
+  const all = [...pieces];
+  const now = pieces.map((_, i) => i); // the number in `all` of the pipe that a piece is part of
+  for (const uses of taken.values()) {
+    const row = uses.filter((u) => u.side).sort((a, b) => a.side - b.side || a.lo - b.lo);
+    for (let i = 1; i < row.length; i++) {
+      const a = row[i - 1], b = row[i];
+      if (a.side !== b.side || Math.abs(a.d - b.d) > 0.05 * a.d + 0.05 || b.lo - a.hi > MAX_WIDTH_PT || now[a.piece] === now[b.piece]) continue;
+      const p = all[now[a.piece]], q = all[now[b.piece]];
+      const ts = [0, p.length, (q.x0 - p.x0) * p.ux + (q.y0 - p.y0) * p.uy, (q.x1 - p.x0) * p.ux + (q.y1 - p.y0) * p.uy];
+      const lo = Math.min(...ts), hi = Math.max(...ts);
+      const one = pipe(p.x0 + p.ux * lo, p.y0 + p.uy * lo, p.x0 + p.ux * hi, p.y0 + p.uy * hi, p.width, 'walls', Math.max(p.gap, q.gap), Math.min(p.dash, q.dash));
+      one.whole = p.whole || q.whole;
+      const [old, gone] = [now[a.piece], now[b.piece]];
+      const id = all.push(one) - 1;
+      now.forEach((n, k) => (n === old || n === gone) && (now[k] = id));
+    }
+  }
+  return [...new Set(now)].map((i) => all[i]);
 }
 
 /** Two half pipes either side of a centreline become one, and what lies inside a wider pipe goes. */
@@ -289,9 +274,9 @@ function tidy(pipes) {
   const halves = new Map();
   for (const p of [...pipes].sort((a, b) => b.length - a.length)) {
     let whole = null;
-    if (p.form === 'walls') {
+    if (p.form === 'walls' && !p.whole) {
       for (const q of around(p)) {
-        if (q.form !== 'walls' || Math.abs(p.width - q.width) > 0.12 * q.width + 0.1) continue;
+        if (q.form !== 'walls' || q.whole || Math.abs(p.width - q.width) > 0.12 * q.width + 0.1) continue;
         const at = place(p, q);
         if (!at || Math.abs(Math.abs(at.off) - q.width) > 0.15 * q.width + 0.1) continue;
         if (Math.min(at.hi, q.length) - Math.max(at.lo, 0) <= 0.7 * p.length) continue;
@@ -398,5 +383,5 @@ export function pipesOfBodies(strips) {
   }));
 }
 
-/** @param {Line[]} lines */
-export const pipesOf = (lines) => pairWalls(joinDashes(lines));
+/** @param {Line[]} lines @param {Parameters<typeof wallPairs>[1]} [hints] */
+export const pipesOf = (lines, hints) => pairWalls(joinDashes(lines), hints);
