@@ -1,7 +1,7 @@
 // Compares auto-trace with routes a person traced: reads PDFs with the save files that belong to them, clicks along each system of routes and
 // scores what comes back.
 //
-//   node tools/compare/compare.mjs <folder> [--out <folder>] [--clicks 6] [--bold] [--method touch|reach]
+//   node tools/compare/compare.mjs <folder> [--out <folder>] [--clicks 6] [--bold]
 //
 // The folder holds PDFs and save files of PDF Measure (.txt), in any order; they are matched by the PDF's fingerprint. Drawings in a
 // subfolder named "exam" are only scored: what went wrong there is not shown, so that nobody tunes auto-trace to them.
@@ -12,6 +12,8 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as pdfjs from '../../vendor/pdfjs/pdf.min.mjs';
 import { parse } from '../../js/core/project.js';
+import { pageScaleOf } from '../../js/core/scale-ops.js';
+import { realMm } from '../../js/core/scale.js';
 import { sha256Hex } from '../../js/core/sha256.js';
 import { extractStyled } from '../../js/pdf/lines.js';
 import { traceLines } from '../../js/auto/trace-lines.js';
@@ -29,7 +31,6 @@ const option = (name, usual) => {
 const flag = (name) => args.includes(`--${name}`) && !!args.splice(args.indexOf(`--${name}`), 1);
 const out = option('out', '');
 const clicks = Number(option('clicks', 6));
-const method = option('method', 'touch');
 const bold = flag('bold');
 const folder = args[0];
 
@@ -37,7 +38,7 @@ function stop(text) {
   console.error(text);
   process.exit(1);
 }
-if (!folder) stop('usage: node tools/compare/compare.mjs <folder> [--out <folder>] [--clicks 6] [--bold] [--method touch|reach]');
+if (!folder) stop('usage: node tools/compare/compare.mjs <folder> [--out <folder>] [--clicks 6] [--bold]');
 for (const place of [folder, out].filter(Boolean)) {
   const inside = relative(repo, resolve(place));
   if (!inside.startsWith('..')) stop('Drawings are private and this repository is public. Use a folder outside it.');
@@ -67,11 +68,13 @@ for (const file of files.filter((f) => /\.txt$/i.test(f)).sort()) {
       const source = await opened.getPage(Number(index) + 1);
       const { width, height } = page;
       const drawing = { ...await extractStyled(source), width, height };
+      const scale = pageScaleOf(page);
+      const mmPerPt = scale ? realMm(1, scale.n) : undefined;
       const tries = [];
       systemsOf(routes).forEach((system, k) => {
         for (const at of clicksOn(system, clicks)) {
           const began = performance.now();
-          const found = traceLines(drawing, at, { method, bold, radius: RADIUS_PT });
+          const found = traceLines(drawing, at, { bold, radius: RADIUS_PT, mmPerPt });
           tries.push({ system: k, at, theirs: system, traced: found.routes, doubts: found.doubts, ms: performance.now() - began, ...compareTrace(found.routes, system, routes) });
         }
       });

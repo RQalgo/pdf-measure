@@ -10,7 +10,7 @@ import { createSheet } from '../fixtures/pipework.mjs';
 
 const BLACK = '#000000';
 const points = (list) => list.map(([x, y]) => ({ x, y }));
-const trace = (sheet, at, more) => traceLines(sheet.drawing(), at, { method: 'touch', bold: false, radius: 4, ...more });
+const trace = (sheet, at, more) => traceLines(sheet.drawing(), at, { bold: false, radius: 4, ...more });
 
 /** The share of clicks that give the clicked network and nothing else. `spots(at, width)`: where to click for a point on a centreline. */
 function share(look, width, spots, seeds = [1, 2, 3, 4, 5]) {
@@ -26,7 +26,7 @@ function share(look, width, spots, seeds = [1, 2, 3, 4, 5]) {
         const on = pipes.findIndex((p) => p.points.some((b, i) => i && distance(at, p.points[i - 1], b) < 0.01));
         for (const click of spots(at, pipes[on].width)) {
           all += 1;
-          if (isRight(compareTrace(traceLines(drawing, click, { method: 'touch', bold: false, radius: 4 }).routes, own, every))) right += 1;
+          if (isRight(compareTrace(traceLines(drawing, click, { bold: false, radius: 4 }).routes, own, every))) right += 1;
         }
       }
     }

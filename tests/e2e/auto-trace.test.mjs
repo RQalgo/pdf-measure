@@ -20,7 +20,7 @@ async function clickAt(p) {
   }, p);
   await t.page.mouse.click(at.x, at.y);
 }
-const button = (n) => t.page.locator(`[data-tool=auto-${n}]`);
+const button = () => t.page.locator('[data-tool=auto]');
 const bar = () => t.page.locator('.auto-bar');
 const finished = () => t.page.waitForFunction(() => window.__app.tools.active.id === 'select', null, { timeout: 30000 });
 const toastWith = (text) => t.page.locator('.toast', { hasText: text }).waitFor({ timeout: 30000 });
@@ -28,8 +28,8 @@ const toastWith = (text) => t.page.locator('.toast', { hasText: text }).waitFor(
 const rings = (n) => t.page.waitForFunction((n) => document.querySelectorAll('.auto-mark').length === n, n, { timeout: 5000 });
 const routes = async () => (await appState(t)).page.routes;
 
-async function auto(n, p) {
-  await button(n).click();
+async function auto(p) {
+  await button().click();
   await clickAt(p);
   await finished();
   return routes();
@@ -52,30 +52,28 @@ describe('known routes on the generated drawings', () => {
     test(name, async () => {
       await show(name);
       for (const known of FIXTURES[name].pages[0].routes) {
-        for (const n of [1, 2]) {
-          const found = await auto(n, onRoute(known.points));
-          assert.equal(found.length, 1, `${known.name}, method ${n}`);
-          const got = length(pagePoints(found[0])), want = length(known.points);
-          assert.ok(Math.abs(got - want) < 3.2, `${known.name}, method ${n}: ${got.toFixed(1)}, not ${want.toFixed(1)}`);
-          await t.page.keyboard.press('Control+z');
-          assert.equal((await routes()).length, 0, 'one undo takes all of it back');
-        }
+        const found = await auto(onRoute(known.points));
+        assert.equal(found.length, 1, known.name);
+        const got = length(pagePoints(found[0])), want = length(known.points);
+        assert.ok(Math.abs(got - want) < 3.2, `${known.name}: ${got.toFixed(1)}, not ${want.toFixed(1)}`);
+        await t.page.keyboard.press('Control+z');
+        assert.equal((await routes()).length, 0, 'one undo takes all of it back');
       }
     });
   }
 
-  test('from the picture alone', async () => {
-    await show('a3-portrait-single-line');
-    const known = FIXTURES['a3-portrait-single-line'].pages[0].routes[0];
-    const found = await auto(3, onRoute(known.points));
-    assert.equal(found.length, 1);
-    assert.ok(Math.abs(length(pagePoints(found[0])) - length(known.points)) < 2);
+  test('a scan has no lines: its picture is read instead', async () => {
+    await show('scan');
+    const known = FIXTURES['a4-rotated-90'].pages[0].routes[0];
+    const found = await auto({ x: 119, y: 300 });
+    assert.ok(found.length >= 1);
+    assert.ok(Math.abs(length(pagePoints(found[0])) - length(known.points)) < 6);
     await t.page.keyboard.press('Control+z');
   });
 });
 
 describe('the buttons, the bar and the messages', () => {
-  /** A blue main of 400 pt with a branch of 100 pt, and further on, behind a black valve, 150 pt more. All invented. */
+  /** A blue main with a black valve in it, 560 pt, and a branch of 100 pt. Further on, over 10 pt of paper, 90 pt more. All invented. */
   async function sheet() {
     const doc = await PDFDocument.create();
     const page = doc.addPage([842, 595]);
@@ -84,6 +82,7 @@ describe('the buttons, the bar and the messages', () => {
     line(100, 300, 500, 300);
     line(250, 300, 250, 200);
     line(510, 300, 660, 300);
+    line(670, 300, 760, 300);
     for (const [a, b] of [[500, 510], [510, 500]]) {
       line(a, 296, b, 304, black, 0.3);
       line(a, 296, a, 304, black, 0.3);
@@ -105,31 +104,30 @@ describe('the buttons, the bar and the messages', () => {
     assert.equal((await routes()).length, 0);
   });
 
-  test('three buttons right of Trace, each with its number; one click traces, then the tool is off again', async () => {
+  test('one button right of Trace; one click traces, then the tool is off again', async () => {
     const order = await t.page.locator('#topbar-tools [data-tool]').evaluateAll((all) => all.map((b) => b.dataset.tool));
-    assert.deepEqual(order.slice(0, 5), ['select', 'trace', 'auto-1', 'auto-2', 'auto-3']);
-    assert.deepEqual(await t.page.locator('.tool-number').allInnerTexts(), ['1', '2', '3']);
+    assert.deepEqual(order.slice(0, 4), ['select', 'trace', 'auto', 'measure']);
     assert.equal(await bar().isVisible(), false);
-    await button(2).click();
-    assert.equal(await button(2).getAttribute('aria-pressed'), 'true');
-    assert.match(await bar().innerText(), /Auto-trace 2/);
+    await button().click();
+    assert.equal(await button().getAttribute('aria-pressed'), 'true');
+    assert.match(await bar().innerText(), /Auto-trace/);
     await clickAt(MAIN);
     await finished();
     const found = await routes();
     assert.deepEqual(found.map((r) => Math.round(length(pagePoints(r)))), [560, 100], 'over the valve, with the branch');
-    await toastWith('Auto-trace 2: 2 routes');
+    assert.match(await bar().innerText(), /1 unclear spot/);
+    await toastWith('Auto-trace: 2 routes');
     const state = await t.page.evaluate(() => window.__app.store.selection);
     assert.deepEqual([state.type, state.id], ['route', found[0].id], 'the main is selected');
-    assert.equal(await bar().isVisible(), false);
     // The next click selects as usual; it traces nothing.
     await clickAt({ x: 700, y: 500 });
     assert.equal((await routes()).length, 2);
     assert.match(await t.page.locator('#panel-totals').innerText(), /1 tee \(straight\)/);
   });
 
-  test('Safe stops at the valve in another colour and rings the spot; Aggressive goes on; the choice stays', async () => {
-    await auto(1, MAIN);
-    assert.deepEqual((await routes()).map((r) => Math.round(length(pagePoints(r)))), [400, 100]);
+  test('Safe stops where nothing is drawn and rings the spot; Aggressive goes on; the choice stays', async () => {
+    await auto(MAIN);
+    assert.deepEqual((await routes()).map((r) => Math.round(length(pagePoints(r)))), [560, 100]);
     await toastWith('It stopped at 1 unclear spot.');
     assert.match(await bar().innerText(), /1 unclear spot/);
     await rings(1);
@@ -138,17 +136,17 @@ describe('the buttons, the bar and the messages', () => {
       const { viewport } = window.__app;
       return viewport.toPage({ x: viewport.stageWidth / 2, y: viewport.stageHeight / 2 });
     });
-    assert.ok(Math.hypot(middle.x - 505, middle.y - 300) < 3, 'the view goes to the spot');
+    assert.ok(Math.hypot(middle.x - 665, middle.y - 300) < 3, 'the view goes to the spot');
     await t.page.keyboard.press('Control+z');
     assert.equal(await bar().isVisible(), false, 'undone: the rings go too');
     await rings(0);
 
-    await button(1).click();
+    await button().click();
     await bar().getByRole('button', { name: 'Aggressive' }).click();
     await clickAt(MAIN);
     await finished();
-    assert.deepEqual((await routes()).map((r) => Math.round(length(pagePoints(r)))), [560, 100]);
-    await button(3).click();
+    assert.deepEqual((await routes()).map((r) => Math.round(length(pagePoints(r)))), [660, 100]);
+    await button().click();
     assert.equal(await bar().getByRole('button', { name: 'Aggressive' }).getAttribute('aria-pressed'), 'true');
     await bar().getByRole('button', { name: 'Safe' }).click();
     await t.page.keyboard.press('Escape');
@@ -156,7 +154,7 @@ describe('the buttons, the bar and the messages', () => {
   });
 
   test('Clear takes the rings away and leaves the routes', async () => {
-    await auto(1, MAIN);
+    await auto(MAIN);
     await bar().getByRole('button', { name: 'Take the rings away' }).click();
     assert.equal(await bar().isVisible(), false);
     await rings(0);
@@ -164,19 +162,19 @@ describe('the buttons, the bar and the messages', () => {
   });
 
   test('a pipe that has its routes is not traced twice', async () => {
-    await auto(2, MAIN);
-    await button(2).click();
+    await auto(MAIN);
+    await button().click();
     await clickAt(MAIN);
     await toastWith('This pipe already has routes');
     assert.equal((await routes()).length, 2);
-    assert.equal((await appState(t)).tool, 'auto-2', 'the tool waits for another click');
+    assert.equal((await appState(t)).tool, 'auto', 'the tool waits for another click');
   });
 
   test('a click on empty paper says so, and the tool stays on', async () => {
-    await button(1).click();
+    await button().click();
     await clickAt({ x: 700, y: 500 });
     await toastWith('No pipe found here');
-    assert.equal((await appState(t)).tool, 'auto-1');
+    assert.equal((await appState(t)).tool, 'auto');
   });
 
   test('Cancel and Escape stop it, and the next click works', async () => {
@@ -191,7 +189,7 @@ describe('the buttons, the bar and the messages', () => {
         };
         return store.activeDocId;
       });
-      await button(1).click();
+      await button().click();
       await clickAt(MAIN);
       await bar().getByText('Tracing').waitFor();
       await stop();
@@ -205,16 +203,8 @@ describe('the buttons, the bar and the messages', () => {
     }
   });
 
-  test('a scan has no lines: methods 1 and 2 point to method 3', async () => {
-    await show('scan');
-    await button(1).click();
-    await clickAt({ x: 119, y: 300 });
-    await toastWith('try Auto-trace 3');
-    await t.page.keyboard.press('Escape');
-  });
-
   test('another page while a tool is on: the next click traces there', async () => {
-    await button(1).click();
+    await button().click();
     await show('a3-portrait-single-line');
     const known = FIXTURES['a3-portrait-single-line'].pages[0].routes[0];
     await clickAt(onRoute(known.points));

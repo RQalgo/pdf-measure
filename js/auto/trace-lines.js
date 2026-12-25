@@ -1,10 +1,10 @@
-// Auto-trace methods 1 and 2: from a click to routes, on the lines of the drawing. Pure.
+// Auto-trace: from a click to routes, on the lines of the drawing. Pure.
 
 import { bodiesOf } from './bodies.js';
 import { gapsOf } from './gaps.js';
 import { distanceTo, inkOf, isChromatic, looksAt } from './ink.js';
 import { joinPieces, withoutSymbols } from './joints.js';
-import { judgeByReach, judgeByTouch, mindDashes, mindPaper } from './judges.js';
+import { judgeByReach, judgeByTouch, mindDashes, mindPaper, symbolsOf } from './judges.js';
 import { buildNetwork, clickedPart, routesOf } from './network.js';
 import { pipesOf, pipesOfBodies } from './pipes.js';
 import { placesOf } from './places.js';
@@ -97,27 +97,27 @@ function costOf(p, d, look) {
 /**
  * @param {import('../pdf/lines.js').StyledLines & { width: number, height: number, places?: object[] }} drawing
  * @param {{ x: number, y: number }} at
- * @param {{ method: 'reach'|'touch', bold: boolean, radius: number, mmPerPt?: number, exact?: object, onInk?: (x: number, y: number) => boolean }} opts
+ * @param {{ bold: boolean, radius: number, mmPerPt?: number, exact?: object, onInk?: (x: number, y: number) => boolean }} opts
  *   `radius`: how far from a line a click may be, in points; `mmPerPt`: real millimetres per point, when there is a scale. For lines read from a picture: `exact` (ink.js) says how exact they are, and
  *   `onInk` whether the picture has the pipe's colour at a point
  * @returns {{ routes: { x: number, y: number }[][], doubts: { x: number, y: number }[], left: number }} `left`: pieces not turned into
  *   routes because there were too many
  */
-export function traceLines(drawing, at, { method, bold, radius, mmPerPt, exact, onInk }) {
+export function traceLines(drawing, at, { bold, radius, mmPerPt, exact, onInk }) {
   const nothing = { routes: [], doubts: [], left: 0 };
   const body = exact ? null : bodiesAt(drawing, at, radius);
-  if (body) return traceBodies(drawing, at, body, { method, bold, radius });
+  if (body) return traceBodies(drawing, at, body, { bold, radius });
   const found = pipesAt(drawing, at, radius, { exact, mmPerPt });
   if (!found) return nothing;
   const { ink, pipes, look } = found;
   drawing.places ??= placesOf(drawing);
-  const byMethod = method === 'touch' ? judgeByTouch(pipes, ink) : judgeByReach(pipes);
-  const judge = mindDashes(pipes, isChromatic(look.color), onInk ? mindPaper(pipes, onInk, byMethod) : byMethod);
+  const joined = onInk ? mindPaper(pipes, onInk, judgeByReach(pipes)) : judgeByTouch(pipes, ink, symbolsOf(drawing));
+  const judge = mindDashes(pipes, isChromatic(look.color), joined);
   return routesFrom(pipes, joinPieces(pipes, { judge, bold, places: drawing.places, ink }), at, radius);
 }
 
 /** The same for pipes drawn as filled shapes, where the shapes say more than the lines round them. */
-function traceBodies(drawing, at, { color, pipes: all, outline, clicked, strips }, { method, bold, radius }) {
+function traceBodies(drawing, at, { color, pipes: all, outline, clicked, strips }, { bold, radius }) {
   drawing.places ??= placesOf(drawing);
   const { covered, centrelines } = drawing.bodies;
   const own = (x, y) => covered(x, y, color);
@@ -126,7 +126,7 @@ function traceBodies(drawing, at, { color, pipes: all, outline, clicked, strips 
   const drawnAt = (x, y, r) => drawing.bodies.drawnAt(x, y, r, outline ?? color);
   const circles = drawing.places.filter((c) => c.round);
   const places = drawing.places.filter((c) => c.color !== color && c.color !== outline); // round valves and bends are part of the pipe
-  const { under, judge } = gapsOf(pipes, { own, covered, strips, axes, drawnAt, circles, reach: method === 'reach' });
+  const { under, judge } = gapsOf(pipes, { own, covered, strips, axes, drawnAt, circles });
   const joined = joinPieces(pipes, { judge, under, bold, places, ink: null });
   return routesFrom(pipes, joined, at, Math.max(radius, distanceTo(at, clicked.x0, clicked.y0, clicked.x1, clicked.y1)));
 }

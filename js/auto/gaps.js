@@ -2,7 +2,6 @@
 
 import { createGrid } from './grid.js';
 import { distanceTo } from './ink.js';
-import { judgeByReach } from './judges.js';
 
 const STEP_PT = 0.06;
 const BESIDE = [[0.04, 0.04], [-0.04, 0.04], [0.04, -0.04], [-0.04, -0.04]];
@@ -22,13 +21,12 @@ const LEAST_SHARE = 0.45; // of the wider pipe's width that the narrower has beh
 /**
  * @param {Pipe[]} pipes
  * @param {{ own: (x: number, y: number) => boolean, covered: (x: number, y: number) => boolean, strips: import('./bodies.js').Body[],
- *   axes: { at: Function } | null, drawnAt: (x: number, y: number, r: number) => boolean, circles: import('./places.js').Place[],
- *   reach: boolean }} facts `own`: is there a shape in the pipe's colour at a point, `covered`: in any; `axes`: the drawn centrelines;
- *   `drawnAt`: is there a line of the pipe's outline colour near by; `reach`: may a gap over paper be passed when it is short enough?
+ *   axes: { at: Function } | null, drawnAt: (x: number, y: number, r: number) => boolean, circles: import('./places.js').Place[] }} facts `own`: is there a shape in the pipe's colour at a point, `covered`: in any; `axes`: the drawn centrelines;
+ *   `drawnAt`: is there a line of the pipe's outline colour near by
  * @returns {{ under: (link: Link) => boolean, judge: (link: Link) => 'yes'|'doubt'|'no' }} `under`: does the pipe go on under something
  *   else? `judge` also adapts the cost of a link to how clear it is
  */
-export function gapsOf(pipes, { own, covered, strips, axes, drawnAt, circles, reach }) {
+export function gapsOf(pipes, { own, covered, strips, axes, drawnAt, circles }) {
   const end = (i, e) => (e ? [pipes[i].x1, pipes[i].y1] : [pipes[i].x0, pipes[i].y0]);
   const farFrom = (link, p, e) => Math.hypot(link.at.x - (e ? p.x1 : p.x0), link.at.y - (e ? p.y1 : p.y0));
   /** Halves of a pipe meet right on its centreline, which is on neither of them. */
@@ -183,10 +181,10 @@ export function gapsOf(pipes, { own, covered, strips, axes, drawnAt, circles, re
         return 'yes';
       }
       if (g.blank <= BLANK_PT) return 'doubt';
-      // Over paper only straight on: a valve that is just drawn with lines, or as far as the shape alone may reach.
+      // Over paper only straight on: a valve that is just drawn with lines.
       if (link.type !== 'straight' || link.blank > 8 * p.width + 14) return 'no';
       const near = Math.min(p.width, q.width) >= LEAST_SHARE * Math.max(p.width, q.width);
-      return near && ((g.blank > 0.9 * link.blank && symbolIn(link)) || (reach && alike && judgeByReach(pipes)(link) === 'yes')) ? 'yes' : 'doubt';
+      return near && g.blank > 0.9 * link.blank && symbolIn(link) ? 'yes' : 'doubt';
     },
   };
 }

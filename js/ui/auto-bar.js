@@ -1,4 +1,4 @@
-// The bar at the top left of the drawing for auto-trace. While one of its tools is on, it says which, has the Safe / Aggressive switch and
+// The bar at the top left of the drawing for auto-trace. While the tool is on, it has the Safe / Aggressive switch and
 // shows progress with a Cancel button. After a trace that stopped at unclear spots it steps through them: they are ringed on the drawing until
 // they are cleared, the routes are undone, or the next trace. Nothing of this is saved.
 
@@ -126,7 +126,7 @@ export function createAutoBar({ stageEl, store, overlay, viewport }) {
     get bold() {
       return bold;
     },
-    /** A tool is on. */
+    /** The tool is on. */
     open(text) {
       title = text;
       work = null;

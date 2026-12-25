@@ -152,7 +152,7 @@ function evidence(p, lines, near, { turns, even, rough }) {
   const c0 = point((p.lo + p.hi) / 2, p.d / 2);
   const pen = Math.max(l.pen, m.pen);
   let covered = 0, alike = 0, outside = 0;
-  const within = [], crossings = [], tees = [], hatching = [];
+  const within = [], crossings = [], tees = [], hatching = [], slants = [];
   for (const k of near(c0.x, c0.y, (p.hi - p.lo) / 2 + p.d)) {
     const c = lines[k];
     if (k === p.i || k === p.j) continue;
@@ -176,7 +176,7 @@ function evidence(p, lines, near, { turns, even, rough }) {
       continue;
     }
     const across = Math.abs(c.ux * l.ux + c.uy * l.uy) <= 0.05;
-    if (!across && Math.min(Math.abs(va), Math.abs(va - p.d)) + Math.min(Math.abs(vb), Math.abs(vb - p.d)) < slack && Math.abs(va - vb) > p.d / 2) hatching.push(k);
+    if (!across && Math.min(va, vb) > -slack && Math.max(va, vb) < p.d + slack) (Math.abs(va - vb) > p.d - slack ? hatching : slants).push(k);
     if (!across || c.pen < SAME_PEN * pen) continue;
     if (a < p.lo + slack + 0.4 || a > p.hi - slack - 0.4) continue;
     // Straight across: from wall to wall it is a joint. Over one and up to the other it is a branch of a pipe that is one line.
@@ -191,8 +191,9 @@ function evidence(p, lines, near, { turns, even, rough }) {
   proof -= 0.3 * within.filter((v) => !within.some((w) => w !== v && Math.abs(v + w - p.d) <= 0.03 * p.d + 0.05)).length;
   if (hatching.length >= HATCH) {
     proof += 1;
-    p.hatching = hatching;
-    p.across.push(...hatching);
+    // With the pieces that are cut short at its ends.
+    p.hatching = [...hatching, ...slants.filter((k) => hatching.some((h) => Math.abs(lines[h].ux * lines[k].uy - lines[h].uy * lines[k].ux) < PARALLEL))];
+    p.across.push(...p.hatching);
   }
   proof += Math.min(wide ? 0.3 : 1, 0.35 * joints);
   // Two pipes that are drawn as lines are not very close together. Of them speaks a branch that crosses one to get to the other, a little

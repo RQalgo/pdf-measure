@@ -141,12 +141,8 @@ export function pairWalls(lines, hints) {
 
   // Each line is a wall of one pipe, or a centreline between two strips of one width. A wall may face several shorter pieces:
   // the other wall is open where a branch joins.
-  /** @type {Map<number, { d: number, side: number, spans: [number, number][] }[]>} */
+  /** @type {Map<number, { d: number, side: number, lo: number, hi: number, piece: number }[]>} by line; side 0 and piece -1 for a centreline */
   const taken = new Map();
-  const offsetSide = (k, other) => {
-    const l = lines[k], m = lines[other];
-    return Math.sign(((m.y0 + m.y1) / 2 - l.y0) * l.ux - ((m.x0 + m.x1) / 2 - l.x0) * l.uy);
-  };
   const spanOn = (k, s) => {
     const l = lines[k], base = lines[s.i];
     const at = (t) => (base.x0 + base.ux * t - l.x0) * l.ux + (base.y0 + base.uy * t - l.y0) * l.uy;
@@ -165,7 +161,7 @@ export function pairWalls(lines, hints) {
   const kept = [];
   const sure = new Set(); // walls of pipes that cannot lie inside a wider one
   for (const s of strips) {
-    const si = offsetSide(s.i, s.j), sj = offsetSide(s.j, s.i);
+    const si = s.side, sj = lines[s.i].ux * lines[s.j].ux + lines[s.i].uy * lines[s.j].uy > 0 ? -s.side : s.side;
     if (!free(s.i, s, si) || !free(s.j, s, sj) || s.inside.some((k) => sure.has(k))) continue;
     for (const [k, side] of [[s.i, si], [s.j, sj]]) {
       const [lo, hi] = spanOn(k, s);

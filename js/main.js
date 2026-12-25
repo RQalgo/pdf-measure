@@ -14,7 +14,7 @@ import { createMergeTool } from './tools/merge.js';
 import { createSelectTool } from './tools/select.js';
 import { createSplitTool } from './tools/split.js';
 import { createTraceTool } from './tools/trace.js';
-import { AUTO_TRACES, createAutoTraceTool } from './tools/auto-trace.js';
+import { createAutoTraceTool } from './tools/auto-trace.js';
 import { createAutoTrace } from './auto/index.js';
 import { hasRecording, renderPage } from './pdf/renderer.js';
 import { createAutoBar } from './ui/auto-bar.js';
@@ -235,7 +235,7 @@ const autoTrace = createAutoTrace({
 });
 store.on('active', () => autoTrace.release()); // it holds the lines of one page
 const autoBar = createAutoBar({ stageEl: $('stage'), store, overlay, viewport });
-for (const def of AUTO_TRACES) tools.register(createAutoTraceTool(def, { auto: autoTrace, bar: autoBar }));
+tools.register(createAutoTraceTool({ auto: autoTrace, bar: autoBar }));
 tools.register(createFittingTool());
 tools.register(createMeasureTool());
 const routeOps = createRouteOps({ store, tools, toast });
