@@ -5,16 +5,17 @@ Export, the drawing, table and sheet, and the model behind the page. Rounds and 
 pull request when something is built differently.
 
 **Purpose.** The team draws an isometric sheet by hand for each pump set: the pipe path on an isometric grid with lengths, and a table
-of distance, bends and tees below it. Isometric gen makes that sheet from the routes traced in PDF Measure, from a CSV, or from rows
+of distance, bends and tees below it. Isometric gen makes that sheet from the routes traced in PDF Measure, from an Excel or CSV file, or from rows
 typed by hand, and joins the floors of a building into one system.
 
 It is a page of its own (`isometric.html`), opened in a new tab by an **Isometric gen** button at the top right of PDF Measure (left of
 Help), so open drawings stay as they are. It never needs a PDF. All examples and numbers in this file are invented.
 
-## 1. The pipe list (CSV)
+## 1. The pipe list
 
-One flat list, one header row, one row per pipe between two fittings, in flow order. It is the only table in the file. PDF Measure
-exports it, Isometric gen reads and writes it, and a person can type it in Excel. It replaces the two-table export of round 4.
+One flat list, one header row, one row per pipe between two fittings, in flow order. PDF Measure exports it, Isometric gen reads and
+writes it as the first sheet of an Excel file, and a person can type it in Excel. It replaces the two-table export of round 4. CSV files,
+old exports among them, are still read; the app no longer writes them.
 
 | No. | Floor | Route | Direction | Length (m) | DN | End | Branch | From |
 |---|---|---|---|---|---|---|---|---|
@@ -55,11 +56,44 @@ pipe (also 180); `Tee (straight)` or `Tee (branch)` where the plain word would m
 straight tee that no pipe leaves that way, straight on; a blank From on a row whose Route differs from the Route of the row above (both
 filled in): is its From missing?
 
+**The workbook** (`js/core/xlsx.js`, `pipeListSheet`, `js/iso/summary.js`).
+
+- Sheet **Pipe list**: the nine columns; the header bold on grey, frozen, with a filter. No., Length (value and format with two decimals),
+  DN and a From that is a number are number cells; all else are text cells with the text format, so `1-2`, `0012` and `=x` stay what they are.
+  The Floor and Route columns have the text format as a whole, blank cells too, so a `1-2` typed there later stays text.
+  A name needs no apostrophe there, except one that starts with `'` and then `= + - @` after any more apostrophes: it gets one, so reading
+  gives it back.
+- Sheet **Summary**: values, not formulas. The first line says that it was made from the list when it was downloaded. Then blocks with a
+  title, a header and a total row: the grouping columns, Distance (m), Bends, Tees, 90°, 45°, Tees straight, Tees branch, Note. A blank DN
+  is "-". A group with blank lengths has the known part as its distance and "Some lengths are not known"; with nothing known the cell is
+  empty. Sums are of full lengths, shown with two decimals. Groups stand in the order they first come.
+  - From PDF Measure: **By page and DN**, then **By route** with its page. What a row counts is `endKinds`.
+  - From Isometric gen: **Table on the sheet**, the sections of the table as it shows (names, path, hidden routes, Risers switch), with a
+    line under the title when the table follows a path or something is hidden; then **By floor and DN** (its figures in the same columns) of the whole list, from `tableOf` with
+    risers, so a set of pumps and the bend at a riser's foot count as they do on the sheet. There is no block by route, because that bend
+    is in the riser's row.
+
+**Reading a workbook.** Any that Excel, LibreOffice or openpyxl saves: the ZIP's central directory, stored or deflated parts, shared, rich
+and inline strings, any namespace prefix. Formulas give their stored value; one without is refused by its cell. Only a decimal or exponent
+number counts as a number. An old `.xls` or protected file, a damaged one, one too large when unpacked (64 MB, or 2 million cells) or one
+with a cell of more than 32,767 characters is refused with a sentence. The sheet read is **Pipe list**,
+else the first whose first filled row has a Direction and a Length column, else the first with anything on it; never **Summary**. Its cells
+go through the same checks as text, with rows numbered as Excel shows them. What differs, for a workbook only:
+
+- Another sheet (except Summary) that looks like a list is not read; this is noted and shown at once after loading.
+- **Number formats** count in the list's own columns, for typed numbers and formula results alike. A date or time, a percentage, a
+  scaling comma, or letters shown with the number (other than an `m` after it) stop the import with the row, the column and what to do:
+  the figure stored is not the one the person sees. Zeros in front (`0000`) in Floor or Route are read as shown, and `DN` shown with a number in the DN column is fine.
+- A title above the column names (they are within the 10 rows after the first filled one) is refused: delete the rows above them.
+- Cells to the right of the header's columns (a remark) are ignored, and the rows are named in a note, where text refuses a row with
+  too many cells. A row with a blank From and a From value just right of the list is refused: it looks pushed one cell over.
+- A column with cells under a blank title is ignored with a note, and a missing DN column is noted like a missing From, End or Floor.
+
 **Reading** (`js/iso/pipe-list.js`): columns are found by header name in any order, case ignored; unknown columns are ignored and named.
 Without a header row the order above is assumed. Comma, semicolon and tab are accepted, with or without a byte order mark, so rows pasted
 from Excel work; the delimiter is the one that fits the header. A file is decoded as UTF-8, as UTF-16 when it has that byte order mark,
 else as windows-1252, which is how Excel saves a plain CSV (`decodeText`). An export from before this change is refused with "Export it
-again from PDF Measure". The name guard against formulas (`rowsToCsv`: one apostrophe before a name that starts, after any apostrophes, with
+again from PDF Measure". The name guard against formulas of the CSV files (one apostrophe before a name that starts, after any apostrophes, with
 `= + - @`) is undone when reading. A header without a From, End or Floor column is noted, with what follows from that.
 
 - A header is recognised by its names ("No", "No.", "Length", "Length (m)"). A header without a Direction or a Length column is refused,
@@ -108,7 +142,7 @@ file can hold, are kept).
 - **Three ends at one place:** the route that owns the tee ends with `Tee`; the other two leave that row.
 - **Floor.** PDF Measure knows no floors, so it writes `Page 1`, `Page 2`. The name is typed in Isometric gen or in Excel.
 - **Route without a scale:** lengths are blank (0.00 on a row with no pipe) and the export message names it.
-- Lengths have two decimals. The file keeps its name, "<PDF name> - pipe lengths.csv". The message after Export names at most two
+- Lengths have two decimals. The file is named "<PDF name> - pipe lengths.xlsx". The message after Export names at most two
   routes of each kind and the number of the rest.
 
 ## 2. The model, and getting routes in
@@ -127,7 +161,7 @@ undo is a list of states.
   `{ pumps: 2 to 6, join: Left|Centre|Right }`. The usual ones (a box of 5 by 4 by 3 joined in the middle; one pump) are left out. They belong to
   their end and stay with it through reverse (Left and Right then change places, so the drawing stays), mirror (the same), a quarter turn
   (length and width of a box change places), split, cut, duplicate, removed pipes and undo; a join hands them to the pipe that takes the
-  word over and unjoin hands them back. The pipe list and its CSV have no place for them.
+  word over and unjoin hands them back. The pipe list has no place for them.
 - **Settings**: title, footer, `project`, `date`, `drawnBy` (free text), `detailed`, `showFloor`, `showDn`, `showRisers`, `showFlow`. **`placed`**: null, or the hand-made layout
   (section 3). **`hidden`**: the floors and routes that don't show (`none` stands for the routes without a floor). **`path`**: null, or the
   two ends picked for the table (section 4). **`labels`**: the labels that were moved by hand (section 3).
@@ -156,7 +190,7 @@ undo is a list of states.
 
 ### Out: `rowsOf`
 
-For the drawing, the table and the CSV. Components in order, those that start at a pump first; a piece, then what goes on from its far end
+For the drawing, the table and the Excel file. Components in order, those that start at a pump first; a piece, then what goes on from its far end
 with a blank From (the first listed when several leave there, and its End is then a tee), then its branches in order along it. Riser rows
 have Floor `Riser` and no Route. The rows always read back without errors: a pipe that doubles back with a blank End is written `None`.
 
@@ -252,12 +286,12 @@ have Floor `Riser` and no Route. The rows always read back without errors: a pip
 ### Getting routes in
 
 - **From PDF Measure.** The button opens the page and hands over the routes of all open files as pipe-list rows, the same rows the export
-  writes, so there is one reader and one set of checks. `postMessage` between the two tabs, checking origin and source; nothing is stored in
-  the browser. The tab's name includes the path, so stable and dev never share one. With more than one route PDF Measure first asks which to
+  writes, so there is one reader and one set of checks. `postMessage` between the two tabs, checking origin and source; the routes are not
+  stored on the way. The tab's name includes the path, so stable and dev never share one. With more than one route PDF Measure first asks which to
   send, the selected one ticked. The counting is still done on the whole file: a tee stays when the route that made it isn't sent, a From
   that named such a route is `Start`, and an End whose plain word would now read differently is written out. If the sheet already has content, ask: replace, add, or
   cancel. The routes are sent once per click; a tab that is already open is not loaded again, and a blocked tab is reported.
-- **CSV**: one or several files, by the button or dropped on the page. **Paste**: rows copied from Excel.
+- **Files**: one or several pipe lists, Excel or CSV, also mixed, by **Load list** or dropped on the page. **Paste**: rows copied from Excel.
 
 ### The sheet file
 
@@ -274,20 +308,24 @@ and `startSet`; a file of version 2 without the later ones loads with the usual 
   unique and below `nextId`, every `from` names a pipe, nothing goes in a circle, floors exist, risers are only Up and Down, and whatever
   is hidden, on the path, placed or labelled exists. A file is loaded whole or refused whole with the reason, and the sheet on screen stays.
   A file of a newer version says to reload the page. A field this version doesn't know is refused too; the writer refuses to write one.
-- **Limits**, the same where a value is typed, loaded from CSV and read from a file: a length at most 10000 m, a floor level from -10000 to
+- **Limits**, the same where a value is typed, loaded from a list and read from a file: a length at most 10000 m, a floor level from -10000 to
   10000 m, a pipe drawn by hand at most 600 squares. Places in a hand-made layout are whole lattice points within 100000. The writer reads
   its text back before it is saved, so a file that could not be loaded is never written, and the reason is said. Floor names follow the
   rules of renaming, and a riser can be made for something else only (`madeFor`). A square under 2 pt is drawn without the grid.
 - A value still being typed goes to the sheet on screen before another is loaded or routes arrive, and counts as unsaved when leaving.
   A save that ends after another sheet has come leaves that one without a file. One sheet file is dropped at a time.
-- A PDF, a PDF Measure save file and a CSV are each told apart by their content and get a sentence saying what they are and where they
+- A PDF, a PDF Measure save file, a CSV and, in **Load**, a workbook are each told apart by their content and get a sentence saying what they are and where they
   go. PDF Measure's Load says the same about a sheet file.
 - **Save** (Ctrl+S; Ctrl+Shift+S asks for a new file) asks where the first time in Chrome and Edge, then overwrites that file; elsewhere it
   is a download. **Load** takes a picked or a dropped file; with unsaved work on the sheet it first asks "Replace this sheet?". Loading
   clears undo. Replacing the sheet with routes from PDF Measure forgets the file, so Save asks where again. Ctrl+O does nothing.
 - A sheet is **unsaved** while it differs from the last saved or loaded one, so undoing back to that counts as saved. Save then has a dot
   and the tab's title one too, and leaving the page asks first; otherwise it doesn't.
-- Nothing is stored in the browser.
+- **Recovery copy** (round 13, both pages; `js/ui/recovery.js`): unsaved work is kept in IndexedDB as the text of the save file, never with
+  a drawing. It is written 2 s after the last change, at the latest every 10 s, and when the page is hidden, and deleted when the work is
+  saved or undone back to the saved state. On opening a page the copies of pages that are no longer open (their Web Lock is free) are
+  offered: Restore, Delete (twice), Not now. A restored sheet is unsaved and has no file; its old copy goes once the page has written its
+  own. Routes that arrive from PDF Measure meanwhile wait for the answer. Kept 30 days, at most 10 for each page.
 
 ## 3. The drawing
 
@@ -324,7 +362,7 @@ and `startSet`; a file of version 2 without the later ones loads with the usual 
 - **Moved labels.** A length or a point name can be dragged on the sheet. It keeps that offset, in grid squares, from the middle of its
   pipe or from its point, so it follows moves, turns and other square sizes. Moved labels are placed before the others, which keep clear of
   them, and stay inside the drawing area. One more than 3 squares from its thing has a thin line to it. The offset is kept by the pipe (a
-  length by the first pipe of its straight pipe, a name by its pipe and which end) and goes when that pipe does. Not in the CSV.
+  length by the first pipe of its straight pipe, a name by its pipe and which end) and goes when that pipe does. Not in the pipe list.
 - **Crossings.** Where two pipes cross on the paper without meeting, the one behind has a gap of 3 pt each side. Behind is further from
   the viewer, who looks from the south-east and above (east, south and up are near); of two parts that are not joined, the later one is in
   front. The pipe behind has no gap within 2 pt of its own end; the one in front may have a corner or joint right there. There is none where
@@ -352,7 +390,7 @@ and `startSet`; a file of version 2 without the later ones loads with the usual 
 
 - **A set of pumps** (2 or more) counts as one fitting in the section that touches it: a branch tee where the route joins the manifold in the
   middle, a 90° bend where it joins at an end. One pump counts nothing. On a path it counts only where the path starts or ends at the set.
-  The CSV has no place for a set, so it is not in the downloaded list.
+  The pipe list has no place for a set; the Summary counts it as the table does.
 
 - A new section starts where the floor or the DN changes, and where a branch starts.
 - **A fitting counts in the section of the pipe it ends** (user: any rule, as long as it is always the same). So a bend at a change of size belongs to the
@@ -388,15 +426,15 @@ top of the frame down to the table; the table; the title block. The grid is only
   says how many are left out. Text widths come from one Helvetica table, for the screen and the PDF alike; a character the PDF font can't show becomes
   "?" and is reported.
 - All words of the title block are typed by the user. **The repo is public: no company name or logo in the code, tests or docs.**
-- Output: PDF (vector, one click), PNG, and the pipe list as CSV. For the PDF use `pdf-lib`, stored in `vendor/` and loaded only when a PDF is made.
+- Output: PDF (vector, one click), PNG, and the pipe list with its Summary as an Excel file. For the PDF use `pdf-lib`, stored in `vendor/` and loaded only when a PDF is made.
 - Screen and PDF are drawn from one list of lines, shapes and texts, so they cannot differ.
 
 ## 6. The page
 
 Calm and mostly icons, each with a tooltip. Works from 1280 x 720.
 
-- **Top bar**, with PDF Measure's buttons: Load CSV, Paste rows | Save (with a dot for unsaved work), Load | undo, redo; at the right the number
-  of checks (a click lists them, a click on one selects its thing), Download (PDF, PNG, CSV) and help. Words hide on a narrow window.
+- **Top bar**, with PDF Measure's buttons: Load list, Paste rows | Save (with a dot for unsaved work), Load | undo, redo; at the right the number
+  of checks (a click lists them, a click on one selects its thing), Download (PDF, PNG, Excel) and help. Words hide on a narrow window.
 - **Left**: the floors from the top one down with their routes, risers as lines between, and last **Unassigned routes**, always there, for routes
   without a floor. A floor's name and level (FFL) are typed in place; floors and routes each have an eye and a trash button, and a floor is
   moved up or down. A route is dragged onto a floor or onto Unassigned routes, a whole list by its heading. An automatic riser length is grey and
@@ -457,7 +495,6 @@ Calm and mostly icons, each with a tooltip. Works from 1280 x 720.
 ### Later
 
 - Two-pipe systems (supply and return, for example chilled or condenser water): one route drawn as two pipes side by side.
-- The totals by floor and size as the second sheet of an Excel file.
 
 ## 8. Code
 
@@ -466,8 +503,10 @@ Same ground rules as ARCHITECTURE.md: plain modules, no framework, relative path
 ```
 isometric.html          shell of the page
 css/iso.css             its styles; colours, menus, dialogs and toasts come from app.css
+js/core/xlsx.js         Excel workbooks: writing and reading (pure)
 js/core/pipe-rows.js    routes of a file -> pipe-list rows (pure); used by Export and by the button
 js/iso/pipe-list.js     read, check and write the list (pure)
+js/iso/summary.js       the Summary sheet of a download (pure)
 js/iso/paths.js         which rows form a path and where each path starts (pure)
 js/iso/table-rows.js    the rows that show, or those of the way between two points (pure)
 js/iso/heights.js       riser lengths from floor levels and other risers (pure)
@@ -524,8 +563,8 @@ js/ui/isometric-picker.js   the dialog that asks which routes to send
   one floor, risers follow the order unless that would double them back, the rows read back without errors, and metres and fittings changed only where the action says.
 - The sheet file: what is written reads back the same for every state of the random runs, which between them hold every field it knows;
   one test per reason for refusing a file.
-- Browser tests (`tests/e2e/iso-*.test.mjs`): button to sheet, CSV and paste, joining and moving by drag, every edit, downloads, save and
+- Browser tests (`tests/e2e/iso-*.test.mjs`): button to sheet, lists and paste, joining and moving by drag, every edit, downloads, save and
   load, dragged labels, crossings, pulling pipes.
 - **Private examples.** Two finished sheets and the blank one are kept outside the repo, with the rows and expected table of each in the project document
   `claude/isometric-examples.md`. The page must give those tables. Nothing from them goes into the repo.
-- The acceptance kit reads the exported CSV, so it must be updated for the new list in round 9 and sent to the user.
+- The acceptance kit reads the exported file, so it must be updated for the Excel file and sent to the user.

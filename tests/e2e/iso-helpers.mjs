@@ -13,8 +13,8 @@ export const GROUND = csv('ground.csv', [
 export const FIRST = csv('first.csv', ['1,First,Upper loop,E,5,100,,,Start', '2,First,Upper loop,S,4,100,,,', '3,First,Upper loop,E,3,80,Fitting,,']);
 export const SPARE = csv('spare.csv', ['1,,Spare run,N,2,50,,,Start', '2,,Spare run,W,3,50,,,']);
 
-export async function openIso(viewport = { width: 1440, height: 900 }) {
-  const t = await launchApp({ viewport });
+export async function openIso(viewport = { width: 1440, height: 900 }, options = {}) {
+  const t = await launchApp({ viewport, ...options });
   await t.page.goto(`${t.server.url}isometric.html`);
   await t.page.waitForFunction(() => window.__iso);
   return t;

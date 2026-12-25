@@ -1,11 +1,11 @@
 # Where things stand
 
-Updated 2026-12-24, after round 12. Read this first in a new chat, with `docs/WORKFLOW.md`.
+Updated 2026-12-25, after round 13. Read this first in a new chat, with `docs/WORKFLOW.md`.
 
 ## Done
 
 - Stable: https://rqalgo.github.io/pdf-measure/ from `main`. Dev: https://rqalgo.github.io/pdf-measure/dev/ from `dev`, with a DEV label.
-- Rounds 1 to 12 are on `main` and `dev` (last release 2026-12-24: Isometric gen, and the changes to PDF Measure of round 12).
+- Rounds 1 to 13 are on `main` and `dev` (last release 2026-12-25).
 - Round 9: the export as a pipe list (#40), the model and page of Isometric gen (#43).
 - Round 10: the user's list of 15 points (#45: floor levels and automatic riser lengths, both ends of a route, eyes, Unassigned, table along a path,
   splitting, moving joined ends, flow arrows, choosing which routes to send) and the save file, movable labels and gaps where pipes cross (#46).
@@ -13,12 +13,14 @@ Updated 2026-12-24, after round 12. Read this first in a new chat, with `docs/WO
 - Round 11: the user's 18 points and the pulling of pipes (#49, #50, #51; what each holds is in PLAN.md). Checked by the lead. Both private examples give their
   expected tables, with the riser's row showing one bend more and the row before it one less (the user's choice, see the decisions).
 - Round 12: the user's list (#53, #54; what each holds is in PLAN.md). Checked by the lead; both private examples give their expected tables.
-- 941 unit tests and 764 browser tests pass. The real-drawing acceptance test passed on 2026-12-24 with the kit of round 11, which needs no change.
+- Round 13: Excel files instead of CSV (#58) and the recovery copy (#59). Each had an independent review; what it found is fixed. Both private examples give their expected tables, also through a workbook and back.
+- 972 unit tests and 786 browser tests pass (one of them now and then doesn't, see the known gaps). The real-drawing acceptance test passed on 2026-12-24 with the kit of round 13.
 - PDF Measure's save files with a DN are version 2, files without one stay version 1; both sites open both. Isometric gen has a save file of its own, version 2 since round 11; it opens version 1.
 
 ## Next
 
-Nothing is fixed. The user brings a list for round 13.
+The user wants something bigger for round 14 and hasn't said what yet: ask, then sketch it before any code.
+Not to be suggested again: updating a sheet from PDF Measure (turned down), smoother panning (parked). A downloaded workbook opens fine in the user's Excel (2026-12-25).
 
 Open question to the user: one pipe on a screenshot had no length. Only a pipe of exactly 0 m could be drawn without one, which is fixed; if it comes back,
 ask for the saved sheet file.
@@ -31,9 +33,11 @@ Known gaps:
 - very large tanks or sets of pumps on short pipes can lie on each other in the automatic drawing (drag them apart); a pipe that crosses a manifold gets no gap;
 - the arrows for pulling keep clear of pipes and each other, not of tanks and labels;
 - a double click on a label doesn't pick up the point under it, because labels come first;
-- panning PDF Measure with about 100 routes on a page takes about 58 ms a step (10 ms without): the overlay is redrawn at every step. Moving it as a whole while
-  panning would solve it, and is the next thing to do for speed;
-- the CSV can't hold sets of pumps, tank sizes or the title block; the save file does.
+- panning PDF Measure with about 100 routes on a page takes about 58 ms a step (9 ms without); parked, see PLAN.md, "Planned for later", 5;
+- the pipe list can't hold sets of pumps, tank sizes or the title block; the save file does;
+- the browser test "a dense drawing is let go after a while" (viewer.test.mjs) fails now and then, on the code of round 12 as well: it compares two pictures of a dense sheet bit by bit
+  and sometimes finds a small difference. Not looked into yet; run it again before believing it;
+- the recovery copy lacks a route still being traced and the last 2 s before a crash; a page left on purpose with unsaved work is offered too.
 
 `docs/ISOMETRIC.md` describes the page. The rows and expected tables of the private examples are in the
 project document `claude/isometric-examples.md` (read it with the project tool; never copy it here).
@@ -42,7 +46,7 @@ All work goes to `dev`; the user says when `dev` is merged into `main` (docs/WOR
 
 ## Later (in docs/PLAN.md, "Planned for later")
 
-Two-pipe systems (supply and return side by side); reading pipe sizes from the drawing (parked); one-click route selection (vector PDFs first), then one-click tees; speed; an Excel file with a summary sheet.
+Two-pipe systems (supply and return side by side); reading pipe sizes from the drawing (parked); one-click route selection (vector PDFs first), then one-click tees; speed; smoother panning (parked).
 
 ## Housekeeping
 
@@ -53,7 +57,7 @@ Two-pipe systems (supply and return side by side); reading pipe sizes from the d
 
 ## Real-drawing acceptance test
 
-Kept outside the repo. The user attaches Drawing A, Drawing B and the acceptance kit (`accept.mjs`, `A-grid.json`) to the chat, or keeps them in the project, for the final test of a round. The kit in the project files must be the one of round 11: it goes through the route picker and reads the table without "m". Since round 7 the kit also checks the DN field. Since round 4 the kit finds the scale button in the breakdown by its label (it is an icon) and checks the exported CSV; use the updated kit. Run it from the repo root:
+Kept outside the repo. The user attaches Drawing A, Drawing B and the acceptance kit (`accept.mjs`, `A-grid.json`) to the chat, or keeps them in the project, for the final test of a round. The kit in the project files must be the one of round 13: it reads the exported Excel file and loads it in Isometric gen. Since round 7 the kit also checks the DN field. Since round 4 the kit finds the scale button in the breakdown by its label (it is an icon) and checks the exported list; use the updated kit. Run it from the repo root:
 
 ```
 REAL_DIR=<folder with A.pdf, B.pdf, A-grid.json> node <path>/accept.mjs .

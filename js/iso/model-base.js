@@ -247,7 +247,7 @@ const roots = (state) => {
 };
 
 /**
- * The pipe list of a state, for the layout, the table and the CSV: component by component; a piece, then what goes on
+ * The pipe list of a state, for the layout, the table and the Excel file: component by component; a piece, then what goes on
  * from its last pipe with a blank From (the first listed, if several leave there), then its branches in order along it.
  * @param {State} state @returns {{ rows: PipeRow[], pipeIds: string[] }} `pipeIds[i]` is the pipe of `rows[i]`
  */

@@ -4,7 +4,7 @@
 import { after, afterEach, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { launchApp, openFixtures } from './helpers.mjs';
-import { csvLines, driver, exportCsv } from './route-helpers.mjs';
+import { csvLines, driver, exportList } from './route-helpers.mjs';
 
 const t = {};
 const { ev, routes, click, placeTee, move, dblclick, press, setScale, addRoute } = driver(t);
@@ -195,7 +195,7 @@ describe('a tee on a corner counts no elbow', () => {
     await setScale(100);
     await addRoute(P, { markers: [{ id: 'mt', kind: 'tee', pointId: 'q1', t: 0 }] });
     await press('Escape');
-    const lines = csvLines((await exportCsv(t.page)).text).slice(1).map((line) => line.split(','));
+    const lines = csvLines((await exportList(t.page)).text).slice(1).map((line) => line.split(','));
     assert.deepEqual(lines.map((l) => [l[2], l[6]]), [['Route 1', 'Tee'], ['Route 1', 'Elbow 90'], ['Route 1', '']], 'the tee corner is a tee, the other an elbow');
   });
 });

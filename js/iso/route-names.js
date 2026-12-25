@@ -24,7 +24,7 @@ function place(source) {
   return { file, page };
 }
 
-const withoutExtension = (file) => file.replace(/\.(pdf|csv|tsv|txt)$/i, '') || file;
+const withoutExtension = (file) => file.replace(/\.(pdf|xlsx|xlsm|csv|tsv|txt)$/i, '') || file;
 
 /**
  * The letter of every file that has one, read from the names that were made here; typed names don't count. Two files never

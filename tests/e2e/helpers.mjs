@@ -28,13 +28,19 @@ export function fixturePath(name) {
 }
 
 /**
- * Starts the static server and a browser and loads the app.
- * @param {{ viewport?: { width: number, height: number }, deviceScaleFactor?: number }} [opts]
+ * Starts the static server and a browser and loads the app. Tests reload pages with work that is not saved, so each new
+ * page forgets the recovery copies first and no dialog about them opens; `recovery: true` keeps them.
+ * @param {{ viewport?: { width: number, height: number }, deviceScaleFactor?: number, recovery?: boolean }} [opts]
  */
-export async function launchApp({ viewport = { width: 1280, height: 720 }, deviceScaleFactor = 1 } = {}) {
+export async function launchApp({ viewport = { width: 1280, height: 720 }, deviceScaleFactor = 1, recovery = false } = {}) {
   const server = await startServer();
   const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
   const context = await browser.newContext({ viewport, deviceScaleFactor, acceptDownloads: true });
+  if (!recovery) {
+    await context.addInitScript(() => {
+      if (location.protocol.startsWith('http')) indexedDB.deleteDatabase(`pdf-measure recovery ${new URL('.', location.href).pathname}`);
+    });
+  }
   const page = await context.newPage();
   const problems = [];
   page.on('pageerror', (err) => problems.push(`pageerror: ${err.message}`));
