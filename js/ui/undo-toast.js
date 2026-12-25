@@ -6,9 +6,9 @@
  * @param {{ toast: ReturnType<typeof import('./toast.js').createToast>,
  *           store: ReturnType<typeof import('../core/store.js').createStore>,
  *           tools: ReturnType<typeof import('../tools/manager.js').createToolManager> }} deps
- * @param {string} text @param {{ timeout?: number, keep?: boolean }} [options]
+ * @param {string} text @param {{ timeout?: number, keep?: boolean, steps?: number }} [options] `steps`: how many of the latest steps Undo takes back
  */
-export function toastWithUndo({ toast, store, tools }, text, { timeout = 8000, pollMs = 250, keep = false } = {}) {
+export function toastWithUndo({ toast, store, tools }, text, { timeout = 8000, pollMs = 250, keep = false, steps = 1 } = {}) {
   const docId = store.activeDocId;
   const step = store.latestStepId(docId);
   if (tools.hasUnsavedWork()) return waitForRoute();
@@ -20,8 +20,9 @@ export function toastWithUndo({ toast, store, tools }, text, { timeout = 8000, p
     action: {
       label: 'Undo',
       run: () => {
-        if (valid()) store.undo();
+        const ok = valid();
         close();
+        for (let i = 0; ok && i < steps; i++) store.undo();
       },
     },
   });
@@ -48,7 +49,7 @@ export function toastWithUndo({ toast, store, tools }, text, { timeout = 8000, p
       if (!stale && tools.hasUnsavedWork()) return;
       clearInterval(timer);
       closeWaiting();
-      if (!stale) toastWithUndo({ toast, store, tools }, text, { timeout, pollMs, keep });
+      if (!stale) toastWithUndo({ toast, store, tools }, text, { timeout, pollMs, keep, steps });
     }, pollMs);
     return () => {
       clearInterval(timer);
