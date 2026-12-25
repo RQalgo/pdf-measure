@@ -81,6 +81,16 @@ describe('fittings on filled pipes', () => {
 
   test('a tee gives the main and its branch', () => expectRoutes(tee(), [100, 200], [440, 120], { doubts: 0 }));
 
+  test('branches off the fittings past the last piece of a header, and none of it is measured twice', () => {
+    const sheet = createSheet().body([200, 100], [200, 160], W, GREEN);
+    for (const y of [164, 172, 180]) {
+      sheet.fill([[198.5, y - 4], [201.5, y - 4], [201.5, y - 1.5], [203, y - 1.5], [203, y + 1.5], [201.5, y + 1.5], [201.5, y + 4], [198.5, y + 4]], GREEN.body)
+        .body([203, y], [300 + y, y], W, GREEN);
+    }
+    // The header is 60 long and goes on for 20 to the last branch, which it turns into.
+    expectRoutes(sheet, [200, 120], [80 + 280, 272, 264], { slack: 1 });
+  });
+
   test('a click on the fitting finds the pipe', () => expectRoutes(tee(), [300, 199], [440, 120]));
 
   test('a branch that stops at the side of a pipe is marked, and joined only when it may guess', () => {
