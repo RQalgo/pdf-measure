@@ -78,14 +78,14 @@ describe('the top bar at every width', () => {
       assert.equal(r.height, 44);
       assert.equal(await t.page.locator('.page-input').inputValue(), '120');
       const names = await t.page.evaluate(() => ({ nameShown: !!document.querySelector('.app-name').getClientRects().length, textShown: !!document.querySelector('#btn-open .btn-text').getClientRects().length }));
-      assert.equal(names.nameShown, width >= 1100);
-      assert.equal(names.textShown, width >= 1000);
+      assert.equal(names.nameShown, width >= 1200);
+      assert.equal(names.textShown, width >= 1100);
     });
   }
 
   test('a 999-page file leaves at least 60 px free at the edges of the label limits, for wider fonts', async () => {
     await manyPages(999);
-    for (const width of [999, 1000, 1099, 1100, 900]) {
+    for (const width of [1099, 1100, 1199, 1200, 900]) {
       await t.page.setViewportSize({ width, height: 720 });
       const free = await t.page.evaluate(() => document.getElementById('btn-isometric').getBoundingClientRect().left - document.querySelector('#page-control').getBoundingClientRect().right);
       assert.ok(free >= 60, `${width} px: ${free} px free`);
@@ -159,17 +159,17 @@ describe('the drawing area', () => {
 describe('tools in the top bar', () => {
   const buttons = [['select', 'v'], ['trace', 't'], ['measure', 'm'], ['fitting', null]];
 
-  test('four tool buttons and the snap switch sit between Redo and the page control, each with the key in its name (the tee tool has none)', async () => {
+  test('the tool buttons and the snap switch sit between Redo and the page control, each with the key in its name (the tee tool and auto-trace have none)', async () => {
     await openFixtures(t, 'a1-landscape-1-100');
     const info = await t.page.evaluate(() => {
       const bar = [...document.querySelectorAll('.topbar button')].filter((b) => b.getClientRects().length).map((b) => b.id || b.dataset.tool);
       return { bar, labels: [...document.querySelectorAll('#topbar-tools button')].map((b) => [b.getAttribute('aria-label'), b.title]) };
     });
-    assert.deepEqual(info.bar, ['btn-open', 'btn-save', 'btn-load', 'btn-undo', 'btn-redo', 'select', 'trace', 'measure', 'fitting', 'btn-snap', 'btn-isometric', 'btn-help']);
-    const keys = ['(V)', '(T)', '(M)', null, '(N)'];
+    assert.deepEqual(info.bar, ['btn-open', 'btn-save', 'btn-load', 'btn-undo', 'btn-redo', 'select', 'trace', 'auto-1', 'auto-2', 'auto-3', 'measure', 'fitting', 'btn-snap', 'btn-isometric', 'btn-help']);
+    const keys = ['(V)', '(T)', null, null, null, '(M)', null, '(N)'];
     info.labels.forEach(([label, title], i) => {
       if (!keys[i]) {
-        assert.doesNotMatch(label + title, /\(/, 'the tee tool names no key');
+        assert.doesNotMatch(label + title, /\(/, 'a tool without a key names none');
         return;
       }
       assert.ok(label.includes(keys[i]), label);

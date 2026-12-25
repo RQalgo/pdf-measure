@@ -440,7 +440,7 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
 - `ui/toolbar.js` fills `#topbar-tools`. Each button's `title` and `aria-label` carry the key, for example "Trace route (T)". The tool in use is a filled button (`aria-pressed="true"`); Snap is only tinted while on. There is no arrow-key roving: every button is a normal tab stop.
 - The scale tool is still registered (the scale panel starts it with `actions.startPick`), but it has no button and no key. While picking a scale no tool button looks active. `TOOL_KEYS` and the help list no longer have S.
 - `ui/pages.js` builds the page control in the top bar: "Page", previous, a number box, "of N", next and the page list. It is hidden for a file of one page. PageUp and PageDown are unchanged. The status bar keeps the sheet size ("A1 landscape") in `#status-page`, written by `ui/status.js`.
-- Narrow windows: below 1100 px the app name is hidden, below 1000 px Open, Save and Load show only their icons (they keep titles and aria-labels). The top bar never wraps and clips nothing from 900 px up, including a file of three-digit page count.
+- Narrow windows: below 1200 px the app name is hidden, below 1100 px Open, Save and Load show only their icons (they keep titles and aria-labels). The top bar never wraps and clips nothing from 900 px up, including a file of three-digit page count. (Both limits were 100 px lower before the three auto-trace buttons of round 14; with one button they can go back.)
 - The fitting tool's switch stays on the stage. `--tool-w` and the `.toolcol` styles were removed; the stage already follows its own size through a `ResizeObserver` in `view/stage.js`.
 
 ## Changed in Task 15
@@ -584,3 +584,39 @@ A second page, `isometric.html`, with its modules in `js/iso/`. Its file format,
 - PDF Measure: `saveLoad.recoveryCopy()` is `serialise(project, { waiting, summary: false })`, the data block alone (the words for people cost about 20 times as much to work out); `saveLoad.restore` goes through `loadParsed`. The store emits `change` after anything a save file would hold has changed, and `createSaveLoad` calls `onChange` for held measurements and what counts as saved.
 - Isometric gen: the copy is `writeSheet(state)`, restored with `files.restore(state)`.
 - `tests/e2e/helpers.mjs` deletes the copies as each page loads, unless `recovery: true`, so that tests that reload don't meet the dialog.
+
+## Auto-trace (round 14)
+
+One click makes routes of a pipe and all its branches. Three methods, on trial side by side; the ones that lose are to be removed.
+
+```
+js/pdf/lines.js          extractStyled(page): the segments with colour, line weight, dash pattern and shape number (`StyledLines`)
+js/auto/index.js         createAutoTrace({ openLines, drawTile }): prepare(page), trace(page, at, opts), release(); owns the worker
+js/auto/worker.js        holds the lines of one page and runs the methods
+js/auto/ink.js           what was clicked (`looksAt`), all lines of that kind on the page, pieces on one straight line put together (pure, like all below)
+js/auto/pipes.js         lines -> pieces of pipe: dashes, two walls with or without centreline or filling, single lines
+js/auto/places.js        boxes and circles: chambers, pumps, risers
+js/auto/joints.js        leaves out symbols, lists how pieces could meet (straight, elbow, tee, crossing), joins them, finds the chambers
+js/auto/judges.js        how sure a joint is: by touch (method 1) or by reach (method 2)
+js/auto/network.js       joined pieces -> points and edges -> the clicked part -> routes, the longest first
+js/auto/trace-lines.js   methods 1 and 2 from click to routes
+js/auto/picture.js       pixels -> lines of one colour (mask, thinning, fitted segments with thickness)
+js/auto/trace-picture.js method 3: tiles around the click, then only those the route leads into; the rest as method 2
+js/core/auto-routes.js   lines -> routes of the page; leaves out those that routes cover already
+js/tools/auto-trace.js   the three tools `auto-1` to `auto-3`: the click, the commit (one undo step), the messages
+js/ui/auto-bar.js        Safe / Aggressive, progress with Cancel, and the unclear spots
+tests/fixtures/pipework.mjs   invented pipework as styled lines and as pixels, for the unit tests
+```
+
+- **Read on demand.** Nothing is read or kept until an auto-trace button is pressed. The lines come from a second copy of the page, like those for snapping, but unmerged and with their looks; about 28 bytes a segment, in the worker.
+  Another page, closing it, or cancelling ends the worker.
+- **Kind.** A colour (more than 24 of 255 between its channels) is a service: all lines within 40 of it count, of any weight. Greys and black must be within 14 and have nearly the same weight. White is nothing.
+  Where several kinds lie at the click, the pipe the click is in wins; hatching loses to a pipe with walls; among greys the heavier line wins.
+- **Dashed and solid** are different kinds of pipe: a joint between them is a doubt in colour and refused in grey. A gap under 0.12 of a dash is a break in a solid line.
+- **Walls.** Parallel lines up to 16 pt apart that run along each other are a pipe; ends that line up count in favour. Lines heavier than 0.55 pt are pipes themselves unless a line closes their ends.
+- **Joints.** Crossing never joins. A gap in a pipe where another runs over it is passed. At a tee the main goes on and the branch joins it. `judge` says yes, doubt or no; Safe takes yes, Aggressive then also the doubts, for ends that
+  are still free, so it only adds.
+- **Chambers.** A box or circle is an end where pipes end in or at it and point at its middle, where the end of a pipe is drawn across one that runs through, or where three or more boxes stand in each other. A pipe that only passes a
+  column goes on. A scan has no boxes, so method 3 doesn't stop at chambers there.
+- **Elbows** are placed where the centrelines meet, so a swept bend is one corner; corners that leave the line by less than 0.45 pt are dropped.
+- Unclear spots are kept in the session only and never saved.

@@ -13,6 +13,9 @@
 // hidden optional-content layer, zero-length segments and segments completely off the page.
 // Dashes drawn as separate segments are merged afterwards by `cleanSegments` (lines-clean.js), which runs in a worker.
 //
+// `extractStyled` reads the same segments with what they look like (colour, line weight, dashed or not) and which drawn shape
+// they belong to, for auto-trace. It is a read of its own, on demand: snapping doesn't need any of it.
+//
 // Work is done in slices of about SLICE_MS so the page stays responsive. `extract` keeps no copy of the operator
 // list, but PDF.js keeps one in the page it came from until that page is cleaned up, so the caller should pass a page of a
 // short-lived document (lines-reader.js) and destroy it afterwards.
@@ -21,6 +24,7 @@ import { cleanSegments } from './lines-clean.js';
 
 // Operator numbers of PDF.js 6.5.438 (`pdfjs.OPS`); a test compares them with the library.
 export const OP = {
+  setLineWidth: 2, setDash: 6, setGState: 9,
   save: 10, restore: 11, transform: 12,
   stroke: 20, closeStroke: 21, fill: 22, eoFill: 23, fillStroke: 24, eoFillStroke: 25, closeFillStroke: 26, closeEOFillStroke: 27,
   endPath: 28,
@@ -65,13 +69,24 @@ const abortError = () => new DOMException('Line extraction was cancelled', 'Abor
  * Reads segments out of an operator list.
  * @param {{ fnArray: ArrayLike<number>, argsArray: any[] }} list
  * @param {{ transform: number[], width: number, height: number, isVisible?: (props: any) => boolean,
- *           signal?: AbortSignal, sliceMs?: number }} opts transform = initial viewport matrix (user space to page space)
- * @returns {Promise<Float32Array>}
+ *           signal?: AbortSignal, sliceMs?: number, styled?: boolean }} opts transform = initial viewport matrix (user space to page space)
+ * @returns {Promise<Float32Array | StyledLines>} with `styled`, the segments and their looks
+ *
+ * @typedef {{ kind: 'stroke'|'fill', color: string, width: number, dashed: boolean }} LineStyle `color` is "#rrggbb", or '' when it is a
+ *   pattern; `width` is in page points (of a thin filled box its short side, of any other filled shape 0)
+ * @typedef {{ seg: Float32Array, style: Uint16Array, shape: Int32Array, styles: LineStyle[] }} StyledLines
+ *   `style[i]` is the number of segment i's look in `styles`, `shape[i]` the number of the subpath it was drawn in
  */
-export async function interpret(list, { transform, width, height, isVisible = () => true, signal, sliceMs = SLICE_MS }) {
+export async function interpret(list, { transform, width, height, isVisible = () => true, signal, sliceMs = SLICE_MS, styled = false }) {
   const { fnArray, argsArray } = list;
   let out = new Float32Array(1 << 16);
   let count = 0;
+
+  let styleOf = styled ? new Uint16Array(1 << 14) : null;
+  let shapeOf = styled ? new Int32Array(1 << 14) : null;
+  const looks = createLooks();
+  let look = 0; // of the subpath being emitted
+  let shape = 0;
 
   const x0 = -PAGE_MARGIN_PT, y0 = -PAGE_MARGIN_PT, x1 = width + PAGE_MARGIN_PT, y1 = height + PAGE_MARGIN_PT;
   function emit(ax, ay, bx, by) {
@@ -82,6 +97,17 @@ export async function interpret(list, { transform, width, height, isVisible = ()
       const bigger = new Float32Array(out.length * 2);
       bigger.set(out);
       out = bigger;
+      if (styled) {
+        const moreStyles = new Uint16Array(out.length / 4), moreShapes = new Int32Array(out.length / 4);
+        moreStyles.set(styleOf);
+        moreShapes.set(shapeOf);
+        styleOf = moreStyles;
+        shapeOf = moreShapes;
+      }
+    }
+    if (styled) {
+      styleOf[count] = look;
+      shapeOf[count] = shape;
     }
     const o = count * 4;
     out[o] = ax; out[o + 1] = ay; out[o + 2] = bx; out[o + 3] = by;
@@ -92,13 +118,16 @@ export async function interpret(list, { transform, width, height, isVisible = ()
   let m = Float64Array.from(transform);
   let strokeVisible = true, fillVisible = true;
   const base = Float64Array.from(transform);
-  /** @type {Array<{ m: Float64Array, s: boolean, f: boolean }>} */
+  // How lines look. Followed always (it costs next to nothing), used only when `styled`.
+  let strokeColor = '#000000', fillColor = '#000000', lineWidth = 1, dashed = false;
+  /** @type {Array<{ m: Float64Array, s: boolean, f: boolean, sc: string, fc: string, w: number, d: boolean }>} */
   const stack = [];
-  const push = () => stack.push({ m, s: strokeVisible, f: fillVisible });
+  const push = () => stack.push({ m, s: strokeVisible, f: fillVisible, sc: strokeColor, fc: fillColor, w: lineWidth, d: dashed });
   const pop = () => {
     const top = stack.pop();
-    if (top) ({ m, s: strokeVisible, f: fillVisible } = top);
+    if (top) ({ m, s: strokeVisible, f: fillVisible, sc: strokeColor, fc: fillColor, w: lineWidth, d: dashed } = top);
   };
+  const isDash = (pattern) => Array.isArray(pattern) && pattern.some((v) => v > 0);
   // m' = [a b c d e f] x m: the new matrix is applied first, then the old one.
   const concat = (n) => {
     const r = new Float64Array(6);
@@ -130,11 +159,20 @@ export async function interpret(list, { transform, width, height, isVisible = ()
     sub[subLen++] = y;
   };
 
+  function emitBox(ax, ay, bx, by, thickness) {
+    look = looks.of('fill', fillColor, thickness, false);
+    emit(ax, ay, bx, by);
+  }
+
   function finishSubpath(stroke, fill, closeAll) {
     const n = subLen / 2;
     if (n >= 2) {
       const closed = subClosed || closeAll || (fill && !stroke);
-      if (fill && !subCurve && thinBoxCentreline(sub, n, closed, emit)) {
+      if (styled) {
+        shape += 1;
+        look = stroke ? looks.of('stroke', strokeColor, lineWidth * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])), dashed) : looks.of('fill', fillColor, 0, false);
+      }
+      if (fill && !subCurve && thinBoxCentreline(sub, n, closed, styled ? emitBox : emit)) {
         // a filled thin box is its centreline
       } else if (stroke || fill) {
         for (let i = 1; i < n; i++) emit(sub[2 * i - 2], sub[2 * i - 1], sub[2 * i], sub[2 * i + 1]);
@@ -259,6 +297,14 @@ export async function interpret(list, { transform, width, height, isVisible = ()
         break;
       }
       case OP.endAnnotation: pop(); break;
+      case OP.setLineWidth: lineWidth = argsArray[i][0]; break;
+      case OP.setDash: dashed = isDash(argsArray[i][0]); break;
+      case OP.setGState:
+        for (const [key, value] of argsArray[i][0]) {
+          if (key === 'LW') lineWidth = value;
+          else if (key === 'D') dashed = isDash(value[0]);
+        }
+        break;
       case OP.setStrokeTransparent: strokeVisible = false; break;
       case OP.setFillTransparent: fillVisible = false; break;
       case OP.beginMarkedContent:
@@ -278,11 +324,41 @@ export async function interpret(list, { transform, width, height, isVisible = ()
         if (marked.length && marked.pop() === false) hidden -= 1;
         break;
       default:
-        if (STROKE_COLOR_OPS.has(fn)) strokeVisible = true;
-        else if (FILL_COLOR_OPS.has(fn)) fillVisible = true;
+        if (STROKE_COLOR_OPS.has(fn)) {
+          strokeVisible = true;
+          strokeColor = colorOf(argsArray[i]);
+        } else if (FILL_COLOR_OPS.has(fn)) {
+          fillVisible = true;
+          fillColor = colorOf(argsArray[i]);
+        }
     }
   }
+  if (styled) return { seg: out.slice(0, count * 4), style: styleOf.slice(0, count), shape: shapeOf.slice(0, count), styles: looks.list };
   return out.slice(0, count * 4);
+}
+
+/** PDF.js hands every plain colour over as "#rrggbb"; anything else (a pattern) has no single colour. */
+const colorOf = (args) => (args && typeof args[0] === 'string' && /^#[0-9a-f]{6}$/i.test(args[0]) ? args[0].toLowerCase() : '');
+
+/** Numbers the different looks, widths to 0.01 pt. After 65535 of them the rest share the last one's number. */
+function createLooks() {
+  /** @type {LineStyle[]} */
+  const list = [];
+  const numbers = new Map();
+  return {
+    list,
+    of(kind, color, width, dashed) {
+      const w = Math.round(width * 100) / 100;
+      const key = `${kind}|${color}|${w}|${dashed}`;
+      let number = numbers.get(key);
+      if (number === undefined) {
+        number = Math.min(list.length, 65535);
+        if (number === list.length) list.push({ kind, color, width: w, dashed });
+        numbers.set(key, number);
+      }
+      return number;
+    },
+  };
 }
 
 /**
@@ -290,7 +366,7 @@ export async function interpret(list, { transform, width, height, isVisible = ()
  * @param {Float64Array} v vertices x, y, x, y ...
  * @param {number} n vertex count
  * @param {boolean} closed
- * @param {(ax: number, ay: number, bx: number, by: number) => void} emit
+ * @param {(ax: number, ay: number, bx: number, by: number, thickness: number) => void} emit
  */
 export function thinBoxCentreline(v, n, closed, emit) {
   if (!closed) return false;
@@ -306,8 +382,8 @@ export function thinBoxCentreline(v, n, closed, emit) {
   if (Math.abs(v[0] + v[4] - v[2] - v[6]) > tol || Math.abs(v[1] + v[5] - v[3] - v[7]) > tol) return false;
   const short = Math.min(a, b), long = Math.max(a, b);
   if (short > THIN_MAX_PT || long < THIN_ASPECT * short) return false;
-  if (a <= b) emit((v[0] + v[2]) / 2, (v[1] + v[3]) / 2, (v[6] + v[4]) / 2, (v[7] + v[5]) / 2);
-  else emit((v[2] + v[4]) / 2, (v[3] + v[5]) / 2, (v[0] + v[6]) / 2, (v[1] + v[7]) / 2);
+  if (a <= b) emit((v[0] + v[2]) / 2, (v[1] + v[3]) / 2, (v[6] + v[4]) / 2, (v[7] + v[5]) / 2, short);
+  else emit((v[2] + v[4]) / 2, (v[3] + v[5]) / 2, (v[0] + v[6]) / 2, (v[1] + v[7]) / 2, short);
   return true;
 }
 
@@ -354,18 +430,31 @@ function clean(segments, signal) {
  * @returns {Promise<Float32Array>} x1, y1, x2, y2 per segment, page space
  */
 export async function extract(page, { signal, optionalContent } = {}) {
+  const raw = await read(page, { signal, optionalContent });
+  if (signal && signal.aborted) throw abortError();
+  return clean(raw, signal);
+}
+
+/**
+ * The segments of a page as they were drawn (dashes not merged, doubles not removed), with their looks. Same options as `extract`.
+ * @returns {Promise<StyledLines>}
+ */
+export function extractStyled(page, { signal, optionalContent } = {}) {
+  return read(page, { signal, optionalContent, styled: true });
+}
+
+async function read(page, { signal, optionalContent, styled = false }) {
   const view = page.getViewport({ scale: 1 });
   const config = optionalContent ? await optionalContent : null;
   if (signal && signal.aborted) throw abortError();
   const list = await page.getOperatorList();
   if (signal && signal.aborted) throw abortError();
-  const raw = await interpret(list, {
+  return interpret(list, {
     transform: view.transform,
     width: view.width,
     height: view.height,
     isVisible: config && typeof config.isVisible === 'function' ? (props) => config.isVisible(props) : undefined,
     signal,
+    styled,
   });
-  if (signal && signal.aborted) throw abortError();
-  return clean(raw, signal);
 }

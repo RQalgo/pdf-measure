@@ -35,6 +35,7 @@ Technical contracts between modules are in [ARCHITECTURE.md](ARCHITECTURE.md). T
 2. **One-click route selection.** Click a pipe once and the app traces the whole route. It must follow the right pipe where
    lines overlap or cross, through gaps, fittings and symbols, and ask at a branch when the way on isn't clear. The line
    data read for snapping and the route format are designed for this.
+   - **On trial since round 14**, three methods side by side (ARCHITECTURE.md, "Auto-trace"). The user compares them on real drawings; then the best one stays, as one button.
    - **First step: vector PDFs only**, where lines and text can be read from the file without image recognition. On a scan
      the command is off and says why.
    - **Then: tees back to one click.** With the pipes recognised, a tee takes its direction from the pipe that joins there,
@@ -127,6 +128,7 @@ Described in [ISOMETRIC.md](ISOMETRIC.md). The user approved this as "rounds 8 t
 | 37 | 12 | PDF Measure: merging by a click on a route in the list; memory given back while the tab is hidden; both pages load their modules side by side | - | Done (#54) |
 | 38 | 13 | Excel files instead of CSV: pipe list and summary; Load list takes Excel and CSV. Independent review | 37 | Done (#58) |
 | 39 | 13 | Recovery copy of unsaved work on both pages. Independent review | 38 | Done (#59) |
+| 40 | 14 | Auto-trace: one click traces a pipe with all its branches. Three methods to compare, Safe or Aggressive | - | On `dev`, on trial |
 
 Round 11 in parts: #49 the small changes (bends of risers, labels of short pipes, DN fields as in PDF Measure, top bar, names of routes, floors by level);
 #50 the new look of the sheet, tanks, sets of pumps, merging routes; #51 pulling pipes and new routes.
@@ -231,6 +233,12 @@ Round 11 in parts: #49 the small changes (bends of risers, labels of short pipes
 | 2026-12-24 | Unsaved work is kept as a copy in the browser on that computer and offered on reopening; routes and sheets, never the PDFs. Replaces "nothing is stored in the browser" | User's choice |
 | 2026-12-25 | Turned down: updating a sheet in Isometric gen from a corrected trace in PDF Measure. Replace and Add stay the two choices | User doesn't like the idea |
 | 2026-12-25 | Smoother panning is parked | User: not a problem yet |
+| 2026-12-25 | Auto-trace is no default: three buttons beside Trace, one for each method, each on for the next click only | User: try different approaches and find the best |
+| 2026-12-25 | Colour decides which lines belong to the clicked pipe, wherever the drawing has it | User: very important to use it |
+| 2026-12-25 | The routes appear at once, in one undo step. The longest run through the clicked pipe is one route, each branch one that ends on another | User's choice; the tees then count by themselves |
+| 2026-12-25 | Auto-trace stops at an inspection chamber, also when other pipes leave from there | User's choice |
+| 2026-12-25 | Where the drawing is unclear, a switch decides: Safe stops and marks the spot, Aggressive takes the best guess | User's choice |
+| 2026-12-25 | A pipe that has a route already is not auto-traced again | No pipe is measured twice; Undo before trying another method |
 
 ## Changes to the plan
 
@@ -300,6 +308,12 @@ identical data on both; Isometric gen took the routes and its table adds up. 941
 Passed, with the kit changed for the Excel file. Drawing B's printed dimensions and its section scale, Drawing A's grid and the two earlier paper measurements read as before; save, reload and
 load gave identical data on both; the exported workbook read back and loaded in Isometric gen with the same lengths. 972 unit tests pass, and
 786 browser tests, of which one (a dense drawing let go while the tab is away) failed once in the full run and passes when repeated; it does so on the code of round 12 too.
+
+### Result of round 14, 2026-12-25 (auto-trace on trial, on `dev`)
+
+The acceptance test passed unchanged. 1002 unit tests and 804 browser tests pass. Auto-trace on the generated drawings: methods 1 and 2 give all 14 known routes within 3 pt, method 3 those
+of single lines. On Drawing A one click with method 1 took a whole system with every branch, and each branch counted one tee; methods 2 and 3 took nearly all of it. On Drawing B, clicked beside 219 printed pipe
+lengths, method 1 gave the printed length 185 times and method 2 174 times; many of the others are printed to another point than the pipe's end, or belong to another scale. Method 3 gave it 29 times in a sample of 47.
 
 ## Known limits
 

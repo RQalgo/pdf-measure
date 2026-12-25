@@ -1,0 +1,38 @@
+/* Auto-trace: the number on its buttons and the bar on the drawing (ui/auto-bar.js). */
+.tool { position: relative; }
+.tool-number {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.auto-bar {
+  position: absolute;
+  left: 12px;
+  top: 10px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  padding: 5px 6px 5px 11px;
+  white-space: nowrap;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(20, 30, 45, 0.14);
+  cursor: default;
+}
+.auto-bar .btn { height: 26px; }
+.auto-bar .btn-icon { width: 26px; font-size: 17px; line-height: 1; }
+.auto-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.auto-hint { padding-right: 5px; color: var(--muted); }
+.auto-busy { color: var(--accent); }
+.auto-levels { display: flex; flex: none; }
+.auto-levels .btn { border-radius: 0; }
+.auto-levels .btn:first-child { border-radius: 6px 0 0 6px; }
+.auto-levels .btn:last-child { margin-left: -1px; border-radius: 0 6px 6px 0; }
+.auto-levels .btn[aria-pressed="true"] { position: relative; color: var(--accent); background: var(--accent-tint); border-color: var(--accent); }

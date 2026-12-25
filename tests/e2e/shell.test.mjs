@@ -79,10 +79,11 @@ describe('the shell', () => {
     assert.equal(byId['btn-open'].disabled, false);
     for (const id of ['btn-undo', 'btn-redo']) assert.equal(byId[id].disabled, true, id);
     for (const id of ['btn-save', 'btn-load']) assert.equal(byId[id].disabled, false, id);
-    assert.deepEqual(state.tools.map((x) => x.id), ['select', 'trace', 'measure', 'fitting']);
+    const all = ['select', 'trace', 'auto-1', 'auto-2', 'auto-3', 'measure', 'fitting'];
+    assert.deepEqual(state.tools.map((x) => x.id), all);
     for (const tool of state.tools) {
       assert.ok(tool.label, `${tool.id} has an accessible name`);
-      const built = ['select', 'trace', 'measure', 'fitting'].includes(tool.id);
+      const built = all.includes(tool.id);
       assert.equal(tool.disabled, !built, tool.id);
       if (!built) assert.match(tool.title, /not available yet/);
     }
