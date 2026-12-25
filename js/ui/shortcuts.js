@@ -11,7 +11,7 @@ export const HELP_KEYS = ['?', 'f1'];
 export const STEPS = [
   ['Open', 'Open PDFs, or drop them on the window.'],
   ['Set the scale', 'Measure a printed dimension, or type 1:100.'],
-  ['Trace', 'Click along a pipe, right-click to finish.'],
+  ['Trace', 'Click along a pipe, right-click to finish. Or try one of the three Auto-trace buttons: one click on a pipe traces its whole run with the branches.'],
   ['Tees', 'Counted at corners and junctions. Place others with the tee tool: two clicks, where, then which way.'],
   ['Save / Export', 'One save file for all PDFs; unsaved work is offered again if the page is closed first. Export downloads a table for Excel; Isometric gen draws the routes as a sheet.'],
 ];

@@ -14,6 +14,10 @@ import { createMergeTool } from './tools/merge.js';
 import { createSelectTool } from './tools/select.js';
 import { createSplitTool } from './tools/split.js';
 import { createTraceTool } from './tools/trace.js';
+import { AUTO_TRACES, createAutoTraceTool } from './tools/auto-trace.js';
+import { createAutoTrace } from './auto/index.js';
+import { hasRecording, renderPage } from './pdf/renderer.js';
+import { createAutoBar } from './ui/auto-bar.js';
 import { createDialogs } from './ui/dialogs.js';
 import { setupFileOpen } from './ui/file-open.js';
 import { createCarryOver } from './ui/carry-over.js';
@@ -129,7 +133,7 @@ function showActive() {
       // Lines are read only after the pictures are on screen, so snapping never delays them.
       await stage.whenIdle().catch(() => {});
       if (token !== showToken) return;
-      snap.setPage(doc.id, index, page, { open: (signal) => openLinesReader(pdfs.get(doc.id), index, signal, passwords.get(doc.id)) });
+      snap.setPage(doc.id, index, page, { open: (signal) => openLines(doc.id, index, signal) });
     } catch (err) {
       if (token !== showToken) return;
       snap.setPage(null, 0, null);
@@ -218,6 +222,20 @@ const ctx = { store, viewport, overlay, snap, toast, dialogs, status, tools, rou
 tools.setContext(ctx);
 tools.register(createSelectTool());
 tools.register(createTraceTool());
+const openLines = (docId, pageIndex, signal) => openLinesReader(pdfs.get(docId), pageIndex, signal, passwords.get(docId));
+const autoTrace = createAutoTrace({
+  openLines,
+  async drawTile(docId, pageIndex, { x, y, size, scale }) {
+    const page = await pdfs.get(docId).getPage(pageIndex + 1);
+    const canvas = document.createElement('canvas');
+    const side = Math.round(size * scale);
+    await renderPage(page, canvas, { scale, pixelRatio: 1, origin: { x: x * scale, y: y * scale }, size: { width: side, height: side }, cull: hasRecording(page) }).promise;
+    return canvas.getContext('2d').getImageData(0, 0, side, side);
+  },
+});
+store.on('active', () => autoTrace.release()); // it holds the lines of one page
+const autoBar = createAutoBar({ stageEl: $('stage'), store, overlay, viewport });
+for (const def of AUTO_TRACES) tools.register(createAutoTraceTool(def, { auto: autoTrace, bar: autoBar }));
 tools.register(createFittingTool());
 tools.register(createMeasureTool());
 const routeOps = createRouteOps({ store, tools, toast });

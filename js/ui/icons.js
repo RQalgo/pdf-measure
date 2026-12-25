@@ -6,6 +6,8 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const PATHS = {
   select: ['M5 3l14 7-6 2-2 6z'],
   trace: ['M4 18l5-8 5 4 6-9', 'M2.5 18a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0', 'M18.5 5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0'],
+  // A pipe with a branch, and the flash of doing it by itself.
+  autoTrace: ['M3 17h7l4-5', 'M10 17h4', 'M1.5 17a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0', 'M16 2.5l-3 5h4l-3 5'],
   measure: ['M5 19L19 5', 'M3.5 19a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0', 'M17.5 5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0'],
   fitting: ['M3 8h18', 'M12 8v12', 'M9 20h6'],
   // A magnet: the snap toggle.

@@ -1,6 +1,6 @@
 # Where things stand
 
-Updated 2026-12-25, after round 13. Read this first in a new chat, with `docs/WORKFLOW.md`.
+Updated 2026-12-25, first part of round 14. Read this first in a new chat, with `docs/WORKFLOW.md`.
 
 ## Done
 
@@ -14,16 +14,27 @@ Updated 2026-12-25, after round 13. Read this first in a new chat, with `docs/WO
   expected tables, with the riser's row showing one bend more and the row before it one less (the user's choice, see the decisions).
 - Round 12: the user's list (#53, #54; what each holds is in PLAN.md). Checked by the lead; both private examples give their expected tables.
 - Round 13: Excel files instead of CSV (#58) and the recovery copy (#59). Each had an independent review; what it found is fixed. Both private examples give their expected tables, also through a workbook and back.
-- 972 unit tests and 786 browser tests pass (one of them now and then doesn't, see the known gaps). The real-drawing acceptance test passed on 2026-12-24 with the kit of round 13.
+- Round 14, on `dev` only: auto-trace with three methods, Safe or Aggressive (ARCHITECTURE.md, "Auto-trace"). Checked by the lead, no independent review yet.
+- 1002 unit tests and 804 browser tests pass (one of them now and then doesn't, see the known gaps). The real-drawing acceptance test passed on 2026-12-25 with the kit of round 13.
 - PDF Measure's save files with a DN are version 2, files without one stay version 1; both sites open both. Isometric gen has a save file of its own, version 2 since round 11; it opens version 1.
 
 ## Next
 
-The user wants something bigger for round 14 and hasn't said what yet: ask, then sketch it before any code.
+Round 14, auto-trace, is on `dev` and on trial: the user compares the three buttons on real drawings and says which one stays (perhaps with a part of another).
+Then: one button, the others and their code out, the top bar's breakpoints back (ARCHITECTURE.md, "Changed in Task 13"), and release when the user says so.
+Useful to ask for each miss: which drawing, which button, Safe or Aggressive, and where.
 Not to be suggested again: updating a sheet from PDF Measure (turned down), smoother panning (parked). A downloaded workbook opens fine in the user's Excel (2026-12-25).
 
 Open question to the user: one pipe on a screenshot had no length. Only a pipe of exactly 0 m could be drawn without one, which is fixed; if it comes back,
 ask for the saved sheet file.
+
+Known gaps of auto-trace:
+
+- method 3 finds fewer pipes on very dense sheets with pipes drawn as two thin lines, and knows no chambers on a scan;
+- two pipes drawn as thin single lines (0.55 pt or less) close together, with ends that line up, can be taken for the walls of one pipe;
+- where a pipe ends right on another that only passes at a different height, it is joined to it: a plan doesn't say otherwise;
+- hatching in a pipe's own colour, or a click on hatching beside the pipe under it, can give wrong lines;
+- on a very dense sheet the first click takes about 10 s with method 1.
 
 Known gaps:
 
@@ -46,7 +57,7 @@ All work goes to `dev`; the user says when `dev` is merged into `main` (docs/WOR
 
 ## Later (in docs/PLAN.md, "Planned for later")
 
-Two-pipe systems (supply and return side by side); reading pipe sizes from the drawing (parked); one-click route selection (vector PDFs first), then one-click tees; speed; smoother panning (parked).
+Two-pipe systems (supply and return side by side); reading pipe sizes from the drawing (parked); one-click tees, once auto-trace is settled; speed; smoother panning (parked).
 
 ## Housekeeping
 

@@ -1,0 +1,134 @@
+// Auto-trace: how the two methods that work on lines decide whether two pieces of pipe belong together:
+// 'yes', 'doubt' (only the bold setting takes it) or 'no'. See joints.js. Pure.
+
+import { distanceTo } from './ink.js';
+
+const HAIR_PT = 0.5; // ink this close touches
+const HAIR_BOLD_PT = 1.6;
+
+/**
+ * A dashed and a solid line are two services, or a pipe that goes on out of sight: never sure, and between greys, where little else tells
+ * lines apart, never joined. A short solid piece at a dashed line may be a dash of its own.
+ */
+export function mindDashes(pipes, coloured, judge) {
+  const differ = (p, q) => (p.dash > 0) !== (q.dash > 0) && (p.dash ? q : p).length > 1.5 * Math.max(p.dash, q.dash);
+  return (link) => {
+    const verdict = judge(link);
+    if (verdict === 'no' || !differ(pipes[link.a], pipes[link.b])) return verdict;
+    return coloured ? 'doubt' : 'no';
+  };
+}
+
+/** By shape: near enough for their size, whatever lies between. */
+export function judgeByReach(pipes) {
+  const within = (link, loose) => {
+    const p = pipes[link.a], q = pipes[link.b];
+    const wide = Math.max(p.width, q.width);
+    const dash = 1.2 * Math.max(p.gap, q.gap);
+    if (link.type === 'straight') {
+      const alike = Math.abs(p.width - q.width) <= 0.15 * wide + 0.1;
+      return link.blank <= Math.max(dash, loose ? 8 * wide + (alike ? 22 : 10) : 4 * wide + (alike ? 14 : 5));
+    }
+    return link.blank <= Math.max(dash, loose ? 4 * wide + 5 : 2.5 * wide + 1.5);
+  };
+  return (link) => (within(link, false) ? 'yes' : within(link, true) ? 'doubt' : 'no');
+}
+
+/**
+ * By ink: the pieces touch, or one figure in the same ink (a fitting, a valve) touches both.
+ * @param {Pipe[]} pipes
+ * @param {{ seg: Float32Array, near: Function }} ink
+ */
+export function judgeByTouch(pipes, ink) {
+  const touching = contacts(pipes, ink);
+  const careful = touching(HAIR_PT), loose = touching(HAIR_BOLD_PT);
+  // A valve in another colour leaves a gap in the ink; straight over it is worth a guess.
+  const reach = judgeByReach(pipes);
+  return (link) => (careful(link) ? 'yes' : loose(link) || (link.type === 'straight' && reach(link) === 'yes') ? 'doubt' : 'no');
+}
+
+/** Gives, for how close counts as touching, a function that says whether the two pieces of a link are joined by ink. */
+function contacts(pipes, { seg, near }) {
+  const n = seg.length / 4;
+  // Ink that is not the body of a pipe, put together in figures of touching lines.
+  const body = new Uint8Array(n);
+  const reachOf = (p) => p.width / 2 + 0.2;
+  const along = (p, step, fn) => {
+    for (let t = 0; t <= p.length + step; t += step) fn(p.x0 + p.ux * Math.min(t, p.length), p.y0 + p.uy * Math.min(t, p.length));
+  };
+  const STEP = 8;
+  for (const p of pipes) {
+    const r = reachOf(p);
+    along(p, STEP, (x, y) => near(x, y, STEP / 2 + r, (i) => {
+      if (body[i]) return;
+      for (const e of [0, 2]) {
+        const dx = seg[4 * i + e] - p.x0, dy = seg[4 * i + e + 1] - p.y0;
+        const t = dx * p.ux + dy * p.uy;
+        if (Math.abs(dy * p.ux - dx * p.uy) > r || t < -0.25 || t > p.length + 0.25) return;
+      }
+      body[i] = 1;
+    }));
+  }
+  const parent = new Int32Array(n);
+  for (let i = 0; i < n; i++) parent[i] = i;
+  const root = (i) => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+    return i;
+  };
+  const S = (i) => [seg[4 * i], seg[4 * i + 1], seg[4 * i + 2], seg[4 * i + 3]];
+  const apart = (a, b) => {
+    const d1 = side(b, a[0], a[1]), d2 = side(b, a[2], a[3]), d3 = side(a, b[0], b[1]), d4 = side(a, b[2], b[3]);
+    if (d1 * d2 < 0 && d3 * d4 < 0) return 0;
+    return Math.min(distanceTo({ x: a[0], y: a[1] }, ...b), distanceTo({ x: a[2], y: a[3] }, ...b), distanceTo({ x: b[0], y: b[1] }, ...a), distanceTo({ x: b[2], y: b[3] }, ...a));
+  };
+  for (let i = 0; i < n; i++) {
+    if (body[i]) continue;
+    const a = S(i);
+    const half = Math.hypot(a[2] - a[0], a[3] - a[1]) / 2;
+    near((a[0] + a[2]) / 2, (a[1] + a[3]) / 2, half + 0.3, (j) => {
+      if (j <= i || body[j] || root(i) === root(j)) return;
+      if (apart(a, S(j)) <= 0.3) parent[root(j)] = root(i);
+    });
+  }
+  return (hair) => {
+    /** Figures that touch the line across a pipe at a point, `r` either side of it. */
+    const at = (x, y, ux, uy, r) => {
+      const face = [x - uy * r, y + ux * r, x + uy * r, y - ux * r];
+      const found = new Set();
+      near(x, y, r + hair, (i) => {
+        if (!body[i] && !found.has(root(i)) && apart(face, S(i)) <= hair) found.add(root(i));
+      });
+      return found;
+    };
+    const faces = new Map();
+    const faceOf = (i, e) => {
+      const key = 2 * i + e;
+      if (!faces.has(key)) {
+        const p = pipes[i];
+        faces.set(key, at(e ? p.x1 : p.x0, e ? p.y1 : p.y0, p.ux, p.uy, p.width / 2));
+      }
+      return faces.get(key);
+    };
+    const share = (a, b) => {
+      for (const k of a) if (b.has(k)) return true;
+      return false;
+    };
+    return (link) => {
+      const p = pipes[link.a], q = pipes[link.b];
+      const dash = 1.2 * Math.max(p.gap, q.gap);
+      if (link.blank <= Math.max(hair + 0.15 * Math.min(p.width, q.width), dash)) return true;
+      const mine = faceOf(link.a, link.ea);
+      if (!mine.size) return false;
+      if (link.eb !== undefined) return share(mine, faceOf(link.b, link.eb));
+      // A tee: the figure must touch the other pipe's side near where the two meet.
+      const reach = 1.5 * q.width + p.width + 3;
+      const s = (link.at.x - q.x0) * q.ux + (link.at.y - q.y0) * q.uy;
+      for (let t = Math.max(0, s - reach); t <= Math.min(q.length, s + reach); t += 1) {
+        if (share(mine, at(q.x0 + q.ux * t, q.y0 + q.uy * t, q.ux, q.uy, q.width / 2))) return true;
+      }
+      return false;
+    };
+  };
+}
+
+const side = (s, x, y) => (s[2] - s[0]) * (y - s[1]) - (s[3] - s[1]) * (x - s[0]);

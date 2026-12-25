@@ -56,6 +56,39 @@ describe('interpret', () => {
     assert.deepEqual(rows(await run(ops)), [[0, 0, 0, 10], [0, 0, 10, 0]]);
   });
 
+  test('with looks: colour, weight, dash pattern and the shape each segment belongs to; the segments are the same', async () => {
+    const ops = [
+      [OP.setStrokeRGBColor, ['#0050D0']],
+      [OP.setLineWidth, [2]],
+      [OP.save, null],
+      [OP.transform, [0.5, 0, 0, 0.5, 0, 0]],
+      [OP.setDash, [[6, 3], 0]],
+      path(OP.stroke, M(0, 0), L(100, 0), L(100, 40), M(0, 80), L(100, 80)),
+      [OP.restore, null],
+      path(OP.stroke, M(0, 100), L(100, 100)),
+      [OP.setGState, [[['LW', 0.7], ['D', [[4, 2], 0]]]]],
+      path(OP.stroke, M(0, 110), L(100, 110)),
+      [OP.setFillRGBColor, ['#c00000']],
+      path(OP.fill, M(0, 200), L(100, 200), L(100, 201), L(0, 201), Z),
+      path(OP.fill, M(0, 300), L(50, 300), L(50, 350), Z),
+      [OP.setStrokeColorN, ['pattern']],
+      path(OP.stroke, M(0, 400), L(100, 400)),
+    ];
+    const drawn = await run(ops, { styled: true });
+    assert.deepEqual(rows(drawn.seg), rows(await run(ops)));
+    const looks = Array.from(drawn.style, (n) => drawn.styles[n]);
+    const blue = { kind: 'stroke', color: '#0050d0', width: 1, dashed: true };
+    assert.deepEqual(looks.slice(0, 3), [blue, blue, blue], 'the weight is on the page: 2 at half size');
+    assert.deepEqual(looks[3], { kind: 'stroke', color: '#0050d0', width: 2, dashed: false });
+    assert.deepEqual(looks[4], { kind: 'stroke', color: '#0050d0', width: 0.7, dashed: true });
+    assert.deepEqual(looks[5], { kind: 'fill', color: '#c00000', width: 1, dashed: false }, 'a thin filled box is a line of that weight');
+    assert.deepEqual(looks[6], { kind: 'fill', color: '#c00000', width: 0, dashed: false });
+    assert.equal(looks.at(-1).color, '', 'a pattern has no colour of its own');
+    const { shape } = drawn;
+    assert.equal(shape[0], shape[1]);
+    assert.notEqual(shape[1], shape[2]);
+  });
+
   test('clipping and endPath-only paths add nothing', async () => {
     assert.equal((await run([path(OP.endPath, M(0, 0), L(100, 0), L(100, 100), L(0, 100), Z)])).length, 0);
   });

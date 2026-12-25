@@ -3,10 +3,12 @@
 
 import { icon } from './icons.js';
 import { TOOL_KEYS } from './shortcuts.js';
+import { AUTO_TRACES } from '../tools/auto-trace.js';
 
 export const TOOL_DEFS = [
   { id: 'select', label: 'Select and edit', icon: 'select' },
   { id: 'trace', label: 'Trace route', icon: 'trace' },
+  ...AUTO_TRACES.map(({ id, number, about }) => ({ id, label: `Auto-trace ${number}: ${about}`, icon: 'autoTrace', number })),
   { id: 'measure', label: 'Quick measure', icon: 'measure' },
   { id: 'fitting', label: 'Place tee', icon: 'fitting' },
 ].map((def) => ({ ...def, key: TOOL_KEYS[def.id] }));
@@ -36,6 +38,13 @@ export function createToolbar({ container, tools }) {
     button.className = 'btn btn-icon tool';
     button.dataset.tool = def.id;
     button.appendChild(icon(def.icon));
+    if (def.number) {
+      const number = document.createElement('span');
+      number.className = 'tool-number';
+      number.textContent = String(def.number);
+      number.setAttribute('aria-hidden', 'true');
+      button.appendChild(number);
+    }
     button.addEventListener('click', () => tools.use(def.id));
     container.appendChild(button);
     buttons.set(def.id, button);

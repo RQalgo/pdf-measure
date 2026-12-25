@@ -29,6 +29,23 @@ Press **T**, click along the pipe, and right-click to finish (or double-click, o
 
 Printed pipe lengths may run between chamber centres or only to the chamber edge. Click the same points the drawing measures, or your total will differ.
 
+## Auto-trace (being tried out)
+
+One click on a pipe traces the whole run it belongs to, with every branch. There are three buttons right of **Trace**, marked 1, 2 and 3. They work in different ways, so you can compare them on your drawings:
+
+1. **Auto-trace 1** follows lines that touch. It goes through elbows, tees and valves drawn in the colour of the pipe.
+2. **Auto-trace 2** joins pipes that line up or point at each other, whatever is drawn between them. Useful where valves have another colour or pipes don't quite touch.
+3. **Auto-trace 3** reads the picture of the page instead of its lines, so it also works on a scan. It is less exact than the other two, most of all where a pipe is two thin lines.
+
+Press a button and click right on a pipe. It is on for that one click. The longest run through the pipe you clicked becomes one route and each branch a route of its own that ends on it, so the tees count by themselves. **Undo** takes all of them back at once; do that before you try another button, because a pipe that has a route is not traced again. The first click on a page takes longest (up to about 15 seconds on a very dense sheet).
+
+- **Colour** decides first: only lines in the clicked colour are followed, and only dashed ones when you click a dashed pipe. In black and grey drawings the line weight has to fit too.
+- **Crossing pipes** are never joined because they cross. A pipe that is broken where another passes over it goes on behind it.
+- It **ends** at a free end, such as a fixture or riser, and at an inspection chamber or manhole, even when other pipes leave from there. Click those separately.
+- **Safe or Aggressive**, in the bar at the top left of the drawing: Safe stops where it isn't sure and puts a ring there; the arrows in the bar take you from ring to ring and **Clear** removes them. Aggressive takes its best guess instead.
+
+Check the result against the drawing before you use the lengths. You can change the routes like any others.
+
 ## Elbows and tees
 
 **Elbows** are counted from the bends in the route. A turn under 15 degrees counts as straight. Nothing is marked on the drawing. To correct one, right-click the corner and choose 90, 45 or not an elbow.
