@@ -35,7 +35,9 @@ Technical contracts between modules are in [ARCHITECTURE.md](ARCHITECTURE.md). T
 2. **One-click route selection.** Click a pipe once and the app traces the whole route. It must follow the right pipe where
    lines overlap or cross, through gaps, fittings and symbols, and ask at a branch when the way on isn't clear. The line
    data read for snapping and the route format are designed for this.
-   - **On trial since round 14**, three methods side by side (ARCHITECTURE.md, "Auto-trace"). The user compares them on real drawings; then the best one stays, as one button.
+   - **On trial since round 14** (ARCHITECTURE.md, "Auto-trace"). Three methods were compared; the one that follows touching lines stayed, as one button, and scans are read from their picture.
+   - **How it gets better.** The user traces a few varied drawings as usual and gives the PDFs with their save file. `tools/compare` clicks along each of those routes and shows where auto-trace differs. Some drawings are kept as an exam and
+     never used for tuning (WORKFLOW.md, "Reference drawings"). Next step: auto-trace proposes the routes of a drawing in a save file and the user only corrects them; later he only checks the unclear spots.
    - **First step: vector PDFs only**, where lines and text can be read from the file without image recognition. On a scan
      the command is off and says why.
    - **Then: tees back to one click.** With the pipes recognised, a tee takes its direction from the pipe that joins there,
@@ -128,7 +130,7 @@ Described in [ISOMETRIC.md](ISOMETRIC.md). The user approved this as "rounds 8 t
 | 37 | 12 | PDF Measure: merging by a click on a route in the list; memory given back while the tab is hidden; both pages load their modules side by side | - | Done (#54) |
 | 38 | 13 | Excel files instead of CSV: pipe list and summary; Load list takes Excel and CSV. Independent review | 37 | Done (#58) |
 | 39 | 13 | Recovery copy of unsaved work on both pages. Independent review | 38 | Done (#59) |
-| 40 | 14 | Auto-trace: one click traces a pipe with all its branches. Three methods to compare, Safe or Aggressive | - | On `dev`, on trial |
+| 40 | 14 | Auto-trace: one click traces a pipe with all its branches. Three methods to compare, then one button; one line and two walls told apart; the comparison tool | - | On `dev`, on trial |
 
 Round 11 in parts: #49 the small changes (bends of risers, labels of short pipes, DN fields as in PDF Measure, top bar, names of routes, floors by level);
 #50 the new look of the sheet, tanks, sets of pumps, merging routes; #51 pulling pipes and new routes.
@@ -241,6 +243,11 @@ Round 11 in parts: #49 the small changes (bends of risers, labels of short pipes
 | 2026-12-25 | Where pipes are filled, methods 1 and 2 follow the filling, not the lines round it | Two more real drawings with coloured pipes: bundles and hidden pipes went wrong from the lines alone |
 | 2026-12-25 | A branch that stops at the side of a filled pipe without a fitting is an unclear spot, no tee | In bundles it is as often a pipe that goes up or down there |
 | 2026-12-25 | A pipe that has a route already is not auto-traced again | No pipe is measured twice; Undo before trying another method |
+| 2026-12-25 | One auto-trace button instead of three: the method that follows touching lines, and the picture where a page has no lines | User agreed. It was the best on Drawings C and D, and three buttons left the choice to the user |
+| 2026-12-25 | Whether a pipe is one line or two walls is decided from what the drawing shows around it, no longer from distance and line weight alone | User: a pipe seen from above got two routes |
+| 2026-12-25 | Auto-trace is improved against routes the user traced himself. Following the right pipe counts; how a run is split into routes does not | User's choice |
+| 2026-12-25 | A symbol in the line of a pipe is passed in any colour, except a circle or box | It may be a pump or tank, where the pipe ends |
+| 2026-12-25 | After a click on a trash button in the routes list, the next click there deletes the next route at once | User: it took seconds of clicking to delete several |
 
 ## Changes to the plan
 
@@ -322,6 +329,12 @@ stopped at bends and joined pipes that only cross. Now they follow the filling. 
 over empty paper 1.2 % and 0.1 %; for method 2 8.6 % and 0.3 %, 1.6 % and 0.1 %. A click elsewhere on the same trace gave the same result 29 and 36 times of 40 (method 1). Mean time 4.8 s and 0.3 s. Method 2 joined the headers of neighbouring pump sets over a bit of paper, where method 1 kept them apart. On C both now give one whole system with its
 pump sets. On Drawing A the result is the same but for a few branches that are now unclear spots; Aggressive takes them. Drawing B is unchanged. Method 3 got a check for ink at bends and stays the one for scans.
 1016 unit tests and 804 browser tests pass, and the acceptance test unchanged.
+
+Third part, the same day: the user found that a pipe drawn as two lines got two routes, and that new drawings still went badly. An exam of invented networks (one line and two walls; open, closed, jointed, dashed, with centrelines; 3 to 34 pt wide;
+light and heavy; clicked in the middle, a quarter off and on a wall): right for 45 % of 15,408 clicks before and 95 % after. One-line pipes side by side, 3 to 32 pt apart: 43 % and 92 % of 4,800. These numbers are of invented drawings and
+say little about real ones; the comparison with the user's own traces will. Drawing A is unchanged. On Drawing B the printed length came out 184 times of 219 (185 before). On C and D, whose pipes are filled, nothing changed; with the
+filling taken away on purpose, auto-trace still finds only about half of a system there.
+1035 unit tests and 806 browser tests pass; two of the browser tests failed in the full run and pass when repeated, one of which typed before the page was redrawn and now waits for it. The acceptance test passed unchanged.
 
 ## Known limits
 

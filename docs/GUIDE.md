@@ -31,19 +31,19 @@ Printed pipe lengths may run between chamber centres or only to the chamber edge
 
 ## Auto-trace (being tried out)
 
-One click on a pipe traces the whole run it belongs to, with every branch. There are three buttons right of **Trace**, marked 1, 2 and 3. They work in different ways, so you can compare them on your drawings:
+One click on a pipe traces the whole run it belongs to, with every branch. Press the button right of **Trace** and click the pipe. It is on for that one click.
 
-1. **Auto-trace 1** follows lines that touch. It goes through elbows, tees and valves drawn in the colour of the pipe.
-2. **Auto-trace 2** joins pipes that line up or point at each other, whatever is drawn between them. Useful where valves have another colour or pipes don't quite touch.
-3. **Auto-trace 3** reads the picture of the page instead of its lines, so it also works on a scan. It is less exact than the other two, most of all where a pipe is two thin lines, and it can't tell pipes apart that lie close together. Use it only where the other two find nothing.
+A pipe may be drawn as one line, or as two lines that show its width. Auto-trace works out which from the drawing: closed ends, a centreline, the way branches open into the pipe. A pipe of two lines gets one route, along its middle, wherever you click it: on either line, in between, or on the centreline. Set the page's scale first if you can: it then also knows how wide a pipe can be.
 
-Press a button and click right on a pipe. It is on for that one click. The longest run through the pipe you clicked becomes one route and each branch a route of its own that ends on it, so the tees count by themselves. **Undo** takes all of them back at once; do that before you try another button, because a pipe that has a route is not traced again. The first click on a page takes longest (up to about 15 seconds on a very dense sheet).
+The longest run through the pipe you clicked becomes one route and each branch a route of its own that ends on it, so the tees count by themselves. **Undo** takes all of them back at once. A pipe that has a route already is not traced again. The first click on a page takes longest (up to about 15 seconds on a very dense sheet).
 
 - **Colour** decides first: only lines in the clicked colour are followed, and only dashed ones when you click a dashed pipe. In black and grey drawings the line weight has to fit too.
-- **Filled pipes**, as 3D programs draw them, are followed by their filling, also in a bundle of pipes side by side and where another pipe or a wall lies over them. The colour of the lines round the pipe counts too, so two services with the same filling stay apart. On these, 1 and 2 nearly always give the same.
+- **Filled pipes**, as 3D programs draw them, are followed by their filling, also in a bundle of pipes side by side and where another pipe or a wall lies over them. The colour of the lines round the pipe counts too, so two services with the same filling stay apart.
 - **Crossing pipes** are never joined because they cross. A pipe that is broken where another passes over it goes on behind it.
+- **Valves** and other symbols in the line of a pipe are passed, whatever their colour. A circle or box may be a pump or tank, so the pipe ends there.
 - It **ends** at a free end, such as a fixture or riser, and at an inspection chamber or manhole, even when other pipes leave from there. Click those separately.
 - **Safe or Aggressive**, in the bar at the top left of the drawing: Safe stops where it isn't sure and puts a ring there; the arrows in the bar take you from ring to ring and **Clear** removes them. Aggressive takes its best guess instead.
+- **Scans** have no lines to follow. There it reads the picture of the page, which is less exact and can't tell pipes apart that lie close together.
 
 Check the result against the drawing before you use the lengths. You can change the routes like any others.
 
@@ -67,7 +67,7 @@ Press **M** and click two points to read a distance. Quick measures are listed u
 
 ## Routes, totals and Excel
 
-The **Routes** list holds every route of the file, grouped by page; the page you are on comes first. Click a route to select it (it opens its page if needed), double-click to zoom to it. Rename (the pencil, or F2), colour, breakdown and delete are on each row.
+The **Routes** list holds every route of the file, grouped by page; the page you are on comes first. Click a route to select it (it opens its page if needed), double-click to zoom to it. Rename (the pencil, or F2), colour, breakdown and delete are on each row. To delete several routes, keep clicking the trash button: the next route moves under it. One **Undo** in the message brings them all back.
 
 The bottom of the panel shows the selected route, and the totals: **This page** and, below it, **This file** when routes are on more than one page (otherwise only **This file**). Each shows the length in big type, then the number of routes, elbows and tees; **Export** is on the file block. Routes without a scale are named and left out of the length.
 

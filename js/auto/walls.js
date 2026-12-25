@@ -39,8 +39,8 @@ const MOST_REAL_MM = 1000;
 
 /**
  * @param {Wall[]} lines
- * @param {{ at?: { x: number, y: number }, radius?: number, mmPerPt?: number }} [hints] `at`: the click, which says a lot when it falls between
- *   two lines; `mmPerPt`: real millimetres per point, when the page has a scale
+ * @param {{ at?: { x: number, y: number }, radius?: number, mmPerPt?: number, rough?: number }} [hints] `at`: the click, which says a lot when it falls between
+ *   two lines; `mmPerPt`: real millimetres per point, when the page has a scale; `rough`: how far off the ends of lines read from a picture are
  * @returns {Pair[]} those that may be pipes, the surest first
  */
 export function wallPairs(lines, { at, radius = 0, mmPerPt = 0, rough = 0 } = {}) {
@@ -65,7 +65,6 @@ export function wallPairs(lines, { at, radius = 0, mmPerPt = 0, rough = 0 } = {}
   const slot = (d) => Math.round(Math.log(d) / WIDTH_STEP);
   for (const p of pairs) if (Math.abs(p.proof) >= SURE) seen.set(slot(p.d), (seen.get(slot(p.d)) ?? 0) + Math.sign(p.proof) * Math.min(p.hi - p.lo, 100));
   const voice = (d) => [-1, 0, 1].reduce((sum, k) => sum + (seen.get(slot(d) + k) ?? 0), 0);
-
   const drift = [...seen.values()].reduce((sum, v) => sum + v, 0) / 10; // what the drawing does elsewhere, at any width
 
   const clicked = at ? around(at, radius, pairs, lines) : null;
@@ -111,9 +110,13 @@ function candidates(lines, near, rough) {
       const blank = Math.max(l.gap, m.gap) + rough; // a row of dashes may end with a gap
       const slack = 1.5 * d + 0.3 + blank;
       const loose = (Math.abs(from) > slack ? 1 : 0) + (Math.abs(to - l.length) > slack ? 1 : 0);
-      if (Math.max(l.pen, m.pen) > Math.max(HEAVIEST_PT, 0.25 * d) || hi - lo < (loose ? (rough ? 1.2 : 0.65) : 0.4) * d || hi - lo < 0.02 * m.length || l.length < 1.2 * d) continue;
+      if (Math.max(l.pen, m.pen) > Math.max(HEAVIEST_PT, 0.25 * d) || hi - lo < (loose ? (rough ? 1.2 : 0.65) : 0.4) * d || l.length < 1.2 * d) continue;
       const even = 0.3 + 0.05 * d + blank;
-      pairs.push({ i, j, d, side: Math.sign(d0 + d1), lo, hi, from, to, loose, flush: Math.abs(from) < even && Math.abs(to - l.length) < even, partial: hi - lo < (loose ? 0.8 : 0.3) * m.length || (loose > 0 && hi - lo < 1.2 * d), proof: 0, rank: 0, axes: [], inside: [], across: [], hatching: [] });
+      pairs.push({
+        i, j, d, side: Math.sign(d0 + d1), lo, hi, from, to, loose, flush: Math.abs(from) < even && Math.abs(to - l.length) < even,
+        partial: hi - lo < (loose ? 0.8 : 0.3) * m.length || (loose > 0 && hi - lo < 1.2 * d), proof: 0, rank: 0,
+        axes: [], inside: [], across: [], hatching: [],
+      });
     }
   });
   return pairs;
