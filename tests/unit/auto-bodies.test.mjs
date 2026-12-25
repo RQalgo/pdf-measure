@@ -12,16 +12,14 @@ const RED = { body: '#ff9080', outline: '#c02000' };
 const W = 3;
 
 const length = (r) => r.slice(1).reduce((s, q, i) => s + Math.hypot(q.x - r[i].x, q.y - r[i].y), 0);
-const trace = (sheet, at, method, bold = false) => traceLines(sheet.drawing(), { x: at[0], y: at[1] }, { method, bold, radius: 1.5 });
+const trace = (sheet, at, bold = false) => traceLines(sheet.drawing(), { x: at[0], y: at[1] }, { bold, radius: 1.5 });
 
-function expectRoutes(sheet, at, lengths, { bold = false, slack = 1.5, doubts, methods = ['touch', 'reach'] } = {}) {
-  for (const method of methods) {
-    const found = trace(sheet, at, method, bold);
-    const got = found.routes.map(length);
-    assert.equal(got.length, lengths.length, `${method}: ${got.map((l) => l.toFixed(1))}`);
-    got.forEach((l, i) => assert.ok(Math.abs(l - lengths[i]) <= slack, `${method}, route ${i + 1}: ${l.toFixed(1)}, not ${lengths[i]}`));
-    if (doubts !== undefined) assert.equal(found.doubts.length, doubts, `${method}: unclear spots`);
-  }
+function expectRoutes(sheet, at, lengths, { bold = false, slack = 1.5, doubts } = {}) {
+  const found = trace(sheet, at, bold);
+  const got = found.routes.map(length);
+  assert.equal(got.length, lengths.length, `${got.map((l) => l.toFixed(1))}`);
+  got.forEach((l, i) => assert.ok(Math.abs(l - lengths[i]) <= slack, `route ${i + 1}: ${l.toFixed(1)}, not ${lengths[i]}`));
+  if (doubts !== undefined) assert.equal(found.doubts.length, doubts, 'unclear spots');
 }
 
 /** Along y, a bend of radius r, then up at x + r. */

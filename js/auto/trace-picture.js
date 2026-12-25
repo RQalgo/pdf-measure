@@ -1,4 +1,4 @@
-// Auto-trace method 3: from a click to routes, on the picture of the page. Tiles are asked for one by one, first the one with the click and
+// Auto-trace on a scan: from a click to routes, on the picture of the page. Tiles are asked for one by one, first the one with the click and
 // then only those the route leads into. Works without a browser as long as `tile` gives pixels.
 
 import { colorAt, drawingOf, linesInPicture } from './picture.js';
@@ -40,7 +40,7 @@ export async function tracePicture(page, at, { bold, radius, tile, onTile }) {
     }
     const drawing = drawingOf(pieces, color, page.width, page.height);
     drawing.places = page.places;
-    result = traceLines(drawing, at, { method: 'reach', bold, radius, exact: EXACT, onInk });
+    result = traceLines(drawing, at, { bold, radius, exact: EXACT, onInk });
     // Where the route comes near a part that has not been read, that part is read too.
     const next = new Map();
     const near = 24;

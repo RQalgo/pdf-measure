@@ -440,7 +440,7 @@ Things the foundation provides beyond the contracts above. Later tasks may rely 
 - `ui/toolbar.js` fills `#topbar-tools`. Each button's `title` and `aria-label` carry the key, for example "Trace route (T)". The tool in use is a filled button (`aria-pressed="true"`); Snap is only tinted while on. There is no arrow-key roving: every button is a normal tab stop.
 - The scale tool is still registered (the scale panel starts it with `actions.startPick`), but it has no button and no key. While picking a scale no tool button looks active. `TOOL_KEYS` and the help list no longer have S.
 - `ui/pages.js` builds the page control in the top bar: "Page", previous, a number box, "of N", next and the page list. It is hidden for a file of one page. PageUp and PageDown are unchanged. The status bar keeps the sheet size ("A1 landscape") in `#status-page`, written by `ui/status.js`.
-- Narrow windows: below 1200 px the app name is hidden, below 1100 px Open, Save and Load show only their icons (they keep titles and aria-labels). The top bar never wraps and clips nothing from 900 px up, including a file of three-digit page count. (Both limits were 100 px lower before the three auto-trace buttons of round 14; with one button they can go back.)
+- Narrow windows: below 1130 px the app name is hidden, below 1030 px Open, Save and Load show only their icons (they keep titles and aria-labels). The top bar never wraps and clips nothing from 900 px up, including a file of three-digit page count.
 - The fitting tool's switch stays on the stage. `--tool-w` and the `.toolcol` styles were removed; the stage already follows its own size through a `ResizeObserver` in `view/stage.js`.
 
 ## Changed in Task 15
@@ -587,46 +587,55 @@ A second page, `isometric.html`, with its modules in `js/iso/`. Its file format,
 
 ## Auto-trace (round 14)
 
-One click makes routes of a pipe and all its branches. Three methods, on trial side by side; the ones that lose are to be removed.
+One click makes routes of a pipe and all its branches. It follows the lines of the drawing; where there are none within 60 pt of the click, as on a scan, it reads the picture of the page.
 
 ```
 js/pdf/lines.js          extractStyled(page): the segments with colour, line weight, dash pattern and shape number (`StyledLines`)
 js/auto/index.js         createAutoTrace({ openLines, drawTile }): prepare(page), trace(page, at, opts), release(); owns the worker
-js/auto/worker.js        holds the lines of one page and runs the methods
+js/auto/worker.js        holds the lines of one page; chooses between lines and picture
 js/auto/ink.js           what was clicked (`looksAt`), all lines of that kind on the page, pieces on one straight line put together (pure, like all below)
 js/auto/pipes.js         lines -> pieces of pipe: dashes, two walls with or without centreline or filling, single lines
+js/auto/walls.js         which two lines are the walls of one pipe, from what else is drawn there
 js/auto/bodies.js        pipes drawn as filled shapes: the shapes, what covers a point, outline colours, drawn centrelines
 js/auto/gaps.js          how sure a joint between such pipes is, from what lies in the gap
 js/auto/grid.js          finds pieces near a point
 js/auto/places.js        boxes and circles: chambers, pumps, risers
 js/auto/joints.js        leaves out symbols, lists how pieces could meet (straight, elbow, tee, crossing), joins them, finds the chambers
-js/auto/judges.js        how sure a joint is: by touch (method 1) or by reach (method 2)
+js/auto/judges.js        how sure a joint is: by touch on lines, by reach on a picture; valves of another colour
 js/auto/network.js       joined pieces -> points and edges -> the clicked part -> routes, the longest first
-js/auto/trace-lines.js   methods 1 and 2 from click to routes
+js/auto/trace-lines.js   from click to routes on lines
 js/auto/picture.js       pixels -> lines of one colour (mask, thinning, fitted segments with thickness)
-js/auto/trace-picture.js method 3: tiles around the click, then only those the route leads into; the rest as method 2
+js/auto/trace-picture.js tiles around the click, then only those the route leads into; the rest as on lines
 js/core/auto-routes.js   lines -> routes of the page; leaves out those that routes cover already
-js/tools/auto-trace.js   the three tools `auto-1` to `auto-3`: the click, the commit (one undo step), the messages
+js/tools/auto-trace.js   the tool `auto`: the click, the commit (one undo step), the messages
 js/ui/auto-bar.js        Safe / Aggressive, progress with Cancel, and the unclear spots
 tests/fixtures/pipework.mjs   invented pipework as styled lines and as pixels, for the unit tests
+tests/fixtures/networks.mjs   invented networks with known centrelines, as one line or with walls in many looks
+tools/compare/           compares auto-trace with routes made by hand, outside the repository (WORKFLOW.md, "Reference drawings")
 ```
 
-- **Read on demand.** Nothing is read or kept until an auto-trace button is pressed. The lines come from a second copy of the page, like those for snapping, but unmerged and with their looks; about 28 bytes a segment, in the worker.
+- **Read on demand.** Nothing is read or kept until the auto-trace button is pressed. The lines come from a second copy of the page, like those for snapping, but unmerged and with their looks; about 28 bytes a segment, in the worker.
   Another page, closing it, or cancelling ends the worker.
 - **Kind.** A colour (more than 24 of 255 between its channels) is a service: all lines within 40 of it count, of any weight. Greys and black must be within 14 and have nearly the same weight. White is nothing.
   Where several kinds lie at the click, the pipe the click is in wins; hatching loses to a pipe with walls; among greys the heavier line wins.
 - **Dashed and solid** are different kinds of pipe: a joint between them is a doubt in colour and refused in grey. A gap under 0.12 of a dash is a break in a solid line.
-- **Pipes with a body.** Exports of 3D models fill a pipe with a pale colour and draw darker lines round it. When the click is in or at such a shape, methods 1 and 2 work on the shapes instead of the lines
+- **Pipes with a body.** Exports of 3D models fill a pipe with a pale colour and draw darker lines round it. When the click is in or at such a shape, it works on the shapes instead of the lines
   (`traceBodies`): a bundle whose pipes lie closer than they are wide can't be paired from its lines. The kind is the colour of the body and of its outline; two services may share a body colour. An outline that is dashed or
   missing is the same pipe, out of sight. The shapes are cut where something lies over them, so what lies in a gap decides: shapes in the pipe's colour are a fitting, others a pipe or wall on top that it goes on under, paper is
   an end, unless a valve is drawn there with lines. Lines along the middle of the pipes are taken as drawn centrelines: a short piece without one is part of a fitting, and centrelines that meet join their pipes.
   Where one long shape runs through the meeting point, that pipe passes over: a bend is refused there and a branch is a doubt, unless a round valve sits on the spot.
-- **Walls.** Parallel lines up to 16 pt apart that run along each other are a pipe; ends that line up count in favour. Lines heavier than 0.55 pt are pipes themselves unless a line closes their ends.
-- **Joints.** Crossing never joins. A gap in a pipe where another runs over it is passed. At a tee the main goes on and the branch joins it. `judge` says yes, doubt or no; Safe takes yes, Aggressive then also the doubts, for ends that
+- **One line or two walls** (`walls.js`). A pair of parallel lines of one weight, up to 45 pt apart, gets a proof from what else is drawn. For: a centreline (lighter, dashed, or a third line where the outer two are proved or very close),
+  a line closing both ends or from wall to wall, the mouth of a branch (both walls turn off, or one is open while the other goes on), a bend that both make, hatching, ends that line up. Against: a branch that crosses one line to end on
+  the other, single branches that end on it, an end where one line goes on alone for no reason. Pairs of a width that proved itself elsewhere on the page count more. Without any proof a pair is a pipe only if it is at most 16 pt apart and
+  thin (0.55 pt or a tenth of the width). Lines under 2.6 pt apart are never taken for two pipes. A click clearly between two lines says that they are walls, and with a page scale a pipe is 8 to 1000 mm wide.
+  Pieces that share a wall become one pipe. Closed ends, joints, hatching and a casing are not pipes of their own.
+- **What was clicked** is looked for within reach of the click, then among pairs of walls that the click lies in: the middle of a wide pipe may hold nothing, or a thin line of the building.
+- **Joints.** Crossing never joins. Pieces are joined where they touch, where one figure in their own ink touches both, or straight on over a symbol in any ink that fills the gap and lies on both sides of the axis; not when a circle or box
+  covers the gap, which may be a pump. A gap in a pipe where another runs over it is passed. At a tee the main goes on and the branch joins it. `judge` says yes, doubt or no; Safe takes yes, Aggressive then also the doubts, for ends that
   are still free, so it only adds.
 - **Chambers.** A box or circle is an end where pipes end in or at it and point at its middle, where the end of a pipe is drawn across one that runs through, or where three or more boxes stand in each other. A pipe that only passes a
-  column goes on. A scan has no boxes, so method 3 doesn't stop at chambers there.
+  column goes on. A scan has no boxes, so it doesn't stop at chambers there.
   Among pipes with a body only an end with nothing straight ahead counts, and figures in the pipe's own colour are valves.
-- **Picture.** A bend or branch across paper is a doubt there, except between dashes and hollow pipes. At 4 pixels a point the pipes of a tight bundle run together, so method 3 can't tell them apart.
+- **Picture.** A bend or branch across paper is a doubt there, except between dashes and hollow pipes. At 4 pixels a point the pipes of a tight bundle run together, so it can't tell them apart.
 - **Elbows** are placed where the centrelines meet, so a swept bend is one corner; corners that leave the line by less than 0.45 pt are dropped.
 - Unclear spots are kept in the session only and never saved.

@@ -36,8 +36,9 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, se
   /**
    * Set when a click in the panel made the list redraw: whatever is under the pointer now is not what the person aimed at.
    * Every press in the panel is ignored until the pointer is up and SETTLE_MS have passed; only the second click of a
-   * double-click is let through, and it only zooms (to the route that was clicked first).
-   * @type {{ until: number, pressing: boolean } | null}
+   * double-click is let through, and it only zooms (to the route that was clicked first). After a click on a trash icon the
+   * trash icons of the same page (`trash`) stay live: clicking on in one place deletes one route after another.
+   * @type {{ until: number, pressing: boolean, trash?: string } | null}
    */
   let lock = null;
   let scrolledTo = null; // the selection the list last scrolled to
@@ -194,9 +195,11 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, se
     length.textContent = lengthText(summary, { compact: true });
     length.title = summary.metres == null ? 'Length on paper. This route has no scale yet.' : 'Real length';
     const trash = button('route-action route-delete', `Delete ${route.name}`, 'trash');
+    trash.dataset.place = `${docId}:${pageIndex}`;
     trash.addEventListener('click', (ev) => {
       ev.stopPropagation();
       deleteRoute({ store, tools, toast }, route.id, { pageIndex, docId });
+      if (lock) lock.trash = trash.dataset.place;
     });
     // The name takes the free width; the three buttons sit together at the right. A route with a scale
     // of its own shows its ratio on a line of its own (it is set in the route's breakdown).
@@ -400,21 +403,22 @@ export function createRoutesPanel({ container, store, viewport, tools, toast, se
     return !!ev && ev.type === 'click' && ev.detail > 0 && !!ev.target?.closest?.('.panel, .colour-pop, .rscale-pop, .toasts');
   }
 
-  const blocked = () => !!lock && (lock.pressing || performance.now() < lock.until);
+  const blocked = (ev) => !!lock && (lock.pressing || performance.now() < lock.until)
+    && !(lock.trash && ev.target.closest?.('.route-delete')?.dataset.place === lock.trash);
   const panel = container.closest('.panel') ?? container;
   const swallow = (ev) => {
     ev.stopPropagation();
     ev.preventDefault();
   };
   panel.addEventListener('pointerdown', (ev) => {
-    if (!blocked()) return;
+    if (!blocked(ev)) return;
     lock.pressing = true;
     swallow(ev);
   }, true);
-  panel.addEventListener('mousedown', (ev) => blocked() && swallow(ev), true);
-  panel.addEventListener('dblclick', (ev) => blocked() && swallow(ev), true);
+  panel.addEventListener('mousedown', (ev) => blocked(ev) && swallow(ev), true);
+  panel.addEventListener('dblclick', (ev) => blocked(ev) && swallow(ev), true);
   panel.addEventListener('click', (ev) => {
-    if (!blocked()) return;
+    if (!blocked(ev)) return;
     swallow(ev);
     // The second click of a double-click that went to another page: it zooms to the route clicked first, and does nothing else.
     if (ev.detail >= 2 && jump && Date.now() - jump.at < 1000) {

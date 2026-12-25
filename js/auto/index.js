@@ -11,7 +11,7 @@ const abortError = () => new DOMException('Auto-trace was cancelled', 'AbortErro
  *   `openLines` opens a short-lived copy of the page to read its lines from; `drawTile` gives a square of the page as pixels
  */
 export function createAutoTrace({ openLines, drawTile }) {
-  /** @type {{ key: string, worker: Worker, controller: AbortController, ready: Promise<number>, jobs: Map<number, any> } | null} */
+  /** @type {{ key: string, worker: Worker, controller: AbortController, ready: Promise<void>, jobs: Map<number, any> } | null} */
   let held = null;
   let nextId = 1;
 
@@ -24,7 +24,7 @@ export function createAutoTrace({ openLines, drawTile }) {
     for (const job of jobs.values()) job.reject(abortError());
   }
 
-  /** The worker with this page's lines; `ready` gives the number of lines. */
+  /** The worker with this page's lines; `ready` when it has them. */
   function hold({ docId, pageIndex, width, height }) {
     const key = `${docId}\u0000${pageIndex}`;
     if (held?.key === key) return held;
@@ -61,7 +61,6 @@ export function createAutoTrace({ openLines, drawTile }) {
       }
       const count = lines.style.length;
       worker.postMessage({ type: 'page', width, height, lines: count ? lines : null }, count ? [lines.seg.buffer, lines.style.buffer, lines.shape.buffer] : []);
-      return count;
     })();
     mine.ready.catch(() => {
       if (held === mine) release(); // the next click reads the page again
@@ -78,21 +77,20 @@ export function createAutoTrace({ openLines, drawTile }) {
     /**
      * @param {{ docId: string, pageIndex: number, width: number, height: number }} page
      * @param {{ x: number, y: number }} at page point of the click
-     * @param {{ method: 'touch'|'reach'|'picture', bold: boolean, radius: number, onRead?: () => void }} opts `onRead`: the lines are in, tracing begins
-     * @returns {Promise<{ routes: { x: number, y: number }[][], doubts: { x: number, y: number }[], left: number, lines: number }>}
-     *   `lines`: how many lines the page has. Rejects with an AbortError when cancelled
+     * @param {{ bold: boolean, radius: number, mmPerPt?: number, onRead?: () => void }} opts `mmPerPt`: real millimetres per point, when the page has a
+     *   scale; `onRead`: the lines are in, tracing begins
+     * @returns {Promise<{ routes: { x: number, y: number }[][], doubts: { x: number, y: number }[], left: number }>} Rejects with an AbortError when cancelled
      */
-    async trace(page, at, { method, bold, radius, onRead }) {
+    async trace(page, at, { bold, radius, mmPerPt, onRead }) {
       const mine = hold(page);
-      const lines = await mine.ready;
+      await mine.ready;
       if (held !== mine) throw abortError();
       onRead?.();
       const id = nextId++;
-      const result = await new Promise((resolve, reject) => {
+      return new Promise((resolve, reject) => {
         mine.jobs.set(id, { resolve, reject });
-        mine.worker.postMessage({ type: 'trace', id, method, at, bold, radius });
+        mine.worker.postMessage({ type: 'trace', id, at, bold, radius, mmPerPt });
       });
-      return { ...result, lines };
     },
 
     /** Stops what is running and forgets the page. */

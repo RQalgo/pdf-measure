@@ -42,6 +42,19 @@ Agreed with the user on 2026-12-22.
 
 The repo is public. The user's real drawings (called **Drawing A** and **Drawing B**) are attached to a chat only for the final acceptance test and are never committed. Nothing from them goes into the repo, commits, PR text or comments: no files, screenshots, file or sheet names, labels, dimensions or scales. Sample names and numbers anywhere public are plainly invented. The same goes for the user's isometric sheets, finished or blank, and for the company's name.
 
+## Reference drawings
+
+Auto-trace is improved against drawings that the user traced himself. They are in the project's files as a PDF and a save file, and are private like the others: keep them in a folder outside the repository.
+
+```
+node tools/compare/compare.mjs <folder> --out <another folder outside the repository>
+```
+
+- The tool finds the PDF of each save file by its fingerprint, clicks along every traced system and prints how much of it auto-trace found, added or traced twice. `report.html` draws the differences.
+- Drawings in a subfolder `exam` are only scored, without details. Never look into why one of them fails and never tune on them; their score is the one that counts. Say which score is which when you report.
+- Only the path counts, not how a run is split into routes.
+- What a drawing teaches goes into the tests as invented pipework that shows the same thing (`tests/fixtures`), never as a piece of the drawing.
+
 ## Setting up a new workspace
 
 ```

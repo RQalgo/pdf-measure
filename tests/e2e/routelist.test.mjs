@@ -421,6 +421,32 @@ describe('review fixes', () => {
     assert.equal((await names()).length, 4, 'later it deletes');
   });
 
+  test('clicking on in one place on a trash icon deletes one route per click, and Undo brings them all back', async () => {
+    await openFixtures(t, 'mixed-sizes');
+    for (const i of [0, 1]) await setScale(100, i);
+    for (let i = 1; i <= 6; i++) await putRoute(0, `Here ${i}`, L(100 + i * 60));
+    await putRoute(1, 'Other page', L(100));
+    await ev(() => window.__app.store.setActive(window.__app.store.activeDocId, 0));
+    await settle();
+    const box = await rowNamed('Here 2').locator('.route-delete').boundingBox();
+    await t.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (let i = 0; i < 4; i++) {
+      await t.page.mouse.down({ clickCount: i + 1 });
+      await t.page.mouse.up({ clickCount: i + 1 });
+      await t.page.waitForTimeout(80);
+    }
+    assert.deepEqual(await names(), ['Here 1', 'Here 6', 'Other page'], 'four quick clicks delete four routes');
+    assert.match((await toasts()).join(), /Deleted 4 routes\./);
+    // The next click deletes the last one in this place; one more must not reach the route of the other page or anything else there.
+    for (let i = 0; i < 3; i++) {
+      await t.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await t.page.waitForTimeout(80);
+    }
+    assert.deepEqual(await names(), ['Here 1', 'Other page']);
+    await t.page.locator('#toasts .toast').getByRole('button', { name: 'Undo' }).click();
+    assert.equal((await names()).length, 7, 'one Undo brings all of them back');
+  });
+
   test('Undo is not offered while a route is being drawn, and comes back when the drawing is cancelled', async () => {
     await threePages();
     await press('t');

@@ -23,10 +23,15 @@ export function closedWords(page, { route, closedBy }) {
   return /^0\.0+ /.test(words) ? '' : `Closing up the small gap ${closedBy > 0 ? 'adds' : 'takes off'} ${words}.`;
 }
 
+const ROW_MS = 2000;
+/** Routes deleted one right after another on one page: how many, the page as it was before the first, and the latest step. */
+let row = null;
+
 /**
  * Deletes a route as one undo step (of the page on show unless `pageIndex` says another page of the file). A route on another
  * page always gets a toast naming the page, with Undo; on this page one appears when the deletion takes tees off other routes
  * (it was a branch, or one of three ends meeting). Undo of a change on another page shows that page, as undo always does.
+ * Several in a row on this page get one toast that counts them, and its Undo brings them all back.
  * @param {{ store: ReturnType<typeof import('../core/store.js').createStore>,
  *           tools: ReturnType<typeof import('../tools/manager.js').createToolManager>,
  *           toast: ReturnType<typeof import('./toast.js').createToast> }} deps
@@ -36,14 +41,21 @@ export function deleteRoute({ store, tools, toast }, routeId, { pageIndex = stor
   const doc = store.getDoc(docId);
   if (!doc || docId !== store.activeDocId || !doc.pages[pageIndex]) return;
   const before = doc.pages[pageIndex];
+  const goesOn = row && row.docId === docId && row.pageIndex === pageIndex && row.step === store.latestStepId(docId) && Date.now() - row.time < ROW_MS;
   const name = before.routes.find((r) => r.id === routeId)?.name;
   store.commit(doc.id, 'Delete route', (d) => {
     const p = d.pages[pageIndex];
     p.routes = p.routes.filter((r) => r.id !== routeId);
     pruneScales(p);
   });
-  const note = deletionTeeNote(before, doc.pages[pageIndex]);
+  row = { docId, pageIndex, first: goesOn ? row.first : before, count: goesOn ? row.count + 1 : 1, step: store.latestStepId(docId), time: Date.now() };
+  const note = deletionTeeNote(row.first, doc.pages[pageIndex]);
   const away = pageIndex !== store.activePageIndex;
+  if (row.count > 1) {
+    const text = `Deleted ${row.count} routes${away ? ` on page ${pageIndex + 1}` : ''}.`;
+    toastWithUndo({ toast, store, tools }, [text, note].filter(Boolean).join(' '), { keep: away, steps: row.count });
+    return;
+  }
   if (note || away) toastWithUndo({ toast, store, tools }, [away && name ? `Deleted ${name} on page ${pageIndex + 1}.` : '', note].filter(Boolean).join(' '), { keep: away });
 }
 

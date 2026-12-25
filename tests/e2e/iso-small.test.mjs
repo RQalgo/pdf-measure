@@ -59,6 +59,7 @@ test('the DN fields complete, round, step with the keys and take the size beside
   await drawn(page);
   const dn = (n) => field(`DN of pipe ${n}`);
   await dn(2).click();
+  await drawn(page);
   await page.keyboard.type('6');
   assert.equal(await dn(2).inputValue(), '65');
   await page.keyboard.press('Enter');

@@ -2,11 +2,9 @@
 //
 // First every way in which the end of one piece could go on is listed: straight on (over a valve, a break, a reducer), round an
 // elbow, or into the side of another pipe (a tee). Two pipes that cross are never joined by that alone, and a pipe that is broken
-// where another runs over it goes on behind it. Then a method says how sure each of these is (`judge`), and each end takes its best one.
-//   'touch'  follows drawn ink: the pieces touch, or one symbol or fitting of the same ink touches both;
-//   'reach'  follows the shape: pieces that point at each other and are near for their size, whatever lies between.
-// Each also names its doubts. The bold setting takes them where an end is still free once all the sure ones are made, so it only ever
-// adds to the careful one, which reports them instead. Pure.
+// where another runs over it goes on behind it. Then `judge` (judges.js, gaps.js) says how sure each of these is, and each end takes its best
+// one. Where it is in doubt, the careful setting stops and reports the spot. The bold one takes doubts where an end is still free once all the
+// sure ones are made, so it only ever adds to the careful one. Pure.
 
 import { createGrid } from './grid.js';
 import { distanceTo } from './ink.js';

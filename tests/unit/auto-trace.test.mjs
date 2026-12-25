@@ -10,10 +10,10 @@ import { createPageData, createScale } from '../../js/core/model.js';
 import { BLACK, createSheet } from '../fixtures/pipework.mjs';
 
 const length = (r) => r.slice(1).reduce((s, q, i) => s + Math.hypot(q.x - r[i].x, q.y - r[i].y), 0);
-const METHODS = ['touch', 'reach', 'picture'];
+const METHODS = ['lines', 'picture'];
 
 async function trace(sheet, method, at, bold = false) {
-  if (method !== 'picture') return traceLines(sheet.drawing(), at, { method, bold, radius: 3 });
+  if (method !== 'picture') return traceLines(sheet.drawing(), at, { bold, radius: 3 });
   const page = { width: sheet.width, height: sheet.height, places: placesOf(sheet.drawing()) };
   return tracePicture(page, at, { bold, radius: 3, tile: async (...area) => sheet.picture(...area) });
 }
@@ -69,7 +69,7 @@ describe('pipes drawn as two walls', () => {
   test('give their centreline, with branches that end on it', async () => {
     const sheet = createSheet().walls([80, 200], [500, 200], 3, thin).walls([250, 198.5], [250, 100], 2, thin).walls([330, 90], [330, 300], 3, thin);
     await expectRoutes(sheet, { x: 150, y: 200 }, [420, 100]);
-    const { routes: [main, branch] } = await trace(sheet, 'touch', { x: 150, y: 200 });
+    const { routes: [main, branch] } = await trace(sheet, 'lines', { x: 150, y: 200 });
     assert.ok(main.every((p) => Math.abs(p.y - 200) < 0.01));
     assert.ok([branch[0], branch.at(-1)].some((p) => Math.abs(p.y - 200) < 0.01 && Math.abs(p.x - 250) < 0.01));
   });
@@ -77,7 +77,7 @@ describe('pipes drawn as two walls', () => {
     createSheet().add([[80, 198.5], [249, 198.5], [249, 100]], thin).add([[251, 100], [251, 198.5], [500, 198.5]], thin).add([[80, 201.5], [500, 201.5]], thin),
     { x: 150, y: 200 }, [420, 100]));
   test('heavy walls count as one pipe when a line closes their end', () => expectRoutes(
-    createSheet().walls([80, 200], [500, 200], 3, { pen: 0.8 }), { x: 150, y: 200 }, [420], { methods: ['touch', 'reach'] }));
+    createSheet().walls([80, 200], [500, 200], 3, { pen: 0.8 }), { x: 150, y: 200 }, [420], { methods: ['lines'] }));
   test('heavy lines side by side are pipes of their own', () => expectRoutes(
     createSheet().add([[80, 200], [500, 200]]).add([[80, 203], [500, 203]]).add([[80, 206], [500, 206]]), { x: 150, y: 199.8 }, [420]));
 });
@@ -86,16 +86,20 @@ describe('valves', () => {
   test('in the colour of the pipe are passed', () => expectRoutes(
     createSheet().add([[80, 200], [290, 200]]).add([[300, 200], [500, 200]]).valve(295, 200).add([[400, 200], [400, 240]]).add([[400, 250], [400, 300]]).valve(400, 245, 10, {}, true),
     { x: 150, y: 200.3 }, [420, 100]));
-  test('in another colour: the method that follows ink stops, marks the spot and passes only when it may guess', async () => {
-    const sheet = createSheet().add([[80, 200], [290, 200]]).add([[300, 200], [500, 200]]).valve(295, 200, 10, { color: BLACK, pen: 0.3 });
-    await expectRoutes(sheet, CLICK, [420], { methods: ['reach', 'picture'], doubts: 0 });
-    await expectRoutes(sheet, CLICK, [210], { methods: ['touch'], doubts: 1 });
-    await expectRoutes(sheet, CLICK, [420], { methods: ['touch'], bold: true, doubts: 0 });
+  const broken = () => createSheet().add([[80, 200], [290, 200]]).add([[300, 200], [500, 200]]);
+  test('in another colour as well', () => expectRoutes(broken().valve(295, 200, 10, { color: BLACK, pen: 0.3 }), CLICK, [420], { doubts: 0 }));
+  test('a gap with nothing in it is marked, and passed only when it may guess', async () => {
+    await expectRoutes(broken(), CLICK, [210], { methods: ['lines'], doubts: 1 });
+    await expectRoutes(broken(), CLICK, [420], { methods: ['lines'], bold: true, doubts: 0 });
+  });
+  test('a circle may be a pump: the pipe ends there', async () => {
+    const ring = Array.from({ length: 25 }, (_, i) => [295 + 5 * Math.cos((i * Math.PI) / 12), 200 + 5 * Math.sin((i * Math.PI) / 12)]);
+    await expectRoutes(broken().add(ring, { color: BLACK, pen: 0.3 }), CLICK, [210], { methods: ['lines'], doubts: 0 });
   });
 });
 
-test('a branch that stops short of a gap in the main is marked, not passed over in silence', () => expectRoutes(
-  createSheet().add([[80, 200], [296, 200]]).add([[304, 200], [500, 200]]).add([[300, 192], [300, 100]]), CLICK, [420], { methods: ['reach'], doubts: 1 }));
+test('a branch that stops short of a gap in the main: one spot, not two', () => expectRoutes(
+  createSheet().add([[80, 200], [296, 200]]).add([[304, 200], [500, 200]]).add([[300, 192], [300, 100]]), CLICK, [216], { methods: ['lines'], doubts: 1 }));
 
 describe('where a route ends', () => {
   const thin = { pen: 0.3 };
@@ -112,8 +116,8 @@ describe('where a route ends', () => {
     createSheet().add([[80, 200], [500, 200]], { color: BLACK, pen: 0.7 }).add([[500.3, 100], [500.3, 300]], { color: BLACK, pen: 0.35 }), CLICK, [420]));
   test('dashed pipes at a solid one are another service: marked, and followed only when it may guess', async () => {
     const sheet = () => createSheet().add([[80, 200], [300, 200], [300, 300]]).add([[200, 200], [200, 100]], { dashes: [6, 3] });
-    await expectRoutes(sheet(), { x: 250, y: 200.2 }, [320], { methods: ['touch', 'reach'], doubts: 1 });
-    await expectRoutes(sheet(), { x: 250, y: 200.2 }, [320, 100], { methods: ['touch', 'reach'], bold: true, slack: 4 });
+    await expectRoutes(sheet(), { x: 250, y: 200.2 }, [320], { methods: ['lines'], doubts: 1 });
+    await expectRoutes(sheet(), { x: 250, y: 200.2 }, [320, 100], { methods: ['lines'], bold: true, slack: 4 });
   });
   test('another colour is another service', () => expectRoutes(
     createSheet().add([[80, 200], [500, 200]]).add([[250, 200], [250, 100]], { color: '#c000c0' }), CLICK, [420]));
@@ -162,7 +166,7 @@ test('the longest run through the click comes first, then the longest of what is
 
 test('found lines become routes whose branches the app counts as tees, and pipes that have a route are left out', async () => {
   const sheet = network({});
-  const { routes: lines } = await trace(sheet, 'touch', CLICK);
+  const { routes: lines } = await trace(sheet, 'lines', CLICK);
   const page = createPageData({ width: 600, height: 400 });
   const scale = createScale({ name: 'Scale 1', n: 100, method: 'ratio' });
   page.scales.push(scale);

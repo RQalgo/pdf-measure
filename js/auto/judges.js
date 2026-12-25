@@ -1,10 +1,13 @@
-// Auto-trace: how the two methods that work on lines decide whether two pieces of pipe belong together:
-// 'yes', 'doubt' (only the bold setting takes it) or 'no'. See joints.js. Pure.
+// Auto-trace: do two pieces of pipe belong together? 'yes', 'doubt' (only the bold setting takes it) or 'no'. Lines of a drawing are judged by
+// what touches, lines read from a picture by their shape. See joints.js. Pure.
 
-import { distanceTo } from './ink.js';
+import { buildIndex } from '../snap/grid.js';
+import { createNear, distanceTo } from './ink.js';
+import { inPlace } from './places.js';
 
 const HAIR_PT = 0.5; // ink this close touches
 const HAIR_BOLD_PT = 1.6;
+const LEAST_SYMBOL_PT = 1.5;
 
 /**
  * A dashed and a solid line are two services, or a pipe that goes on out of sight: never sure, and between greys, where little else tells
@@ -60,16 +63,51 @@ export function judgeByReach(pipes) {
 }
 
 /**
- * By ink: the pieces touch, or one figure in the same ink (a fitting, a valve) touches both.
+ * By ink: the pieces touch, or one figure in the same ink (a fitting, a valve) touches both. Straight on, a symbol in other ink that fills
+ * the gap will do as well; over paper it is worth a guess.
  * @param {Pipe[]} pipes
  * @param {{ seg: Float32Array, near: Function }} ink
+ * @param {(x0: number, y0: number, x1: number, y1: number) => boolean} [symbolAt] is there a symbol from one point to the other?
  */
-export function judgeByTouch(pipes, ink) {
+export function judgeByTouch(pipes, ink, symbolAt) {
   const touching = contacts(pipes, ink);
   const careful = touching(HAIR_PT), loose = touching(HAIR_BOLD_PT);
-  // A valve in another colour leaves a gap in the ink; straight over it is worth a guess.
   const reach = judgeByReach(pipes);
-  return (link) => (careful(link) ? 'yes' : loose(link) || (link.type === 'straight' && reach(link) === 'yes') ? 'doubt' : 'no');
+  const end = (i, e) => (e ? [pipes[i].x1, pipes[i].y1] : [pipes[i].x0, pipes[i].y0]);
+  return (link) => {
+    if (careful(link)) return 'yes';
+    if (link.type === 'straight' && reach(link) === 'yes') return symbolAt?.(...end(link.a, link.ea), ...end(link.b, link.eb)) ? 'yes' : 'doubt';
+    return loose(link) ? 'doubt' : 'no';
+  };
+}
+
+/**
+ * Valves and the like, in any colour: a figure of short lines that reaches from one end of a gap to the other and lies on both sides of its
+ * axis. Boxes and circles are left out: they may be a pump, a tank or a riser, where the pipe ends.
+ * @param {{ seg: Float32Array, style: Uint16Array, width: number, height: number, places: import('./places.js').Place[] }} drawing
+ */
+export function symbolsOf(drawing) {
+  const { seg, width, height, places } = drawing;
+  drawing.near ??= createNear(buildIndex(seg, width, height));
+  return (x0, y0, x1, y1) => {
+    const gap = Math.hypot(x1 - x0, y1 - y0);
+    if (gap < LEAST_SYMBOL_PT || places.some((c) => inPlace(c, (x0 + x1) / 2, (y0 + y1) / 2))) return false;
+    const ux = (x1 - x0) / gap, uy = (y1 - y0) / gap;
+    const spans = [];
+    let left = 0, right = 0;
+    drawing.near((x0 + x1) / 2, (y0 + y1) / 2, gap / 2 + HAIR_PT, (i) => {
+      const [ax, ay, bx, by] = seg.subarray(4 * i, 4 * i + 4);
+      const ta = (ax - x0) * ux + (ay - y0) * uy, tb = (bx - x0) * ux + (by - y0) * uy;
+      const va = (ay - y0) * ux - (ax - x0) * uy, vb = (by - y0) * ux - (bx - x0) * uy;
+      if (Math.min(ta, tb) < -HAIR_PT || Math.max(ta, tb) > gap + HAIR_PT || Math.max(Math.abs(va), Math.abs(vb)) > gap) return;
+      spans.push([Math.min(ta, tb), Math.max(ta, tb)]);
+      left = Math.max(left, va, vb);
+      right = Math.max(right, -va, -vb);
+    });
+    let far = 0;
+    for (const [lo, hi] of spans.sort((a, b) => a[0] - b[0])) if (lo <= far + HAIR_PT) far = Math.max(far, hi);
+    return far >= gap - HAIR_PT && Math.min(left, right) >= 0.15 * gap;
+  };
 }
 
 /** Gives, for how close counts as touching, a function that says whether the two pieces of a link are joined by ink. */

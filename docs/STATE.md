@@ -1,6 +1,6 @@
 # Where things stand
 
-Updated 2026-12-25, second part of round 14. Read this first in a new chat, with `docs/WORKFLOW.md`.
+Updated 2026-12-25, third part of round 14. Read this first in a new chat, with `docs/WORKFLOW.md`.
 
 ## Done
 
@@ -14,16 +14,18 @@ Updated 2026-12-25, second part of round 14. Read this first in a new chat, with
   expected tables, with the riser's row showing one bend more and the row before it one less (the user's choice, see the decisions).
 - Round 12: the user's list (#53, #54; what each holds is in PLAN.md). Checked by the lead; both private examples give their expected tables.
 - Round 13: Excel files instead of CSV (#58) and the recovery copy (#59). Each had an independent review; what it found is fixed. Both private examples give their expected tables, also through a workbook and back.
-- Round 14, on `dev` only: auto-trace with three methods, Safe or Aggressive (ARCHITECTURE.md, "Auto-trace"). Checked by the lead, no independent review yet.
-  Improved the same day on two more real drawings with coloured, filled pipes (Drawings C and D, private like A and B): methods 1 and 2 follow the filling there.
-- 1016 unit tests and 804 browser tests pass (one of them now and then doesn't, see the known gaps). The real-drawing acceptance test passed on 2026-12-25 with the kit of round 13.
+- Round 14, on `dev` only: auto-trace, one button, Safe or Aggressive (ARCHITECTURE.md, "Auto-trace"). Checked by the lead, no independent review yet.
+  Improved on two more real drawings with coloured, filled pipes (Drawings C and D, private like A and B), then with invented networks: it tells pipes of one line from pipes of two walls. The three methods became one.
+  `tools/compare` scores it against routes the user traced (WORKFLOW.md, "Reference drawings"). Deleting many routes with the trash button no longer waits between clicks.
+- 1035 unit tests and 806 browser tests pass (one or two of them now and then don't, see the known gaps). The real-drawing acceptance test passed on 2026-12-25 with the kit of round 13.
 - PDF Measure's save files with a DN are version 2, files without one stay version 1; both sites open both. Isometric gen has a save file of its own, version 2 since round 11; it opens version 1.
 
 ## Next
 
-Round 14, auto-trace, is on `dev` and on trial: the user compares the three buttons on real drawings and says which one stays (perhaps with a part of another).
-Then: one button, the others and their code out, the top bar's breakpoints back (ARCHITECTURE.md, "Changed in Task 13"), and release when the user says so.
-Useful to ask for each miss: which drawing, which button, Safe or Aggressive, and where.
+Round 14, auto-trace, is on `dev` and on trial. The user traces 3 to 5 varied drawings as usual, each system to all its ends, and adds the PDFs and save files to the project's files. Then:
+run `tools/compare`, put one or two of the drawings aside as the exam, improve on the others. After that auto-trace proposes routes in a save file and the user corrects them.
+An independent review of js/auto once it has settled, and release when the user says so.
+Useful to ask for each miss: which drawing, Safe or Aggressive, and where.
 Not to be suggested again: updating a sheet from PDF Measure (turned down), smoother panning (parked). A downloaded workbook opens fine in the user's Excel (2026-12-25).
 
 Open question to the user: one pipe on a screenshot had no length. Only a pipe of exactly 0 m could be drawn without one, which is fixed; if it comes back,
@@ -31,15 +33,14 @@ ask for the saved sheet file.
 
 Known gaps of auto-trace:
 
-- method 3 finds fewer pipes on very dense sheets with pipes drawn as two thin lines, and knows no chambers on a scan;
-- two pipes drawn as thin single lines (0.55 pt or less) close together, with ends that line up, can be taken for the walls of one pipe;
+- on a scan it is less exact, knows no chambers and mixes up pipes that lie close together;
+- two pipes drawn as thin single lines at most 16 pt apart, with ends that line up and no branches, look just like the walls of one pipe and are taken for it;
+- pipes of two walls without filling, with many fittings or in tight bundles, are often followed only as far as the next fitting; it then stops at an unclear spot;
 - where a pipe ends right on another that only passes at a different height, it is joined to it: a plan doesn't say otherwise;
 - hatching in a pipe's own colour, or a click on hatching beside the pipe under it, can give wrong lines;
-- on a very dense sheet the first click takes about 10 s with method 1, unless its pipes are filled;
+- on a very dense sheet the first click takes about 10 s, unless its pipes are filled;
 - on filled pipes: pump branches made up of fittings only, with no straight piece of pipe, are left out; where a pipe drops down right on top of another it is followed along that one or stops;
-  a pipe hidden under another service for a long way may end there; clicking where another pipe covers it traces that other pipe;
-- method 2 can join headers of neighbouring pump sets that line up with a little paper between them;
-- method 3 mixes up pipes that lie close together.
+  a pipe hidden under another service for a long way may end there; clicking where another pipe covers it traces that other pipe.
 
 Known gaps:
 
@@ -52,7 +53,7 @@ Known gaps:
 - panning PDF Measure with about 100 routes on a page takes about 58 ms a step (9 ms without); parked, see PLAN.md, "Planned for later", 5;
 - the pipe list can't hold sets of pumps, tank sizes or the title block; the save file does;
 - the browser test "a dense drawing is let go after a while" (viewer.test.mjs) fails now and then, on the code of round 12 as well: it compares two pictures of a dense sheet bit by bit
-  and sometimes finds a small difference. Not looked into yet; run it again before believing it;
+  and sometimes finds a small difference. Not looked into yet; run it again before believing it. "a dark pipe stays visible" (trace.test.mjs) did the same once;
 - the recovery copy lacks a route still being traced and the last 2 s before a crash; a page left on purpose with unsaved work is offered too.
 
 `docs/ISOMETRIC.md` describes the page. The rows and expected tables of the private examples are in the

@@ -1,6 +1,6 @@
-// Auto-trace method 3: reads the pipes from the picture of the page, so it also works on scans. The picture comes in tiles. In each,
+// Auto-trace on a scan: reads the pipes from the picture of the page. The picture comes in tiles. In each,
 // what has the clicked colour is thinned to lines one pixel wide, and these become straight segments with a thickness, in page points.
-// From there on it goes like the other methods. Pure: works on plain pixel arrays.
+// From there on it goes as with lines. Pure: works on plain pixel arrays.
 
 const GREY = 40; // of 255: less spread between red, green and blue than this is no colour
 const HUE_NEAR = 12; // degrees
