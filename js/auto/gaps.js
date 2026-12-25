@@ -136,34 +136,39 @@ export function gapsOf(pipes, { own, covered, strips, axes, drawnAt, circles, re
     return drawn(0) && drawn(1) && [0.45, 0.5, 0.55].some(drawn);
   };
   const nearPipes = createGrid(pipes);
-  /** Is there another piece in the gap of a straight link? Then each joins to that one. */
-  const skips = (link) => {
-    const p = pipes[link.a];
-    const [ax, ay] = end(link.a, link.ea), [bx, by] = end(link.b, link.eb);
+  /** Is there another piece straight ahead of an end, before a point? Then that one is next. */
+  const skips = (i, e, [bx, by], other) => {
+    const p = pipes[i], [ax, ay] = end(i, e);
     const gap = Math.hypot(bx - ax, by - ay);
     if (gap < 0.3) return false;
-    for (const i of nearPipes(link.at.x, link.at.y, gap / 2)) {
-      const m = pipes[i];
-      if (i === link.a || i === link.b || Math.abs(m.ux * p.uy - m.uy * p.ux) > 0.07) continue;
+    for (const k of nearPipes((ax + bx) / 2, (ay + by) / 2, gap / 2)) {
+      const m = pipes[k];
+      if (k === i || k === other || Math.abs(m.ux * p.uy - m.uy * p.ux) > 0.07) continue;
       const mx = (m.x0 + m.x1) / 2 - ax, my = (m.y0 + m.y1) / 2 - ay;
       const t = (mx * (bx - ax) + my * (by - ay)) / gap;
       if (t > 0 && t < gap && Math.abs(mx * p.uy - my * p.ux) < 0.3 * p.width) return true;
     }
     return false;
   };
+  const skipsOne = (link) => {
+    if (link.type === 'straight') return skips(link.a, link.ea, end(link.b, link.eb), link.b);
+    const at = [link.at.x, link.at.y];
+    return skips(link.a, link.ea, at, link.b) || (link.type === 'elbow' && skips(link.b, link.eb, at, link.a));
+  };
   return {
     under: (link) => {
-      if (skips(link)) return false;
+      if (skipsOne(link)) return false;
       const g = over(link);
       return g.first === 'other' && g.last === 'other' && g.blank <= UNDER_PT;
     },
     judge: (link) => {
       const p = pipes[link.a], q = pipes[link.b];
       const leg = LEG * Math.max(p.width, q.width) + LEG_PT;
-      if (link.type === 'straight' ? skips(link) : farFrom(link, p, link.ea) > leg) return 'no';
+      if (skipsOne(link) || (link.type !== 'straight' && farFrom(link, p, link.ea) > leg)) return 'no';
       if (link.type === 'elbow' && farFrom(link, q, link.eb) > leg) return 'no';
       if (link.type !== 'straight' && joined(link)) {
         link.cost *= 0.1;
+        link.plain = true;
         return 'yes';
       }
       // Without a fitting there a branch that stops at the side of a pipe may as well go under it, up or down.
@@ -173,6 +178,7 @@ export function gapsOf(pipes, { own, covered, strips, axes, drawnAt, circles, re
       const alike = link.type !== 'tee' && Math.abs(p.width - q.width) <= SAME_WIDTH * p.width + 0.03;
       if (g.blank + (alike ? 0 : g.other) <= BLANK_PT) {
         link.cost += 2 * g.other;
+        link.plain = g.other <= BLANK_PT;
         if (link.type === 'elbow' && passesCorner(link)) link.cost *= 2;
         return 'yes';
       }

@@ -319,9 +319,9 @@ lengths, method 1 gave the printed length 185 times and method 2 174 times; many
 
 Second part, the same day, after trying Drawings C and D (3D exports: pale filled pipes with darker lines round them, tight bundles, plant rooms). From the lines alone methods 1 and 2 paired walls of neighbours,
 stopped at bends and joined pipes that only cross. Now they follow the filling. 40 clicks at random on each, before and after, for method 1 on D: share of the traced length that ran along another service 4.1 % and 0.3 %,
-over empty paper 1.2 % and 0.1 %; for method 2 8.6 % and 0.3 %, 1.6 % and 0.1 %. A click elsewhere on the same trace gave the same result 29 and 37 times (method 1). Mean time 4.8 s and 0.4 s. On C both now give one whole system with its
+over empty paper 1.2 % and 0.1 %; for method 2 8.6 % and 0.3 %, 1.6 % and 0.1 %. A click elsewhere on the same trace gave the same result 29 and 36 times of 40 (method 1). Mean time 4.8 s and 0.3 s. Method 2 joined the headers of neighbouring pump sets over a bit of paper, where method 1 kept them apart. On C both now give one whole system with its
 pump sets. On Drawing A the result is the same but for a few branches that are now unclear spots; Aggressive takes them. Drawing B is unchanged. Method 3 got a check for ink at bends and stays the one for scans.
-1015 unit tests and 804 browser tests pass, and the acceptance test unchanged.
+1016 unit tests and 804 browser tests pass, and the acceptance test unchanged.
 
 ## Known limits
 

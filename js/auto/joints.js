@@ -21,6 +21,7 @@ const SYMBOL_PT = 26; // a closed figure of lines no larger than this is a symbo
 const SHORT_SINGLE_PT = 20;
 const CORNER_PT = 0.4;
 const BREAK_PT = 9; // paper left beside a pipe that passes over a broken one, both sides together
+const SURE_FIRST = 9;
 const BODY_BREAK_PT = 1.2; // the same for pipes with a body
 const cross = (ax, ay, bx, by) => ax * by - ay * bx;
 
@@ -146,6 +147,7 @@ export function withoutSymbols(pipes, at, corner = CORNER_PT, bodies = null) {
  * @property {number} b the other piece @property {0|1} [eb] its end, not for a tee
  * @property {Pt} at where the centrelines meet
  * @property {number} blank paper between the two, in points @property {number} cost
+ * @property {boolean} [plain] fittings in the pipe's colour fill the whole gap
  */
 
 /**
@@ -274,8 +276,8 @@ export function joinPieces(pipes, { judge, bold, places, ink, under }) {
   const busy = new Set();
   const links = [];
   const key = (l) => [2 * l.a + l.ea, l.eb === undefined ? -1 : 2 * l.b + l.eb];
-  /** Does the pipe with this end go straight on there? */
-  const goesOn = (k) => links.some((l) => l.type === 'straight' && key(l).includes(k));
+  /** Does the pipe with this end go straight on there, or, for a branch in plain sight, round a bend? Branches may leave before the corner. */
+  const goesOn = (k, plain) => links.some((l) => (l.type === 'straight' || (plain && l.type === 'elbow')) && key(l).includes(k));
   const take = (rated) => {
     // At a tee the main goes on and the branch joins it: two pieces in line, with a third that points into the gap between them.
     for (const link of rated) {
@@ -285,7 +287,7 @@ export function joinPieces(pipes, { judge, bold, places, ink, under }) {
       link.through = w0 >= 0.45 * w1 && rated.some((l) => l.type === 'elbow' && [l.a, l.b].filter((i) => i === link.a || i === link.b).length === 1
         && distanceTo(l.at, E.x, E.y, F.x, F.y) < 0.12 * w1 + 0.35 && pipes[[l.a, l.b].find((i) => i !== link.a && i !== link.b)].width <= 1.2 * w1 + 0.8);
     }
-    const rank = (l) => (l.type === 'crossing' || l.through ? l.cost * 0.05 : l.type === 'straight' ? l.cost * 0.7 : l.type === 'tee' ? l.cost * 0.9 : l.cost);
+    const rank = (l) => (l.type === 'crossing' || l.through ? l.cost * 0.05 - (under ? SURE_FIRST : 0) : l.type === 'straight' ? l.cost * 0.7 : l.type === 'tee' ? l.cost * 0.9 : l.cost);
     rated.sort((a, b) => rank(a) - rank(b));
     for (const link of rated) {
       const [ka, kb] = key(link);
@@ -300,7 +302,7 @@ export function joinPieces(pipes, { judge, bold, places, ink, under }) {
       const [ka, kb] = key(link);
       if (busy.has(ka) === busy.has(kb)) continue;
       const [free, e, other, eo] = busy.has(ka) ? [link.b, link.eb, link.a, link.ea] : [link.a, link.ea, link.b, link.eb];
-      if (!goesOn(2 * other + eo)) continue;
+      if (!goesOn(2 * other + eo, link.plain)) continue;
       busy.add(2 * free + e);
       links.push({ ...link, type: 'tee', a: free, ea: e, b: other, eb: undefined });
     }

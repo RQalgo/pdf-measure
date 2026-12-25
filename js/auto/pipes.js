@@ -27,6 +27,8 @@ const MAX_DASH_PT = 120;
 const GAP_SPREAD = 0.35; // gaps of one row of dashes are this equal
 const PLOTTED_DASH_PT = 6; // stands for the dashes of a line that has a dash pattern in the file
 const REAL_GAP = 0.12; // of a dash: smaller gaps are breaks in a solid line
+const SHORT_PT = 10;
+const NEARLY = 0.06; // radians
 const ALONG = 0.02; // sine of the angle under which lines are parallel
 
 /** Lines that lie on one straight line with regular gaps between them become one. */
@@ -364,13 +366,22 @@ function overlapped(pipes, around, place, drop, add) {
   return [...left];
 }
 
+/** The ends of a strip. A short one that is nearly level, upright or at 45 degrees is made so: where it was cut, its direction is off. */
+function straightened({ x0, y0, x1, y1 }) {
+  const l = Math.hypot(x1 - x0, y1 - y0), angle = Math.atan2(y1 - y0, x1 - x0);
+  const nearest = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+  if (l > SHORT_PT || Math.abs(angle - nearest) > NEARLY) return [x0, y0, x1, y1];
+  const x = (x0 + x1) / 2, y = (y0 + y1) / 2, dx = (Math.cos(nearest) * l) / 2, dy = (Math.sin(nearest) * l) / 2;
+  return [x - dx, y - dy, x + dx, y + dy];
+}
+
 /**
  * Pieces of pipe from filled shapes: halves put together, pieces of one pipe that overlap made one.
  * @param {import('./bodies.js').Body[]} strips
  * @returns {Pipe[]}
  */
 export function pipesOfBodies(strips) {
-  const all = strips.map((s) => pipe(s.x0, s.y0, s.x1, s.y1, s.width, 'walls', 0, 0));
+  const all = strips.map((s) => pipe(...straightened(s), s.width, 'walls', 0, 0));
   // Flanges come out first: in a bundle those of pipes side by side would grow together.
   const long = tidy(all.filter((p) => p.length >= Math.max(8 * p.width, 4)));
   const near = createGrid(long);

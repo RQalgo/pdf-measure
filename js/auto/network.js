@@ -54,21 +54,22 @@ export function buildNetwork(pipes, links, stops = []) {
     for (const e of [0, 1]) if (ends[i][e] === null) ends[i][e] = node(e ? p.x1 : p.x0, e ? p.y1 : p.y0);
     marks[i].push({ s: -Infinity, node: ends[i][0] }, { s: Infinity, node: ends[i][1] });
   });
-  /** The node for a branch at a point past end `e` of piece b, or null. */
+  /** The node for a branch at a point past end `e` of piece b: on the piece that follows, or on a stretch that is added to b. */
+  const added = new Map(); // end -> places on such a stretch
   const further = (b, e, at) => {
-    const from = ends[b][e];
-    const next = pipes.findIndex((p, i) => i !== b && ends[i].includes(from) && Math.abs(p.ux * pipes[b].uy - p.uy * pipes[b].ux) < 0.07);
-    if (next >= 0) {
+    const on = bridges.find((l) => (l.a === b && l.ea === e) || (l.b === b && l.eb === e));
+    if (on) {
+      const next = on.a === b ? on.b : on.a;
       const s = project(pipes[next], at);
-      if (s > SAME_PT && s < pipes[next].length - SAME_PT) {
-        const n = node(point(pipes[next], s).x, point(pipes[next], s).y);
-        marks[next].push({ s, node: n });
-        return n;
-      }
-      return null;
+      if (s < SAME_PT || s > pipes[next].length - SAME_PT) return null;
+      const n = node(point(pipes[next], s).x, point(pipes[next], s).y);
+      marks[next].push({ s, node: n });
+      return n;
     }
     const n = node(at.x, at.y);
-    edges.push({ a: from, b: n, pipe: -1 });
+    const key = 2 * b + e;
+    if (!added.has(key)) added.set(key, { from: ends[b][e], nodes: [] });
+    added.get(key).nodes.push(n);
     return n;
   };
   // Tees: on a piece, or on the bridge between two pieces of main.
@@ -78,7 +79,9 @@ export function buildNetwork(pipes, links, stops = []) {
     const q = pipes[l.b];
     const s = project(q, l.at);
     let n = null;
-    if (s > SAME_PT && s < q.length - SAME_PT) {
+    // A piece that turns goes on to the corner.
+    const [from, to] = ends[l.b].map((k) => project(q, nodes[k]));
+    if (s > Math.min(0, from) + SAME_PT && s < Math.max(q.length, to) - SAME_PT) {
       const near = marks[l.b].find((m) => Math.abs(m.s - s) < SAME_PT);
       n = near ? near.node : node(point(q, s).x, point(q, s).y);
       if (!near) marks[l.b].push({ s, node: n });
@@ -109,6 +112,10 @@ export function buildNetwork(pipes, links, stops = []) {
       if (ed.a === old) ed.a = n;
       if (ed.b === old) ed.b = n;
     }
+  }
+  for (const { from, nodes: list } of added.values()) {
+    const far = (n) => Math.hypot(nodes[n].x - nodes[from].x, nodes[n].y - nodes[from].y);
+    [from, ...list.sort((p, q) => far(p) - far(q))].forEach((n, i, all) => i && edges.push({ a: all[i - 1], b: n, pipe: -1 }));
   }
   for (const [index, list] of onBridge) {
     const { a, b } = edges[index];
