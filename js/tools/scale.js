@@ -6,17 +6,15 @@
 // scale. Shift locks the angle. A live line and the length on paper follow the pointer. Esc takes back the first
 // point, and with none left leaves the tool. Dialogs and commits are in ui/scale-actions.js.
 
-import { constrain } from '../core/constrain.js';
 import { distance } from '../core/geometry.js';
 import { formatMm, formatPaperMm } from '../core/format.js';
 import { refuseReason } from '../core/scale-ops.js';
 import { MIN_REFERENCE_MM, WARN_REFERENCE_MM, ptToMm, realMm } from '../core/scale.js';
 import { svg } from '../view/overlay.js';
 import { drawLabel } from '../view/routes-layer.js';
+import { createPointPicker } from './point-picker.js';
 
-const SNAP_RADIUS_PX = 10; // the same radius the tool manager uses for `e.snap`
 const MIN_SEPARATION_PX = 3; // a press this close to the first point is the second half of a double-click, not a second point
-const LABEL_OFFSET_PX = 18;
 const COLOR = '#0b62b5';
 
 // Shown until the first point is clicked.
@@ -29,7 +27,6 @@ const HINTS = {
 /** @param {ReturnType<typeof import('../ui/scale-actions.js').createScaleActions>} actions */
 export function createScaleTool(actions) {
   let ctx = null;
-  let stageEl = null;
   let purpose = 'set';
   /** The route a 'route' pick is for. */
   let routeId = null;
@@ -39,34 +36,9 @@ export function createScaleTool(actions) {
   /** The file and page the first point was clicked on: what the scale is for, whatever happens to the active page meanwhile. */
   let target = null;
   let busy = false;
-  let cursor = null;
-  let preview = null;
-  let cleanups = [];
 
-  function resolve(screen, shift, hit) {
-    const { viewport, snap } = ctx;
-    const radiusPt = SNAP_RADIUS_PX / viewport.scale;
-    return constrain({
-      from: a,
-      cursor: viewport.toPage(screen),
-      hit,
-      shift,
-      query: (pt) => snap.query(pt, radiusPt, { enabled: true }),
-      radiusPt,
-    });
-  }
-
-  function refresh({ requery = false } = {}) {
-    if (!cursor || busy) preview = null;
-    else {
-      if (requery) {
-        const radiusPt = SNAP_RADIUS_PX / ctx.viewport.scale;
-        cursor.hit = ctx.snap.query(ctx.viewport.toPage(cursor.screen), radiusPt, { enabled: true });
-      }
-      preview = resolve(cursor.screen, cursor.shift, cursor.hit);
-    }
-    ctx.overlay.invalidate('scale-pick');
-  }
+  const picker = createPointPicker({ layer: 'scale-pick', z: 35, draw, from: () => ({ from: a }), paused: () => busy });
+  const { refresh } = picker;
 
   function hint() {
     ctx.status.hint(a ? '' : HINTS[purpose]);
@@ -86,7 +58,7 @@ export function createScaleTool(actions) {
   function draw(g) {
     const { viewport, store } = ctx;
     if (target && (target.docId !== store.activeDocId || target.pageIndex !== store.activePageIndex)) return;
-    const end = b ?? preview;
+    const end = b ?? picker.preview;
     if (a) {
       const p = viewport.toScreen(a);
       if (end) {
@@ -98,17 +70,8 @@ export function createScaleTool(actions) {
       }
       dot(g, p);
     }
-    if (!cursor || !preview || b) return;
-    const at = viewport.toScreen(preview);
-    if (preview.snapped) {
-      svg('rect', { x: at.x - 6, y: at.y - 6, width: 12, height: 12, fill: 'none', stroke: '#ffffff', 'stroke-width': 4 }, g);
-      svg('rect', { x: at.x - 6, y: at.y - 6, width: 12, height: 12, fill: 'none', stroke: '#111827', 'stroke-width': 1.6 }, g);
-    }
-    if (preview.locked) {
-      const d = `M${at.x} ${at.y - 9}L${at.x + 9} ${at.y}L${at.x} ${at.y + 9}L${at.x - 9} ${at.y}Z`;
-      svg('path', { d, fill: 'none', stroke: '#ffffff', 'stroke-width': 4 }, g);
-      svg('path', { d, fill: 'none', stroke: '#111827', 'stroke-width': 1.4 }, g);
-    }
+    if (!picker.screen || !picker.preview || b) return;
+    picker.drawMarks(g);
     if (a) drawReadout(g);
   }
 
@@ -118,7 +81,8 @@ export function createScaleTool(actions) {
 
   /** Length on paper beside the pointer, with a word when it is too short to use. When checking, also what the scale gives. */
   function drawReadout(g) {
-    const { viewport, store } = ctx;
+    const { store } = ctx;
+    const { preview } = picker;
     const mm = ptToMm(distance(a, preview));
     const lines = [`${formatPaperMm(mm)} on paper`];
     if (purpose === 'check') {
@@ -128,12 +92,7 @@ export function createScaleTool(actions) {
     } else if (mm < MIN_REFERENCE_MM) lines.push('Too short to use');
     else if (mm < WARN_REFERENCE_MM) lines.push('Short: a longer one is better');
     const label = drawLabel(g, lines, { color: purpose !== 'check' && mm < MIN_REFERENCE_MM ? '#b42318' : COLOR });
-    const at = cursor.screen;
-    let cx = at.x + LABEL_OFFSET_PX + label.width / 2;
-    let cy = at.y + LABEL_OFFSET_PX + label.height / 2;
-    if (cx + label.width / 2 > viewport.stageWidth - 4) cx = at.x - LABEL_OFFSET_PX - label.width / 2;
-    if (cy + label.height / 2 > viewport.stageHeight - 4) cy = at.y - LABEL_OFFSET_PX - label.height / 2;
-    label.moveTo(cx, cy);
+    picker.placeLabel(label);
   }
 
   // ---------------------------------------------------------------- finishing
@@ -182,32 +141,9 @@ export function createScaleTool(actions) {
       a = null;
       b = null;
       busy = false;
-      stageEl = ctx.overlay.root.parentElement;
-      stageEl.style.cursor = 'crosshair';
-      ctx.overlay.addLayer('scale-pick', draw, { z: 35 });
-      const on = (target, type, fn) => {
-        target.addEventListener(type, fn);
-        cleanups.push(() => target.removeEventListener(type, fn));
-      };
-      on(stageEl, 'contextmenu', (ev) => ev.preventDefault());
-      on(stageEl, 'pointerleave', () => {
-        cursor = null;
-        refresh();
-      });
-      // Shift is read from the event, never remembered, so a key released while another tool was active cannot stick.
-      const shiftChanged = (ev) => {
-        if (ev.key !== 'Shift' || !cursor) return;
-        cursor.shift = ev.shiftKey;
-        refresh();
-      };
-      on(window, 'keydown', shiftChanged);
-      on(window, 'keyup', shiftChanged);
-      on(window, 'blur', () => {
-        if (cursor) cursor.shift = false;
-      });
-      cleanups.push(ctx.viewport.on('change', () => refresh({ requery: true })));
-      cleanups.push(ctx.store.on('active', () => {
-        cursor = null;
+      picker.start(ctx);
+      picker.whenStopped(ctx.store.on('active', () => {
+        picker.forget();
         // A dialog may be open for a pick on the page that was left: it finishes where it started.
         if (busy) return;
         // Otherwise the pick is dropped, so a route's scale is never set from points on another page.
@@ -221,24 +157,18 @@ export function createScaleTool(actions) {
       a = null;
       b = null;
       target = null;
-      cursor = null;
-      preview = null;
-      for (const fn of cleanups) fn();
-      cleanups = [];
-      ctx.overlay.removeLayer('scale-pick');
-      stageEl.style.cursor = '';
-      ctx.status.hint('');
+      picker.stop();
     },
 
     pointerDown(e) {
       if (busy) return;
-      cursor = { screen: e.screen, shift: e.shift, hit: e.snap };
+      picker.follow(e);
       if (e.button === 2) {
         if (a) reset();
         return;
       }
       if (e.button !== 0) return;
-      const point = resolve(e.screen, cursor.shift, e.snap);
+      const point = picker.point();
       if (!a) {
         a = { x: point.x, y: point.y };
         target = { docId: ctx.store.activeDocId, pageIndex: ctx.store.activePageIndex };
@@ -251,7 +181,7 @@ export function createScaleTool(actions) {
     },
 
     pointerMove(e) {
-      cursor = { screen: e.screen, shift: e.shift, hit: e.snap };
+      picker.follow(e);
       refresh();
     },
 
