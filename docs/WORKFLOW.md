@@ -1,10 +1,10 @@
 # How the work is done
 
-Agreed with the user on 2026-12-21 to cut usage per round. This replaces the earlier "one Sonnet agent and one Opus review per task" way of working.
+Agreed with the user on 2026-12-21, to cut usage per round.
 
 ## A round
 
-1. **New chat per round.** Start by reading `docs/STATE.md`, then `docs/PLAN.md`, `docs/ARCHITECTURE.md` and `docs/ISOMETRIC.md` only where needed. At the end of the round, update `docs/STATE.md` so the next chat can start from it.
+1. **New chat per round.** Start by reading `docs/STATE.md` and this file. `docs/STATE.md` says when the others are needed.
 2. **One list per round.** The user sends the changes for a round together. Changes are grouped into one or two tasks, each one branch and one pull request, not one per item.
 3. **Design first.** For anything the user will see, the lead (Opus) gives a short sketch or three or four decisions to confirm before any code is written.
 4. **One Sonnet coder per chat.** The lead starts a single Sonnet agent for the round and gives it every coding task in turn by message, so it doesn't start cold each time. If its context gets very large, the lead replaces it once, with a short handover.
@@ -14,7 +14,19 @@ Agreed with the user on 2026-12-21 to cut usage per round. This replaces the ear
    - Once at the end of the round, run the complete suite and the real-drawing acceptance test.
    - A test that fails without the fix is required for logic bugs; for small interface fixes, a check is enough.
    - Screenshots at several window sizes only when the layout changes.
-7. **Merge into `dev`.** The lead squash-merges with `tools/pr.sh merge`, then updates `docs/PLAN.md` (decisions, changes, results) and `docs/STATE.md`.
+7. **Merge into `dev`.** The lead squash-merges with `tools/pr.sh merge`, then updates the docs (below).
+
+## The docs
+
+They describe the app **as it is now**, so a new chat can start cheaply.
+
+- Change the passage that is no longer true; never add a "changed in round n" section or a second version of a rule.
+- `STATE.md`: what is done, next and known to be missing. Updated every round.
+- `PLAN.md`: a decision that changes is replaced, with its reason. A finished plan goes.
+- `ARCHITECTURE.md`, `ISOMETRIC.md`: rules and how parts work together. What one module does belongs in the comment at its top.
+- `HISTORY.md`: one line per round, results in a sentence.
+- `GUIDE.md` and the help in `js/ui/shortcuts.js`: whenever something the user sees changes.
+- `docs-backup/` holds the docs as they were before they were shortened on 2026-12-27. Don't edit it, and don't read it for work.
 
 ## Dev and stable
 
@@ -24,7 +36,7 @@ Agreed with the user on 2026-12-22.
 - **Nothing goes to `main` until the user says so.** Then everything in `dev` goes live together, with `tools/pr.sh release "<title>" <bodyfile>`. First tell the user about anything in `dev` that isn't ready.
 - An urgent fix straight to `main` needs the user's approval each time. Merge `main` back into `dev` afterwards.
 - Each push to either branch publishes both (`.github/workflows/site.yml`, `tools/build-site.sh`): `main` at `/`, `dev` at `/dev/`.
-- The DEV label is added while building, to the dev copy only. Never put it in the source. Every page of the app needs it (from round 9 there are two).
+- The DEV label is added while building, to the dev copy only. Never put it in the source. Both pages of the app need it.
 - Both versions share one web address, so anything stored in the browser must use a different name in each. The recovery copy's database has the page's folder in its name (`ui/recovery-rules.js`).
 - If the save file format changes, raise `SAVE_VERSION`, so the stable version refuses a newer file instead of losing data from it.
 
@@ -32,7 +44,7 @@ Agreed with the user on 2026-12-22.
 
 - Work only in the worktree and branch given. Add commits; don't rebase or amend a branch another branch is built on.
 - Before each commit: `git status`, stage files by name, and check that no PDF, screenshot or `node_modules` is staged.
-- Open the PR with `tools/pr.sh create <branch> "<title>" <bodyfile>`: what changed, how it was tested, anything to look at. The coder doesn't merge and doesn't edit `docs/PLAN.md`.
+- Open the PR with `tools/pr.sh create <branch> "<title>" <bodyfile>`: what changed, how it was tested, anything to look at. The coder doesn't merge and doesn't edit the docs.
 - No dead code, no TODO stubs, no console noise. Look at the result in a screenshot before the PR.
 - In e2e tests, use real mouse clicks and real typing for anything a person clicks or types.
 - Run e2e files one or two at a time; keep test memory under 2.5 GB and commands under 10 minutes.

@@ -5,8 +5,8 @@ Measure pipe lengths on PDF floor plans, entirely in your browser.
 - App: https://rqalgo.github.io/pdf-measure/
 - Development version, may be unfinished: https://rqalgo.github.io/pdf-measure/dev/
 - [User guide](docs/GUIDE.md)
-- [Plan, decisions and changes](docs/PLAN.md)
-- [Architecture](docs/ARCHITECTURE.md)
+- [Where things stand](docs/STATE.md): start here to work on it
+- [Plan and decisions](docs/PLAN.md), [architecture](docs/ARCHITECTURE.md), [Isometric gen](docs/ISOMETRIC.md)
 
 ## Develop
 

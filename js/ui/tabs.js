@@ -250,13 +250,6 @@ export function createTabs({ container, store, tools, onClose }) {
     clearDropMarks();
   });
 
-  // Previous and next file. The browser keeps Ctrl+PageUp/PageDown for its own tabs, so these use other keys.
-  function step(delta) {
-    const docs = store.project.documents;
-    const next = docs[docs.findIndex((d) => d.id === store.activeDocId) + delta];
-    if (next) store.setActive(next.id);
-  }
-
   // In Windows and Linux browsers Alt+Left and Alt+Right mean back and forward, which would leave the app and drop
   // every open file. Stopped everywhere: in fields, pop-up lists and dialogs too. On a Mac, Option+arrows move by word
   // in a text field and navigation is Cmd+[, so typing keeps them.

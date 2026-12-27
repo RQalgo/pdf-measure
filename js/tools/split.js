@@ -1,5 +1,5 @@
 // Split tool: a pair of scissors follows the pointer along the selected route and a click cuts it there. Started from the
-// Split button (key X) or the route's right-click menu; it works on one route, and Esc leaves it. Within 9 px of a corner
+// Split button or the route's right-click menu; it works on one route, and Esc leaves it. Within 9 px of a corner
 // the cut is at that corner. The cut itself, the toast and the selection are in ui/route-ops.js.
 
 import { elbowTotals, splitElbowNote, teeChange, teeTotals, withRoutes } from '../core/elbow-words.js';
