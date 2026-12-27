@@ -6,7 +6,6 @@
 // A route in progress lives only in this tool and is committed to the store when it is finished. Leaving the page
 // or the tool, or closing the tab, finishes it first if it has two points, so nothing is lost silently.
 
-import { constrain } from '../core/constrain.js';
 import { distance } from '../core/geometry.js';
 import { announceJunction } from '../ui/junction-toast.js';
 import { createRoute, createRoutePt } from '../core/model.js';
@@ -19,30 +18,19 @@ import { drawLabel, strokeRoute } from '../view/routes-layer.js';
 import { svg } from '../view/overlay.js';
 import { drawJoinHint } from '../view/snap-hint.js';
 import { reportNearMiss } from '../ui/near-miss.js';
-
-const SNAP_RADIUS_PX = 10; // the same radius the tool manager uses for `e.snap`
-const DUPLICATE_PX = 4; // a press this close (on screen) to the one before, soon after it, is the second half of a double-click
-const LABEL_OFFSET_PX = 18;
-const DOUBLE_CLICK_MS = 500;
+import { createPointPicker } from './point-picker.js';
 
 const HINTS = { draw: 'Click along the pipe', finish: 'Right-click to finish' };
 
 export function createTraceTool() {
   let ctx = null;
-  let stageEl = null;
   /** @type {null | { docId: string, pageIndex: number, routeId: string|null, side: 'start'|'end', anchor: number, points: {x:number,y:number}[] }} */
   let draft = null;
   /** The last route thrown away with Esc, so Undo can bring it back. */
   let discarded = null;
-  /** Last pointer state: { screen, shift, hit }, or null while the pointer is off the stage. */
-  let cursor = null;
-  let preview = null;
   /** Corners taken back with undo while drawing, newest last, so redo can put them back. */
   let redoStack = [];
-  /** Raw pointer position and time of the last press, to recognise the second press of a double-click. */
-  let lastPress = null;
   let closeToast = null;
-  let cleanups = [];
 
   const added = () => (draft ? draft.points.length - draft.anchor : 0);
   const canFinish = () => !!draft && draft.points.length >= 2 && added() >= 1;
@@ -50,37 +38,15 @@ export function createTraceTool() {
   const draftPage = () => ctx.store.getDoc(draft.docId)?.pages[draft.pageIndex] ?? null;
   const draftRoute = () => (draft?.routeId ? draftPage()?.routes.find((r) => r.id === draft.routeId) ?? null : null);
 
-  function resolve(screen, shift, hit) {
-    const { viewport, snap } = ctx;
-    const radiusPt = SNAP_RADIUS_PX / viewport.scale;
-    const points = draft ? draft.points : [];
-    return constrain({
-      from: points.at(-1) ?? null,
-      prev: points.at(-2) ?? null,
-      cursor: viewport.toPage(screen),
-      hit,
-      shift,
-      query: (pt) => snap.query(pt, radiusPt, { enabled: true, ...snapOptions() }),
-      radiusPt,
-      corners: (pt) => snap.routeCorners(pt, radiusPt, { enabled: true, ...snapOptions() }),
-    });
-  }
+  const picker = createPointPicker({
+    layer: 'trace', z: 30, draw, snapOptions, corners: true,
+    from: () => ({ from: draft?.points.at(-1) ?? null, prev: draft?.points.at(-2) ?? null }),
+  });
+  const { refresh } = picker;
 
   /** Snapping to the routes already on the page, never to the route being drawn, except closing on its own start. */
   function snapOptions() {
     return { routes: { ignoreRoutes: draft ? [draft.routeId] : [], extraEnds: draft && draft.points.length >= 3 ? [draft.points[0]] : [] } };
-  }
-
-  function refresh({ requery = false } = {}) {
-    if (!cursor) preview = null;
-    else {
-      if (requery) {
-        const radiusPt = SNAP_RADIUS_PX / ctx.viewport.scale;
-        cursor.hit = ctx.snap.query(ctx.viewport.toPage(cursor.screen), radiusPt, { enabled: true, ...snapOptions() });
-      }
-      preview = resolve(cursor.screen, cursor.shift, cursor.hit);
-    }
-    ctx.overlay.invalidate('trace');
   }
 
   function hint() {
@@ -214,31 +180,20 @@ export function createTraceTool() {
         svg('circle', { cx: p.x, cy: p.y, r: i === 0 && !draft.anchor ? 5.5 : 4, fill: '#ffffff', stroke: color, 'stroke-width': 2.2 }, g);
       });
     }
-    if (!cursor || !preview) return;
+    const { preview } = picker;
+    if (!picker.screen || !preview) return;
     const end = viewport.toScreen(preview);
     if (draft) {
       strokeRoute(g, [screen.at(-1), end], color, { state: 'draft', dashed: true });
       drawReadout(g, page, route);
     }
-    drawCursorMarks(g, end);
+    picker.drawMarks(g);
     drawJoinHint(g, end, preview.joins, viewport);
-  }
-
-  function drawCursorMarks(g, end) {
-    if (preview.snapped) {
-      svg('rect', { x: end.x - 6, y: end.y - 6, width: 12, height: 12, fill: 'none', stroke: '#ffffff', 'stroke-width': 4 }, g);
-      svg('rect', { x: end.x - 6, y: end.y - 6, width: 12, height: 12, fill: 'none', stroke: '#111827', 'stroke-width': 1.6 }, g);
-    }
-    if (preview.locked) {
-      const d = `M${end.x} ${end.y - 9}L${end.x + 9} ${end.y}L${end.x} ${end.y + 9}L${end.x - 9} ${end.y}Z`;
-      svg('path', { d, fill: 'none', stroke: '#ffffff', 'stroke-width': 4 }, g);
-      svg('path', { d, fill: 'none', stroke: '#111827', 'stroke-width': 1.4 }, g);
-    }
   }
 
   /** Segment length and running total, next to the pointer. */
   function drawReadout(g, page, route) {
-    const { viewport } = ctx;
+    const { preview } = picker;
     const last = draft.points.at(-1);
     const scaleId = route ? route.scaleId : page.activeScaleId;
     const summarise = (points) => routeSummary(page, { points, scaleId, bends: {}, markers: [] });
@@ -248,12 +203,7 @@ export function createTraceTool() {
     const scale = scaleId !== page.activeScaleId ? page.scales.find((s) => s.id === scaleId) : null;
     const lines = [lengthText(segment, { compact: true }), `Total ${lengthText(total)}${scale ? ` at ${scaleText(scale.n)}` : ''}`];
     const label = drawLabel(g, lines, { color: '#1b1f24' });
-    const at = cursor.screen;
-    let cx = at.x + LABEL_OFFSET_PX + label.width / 2;
-    let cy = at.y + LABEL_OFFSET_PX + label.height / 2;
-    if (cx + label.width / 2 > viewport.stageWidth - 4) cx = at.x - LABEL_OFFSET_PX - label.width / 2;
-    if (cy + label.height / 2 > viewport.stageHeight - 4) cy = at.y - LABEL_OFFSET_PX - label.height / 2;
-    label.moveTo(cx, cy);
+    picker.placeLabel(label);
   }
 
   // ---------------------------------------------------------------- tool interface
@@ -266,42 +216,19 @@ export function createTraceTool() {
 
     activate(context) {
       ctx = context;
-      stageEl = ctx.overlay.root.parentElement;
-      stageEl.style.cursor = 'crosshair';
-      ctx.overlay.addLayer('trace', draw, { z: 30 });
-      const on = (target, type, fn, opts) => {
-        target.addEventListener(type, fn, opts);
-        cleanups.push(() => target.removeEventListener(type, fn, opts));
-      };
-      on(stageEl, 'contextmenu', (ev) => ev.preventDefault());
-      on(stageEl, 'pointerleave', () => {
-        cursor = null;
-        refresh();
-      });
-      // Shift is read from the event, never remembered: a key released while another tool was active must not stick.
-      const shiftChanged = (ev) => {
-        if (ev.key !== 'Shift' || !cursor) return;
-        cursor.shift = ev.shiftKey;
-        refresh();
-      };
-      on(window, 'keydown', shiftChanged);
-      on(window, 'keyup', shiftChanged);
-      on(window, 'blur', () => {
-        if (cursor) cursor.shift = false;
-      });
-      cleanups.push(ctx.viewport.on('change', () => refresh({ requery: true })));
-      cleanups.push(ctx.store.on('active', () => {
+      picker.start(ctx);
+      picker.whenStopped(ctx.store.on('active', () => {
         keepUnfinished();
-        cursor = null;
+        picker.forget();
         forgetDiscarded();
         redoStack = [];
         hint();
         refresh();
       }));
-      cleanups.push(ctx.store.on('documents', (e) => {
+      picker.whenStopped(ctx.store.on('documents', (e) => {
         if (e.type === 'remove' && draft && draft.docId === e.docId) draft = null;
       }));
-      cleanups.push(ctx.store.on('page', () => {
+      picker.whenStopped(ctx.store.on('page', () => {
         // Undo can remove the route a continuation was growing; there is nothing left to extend then.
         if (draft?.routeId && !draftRoute()) {
           draft = null;
@@ -316,20 +243,13 @@ export function createTraceTool() {
       keepUnfinished();
       forgetDiscarded();
       redoStack = [];
-      lastPress = null;
       ctx.routesLayer.setDimmed(false);
       ctx.tools.notifyHistory();
-      cursor = null;
-      preview = null;
-      for (const fn of cleanups) fn();
-      cleanups = [];
-      ctx.overlay.removeLayer('trace');
-      stageEl.style.cursor = '';
-      ctx.status.hint('');
+      picker.stop();
     },
 
     pointerDown(e) {
-      cursor = { screen: e.screen, shift: e.shift, hit: e.snap };
+      picker.follow(e);
       if (e.button === 2) {
         if (draft && !finish()) {
           draft = null;
@@ -339,12 +259,8 @@ export function createTraceTool() {
         return;
       }
       if (e.button !== 0) return;
-      // The second press of a double-click is judged by where the pointer really was and when, not by where the
-      // corner ended up: Shift or a snap can put a corner far from the pointer.
-      const previous = lastPress;
-      lastPress = { screen: e.screen, time: e.original?.timeStamp ?? performance.now() };
-      if (previous && lastPress.time - previous.time < DOUBLE_CLICK_MS && distance(previous.screen, e.screen) < DUPLICATE_PX) return;
-      const point = resolve(e.screen, cursor.shift, e.snap);
+      if (picker.isRepeat(e)) return;
+      const point = picker.point();
       if (!draft) start(point);
       else {
         const last = ctx.viewport.toScreen(draft.points.at(-1));
@@ -357,7 +273,7 @@ export function createTraceTool() {
     },
 
     pointerMove(e) {
-      cursor = { screen: e.screen, shift: e.shift, hit: e.snap };
+      picker.follow(e);
       refresh();
     },
 
